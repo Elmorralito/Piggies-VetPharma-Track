@@ -43,7 +43,7 @@ git fetch origin main
 
 | Component | Pin |
 | --------- | --- |
-| Python | 3.14.5 (`.python-version`) |
+| Python | 3.14 (`.python-version`; local Homebrew 3.14.x / CI via uv) |
 | checkout | `actions/checkout@v7` |
 | uv | `astral-sh/setup-uv@v6` |
 | pre-commit action | `pre-commit/action@v3.0.1` |

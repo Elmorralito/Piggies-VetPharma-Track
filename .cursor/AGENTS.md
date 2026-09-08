@@ -12,6 +12,8 @@ Canonical product language: [`docs/context.md`](../docs/context.md). Delivery: [
 
 ## Commands
 
+Use the repo uv env (`.venv`) as the default Python interpreter. Workspace setting: `.vscode/settings.json`. Prefer `uv run …` or `.venv/bin/python`.
+
 ```bash
 uv sync --group dev
 uv run pytest
