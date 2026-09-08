@@ -2,5 +2,12 @@
   "venvPath": ".",
   "venv": ".venv",
   "pythonVersion": "3.14",
-  "extraPaths": ["modules/backend/src"]
+  "extraPaths": ["modules/backend/src"],
+  "executionEnvironments": [
+    {
+      "root": ".",
+      "pythonVersion": "3.14",
+      "extraPaths": ["modules/backend/src"]
+    }
+  ]
 }

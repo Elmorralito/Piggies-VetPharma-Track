@@ -6,6 +6,8 @@ Layout matches the save-ma-money module pattern (`modules/<name>/{src,tests,pypr
 
 ```text
 modules/backend/
+├── alembic.ini
+├── alembic/
 ├── pyproject.toml
 ├── LICENSE
 ├── README.md
@@ -18,6 +20,13 @@ Workspace install from the repo root:
 ```bash
 uv sync --group dev
 uv run pytest
+```
+
+Apply schema migrations (requires `DATABASE_URL`):
+
+```bash
+cd modules/backend
+DATABASE_URL=postgresql+psycopg://… uv run alembic upgrade head
 ```
 
 Install this package alone:

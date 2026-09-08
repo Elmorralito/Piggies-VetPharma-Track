@@ -68,6 +68,10 @@ Not in the initial scope:
 - **Location:** an owned hierarchy of `site → barn → pen → bin`.
 - **Tenant:** top-level data-isolation boundary.
 
+### Physical tenant ownership (FR-1.1)
+
+Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite foreign keys that include `tenant_id` on every ownership edge. Cross-tenant references fail at the database; `tenant_id` is non-null. Uniqueness that would otherwise be global (for example role code) is scoped by `tenant_id`. Email uniqueness within a tenant is case-insensitive (`lower(email)`). Constraint names follow a shared SQLAlchemy naming convention so Alembic migrations stay aligned with the ORM. Row-level security is a separate control (NFR-4.1).
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.

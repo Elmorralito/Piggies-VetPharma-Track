@@ -1,0 +1,98 @@
+"""Tenant-owned identity tables with composite ownership keys (FR-1.1)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import DateTime, ForeignKeyConstraint, Index, String, UniqueConstraint, Uuid, column, func, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+
+class AppUser(TimestampMixin, Base):
+    """Tenant-scoped application user. Primary key is (tenant_id, id)."""
+
+    __tablename__ = "app_user"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        # Case-insensitive uniqueness within a tenant (plain UNIQUE would be case-sensitive).
+        Index(
+            "uq_app_user_tenant_id_lower_email",
+            "tenant_id",
+            func.lower(column("email")),
+            unique=True,
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="users")
+    role_assignments: Mapped[list[UserRole]] = relationship(back_populates="user")
+
+
+class Role(TimestampMixin, Base):
+    """Tenant-scoped role code. Farm/site scope is deferred to FR-1.4."""
+
+    __tablename__ = "role"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        UniqueConstraint("tenant_id", "code"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="roles")
+    user_assignments: Mapped[list[UserRole]] = relationship(back_populates="role")
+
+
+class UserRole(Base):
+    """Assignment of a role to a user within the same tenant.
+
+    Composite FKs embed tenant_id so a user in tenant A cannot be linked to a
+    role that exists only under tenant B. A direct FK to tenant is unnecessary:
+    both composite edges already require a matching tenant_id.
+    """
+
+    __tablename__ = "user_role"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "role_id"],
+            ["role.tenant_id", "role.id"],
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    role_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    user: Mapped[AppUser] = relationship(back_populates="role_assignments")
+    role: Mapped[Role] = relationship(back_populates="user_assignments")
