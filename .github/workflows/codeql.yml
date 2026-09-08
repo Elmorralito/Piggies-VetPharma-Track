@@ -1,25 +1,9 @@
 ---
+# Temporarily disabled: GitHub Code Scanning / Action permissions unavailable on this plan.
+# Re-enable pull_request / push / schedule triggers when Code Scanning is available.
 name: CodeQL Python
 
 on:
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "modules/backend/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/codeql.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "modules/backend/**"
-      - "pyproject.toml"
-      - "uv.lock"
-      - ".github/workflows/codeql.yml"
-  schedule:
-    - cron: "0 6 * * 1"
   workflow_dispatch:
 
 concurrency:
