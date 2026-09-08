@@ -1,0 +1,98 @@
+# VetPharma Track — Context
+
+## Purpose
+
+VetPharma Track is a standalone, multi-tenant inventory system for supplies used throughout pig breeding and grow-finish operations:
+
+`gilt intake → farrow → wean → grow-finish → load`
+
+It provides traceable control of feed, medications, vaccines, and general consumables across those stages. The system of record is an immutable stock-movement ledger, not a mutable balance.
+
+## Scope
+
+In scope:
+
+- Catalog management for feed ingredients, medical products, vaccines, and supplies.
+- Supplier purchasing, partial receipts, inventory lots, and receipt-time valuation.
+- Location-aware receipts, consumption, waste, transfers, and physical counts.
+- FEFO lot allocation and expiry monitoring.
+- Replenishment policies with mandatory human approval.
+- Veterinary Feed Directive (VFD) authorization, dose limits, and withdrawal-period evidence.
+- Derived stock, bin-content, inventory-value, shrinkage, and count-variance views.
+- Tenant-owned identity, roles, and the site-to-bin location hierarchy.
+
+Not in the initial scope:
+
+- User-interface implementation.
+- Carrier integrations.
+- Machine-learning forecasting.
+- Animal electronic health records.
+- Microservice decomposition; bounded contexts begin as modules.
+- Redis or a message broker until measured demand justifies them. PostgreSQL may initially provide idempotency and an outbox relay.
+
+## Actors
+
+- **Barn staff:** record receipts, consumption, waste, transfers, and counts.
+- **Inventory manager:** manages catalog, suppliers, purchasing, locations, and stock policies.
+- **Approver:** approves replenishment and inventory adjustments within assigned farms or sites.
+- **Veterinarian/compliance user:** issues or records VFDs and audits treatment and withdrawal evidence.
+- **System worker:** evaluates reorder policies, scans expiries, relays outbox events, and builds read models.
+
+## Bounded Contexts
+
+- **Identity:** tenant, user, role, authentication, and farm/site authorization.
+- **Location:** hierarchical site, barn, pen, and bin nodes.
+- **Catalog:** inventory items, feed and medical attributes, units, and conversions.
+- **Feed mill:** rations, ingredients, produced batches, and bins. A mill batch is not barn inventory.
+- **Procurement:** suppliers, purchase orders, lines, partial receiving, and costs.
+- **Lots:** supplier lots, expiry, FEFO ordering, and purchase-line traceability.
+- **Ledger:** append-only signed stock movements and derived balances.
+- **Transfers:** atomic paired stock movements between locations.
+- **Counts:** physical counts, variances, approvals, and corrective entries.
+- **Replenishment:** stock policies, generated requests, approval, and dispatch.
+- **Compliance:** VFD validity, dose accumulation, withdrawal periods, and audit evidence.
+- **Reporting:** derived read models and operational KPIs.
+
+## Canonical Vocabulary
+
+- **`inventory_item`:** canonical product master. Earlier material may call it `input_product`.
+- **`feed_ingredient` / `medical_product`:** one-to-one subtype extensions of an inventory item.
+- **`inventory_lot`:** a traceable physical batch created at receipt; it has no stored balance.
+- **`input_transaction`:** immutable, signed ledger entry for one stock movement.
+- **Stock on hand:** sum of ledger quantities for an item and location, optionally as of a time.
+- **FEFO:** first-expiry, first-out lot allocation; equal expiries use oldest receipt first.
+- **VFD:** legal authorization connecting a veterinarian, medical item, animal group, validity window, and dose limit.
+- **Withdrawal clear date:** latest treatment date plus the product withdrawal period, evaluated across all applicable treatments.
+- **Stock policy:** inputs used to derive a reorder point.
+- **Replenishment request:** system-generated request that cannot dispatch without explicit approval.
+- **Location:** an owned hierarchy of `site → barn → pen → bin`.
+- **Tenant:** top-level data-isolation boundary.
+
+## Non-Negotiable Invariants
+
+1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.
+2. Ledger entries are append-only. Corrections use linked offsetting entries.
+3. Every transaction follows one signed-quantity convention: positive stock-in and negative stock-out.
+4. Receiving creates its lot and receipt entry atomically.
+5. Multi-lot consumption is atomic and cannot create negative lot stock.
+6. FEFO allocation is deterministic and protected against concurrent over-allocation.
+7. A completed transfer has exactly two equal, opposite ledger legs committed atomically.
+8. Count adjustments require a non-zero variance, reason, and approver; closed counts are immutable.
+9. Replenishment requests are generated as drafts and cannot dispatch without human approval.
+10. VFD-controlled consumption requires an applicable VFD valid at transaction time.
+11. VFD dose limits are checked before commit and protected against concurrent overshoot.
+12. Withdrawal state is derived live from treatment ledger facts and product withdrawal periods.
+13. Mill production and barn inventory are separate concepts linked through products and movements.
+14. Every record and query is tenant-scoped; authorization is also constrained by farm/site.
+15. Historical unit conversions and receipt costs retain the values used when the event occurred.
+16. Domain rules remain independent of FastAPI, SQLAlchemy, and transport concerns.
+
+## Source and Delivery Links
+
+- Repository: https://github.com/Elmorralito/Piggies-VetPharma-Track
+- Delivery board (Project 3, view 1): https://github.com/users/Elmorralito/projects/3/views/1
+- Planned milestones: **M1 — Data model** and **M2 — Application / backend layer**
+- Requirement-to-issue manifest: [github-backlog.md](github-backlog.md)
+- Delivery approach: [strategy.md](strategy.md)
+
+The source design is the attached 139-page Monica chat export. When drafts conflict, this ontology follows its later standalone consolidated specification and implementation requirements.

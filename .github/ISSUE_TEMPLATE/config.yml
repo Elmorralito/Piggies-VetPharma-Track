@@ -1,0 +1,12 @@
+---
+blank_issues_enabled: true
+contact_links:
+  - name: Product context
+    url: https://github.com/Elmorralito/Piggies-VetPharma-Track/blob/main/docs/context.md
+    about: Purpose, bounded contexts, glossary, and invariants.
+  - name: Delivery strategy
+    url: https://github.com/Elmorralito/Piggies-VetPharma-Track/blob/main/docs/strategy.md
+    about: Milestones M1 (data model) and M2 (application/backend).
+  - name: Project board
+    url: https://github.com/users/Elmorralito/projects/3/views/1
+    about: Requirement backlog for piggies_vetpharma_track.

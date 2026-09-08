@@ -1,0 +1,51 @@
+[project]
+name = "piggies-vetpharma-track"
+version = "0.1.0"
+description = "Workspace for VetPharma Track (isolated Python modules)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.14,<3.15"
+authors = [{ name = "Elmorralito" }]
+dependencies = [
+    "piggies-vetpharma-track-backend",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["modules/backend"]
+
+[tool.uv.sources]
+piggies-vetpharma-track-backend = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "piggies-vetpharma-track-backend",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "pytest-cov>=6.0",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "types-python-dateutil>=2.9",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "--import-mode=importlib -raq --cov=modules/backend/src/piggies_vetpharma_track"
+testpaths = ["modules/backend/tests"]
+pythonpath = ["modules/backend/src"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+src = ["modules/backend/src", "modules/backend/tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+packages = ["piggies_vetpharma_track"]
+mypy_path = "modules/backend/src"

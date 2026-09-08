@@ -1,0 +1,2 @@
+# No frontend/image GHSA suppressions. Add CVE/GHSA IDs here only with a dated
+# justification when Trivy reports an unfixed HIGH/CRITICAL we must accept.

@@ -1,0 +1,18 @@
+title = "piggies_vetpharma_track gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Environment templates and documented placeholder values"
+paths = [
+  '''(?i)(^|/)\.env\.example$''',
+  '''(?i)docs/.*\.md$''',
+]
+
+regexes = [
+  '''replace-with-long-random-secret-min-32-chars''',
+  '''(?i)changeme''',
+  '''<password>''',
+  '''test-jwt-secret-key-minimum-32-characters''',
+]
