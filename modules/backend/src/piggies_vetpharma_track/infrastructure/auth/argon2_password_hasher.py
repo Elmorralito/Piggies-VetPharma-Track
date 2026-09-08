@@ -19,5 +19,9 @@ class Argon2PasswordHasher:
         """Return True when the plaintext matches the stored Argon2 hash."""
         try:
             return self._hasher.verify(password, password_hash)
-        except ValueError, TypeError:
+        # Keep separate clauses: ruff on 3.14 may unparenthesize a joint except,
+        # which breaks CI interrogate (Python 3.12 AST).
+        except ValueError:
+            return False
+        except TypeError:
             return False
