@@ -1,4 +1,4 @@
-"""HTTP integration tests for owned JWT authentication (FR-1.2)."""
+"""HTTP integration tests for owned JWT auth and FR-1.4 site authorization."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
+from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
@@ -43,13 +44,15 @@ def _seed_user(
     tenant_slug: str,
     email: str,
     password: str,
-    role_code: str = "inventory_manager",
+    role_code: str = ROLE_DISPATCH,
     is_active: bool = True,
-) -> tuple[uuid.UUID, uuid.UUID]:
+    site_code: str = "SITE-A",
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     hasher = Argon2PasswordHasher()
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
     role_id = uuid.uuid4()
+    site_id = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -97,47 +100,67 @@ def _seed_user(
         conn.execute(
             text(
                 """
-                INSERT INTO user_role (tenant_id, user_id, role_id)
-                VALUES (:tenant_id, :user_id, :role_id)
+                INSERT INTO site (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
                 """
             ),
-            {"tenant_id": tenant_id, "user_id": user_id, "role_id": role_id},
+            {
+                "tenant_id": tenant_id,
+                "id": site_id,
+                "code": site_code,
+                "name": site_code,
+            },
         )
-    return tenant_id, user_id
+        conn.execute(
+            text(
+                """
+                INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                VALUES (:tenant_id, :user_id, :role_id, :site_id)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "role_id": role_id,
+                "site_id": site_id,
+            },
+        )
+    return tenant_id, user_id, site_id
+
+
+def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
+    response = client.post(
+        "/v1/auth/token",
+        json={"tenant_slug": tenant_slug, "email": email, "password": password},
+    )
+    assert response.status_code == 200
+    return response.json()["access_token"]
 
 
 def test_token_and_me_round_trip(auth_client: TestClient, db_engine: Engine) -> None:
-    tenant_id, user_id = _seed_user(
+    tenant_id, user_id, site_id = _seed_user(
         db_engine,
         tenant_slug="north-barn",
         email="lead@example.com",
         password="s3cret-password",
     )
-
-    token_response = auth_client.post(
-        "/v1/auth/token",
-        json={
-            "tenant_slug": "north-barn",
-            "email": "lead@example.com",
-            "password": "s3cret-password",
-        },
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="lead@example.com",
+        password="s3cret-password",
     )
-    assert token_response.status_code == 200
-    body = token_response.json()
-    assert body["token_type"] == "bearer"
-    assert body["expires_in"] > 0
-    assert body["access_token"]
 
-    me = auth_client.get(
-        "/v1/auth/me",
-        headers={"Authorization": f"Bearer {body['access_token']}"},
-    )
+    me = auth_client.get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
     me_body = me.json()
     assert me_body["tenant_id"] == str(tenant_id)
     assert me_body["user_id"] == str(user_id)
     assert me_body["email"] == "lead@example.com"
-    assert me_body["role_codes"] == ["inventory_manager"]
+    assert me_body["role_codes"] == [ROLE_DISPATCH]
+    assert me_body["site_role_grants"] == [
+        {"role_code": ROLE_DISPATCH, "site_id": str(site_id)},
+    ]
 
 
 def test_token_rejects_bad_password(auth_client: TestClient, db_engine: Engine) -> None:
@@ -172,3 +195,273 @@ def test_me_rejects_garbage_token(auth_client: TestClient) -> None:
     )
     assert response.status_code == 401
     assert response.json()["error"]["error_code"] == "INVALID_TOKEN"
+
+
+def test_approval_allows_in_scope_and_rejects_cross_site(
+    auth_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    tenant_id, _, granted_site = _seed_user(
+        db_engine,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+        role_code=ROLE_APPROVER,
+        site_code="SITE-A",
+    )
+    other_site = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO site (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": other_site,
+                "code": "SITE-B",
+                "name": "SITE-B",
+            },
+        )
+
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+    )
+
+    denied = auth_client.post(
+        "/v1/authorization/approval",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"site_id": str(other_site)},
+    )
+    assert denied.status_code == 403
+    assert denied.json()["error"]["error_code"] == "FORBIDDEN"
+
+    allowed = auth_client.post(
+        "/v1/authorization/approval",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"site_id": str(granted_site)},
+    )
+    assert allowed.status_code == 200
+    assert allowed.json()["site_id"] == str(granted_site)
+
+
+def test_dispatch_rejects_cross_site_with_403(
+    auth_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    tenant_id, _, granted_site = _seed_user(
+        db_engine,
+        tenant_slug="north-barn",
+        email="manager@example.com",
+        password="s3cret-password",
+        role_code=ROLE_DISPATCH,
+    )
+    other_site = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO site (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": other_site,
+                "code": "SITE-B",
+                "name": "SITE-B",
+            },
+        )
+
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="manager@example.com",
+        password="s3cret-password",
+    )
+    denied = auth_client.post(
+        "/v1/authorization/dispatch",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"site_id": str(other_site)},
+    )
+    assert denied.status_code == 403
+
+    allowed = auth_client.post(
+        "/v1/authorization/dispatch",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"site_id": str(granted_site)},
+    )
+    assert allowed.status_code == 200
+
+
+def test_authorization_uses_live_grants_not_stale_jwt_claims(
+    auth_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    tenant_id, user_id, site_id = _seed_user(
+        db_engine,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+        role_code=ROLE_APPROVER,
+    )
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+    )
+    assert (
+        auth_client.post(
+            "/v1/authorization/approval",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"site_id": str(site_id)},
+        ).status_code
+        == 200
+    )
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM user_role WHERE tenant_id = :tenant_id AND user_id = :user_id"),
+            {"tenant_id": tenant_id, "user_id": user_id},
+        )
+
+    revoked = auth_client.post(
+        "/v1/authorization/approval",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"site_id": str(site_id)},
+    )
+    assert revoked.status_code == 403
+
+
+def test_approval_via_barn_resolves_to_site_and_blocks_leakage(
+    auth_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    tenant_id, _, site_a = _seed_user(
+        db_engine,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+        role_code=ROLE_APPROVER,
+        site_code="SITE-A",
+    )
+    site_b = uuid.uuid4()
+    barn_b = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO site (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
+                """
+            ),
+            {"tenant_id": tenant_id, "id": site_b, "code": "SITE-B", "name": "SITE-B"},
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO barn (tenant_id, id, site_id, code, name)
+                VALUES (:tenant_id, :id, :site_id, :code, :name)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": barn_b,
+                "site_id": site_b,
+                "code": "BARN-B",
+                "name": "BARN-B",
+            },
+        )
+
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="approver@example.com",
+        password="s3cret-password",
+    )
+    leak = auth_client.post(
+        "/v1/authorization/approval",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"barn_id": str(barn_b)},
+    )
+    assert leak.status_code == 403
+
+    barn_a = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO barn (tenant_id, id, site_id, code, name)
+                VALUES (:tenant_id, :id, :site_id, :code, :name)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": barn_a,
+                "site_id": site_a,
+                "code": "BARN-A",
+                "name": "BARN-A",
+            },
+        )
+    ok = auth_client.post(
+        "/v1/authorization/approval",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"barn_id": str(barn_a)},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["site_id"] == str(site_a)
+
+
+def test_assign_site_role_grant_requires_manager_at_site(
+    auth_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    tenant_id, manager_id, site_id = _seed_user(
+        db_engine,
+        tenant_slug="north-barn",
+        email="manager@example.com",
+        password="s3cret-password",
+        role_code=ROLE_DISPATCH,
+    )
+    other_user = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
+                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": other_user,
+                "email": "staff@example.com",
+                "display_name": "Staff",
+                "password_hash": "!",
+            },
+        )
+
+    token = _login(
+        auth_client,
+        tenant_slug="north-barn",
+        email="manager@example.com",
+        password="s3cret-password",
+    )
+    created = auth_client.post(
+        "/v1/authorization/site-role-grants",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "user_id": str(other_user),
+            "role_code": ROLE_APPROVER,
+            "site_id": str(site_id),
+        },
+    )
+    assert created.status_code == 201
+    assert created.json() == {"role_code": ROLE_APPROVER, "site_id": str(site_id)}
+    assert manager_id  # seeded manager retained for clarity

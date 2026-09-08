@@ -74,11 +74,15 @@ Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite f
 
 ### Site-to-bin location hierarchy (FR-1.3)
 
-Physical locations are four tenant-owned tables chained by typed parents: `site → barn → pen → bin`. Each node uses PK `(tenant_id, id)`. Child rows reference parents with composite FKs that include `tenant_id`, so a barn/pen/bin cannot attach to a parent in another tenant. Codes are unique within their natural scope (`site` per tenant; `barn` per site; `pen` per barn; `bin` per pen). Bins may store optional capacity as a paired `capacity_quantity` + `capacity_uom` (both null, or both set with quantity > 0). Indexes on `(tenant_id, parent_id)` support hierarchy queries. Farm/site authorization scope remains FR-1.4; single-product-per-bin operation is DEC-6.
+Physical locations are four tenant-owned tables chained by typed parents: `site → barn → pen → bin`. Each node uses PK `(tenant_id, id)`. Child rows reference parents with composite FKs that include `tenant_id`, so a barn/pen/bin cannot attach to a parent in another tenant. Codes are unique within their natural scope (`site` per tenant; `barn` per site; `pen` per barn; `bin` per pen). Bins may store optional capacity as a paired `capacity_quantity` + `capacity_uom` (both null, or both set with quantity > 0). Indexes on `(tenant_id, parent_id)` support hierarchy queries. Farm/site authorization scope is FR-1.4 (site is the farm/site boundary); single-product-per-bin operation is DEC-6.
 
 ### Owned JWT authentication (FR-1.2)
 
-The API issues and validates its own signed JWTs (HS256) without an external IdP. Login is `tenant_slug` + email + password; `app_user.password_hash` stores an Argon2 hash. A valid bearer token injects an `AuthContext` with `tenant_id`, `user_id`, email, and tenant-scoped role codes. Invalid or expired tokens are rejected. Farm/site authorization scope is deferred to FR-1.4. The signing secret loads from `JWT_SECRET_KEY` and fails closed when missing or shorter than 32 characters.
+The API issues and validates its own signed JWTs (HS256) without an external IdP. Login is `tenant_slug` + email + password; `app_user.password_hash` stores an Argon2 hash. A valid bearer token injects an `AuthContext` with `tenant_id`, `user_id`, email, role codes, and site-scoped role grants. Invalid or expired tokens are rejected. The signing secret loads from `JWT_SECRET_KEY` and fails closed when missing or shorter than 32 characters.
+
+### Farm- and site-scoped roles (FR-1.4)
+
+Product language uses “farm/site”; the physical ownership node is `site` (no separate farm table). Every `user_role` assignment is `(tenant_id, user_id, role_id, site_id)` with a composite FK to `site`, so grants cannot cross tenants. Authorization for **approval** (`approver`) and **dispatch** (`inventory_manager`) reloads grants from the database (JWT site claims are not authoritative for authz), resolves barn/pen/bin upward to `site` when needed, and rejects cross-scope attempts with HTTP 403. `AuthContext.role_codes` is display-only. Site role grants can be assigned via the authorization API by a caller who already holds `inventory_manager` at that site. Missing or revoked grants fail closed.
 
 ## Non-Negotiable Invariants
 

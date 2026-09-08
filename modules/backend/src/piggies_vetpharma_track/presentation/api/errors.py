@@ -10,8 +10,10 @@ from pydantic import BaseModel, Field
 
 from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
+    AuthorizationError,
     InvalidCredentialsError,
     InvalidTokenError,
+    LocationScopeError,
     TokenExpiredError,
 )
 
@@ -44,7 +46,7 @@ def _error_response(
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    """Map domain authentication errors to HTTP responses."""
+    """Map domain authentication and authorization errors to HTTP responses."""
 
     @app.exception_handler(InvalidCredentialsError)
     async def handle_invalid_credentials(
@@ -64,3 +66,21 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AuthenticationError)
     async def handle_authentication(_request: Request, exc: AuthenticationError) -> JSONResponse:
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(LocationScopeError)
+    async def handle_location_scope(_request: Request, exc: LocationScopeError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(AuthorizationError)
+    async def handle_authorization(_request: Request, exc: AuthorizationError) -> JSONResponse:
+        return _error_response(
+            status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )

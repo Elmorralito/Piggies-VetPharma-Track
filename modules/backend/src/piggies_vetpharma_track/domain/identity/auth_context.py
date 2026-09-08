@@ -1,4 +1,4 @@
-"""Auth context and issued-token value objects for FR-1.2."""
+"""Auth context and issued-token value objects for FR-1.2 / FR-1.4."""
 
 from __future__ import annotations
 
@@ -7,16 +7,29 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
+class SiteRoleGrant:
+    """A role code authorized at one farm/site (physical ``site`` node)."""
+
+    role_code: str
+    site_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class AuthContext:
     """Caller identity injected after a signed JWT is validated.
 
-    Farm/site scope is deferred to FR-1.4; role codes are tenant-scoped only.
+    ``role_codes`` is display-only (distinct codes derived from grants). Never
+    authorize from ``role_codes`` alone — use live ``site_role_grants`` via
+    ``assert_has_role_at_site`` / approval / dispatch helpers (FR-1.4).
+    Application authorization handlers reload grants from persistence so JWT
+    claim staleness cannot widen access.
     """
 
     tenant_id: UUID
     user_id: UUID
     email: str
     role_codes: tuple[str, ...]
+    site_role_grants: tuple[SiteRoleGrant, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

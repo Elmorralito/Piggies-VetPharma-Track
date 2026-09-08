@@ -15,6 +15,7 @@ from piggies_vetpharma_track.presentation.api.deps import get_auth_context, get_
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AuthContextResponse,
     LoginRequest,
+    SiteRoleGrantResponse,
     TokenResponse,
 )
 
@@ -45,10 +46,14 @@ def issue_token(
 def read_me(
     context: Annotated[AuthContext, Depends(get_auth_context)],
 ) -> AuthContextResponse:
-    """Return the tenant, user, and role context embedded in a valid JWT."""
+    """Return the tenant, user, and display role context from a valid JWT."""
     return AuthContextResponse(
         tenant_id=context.tenant_id,
         user_id=context.user_id,
         email=context.email,
         role_codes=list(context.role_codes),
+        site_role_grants=[
+            SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id)
+            for grant in context.site_role_grants
+        ],
     )

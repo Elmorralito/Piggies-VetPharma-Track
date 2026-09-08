@@ -1,18 +1,40 @@
 """Identity and authentication domain types."""
 
-from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken
+from piggies_vetpharma_track.domain.identity.auth_context import (
+    AuthContext,
+    IssuedAccessToken,
+    SiteRoleGrant,
+)
+from piggies_vetpharma_track.domain.identity.authorization import (
+    assert_can_approve_at_site,
+    assert_can_dispatch_at_site,
+    assert_has_role_at_site,
+    has_role_at_site,
+)
 from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
+    AuthorizationError,
     InvalidCredentialsError,
     InvalidTokenError,
+    LocationScopeError,
     TokenExpiredError,
 )
+from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
 
 __all__ = [
     "AuthContext",
     "AuthenticationError",
+    "AuthorizationError",
     "InvalidCredentialsError",
     "InvalidTokenError",
     "IssuedAccessToken",
+    "LocationScopeError",
+    "ROLE_APPROVER",
+    "ROLE_DISPATCH",
+    "SiteRoleGrant",
     "TokenExpiredError",
+    "assert_can_approve_at_site",
+    "assert_can_dispatch_at_site",
+    "assert_has_role_at_site",
+    "has_role_at_site",
 ]

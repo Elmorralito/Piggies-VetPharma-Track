@@ -13,6 +13,9 @@ from piggies_vetpharma_track.infrastructure.persistence.session import (
 )
 from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
 from piggies_vetpharma_track.presentation.api.routers.auth import router as auth_router
+from piggies_vetpharma_track.presentation.api.routers.authorization import (
+    router as authorization_router,
+)
 
 
 def create_app(
@@ -40,4 +43,5 @@ def create_app(
 
     register_exception_handlers(app)
     app.include_router(auth_router)
+    app.include_router(authorization_router)
     return app
