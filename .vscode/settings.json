@@ -3,9 +3,7 @@
   "python.terminal.activateEnvironment": true,
   "python.venvPath": "./.venv",
   "python-envs.defaultEnvManager": "ms-python.python:venv",
-  "cursorpyright.analysis.extraPaths": [
-    "modules/backend/src"
-  ],
+  "cursorpyright.analysis.extraPaths": ["modules/backend/src"],
   "terminal.integrated.env.osx": {
     "VIRTUAL_ENV": "./.venv",
     "PATH": "./.venv/bin:${env:PATH}"

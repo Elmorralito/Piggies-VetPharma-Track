@@ -1,9 +1,11 @@
 # git-msg
 
 ## DESCRIPTION:
+
 Analyze the current staged changes (or the changes described by the user) and produce a properly formatted semantic commit message that is as verbose and detailed as possible.
 
 ## MODEL CONFIGURATION:
+
 - temperature: 0.2
 
 ## WORKFLOW:
@@ -23,6 +25,7 @@ Analyze the current staged changes (or the changes described by the user) and pr
 
 [optional footer(s)]
 ```
+
 - `<scope>` is optional
 - `<subject>` must be in **imperative mood, present tense** (`add`, not `adds`/`added`)
 - Separate the body from the subject with a blank line
@@ -41,17 +44,17 @@ BREAKING CHANGE: The /api/v1/users endpoint has been removed. Use /api/v2/users 
 
 ## Valid Types
 
-| Type       | When to use | Example |
-|------------|-------------|---------|
-| `feat`     | A new feature for the user | `feat(checkout): add promo code support` |
-| `fix`      | A bug fix for the user | `fix(auth): resolve token expiry edge case` |
-| `docs`     | Documentation only | `docs(readme): update installation instructions` |
-| `style`    | Formatting, whitespace — no logic change | `style: remove trailing whitespace` |
-| `refactor` | Refactor with no feature/fix | `refactor(api): rename getUserData to fetchUser` |
-| `perf`     | Performance improvements | `perf(db): add index to speed up user queries` |
-| `test`     | Tests only — no production change | `test(cart): add unit tests for discount logic` |
-| `chore`    | Build/dep/config — no production change | `chore: bump eslint to v9` |
-| `ci`       | CI configs/pipelines | `ci(deploy): update production release pipeline` |
+| Type       | When to use                              | Example                                          |
+| ---------- | ---------------------------------------- | ------------------------------------------------ |
+| `feat`     | A new feature for the user               | `feat(checkout): add promo code support`         |
+| `fix`      | A bug fix for the user                   | `fix(auth): resolve token expiry edge case`      |
+| `docs`     | Documentation only                       | `docs(readme): update installation instructions` |
+| `style`    | Formatting, whitespace — no logic change | `style: remove trailing whitespace`              |
+| `refactor` | Refactor with no feature/fix             | `refactor(api): rename getUserData to fetchUser` |
+| `perf`     | Performance improvements                 | `perf(db): add index to speed up user queries`   |
+| `test`     | Tests only — no production change        | `test(cart): add unit tests for discount logic`  |
+| `chore`    | Build/dep/config — no production change  | `chore: bump eslint to v9`                       |
+| `ci`       | CI configs/pipelines                     | `ci(deploy): update production release pipeline` |
 
 ## Instructions
 

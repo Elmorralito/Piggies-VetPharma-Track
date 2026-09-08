@@ -28,11 +28,11 @@ labels: ["bug"]
 
 ## Environment
 
-| Item | Value |
-| ---- | ----- |
-| Branch / commit | <!-- --> |
-| Runtime | `uv run` / CI |
-| DB | local Postgres / other (no credentials) |
+| Item            | Value                                   |
+| --------------- | --------------------------------------- |
+| Branch / commit | <!-- -->                                |
+| Runtime         | `uv run` / CI                           |
+| DB              | local Postgres / other (no credentials) |
 
 ## Logs / evidence
 

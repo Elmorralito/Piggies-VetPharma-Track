@@ -3,12 +3,15 @@
 Demo runner for the token‑manager skill.
 Usage: `python .agents/skills/token-manager/run_token_manager.py "User query" [--file PATH]`
 
-The script simply forwards the arguments to :func:`utils.token_manager.prepare_prompt` and streams the response via OpenAI’s client.
+The script simply forwards the arguments to :func:`utils.token_manager.prepare_prompt` and streams the response via
+OpenAI's client.
 """
+
 from __future__ import annotations
-import argparse, os
+
+import argparse
+import os
 from pathlib import Path
-from typing import Dict
 
 try:
     from openai import OpenAI  # type: ignore[import]
@@ -16,7 +19,7 @@ except Exception as exc:  # pragma: no cover
     raise RuntimeError("openai package required for demo script") from exc
 
 # Import from project utils (relative to workspace root)
-from utils.token_manager import prepare_prompt, count_tokens
+from utils.token_manager import count_tokens, prepare_prompt
 
 
 def main() -> None:
@@ -30,7 +33,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    payload: Dict[str, list[dict]] = prepare_prompt(args.user_msg, args.file)
+    payload: dict[str, list[dict]] = prepare_prompt(args.user_msg, args.file)
     token_estimate = sum(count_tokens(m["content"]) for m in payload["messages"])
     print(f"Prepared prompt – approx {token_estimate} tokens")
 

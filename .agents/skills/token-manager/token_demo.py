@@ -27,9 +27,9 @@ Example::
 from __future__ import annotations
 
 import argparse
-import pathlib
 import os
-from typing import Any, Dict
+import pathlib
+from typing import Any
 
 try:
     from openai import OpenAI  # type: ignore[import]
@@ -38,7 +38,7 @@ except ImportError as exc:  # pragma: no cover
         "The 'openai' package is required for token_demo.py. Install with `pip install openai`."
     ) from exc
 
-from utils.token_manager import prepare_prompt, count_tokens
+from utils.token_manager import count_tokens, prepare_prompt
 
 
 def main() -> None:
@@ -53,7 +53,7 @@ def main() -> None:
     args = parser.parse_args()
 
     # Prepare the message payload
-    payload: Dict[str, Any] = prepare_prompt(args.user_message, args.file)
+    payload: dict[str, Any] = prepare_prompt(args.user_message, args.file)
     total_tokens = sum(count_tokens(msg["content"]) for msg in payload["messages"])
     print(f"Prepared prompt with {total_tokens} tokens (approx.)")
 

@@ -12,10 +12,10 @@ This skill exposes a lightweight set of helpers that are already part of the pro
 
 ## Features
 
-* **Token counting** – `count_tokens(text)` returns the approximate number of tokens for any string using OpenAI’s tokenizer.
-* **Summarization** – `summarize_text(raw, max_words=400)` trims a long document to a fixed word limit. Replace this with a proper summarizer if needed.
-* **File chunking** – `chunk_file(path, target_tokens=2000)` splits an arbitrary file into chunks that each stay under the specified token budget. Handy for feeding large docs into a prompt without exceeding model limits.
-* **Prompt construction** – `prepare_prompt(user_msg, file_path=None)` builds the message list ready to pass to `client.chat.completions.create()`.
+- **Token counting** – `count_tokens(text)` returns the approximate number of tokens for any string using OpenAI’s tokenizer.
+- **Summarization** – `summarize_text(raw, max_words=400)` trims a long document to a fixed word limit. Replace this with a proper summarizer if needed.
+- **File chunking** – `chunk_file(path, target_tokens=2000)` splits an arbitrary file into chunks that each stay under the specified token budget. Handy for feeding large docs into a prompt without exceeding model limits.
+- **Prompt construction** – `prepare_prompt(user_msg, file_path=None)` builds the message list ready to pass to `client.chat.completions.create()`.
 
 ## Usage
 

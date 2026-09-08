@@ -21,10 +21,10 @@ Never paste secrets.
 
 ## Canonical documentation
 
-| Document | Role |
-| -------- | ---- |
-| `docs/context.md` | Ontology and invariants |
-| `docs/strategy.md` | Delivery order |
+| Document           | Role                    |
+| ------------------ | ----------------------- |
+| `docs/context.md`  | Ontology and invariants |
+| `docs/strategy.md` | Delivery order          |
 
 ## Prerequisites
 
