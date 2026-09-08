@@ -12,7 +12,7 @@ from piggies_vetpharma_track.application.use_cases.issue_access_token import (
     IssueAccessTokenHandler,
 )
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
-from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken, SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import InvalidCredentialsError, InvalidTokenError
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
@@ -52,12 +52,14 @@ def test_issue_access_token_succeeds_for_valid_credentials() -> None:
     password_hash = hasher.hash("correct-horse-battery")
     tenant_id = uuid4()
     user_id = uuid4()
+    site_id = uuid4()
     record = AuthenticatedUserRecord(
         tenant_id=tenant_id,
         user_id=user_id,
         email="manager@example.com",
         password_hash=password_hash,
         role_codes=("inventory_manager",),
+        site_role_grants=(SiteRoleGrant(role_code="inventory_manager", site_id=site_id),),
         is_tenant_active=True,
     )
     handler = IssueAccessTokenHandler(
@@ -78,6 +80,7 @@ def test_issue_access_token_succeeds_for_valid_credentials() -> None:
     assert issued.context.tenant_id == tenant_id
     assert issued.context.user_id == user_id
     assert issued.context.role_codes == ("inventory_manager",)
+    assert issued.context.site_role_grants == (SiteRoleGrant(role_code="inventory_manager", site_id=site_id),)
 
 
 @pytest.mark.parametrize(
@@ -104,6 +107,7 @@ def test_issue_access_token_rejects_bad_credentials_uniformly(
         email="manager@example.com",
         password_hash=password_hash,
         role_codes=("inventory_manager",),
+        site_role_grants=(SiteRoleGrant(role_code="inventory_manager", site_id=uuid4()),),
         is_tenant_active=record != "inactive",
     )
     users = _FakeUsers(None if record == "missing" else base)
@@ -123,11 +127,13 @@ def test_resolve_auth_context_rejects_missing_token() -> None:
 
 def test_resolve_auth_context_returns_claims() -> None:
     tokens = _token_service()
+    site_id = uuid4()
     context = AuthContext(
         tenant_id=uuid4(),
         user_id=uuid4(),
         email="a@example.com",
         role_codes=("approver",),
+        site_role_grants=(SiteRoleGrant(role_code="approver", site_id=site_id),),
     )
     issued = tokens.issue(context)
     handler = ResolveAuthContextHandler(tokens=tokens)

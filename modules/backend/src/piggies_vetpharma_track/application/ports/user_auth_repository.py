@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
+
 
 @dataclass(frozen=True, slots=True)
 class AuthenticatedUserRecord:
@@ -16,6 +18,7 @@ class AuthenticatedUserRecord:
     email: str
     password_hash: str
     role_codes: tuple[str, ...]
+    site_role_grants: tuple[SiteRoleGrant, ...]
     is_tenant_active: bool
 
 

@@ -1,4 +1,4 @@
-"""Tenant-owned identity tables with composite ownership keys (FR-1.1)."""
+"""Tenant-owned identity tables with composite ownership keys (FR-1.1 / FR-1.4)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,23 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKeyConstraint, Index, String, UniqueConstraint, Uuid, column, func, text
+from sqlalchemy import (
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    String,
+    UniqueConstraint,
+    Uuid,
+    column,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -44,12 +55,12 @@ class AppUser(TimestampMixin, Base):
     tenant: Mapped[Tenant] = relationship(back_populates="users")
     role_assignments: Mapped[list[UserRole]] = relationship(
         back_populates="user",
-        overlaps="role,user_assignments",
+        overlaps="role,user_assignments,site",
     )
 
 
 class Role(TimestampMixin, Base):
-    """Tenant-scoped role code. Farm/site scope is deferred to FR-1.4."""
+    """Tenant-scoped role code. Assignments carry site scope (FR-1.4)."""
 
     __tablename__ = "role"
     __table_args__ = (
@@ -69,16 +80,16 @@ class Role(TimestampMixin, Base):
     tenant: Mapped[Tenant] = relationship(back_populates="roles")
     user_assignments: Mapped[list[UserRole]] = relationship(
         back_populates="role",
-        overlaps="role_assignments,user",
+        overlaps="role_assignments,user,site",
     )
 
 
 class UserRole(Base):
-    """Assignment of a role to a user within the same tenant.
+    """Assignment of a role to a user at a specific site within the same tenant.
 
-    Composite FKs embed tenant_id so a user in tenant A cannot be linked to a
-    role that exists only under tenant B. A direct FK to tenant is unnecessary:
-    both composite edges already require a matching tenant_id.
+    Farm/site authorization (FR-1.4) treats the physical ``site`` node as the
+    farm/site scope boundary. Composite FKs embed tenant_id so a user in tenant A
+    cannot be linked to a role or site that exists only under tenant B.
     """
 
     __tablename__ = "user_role"
@@ -91,11 +102,17 @@ class UserRole(Base):
             ["tenant_id", "role_id"],
             ["role.tenant_id", "role.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "site_id"],
+            ["site.tenant_id", "site.id"],
+        ),
+        Index("ix_user_role_tenant_id_site_id", "tenant_id", "site_id"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     role_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     assigned_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -104,9 +121,10 @@ class UserRole(Base):
 
     user: Mapped[AppUser] = relationship(
         back_populates="role_assignments",
-        overlaps="role,user_assignments",
+        overlaps="role,user_assignments,site",
     )
     role: Mapped[Role] = relationship(
         back_populates="user_assignments",
-        overlaps="role_assignments,user",
+        overlaps="role_assignments,user,site",
     )
+    site: Mapped[Site] = relationship(overlaps="role_assignments,user,role,user_assignments")

@@ -8,13 +8,18 @@ from uuid import UUID
 
 import jwt
 
-from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken
+from piggies_vetpharma_track.domain.identity.auth_context import (
+    AuthContext,
+    IssuedAccessToken,
+    SiteRoleGrant,
+)
 from piggies_vetpharma_track.domain.identity.errors import InvalidTokenError, TokenExpiredError
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 
 _CLAIM_TENANT = "tid"
 _CLAIM_EMAIL = "email"
 _CLAIM_ROLES = "roles"
+_CLAIM_SITE_ROLES = "site_roles"
 
 
 class JwtAccessTokenService:
@@ -36,6 +41,9 @@ class JwtAccessTokenService:
             _CLAIM_TENANT: str(context.tenant_id),
             _CLAIM_EMAIL: context.email,
             _CLAIM_ROLES: list(context.role_codes),
+            _CLAIM_SITE_ROLES: [
+                {"role": grant.role_code, "site_id": str(grant.site_id)} for grant in context.site_role_grants
+            ],
             "iat": now,
             "exp": expires_at,
             "iss": self._issuer,
@@ -77,9 +85,35 @@ class JwtAccessTokenService:
         if not isinstance(roles_raw, list) or not all(isinstance(code, str) for code in roles_raw):
             raise InvalidTokenError("Token role claims are invalid")
 
+        site_role_grants = _parse_site_role_grants(payload.get(_CLAIM_SITE_ROLES, []))
+
         return AuthContext(
             tenant_id=tenant_id,
             user_id=user_id,
             email=email,
             role_codes=tuple(roles_raw),
+            site_role_grants=site_role_grants,
         )
+
+
+def _parse_site_role_grants(raw: object) -> tuple[SiteRoleGrant, ...]:
+    """Parse ``site_roles`` claims; missing/empty means no site grants (fail closed)."""
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise InvalidTokenError("Token site role claims are invalid")
+
+    grants: list[SiteRoleGrant] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise InvalidTokenError("Token site role claims are invalid")
+        role_code = item.get("role")
+        site_raw = item.get("site_id")
+        if not isinstance(role_code, str) or not role_code:
+            raise InvalidTokenError("Token site role claims are invalid")
+        try:
+            site_id = UUID(str(site_raw))
+        except (TypeError, ValueError) as exc:
+            raise InvalidTokenError("Token site role claims are invalid") from exc
+        grants.append(SiteRoleGrant(role_code=role_code, site_id=site_id))
+    return tuple(grants)

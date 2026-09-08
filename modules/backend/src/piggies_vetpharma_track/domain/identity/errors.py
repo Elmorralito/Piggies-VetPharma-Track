@@ -1,6 +1,8 @@
-"""Authentication domain errors (framework-agnostic)."""
+"""Authentication and authorization domain errors (framework-agnostic)."""
 
 from __future__ import annotations
+
+from typing import Any
 
 
 class AuthenticationError(Exception):
@@ -37,4 +39,36 @@ class TokenExpiredError(AuthenticationError):
     error_code = "TOKEN_EXPIRED"
 
     def __init__(self, message: str = "Access token has expired") -> None:
+        super().__init__(message)
+
+
+class AuthorizationError(Exception):
+    """Caller is authenticated but not permitted for the requested scope."""
+
+    error_code: str = "FORBIDDEN"
+
+    def __init__(
+        self,
+        message: str = "Forbidden",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+
+class LocationScopeError(Exception):
+    """Location reference is missing, ambiguous, or not found in the tenant."""
+
+    error_code: str = "LOCATION_SCOPE_INVALID"
+
+    def __init__(
+        self,
+        message: str = "Location scope is invalid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
         super().__init__(message)

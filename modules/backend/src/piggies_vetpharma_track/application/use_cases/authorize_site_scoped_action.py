@@ -1,0 +1,89 @@
+"""Authorize approval and dispatch using live site-scoped grants (FR-1.4)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from uuid import UUID
+
+from piggies_vetpharma_track.application.ports.location_site_resolver import (
+    LocationScopeRef,
+    LocationSiteResolver,
+)
+from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.authorization import (
+    assert_can_approve_at_site,
+    assert_can_dispatch_at_site,
+    assert_has_role_at_site,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizeLocationRoleCommand:
+    """Authorize a role at a location that resolves to a farm/site."""
+
+    role_code: str
+    location: LocationScopeRef
+
+
+@dataclass(frozen=True, slots=True)
+class AuthorizeSiteActionCommand:
+    """Authorize approval or dispatch against a location scope."""
+
+    location: LocationScopeRef
+
+
+class AuthorizeSiteScopedActionHandler:
+    """Reload grants from persistence, resolve location → site, then assert.
+
+    JWT ``site_roles`` claims are ignored for the decision so revoked grants
+    fail closed immediately.
+    """
+
+    def __init__(
+        self,
+        *,
+        grants: SiteRoleGrantRepository,
+        locations: LocationSiteResolver,
+    ) -> None:
+        self._grants = grants
+        self._locations = locations
+
+    def assert_role(self, context: AuthContext, command: AuthorizeLocationRoleCommand) -> UUID:
+        """Assert ``role_code`` at the resolved site; return that ``site_id``."""
+        site_id = self._locations.resolve_site_id(
+            tenant_id=context.tenant_id,
+            location=command.location,
+        )
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_has_role_at_site(live_grants, role_code=command.role_code, site_id=site_id)
+        return site_id
+
+    def assert_approval(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
+        """Reject cross-scope approval with AuthorizationError (→ HTTP 403)."""
+        site_id = self._locations.resolve_site_id(
+            tenant_id=context.tenant_id,
+            location=command.location,
+        )
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_can_approve_at_site(live_grants, site_id=site_id)
+        return site_id
+
+    def assert_dispatch(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
+        """Reject cross-scope dispatch with AuthorizationError (→ HTTP 403)."""
+        site_id = self._locations.resolve_site_id(
+            tenant_id=context.tenant_id,
+            location=command.location,
+        )
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_can_dispatch_at_site(live_grants, site_id=site_id)
+        return site_id

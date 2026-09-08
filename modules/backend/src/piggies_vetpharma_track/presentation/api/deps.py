@@ -9,12 +9,22 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import AssignSiteRoleGrantHandler
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteScopedActionHandler,
+)
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    SqlAlchemyLocationSiteResolver,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
+    SqlAlchemySiteRoleGrantRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
 )
@@ -83,6 +93,25 @@ def get_auth_context(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
     handler: Annotated[ResolveAuthContextHandler, Depends(get_resolve_auth_context_handler)],
 ) -> AuthContext:
-    """Validate Authorization: Bearer and inject tenant/user/role context."""
+    """Validate Authorization: Bearer and inject tenant/user identity from JWT."""
     token = credentials.credentials if credentials is not None else None
     return handler.handle(token)
+
+
+def get_authorize_site_scoped_action_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> AuthorizeSiteScopedActionHandler:
+    """Compose live-grant authorization with location → site resolution."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    return AuthorizeSiteScopedActionHandler(
+        grants=grants,
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+
+
+def get_assign_site_role_grant_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> AssignSiteRoleGrantHandler:
+    """Compose admin site-role assignment (caller must hold inventory_manager)."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    return AssignSiteRoleGrantHandler(grants=grants, writer=grants)

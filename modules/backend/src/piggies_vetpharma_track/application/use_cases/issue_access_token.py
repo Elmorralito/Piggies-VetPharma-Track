@@ -54,5 +54,6 @@ class IssueAccessTokenHandler:
             user_id=record.user_id,
             email=record.email,
             role_codes=record.role_codes,
+            site_role_grants=record.site_role_grants,
         )
         return self._tokens.issue(context)

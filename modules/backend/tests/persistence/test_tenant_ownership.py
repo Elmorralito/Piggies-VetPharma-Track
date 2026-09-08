@@ -77,6 +77,27 @@ def _insert_role(
     return role_id
 
 
+def _insert_site(
+    engine: Engine,
+    *,
+    tenant_id: uuid.UUID,
+    code: str = "SITE-A",
+    name: str = "Site A",
+) -> uuid.UUID:
+    site_id = uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO site (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
+                """
+            ),
+            {"tenant_id": tenant_id, "id": site_id, "code": code, "name": name},
+        )
+    return site_id
+
+
 def test_tenant_owned_tables_require_non_null_tenant_id(db_engine: Engine) -> None:
     inspector = inspect(db_engine)
     for table_name in ("app_user", "role", "user_role"):
@@ -122,17 +143,23 @@ def test_cross_tenant_user_role_fk_is_rejected(db_engine: Engine) -> None:
     tenant_b = _insert_tenant(db_engine, name="Farm B", slug="farm-b")
     user_a = _insert_user(db_engine, tenant_id=tenant_a, email="a@example.com")
     role_b = _insert_role(db_engine, tenant_id=tenant_b, code="approver")
+    site_a = _insert_site(db_engine, tenant_id=tenant_a, code="SITE-A")
 
     with pytest.raises(IntegrityError), db_engine.begin() as conn:
         # Same tenant_id as the user, but role_id belongs to another tenant.
         conn.execute(
             text(
                 """
-                INSERT INTO user_role (tenant_id, user_id, role_id)
-                VALUES (:tenant_id, :user_id, :role_id)
+                INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                VALUES (:tenant_id, :user_id, :role_id, :site_id)
                 """
             ),
-            {"tenant_id": tenant_a, "user_id": user_a, "role_id": role_b},
+            {
+                "tenant_id": tenant_a,
+                "user_id": user_a,
+                "role_id": role_b,
+                "site_id": site_a,
+            },
         )
 
 
@@ -141,17 +168,23 @@ def test_user_role_rejects_mismatched_user_tenant(db_engine: Engine) -> None:
     tenant_b = _insert_tenant(db_engine, name="Farm B", slug="farm-b")
     user_a = _insert_user(db_engine, tenant_id=tenant_a, email="a@example.com")
     role_b = _insert_role(db_engine, tenant_id=tenant_b, code="barn_staff")
+    site_b = _insert_site(db_engine, tenant_id=tenant_b, code="SITE-B")
 
     with pytest.raises(IntegrityError), db_engine.begin() as conn:
         # tenant_id matches the role, but user_id belongs to another tenant.
         conn.execute(
             text(
                 """
-                INSERT INTO user_role (tenant_id, user_id, role_id)
-                VALUES (:tenant_id, :user_id, :role_id)
+                INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                VALUES (:tenant_id, :user_id, :role_id, :site_id)
                 """
             ),
-            {"tenant_id": tenant_b, "user_id": user_a, "role_id": role_b},
+            {
+                "tenant_id": tenant_b,
+                "user_id": user_a,
+                "role_id": role_b,
+                "site_id": site_b,
+            },
         )
 
 
@@ -179,10 +212,14 @@ def test_null_tenant_id_insert_is_rejected(db_engine: Engine, table_name: str) -
         ),
         "user_role": (
             """
-            INSERT INTO user_role (tenant_id, user_id, role_id)
-            VALUES (NULL, :user_id, :role_id)
+            INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+            VALUES (NULL, :user_id, :role_id, :site_id)
             """,
-            {"user_id": uuid.uuid4(), "role_id": uuid.uuid4()},
+            {
+                "user_id": uuid.uuid4(),
+                "role_id": uuid.uuid4(),
+                "site_id": uuid.uuid4(),
+            },
         ),
     }
     sql, params = statements[table_name]
@@ -194,16 +231,22 @@ def test_same_tenant_user_role_succeeds(db_engine: Engine) -> None:
     tenant_id = _insert_tenant(db_engine, name="Farm A", slug="farm-a")
     user_id = _insert_user(db_engine, tenant_id=tenant_id, email="a@example.com")
     role_id = _insert_role(db_engine, tenant_id=tenant_id, code="barn_staff")
+    site_id = _insert_site(db_engine, tenant_id=tenant_id)
 
     with db_engine.begin() as conn:
         conn.execute(
             text(
                 """
-                INSERT INTO user_role (tenant_id, user_id, role_id)
-                VALUES (:tenant_id, :user_id, :role_id)
+                INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                VALUES (:tenant_id, :user_id, :role_id, :site_id)
                 """
             ),
-            {"tenant_id": tenant_id, "user_id": user_id, "role_id": role_id},
+            {
+                "tenant_id": tenant_id,
+                "user_id": user_id,
+                "role_id": role_id,
+                "site_id": site_id,
+            },
         )
 
 

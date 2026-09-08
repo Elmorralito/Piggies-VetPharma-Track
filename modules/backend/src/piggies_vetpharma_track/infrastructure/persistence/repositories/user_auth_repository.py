@@ -6,12 +6,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from piggies_vetpharma_track.application.ports.user_auth_repository import AuthenticatedUserRecord
+from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
 class SqlAlchemyUserAuthRepository:
-    """Look up a tenant-scoped user and role codes for login."""
+    """Look up a tenant-scoped user, role codes, and site grants for login."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -22,7 +23,7 @@ class SqlAlchemyUserAuthRepository:
         tenant_slug: str,
         email: str,
     ) -> AuthenticatedUserRecord | None:
-        """Match tenant slug + case-insensitive email; include role codes."""
+        """Match tenant slug + case-insensitive email; include site-scoped roles."""
         statement = (
             select(AppUser, Tenant.is_active)
             .join(Tenant, Tenant.id == AppUser.tenant_id)
@@ -39,14 +40,22 @@ class SqlAlchemyUserAuthRepository:
             return None
 
         user, is_tenant_active = row
-        role_codes = tuple(
-            sorted({assignment.role.code for assignment in user.role_assignments}),
+        grants = tuple(
+            sorted(
+                (
+                    SiteRoleGrant(role_code=assignment.role.code, site_id=assignment.site_id)
+                    for assignment in user.role_assignments
+                ),
+                key=lambda grant: (grant.role_code, str(grant.site_id)),
+            ),
         )
+        role_codes = tuple(sorted({grant.role_code for grant in grants}))
         return AuthenticatedUserRecord(
             tenant_id=user.tenant_id,
             user_id=user.id,
             email=user.email,
             password_hash=user.password_hash,
             role_codes=role_codes,
+            site_role_grants=grants,
             is_tenant_active=bool(is_tenant_active),
         )
