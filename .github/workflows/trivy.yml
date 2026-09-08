@@ -1,25 +1,9 @@
 ---
+# Temporarily disabled: GitHub Code Scanning / Action permissions unavailable on this plan.
+# Re-enable pull_request / push / schedule triggers when Code Scanning is available.
 name: Trivy Security Scan
 
 on:
-  pull_request:
-    paths:
-      - "pyproject.toml"
-      - "uv.lock"
-      - "modules/backend/**"
-      - ".trivyignore"
-      - ".github/workflows/trivy.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "pyproject.toml"
-      - "uv.lock"
-      - "modules/backend/**"
-      - ".trivyignore"
-      - ".github/workflows/trivy.yml"
-  schedule:
-    - cron: "0 7 * * 1"
   workflow_dispatch:
 
 concurrency:

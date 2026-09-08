@@ -1,15 +1,19 @@
 {
-  "python.defaultInterpreterPath": "./.venv/bin/python",
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
   "python.terminal.activateEnvironment": true,
-  "python.venvPath": "./.venv",
+  "python.venvPath": "${workspaceFolder}",
+  "python.venvFolders": [".venv"],
   "python-envs.defaultEnvManager": "ms-python.python:venv",
-  "cursorpyright.analysis.extraPaths": ["modules/backend/src"],
+  "python.analysis.extraPaths": ["${workspaceFolder}/modules/backend/src"],
+  "cursorpyright.analysis.extraPaths": [
+    "${workspaceFolder}/modules/backend/src"
+  ],
   "terminal.integrated.env.osx": {
-    "VIRTUAL_ENV": "./.venv",
-    "PATH": "./.venv/bin:${env:PATH}"
+    "VIRTUAL_ENV": "${workspaceFolder}/.venv",
+    "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}"
   },
   "terminal.integrated.env.linux": {
-    "VIRTUAL_ENV": "./.venv",
-    "PATH": "./.venv/bin:${env:PATH}"
+    "VIRTUAL_ENV": "${workspaceFolder}/.venv",
+    "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}"
   }
 }

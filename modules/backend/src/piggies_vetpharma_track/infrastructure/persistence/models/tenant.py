@@ -1,0 +1,32 @@
+"""Root tenant entity — top-level data-isolation boundary."""
+
+from __future__ import annotations
+
+import uuid
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Boolean, String, Uuid, text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role
+
+
+class Tenant(TimestampMixin, Base):
+    """Organization that owns all downstream tenant-scoped rows."""
+
+    __tablename__ = "tenant"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
+    roles: Mapped[list[Role]] = relationship(back_populates="tenant")

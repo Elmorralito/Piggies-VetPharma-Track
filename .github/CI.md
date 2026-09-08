@@ -16,14 +16,16 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Workflow              | File                     | When                                              | Purpose                              |
 | --------------------- | ------------------------ | ------------------------------------------------- | ------------------------------------ |
 | Code Quality Control  | `quality-control.yml`    | PR + push `main` (skips `docs/**`); Mon 07:00 UTC | pre-commit, pytest+coverage, Codecov |
-| Secret Scan           | `gitleaks.yml`           | All PRs; push `main`; Mon 05:00 UTC               | Full-history secrets                 |
+| Secret Scan           | `gitleaks.yml`           | **Disabled** (manual `workflow_dispatch` only)    | Full-history secrets                 |
 | Supply Chain Check    | `supply-chain-check.yml` | Deps/workflow paths; Mon 08:00 UTC                | `uv lock --check` + `pip-audit`      |
-| CodeQL Python         | `codeql.yml`             | `modules/backend/**` / lockfile; Mon 06:00 UTC    | Python SAST                          |
-| Trivy Security Scan   | `trivy.yml`              | Manifest/`modules/backend` paths; Mon 07:00 UTC   | Filesystem CVE + misconfig SARIF     |
+| CodeQL Python         | `codeql.yml`             | **Disabled** (manual `workflow_dispatch` only)    | Python SAST                          |
+| Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)    | Filesystem CVE + misconfig SARIF     |
 | Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                        | ShellCheck security codes + Semgrep  |
 | Branch sync with main | `branch-sync.yml`        | All PRs                                           | Fail if head is behind `origin/main` |
 
-**Not skippable via label:** Gitleaks, CodeQL, Trivy, Bash Security, Supply Chain, Branch sync.
+Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
+
+**Not skippable via label:** Bash Security, Supply Chain, Branch sync.
 
 **Skippable:** `skip-quality` on a PR skips Code Quality Control.
 

@@ -58,6 +58,7 @@ jobs:
       - name: Run lint and format checks (pre-commit)
         uses: pre-commit/action@v3.0.1
         env:
+          # Local-only hooks that need Cursor/MCP secrets or interactive context.
           SKIP: mcp-config-validate
 
       - name: Run pytest with coverage
