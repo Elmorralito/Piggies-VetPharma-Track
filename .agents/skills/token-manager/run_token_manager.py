@@ -18,7 +18,6 @@ try:
 except Exception as exc:  # pragma: no cover
     raise RuntimeError("openai package required for demo script") from exc
 
-# Import from project utils (relative to workspace root)
 from utils.token_manager import count_tokens, prepare_prompt
 
 
