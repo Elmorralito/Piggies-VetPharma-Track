@@ -44,5 +44,5 @@ def migrated_engine(postgres_url: str) -> Iterator[Engine]:
 def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
     """Truncate tenant-owned tables between tests while keeping the schema."""
     with migrated_engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE user_role, role, app_user, tenant CASCADE"))
+        conn.execute(text("TRUNCATE TABLE bin, pen, barn, site, user_role, role, app_user, tenant CASCADE"))
     yield migrated_engine
