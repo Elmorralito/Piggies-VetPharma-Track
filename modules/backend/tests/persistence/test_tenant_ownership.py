@@ -34,14 +34,15 @@ def _insert_user(
     tenant_id: uuid.UUID,
     email: str,
     display_name: str = "User",
+    password_hash: str = "!",
 ) -> uuid.UUID:
     user_id = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name)
-                VALUES (:tenant_id, :id, :email, :display_name)
+                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
+                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
                 """
             ),
             {
@@ -49,6 +50,7 @@ def _insert_user(
                 "id": user_id,
                 "email": email,
                 "display_name": display_name,
+                "password_hash": password_hash,
             },
         )
     return user_id
@@ -158,13 +160,14 @@ def test_null_tenant_id_insert_is_rejected(db_engine: Engine, table_name: str) -
     statements = {
         "app_user": (
             """
-            INSERT INTO app_user (tenant_id, id, email, display_name)
-            VALUES (NULL, :id, :email, :display_name)
+            INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
+            VALUES (NULL, :id, :email, :display_name, :password_hash)
             """,
             {
                 "id": uuid.uuid4(),
                 "email": "null-tenant@example.com",
                 "display_name": "Broken",
+                "password_hash": "!",
             },
         ),
         "role": (

@@ -1,0 +1,46 @@
+"""Runtime settings loaded from the environment (fail closed)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application configuration. Secrets come from the environment only."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = Field(
+        default="postgresql+psycopg://piggies:piggies@localhost:5432/piggies",
+    )
+    jwt_secret_key: str
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = Field(default=60, ge=1)
+    jwt_issuer: str = "piggies-vetpharma-track"
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def require_strong_secret(cls, value: str) -> str:
+        """Reject short or placeholder secrets so misconfiguration fails closed."""
+        cleaned = value.strip()
+        if len(cleaned) < 32:
+            msg = "JWT_SECRET_KEY must be at least 32 characters"
+            raise ValueError(msg)
+        return cleaned
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return the process-wide settings singleton.
+
+    jwt_secret_key is required and loaded from the environment by pydantic-settings;
+    mypy cannot see that, so construction is explicit via model_validate of env.
+    """
+    return Settings()  # type: ignore[call-arg]

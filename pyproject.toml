@@ -167,16 +167,15 @@ ignore-magic = true
 ignore-property-decorators = false
 ignore-nested-functions = true
 
-# Keep in sync with pyrightconfig.json — Cursor/basedpyright must use the uv .venv
-# (not a bare pyenv interpreter that lacks project dependencies like SQLAlchemy).
+# Interpreter: pyenv 3.14.5 (no project .venv). Keep in sync with pyrightconfig.json.
 [tool.pyright]
-venvPath = "."
-venv = ".venv"
+venvPath = "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions"
+venv = "3.14.5"
 pythonVersion = "3.14"
 extraPaths = ["modules/backend/src"]
 
 [tool.basedpyright]
-venvPath = "."
-venv = ".venv"
+venvPath = "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions"
+venv = "3.14.5"
 pythonVersion = "3.14"
 extraPaths = ["modules/backend/src"]
