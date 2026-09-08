@@ -1,0 +1,129 @@
+# VetPharma Track — Physical ERD (M1 in progress)
+
+Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
+
+Covered revisions: `0001`–`0005` (FR-1.1 … FR-1.4, FR-2.1).
+
+```mermaid
+erDiagram
+    tenant ||--o{ app_user : owns
+    tenant ||--o{ role : owns
+    tenant ||--o{ site : owns
+    tenant ||--o{ inventory_item : owns
+
+    app_user ||--o{ user_role : granted
+    role ||--o{ user_role : assigned
+    site ||--o{ user_role : scopes
+
+    site ||--o{ barn : contains
+    barn ||--o{ pen : contains
+    pen ||--o{ bin : contains
+
+    inventory_item ||--o| feed_ingredient : extends
+    inventory_item ||--o| medical_product : extends
+
+    tenant {
+        uuid id PK
+        string name
+        string slug UK
+        boolean is_active
+        timestamptz created_at
+    }
+
+    app_user {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string email
+        string password_hash
+        boolean is_active
+        timestamptz created_at
+    }
+
+    role {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string code
+        string name
+        timestamptz created_at
+    }
+
+    user_role {
+        uuid tenant_id PK_FK
+        uuid user_id PK_FK
+        uuid role_id PK_FK
+        uuid site_id PK_FK
+        timestamptz created_at
+    }
+
+    site {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string code
+        string name
+        boolean is_active
+        timestamptz created_at
+    }
+
+    barn {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid site_id FK
+        string code
+        string name
+        boolean is_active
+        timestamptz created_at
+    }
+
+    pen {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid barn_id FK
+        string code
+        string name
+        boolean is_active
+        timestamptz created_at
+    }
+
+    bin {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid pen_id FK
+        string code
+        string name
+        numeric capacity_quantity
+        string capacity_uom
+        boolean is_active
+        timestamptz created_at
+    }
+
+    inventory_item {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string code
+        string name
+        string item_class
+        string base_uom
+        boolean is_active
+        timestamptz created_at
+    }
+
+    feed_ingredient {
+        uuid tenant_id PK_FK
+        uuid id PK_FK
+        string item_class
+        timestamptz created_at
+    }
+
+    medical_product {
+        uuid tenant_id PK_FK
+        uuid id PK_FK
+        string item_class
+        timestamptz created_at
+    }
+```
+
+## Notes
+
+- Tenant-owned tables use composite PK `(tenant_id, id)` and composite FKs that include `tenant_id` (FR-1.1).
+- Location chain is `site → barn → pen → bin` (FR-1.3). Farm/site authorization attaches at `site` via `user_role.site_id` (FR-1.4).
+- Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. Regulated medical columns are FR-2.2.

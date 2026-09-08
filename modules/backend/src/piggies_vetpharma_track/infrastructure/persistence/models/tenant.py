@@ -11,6 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
 
@@ -32,3 +33,4 @@ class Tenant(TimestampMixin, Base):
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")
     sites: Mapped[list[Site]] = relationship(back_populates="tenant")
+    inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="tenant")

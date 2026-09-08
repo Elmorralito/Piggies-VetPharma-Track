@@ -84,6 +84,10 @@ The API issues and validates its own signed JWTs (HS256) without an external IdP
 
 Product language uses “farm/site”; the physical ownership node is `site` (no separate farm table). Every `user_role` assignment is `(tenant_id, user_id, role_id, site_id)` with a composite FK to `site`, so grants cannot cross tenants. Authorization for **approval** (`approver`) and **dispatch** (`inventory_manager`) reloads grants from the database (JWT site claims are not authoritative for authz), resolves barn/pen/bin upward to `site` when needed, and rejects cross-scope attempts with HTTP 403. `AuthContext.role_codes` is display-only. Site role grants can be assigned via the authorization API by a caller who already holds `inventory_manager` at that site. Missing or revoked grants fail closed.
 
+### Inventory items and subtype extensions (FR-2.1)
+
+`inventory_item` is the canonical product master (earlier drafts: `input_product`). Each row is tenant-owned with PK `(tenant_id, id)`, scoped unique `code`, required `base_uom`, and `item_class` in `{feed_ingredient, medical_product, supply}`. `item_class` is immutable after create (database trigger); reclassification is deactivate the old row and create a new item. `feed_ingredient` and `medical_product` are 1:1 subtype tables that share `(tenant_id, id)` and pin class via a composite FK on `(tenant_id, id, item_class)`, so a subtype cannot attach to the wrong class or another tenant. Feed/medical masters **must** have their subtype row at commit (deferred constraint triggers); deleting a subtype while the parent remains is rejected. Supply items have no subtype row. Regulated medical attributes are FR-2.2; soft-deactivate list defaults are FR-2.4.
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.
@@ -110,5 +114,6 @@ Product language uses “farm/site”; the physical ownership node is `site` (no
 - Planned milestones: **M1 — Data model** and **M2 — Application / backend layer**
 - Requirement-to-issue manifest: [github-backlog.md](github-backlog.md)
 - Delivery approach: [strategy.md](strategy.md)
+- Physical ERD (M1 in progress): [erd.md](erd.md)
 
 The source design is the attached 139-page Monica chat export. When drafts conflict, this ontology follows its later standalone consolidated specification and implementation requirements.
