@@ -1,12 +1,14 @@
 {
-  "venvPath": ".",
-  "venv": ".venv",
+  "venvPath": "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions",
+  "venv": "3.14.5",
   "pythonVersion": "3.14",
+  "pythonPath": "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions/3.14.5/bin/python",
   "extraPaths": ["modules/backend/src"],
   "executionEnvironments": [
     {
       "root": ".",
       "pythonVersion": "3.14",
+      "python": "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions/3.14.5/bin/python",
       "extraPaths": ["modules/backend/src"]
     }
   ]

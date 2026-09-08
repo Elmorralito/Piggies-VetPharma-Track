@@ -1,0 +1,66 @@
+"""Standard API error envelope and exception handlers."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from piggies_vetpharma_track.domain.identity.errors import (
+    AuthenticationError,
+    InvalidCredentialsError,
+    InvalidTokenError,
+    TokenExpiredError,
+)
+
+
+class ErrorBody(BaseModel):
+    """Stable error shape used across the API boundary."""
+
+    error_code: str
+    message: str
+    details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ErrorResponse(BaseModel):
+    """Top-level error response wrapper."""
+
+    error: ErrorBody
+
+
+def _error_response(
+    *,
+    status_code: int,
+    error_code: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+) -> JSONResponse:
+    payload = ErrorResponse(
+        error=ErrorBody(error_code=error_code, message=message, details=details or {}),
+    )
+    return JSONResponse(status_code=status_code, content=payload.model_dump())
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Map domain authentication errors to HTTP responses."""
+
+    @app.exception_handler(InvalidCredentialsError)
+    async def handle_invalid_credentials(
+        _request: Request,
+        exc: InvalidCredentialsError,
+    ) -> JSONResponse:
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(TokenExpiredError)
+    async def handle_token_expired(_request: Request, exc: TokenExpiredError) -> JSONResponse:
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(InvalidTokenError)
+    async def handle_invalid_token(_request: Request, exc: InvalidTokenError) -> JSONResponse:
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(AuthenticationError)
+    async def handle_authentication(_request: Request, exc: AuthenticationError) -> JSONResponse:
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)

@@ -1,0 +1,43 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.persistence.session import (
+    build_session_factory,
+    build_sync_engine,
+)
+from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
+from piggies_vetpharma_track.presentation.api.routers.auth import router as auth_router
+
+
+def create_app(
+    *,
+    settings: Settings | None = None,
+    engine: Engine | None = None,
+    session_factory: sessionmaker[Session] | None = None,
+) -> FastAPI:
+    """Build the API app with owned JWT authentication wired in.
+
+    Tests may inject settings, engine, and session_factory to avoid process env.
+    """
+    resolved_settings = settings or get_settings()
+    resolved_engine = engine or build_sync_engine(resolved_settings)
+    resolved_factory = session_factory or build_session_factory(resolved_engine)
+
+    app = FastAPI(
+        title="Piggies VetPharma Track",
+        version="0.1.0",
+        description="Multi-tenant veterinary and farm-supply inventory API",
+    )
+    app.state.settings = resolved_settings
+    app.state.engine = resolved_engine
+    app.state.session_factory = resolved_factory
+
+    register_exception_handlers(app)
+    app.include_router(auth_router)
+    return app

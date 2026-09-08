@@ -29,6 +29,13 @@ cd modules/backend
 DATABASE_URL=postgresql+psycopg://… uv run alembic upgrade head
 ```
 
+Copy [`.env.example`](../../.env.example) for local secrets (`JWT_SECRET_KEY` must be ≥32 characters).
+
+Auth endpoints (FR-1.2):
+
+- `POST /v1/auth/token` — issue a signed JWT from tenant slug + email + password
+- `GET /v1/auth/me` — return tenant/user/role context from a valid `Authorization: Bearer` token
+
 Install this package alone:
 
 ```bash

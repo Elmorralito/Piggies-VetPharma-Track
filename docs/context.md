@@ -72,6 +72,10 @@ Not in the initial scope:
 
 Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite foreign keys that include `tenant_id` on every ownership edge. Cross-tenant references fail at the database; `tenant_id` is non-null. Uniqueness that would otherwise be global (for example role code) is scoped by `tenant_id`. Email uniqueness within a tenant is case-insensitive (`lower(email)`). Constraint names follow a shared SQLAlchemy naming convention so Alembic migrations stay aligned with the ORM. Row-level security is a separate control (NFR-4.1).
 
+### Owned JWT authentication (FR-1.2)
+
+The API issues and validates its own signed JWTs (HS256) without an external IdP. Login is `tenant_slug` + email + password; `app_user.password_hash` stores an Argon2 hash. A valid bearer token injects an `AuthContext` with `tenant_id`, `user_id`, email, and tenant-scoped role codes. Invalid or expired tokens are rejected. Farm/site authorization scope is deferred to FR-1.4. The signing secret loads from `JWT_SECRET_KEY` and fails closed when missing or shorter than 32 characters.
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.

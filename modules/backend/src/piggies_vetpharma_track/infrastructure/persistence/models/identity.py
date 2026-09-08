@@ -38,9 +38,14 @@ class AppUser(TimestampMixin, Base):
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Argon2 hash for owned credential login (FR-1.2); never store plaintext.
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
     tenant: Mapped[Tenant] = relationship(back_populates="users")
-    role_assignments: Mapped[list[UserRole]] = relationship(back_populates="user")
+    role_assignments: Mapped[list[UserRole]] = relationship(
+        back_populates="user",
+        overlaps="role,user_assignments",
+    )
 
 
 class Role(TimestampMixin, Base):
@@ -62,7 +67,10 @@ class Role(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
 
     tenant: Mapped[Tenant] = relationship(back_populates="roles")
-    user_assignments: Mapped[list[UserRole]] = relationship(back_populates="role")
+    user_assignments: Mapped[list[UserRole]] = relationship(
+        back_populates="role",
+        overlaps="role_assignments,user",
+    )
 
 
 class UserRole(Base):
@@ -94,5 +102,11 @@ class UserRole(Base):
         nullable=False,
     )
 
-    user: Mapped[AppUser] = relationship(back_populates="role_assignments")
-    role: Mapped[Role] = relationship(back_populates="user_assignments")
+    user: Mapped[AppUser] = relationship(
+        back_populates="role_assignments",
+        overlaps="role,user_assignments",
+    )
+    role: Mapped[Role] = relationship(
+        back_populates="user_assignments",
+        overlaps="role_assignments,user",
+    )
