@@ -1,0 +1,146 @@
+"""Tenant-owned site → barn → pen → bin hierarchy (FR-1.3).
+
+Parent/child edges use composite FKs that include tenant_id so a child cannot
+reference a parent owned by another tenant. Capacity metadata lives on bin;
+quantity and UoM are both null or both set, with a positive quantity when set.
+"""
+
+from __future__ import annotations
+
+import uuid
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+
+class Site(TimestampMixin, Base):
+    """Top-level physical site within a tenant."""
+
+    __tablename__ = "site"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        UniqueConstraint("tenant_id", "code"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    tenant: Mapped[Tenant] = relationship(back_populates="sites")
+    barns: Mapped[list[Barn]] = relationship(back_populates="site")
+
+
+class Barn(TimestampMixin, Base):
+    """Building under a site."""
+
+    __tablename__ = "barn"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "site_id"],
+            ["site.tenant_id", "site.id"],
+        ),
+        UniqueConstraint("tenant_id", "site_id", "code"),
+        Index("ix_barn_tenant_id_site_id", "tenant_id", "site_id"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    site: Mapped[Site] = relationship(back_populates="barns")
+    pens: Mapped[list[Pen]] = relationship(back_populates="barn")
+
+
+class Pen(TimestampMixin, Base):
+    """Animal-group area under a barn."""
+
+    __tablename__ = "pen"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "barn_id"],
+            ["barn.tenant_id", "barn.id"],
+        ),
+        UniqueConstraint("tenant_id", "barn_id", "code"),
+        Index("ix_pen_tenant_id_barn_id", "tenant_id", "barn_id"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    barn_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    barn: Mapped[Barn] = relationship(back_populates="pens")
+    bins: Mapped[list[Bin]] = relationship(back_populates="pen")
+
+
+class Bin(TimestampMixin, Base):
+    """Storage bin under a pen; optional capacity quantity + UoM."""
+
+    __tablename__ = "bin"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "pen_id"],
+            ["pen.tenant_id", "pen.id"],
+        ),
+        UniqueConstraint("tenant_id", "pen_id", "code"),
+        Index("ix_bin_tenant_id_pen_id", "tenant_id", "pen_id"),
+        CheckConstraint(
+            "("
+            "  (capacity_quantity IS NULL AND capacity_uom IS NULL)"
+            "  OR (capacity_quantity IS NOT NULL AND capacity_uom IS NOT NULL"
+            "      AND capacity_quantity > 0)"
+            ")",
+            name="capacity_pair",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    pen_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    capacity_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    capacity_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    pen: Mapped[Pen] = relationship(back_populates="bins")
