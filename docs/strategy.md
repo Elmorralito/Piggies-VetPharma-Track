@@ -8,7 +8,7 @@ Deliver a standalone inventory backend whose database prevents silent stock corr
 
 ### M1 — Data model
 
-Defines the conceptual and physical PostgreSQL model, relationships, constraints, audit fields, indexes, tenant isolation, append-only permissions, and reversible Alembic migrations. It includes an ERD and migration tests but no application services.
+Defines the conceptual and physical PostgreSQL model, relationships, constraints, audit fields, indexes, tenant isolation, append-only permissions, and reversible Alembic migrations. It includes an ERD ([`docs/erd.md`](erd.md)) and migration tests but no application services.
 
 Suggested order:
 
