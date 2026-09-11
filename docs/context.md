@@ -74,6 +74,7 @@ Not in the initial scope:
 - **`supplier`:** tenant-owned external party that sells inventory items.
 - **`purchase_order`:** supplier order destined for a site; header receiving status is derived, not stored.
 - **`purchase_order_line`:** priced ordered line (`item`, `qty_ordered`, `unit_cost`, `currency`) with optional cancellation.
+- **`purchase_order_line_receipt`:** one partial or repeated receipt fact against a PO line; `qty_received` is the sum of receipt quantities.
 
 ### Physical tenant ownership (FR-1.1)
 
@@ -118,6 +119,14 @@ Items are never hard-deleted: a `BEFORE DELETE` trigger on `inventory_item` reje
 ### Supplier purchase orders and lines (FR-3.1)
 
 Procurement opens lot traceability. `supplier` is a tenant-owned party with scoped unique `code` and soft-active flag. `purchase_order` is tenant-owned with composite FKs to `supplier` and destination `site` (farm/site boundary; bin-level receiving is FR-3.2), tenant-unique `po_number`, and optional `confirmed_at` (null = draft lifecycle). **No writable header `status` column** — DRAFT/CONFIRMED/PARTIALLY_RECEIVED/FULLY_RECEIVED are derived from `confirmed_at` plus line receipt facts (FR-3.3). `purchase_order_line` stores `line_number` (unique per PO), `item_id` → `inventory_item`, `qty_ordered` > 0, `qty_uom`, `unit_cost` ≥ 0, ISO-4217 `currency` (exactly three uppercase letters), and optional `cancelled_at` for explicit line cancellation. Composite FKs include `tenant_id` so supplier, site, and item references cannot cross tenants.
+
+### Partial and repeated PO-line receipts (FR-3.3)
+
+Agricultural POs routinely short-ship, so receiving is modeled as append-only receipt facts—not a boolean or rewritten `qty_received` column on the line. `purchase_order_line_receipt` is tenant-owned with PK `(tenant_id, id)`, composite FK to `purchase_order_line`, optional `inventory_lot_id` when FR-3.2 receive ran, `quantity` > 0, `qty_uom`, actual `unit_cost` ≥ 0 and ISO-4217 `currency` captured at receipt time, and `received_at`. Line `qty_received` is `SUM(receipt.quantity)`; line receiving status is derived as UNRECEIVED / PARTIALLY_RECEIVED / FULLY_RECEIVED (or CANCELLED when `cancelled_at` is set). Header status uses `confirmed_at` plus open-line progress: DRAFT → CONFIRMED → PARTIALLY_RECEIVED → FULLY_RECEIVED. Cancelled lines are ignored for header progress. **Over-receipt is never silently clamped** — totals may exceed `qty_ordered` and are detectable via domain helpers; block-vs-exception policy is DEC-4 (issue #61).
+
+### Receive into lots and ledger (FR-3.2)
+
+Receiving is the seam where external goods become barn inventory. `ReceivePurchaseOrderLineHandler` runs in one Unit of Work and atomically creates: (1) `inventory_lot` at a `bin` under the PO destination site (`lot_code`, optional `expiry_date`, `received_at`, PO-line traceability); (2) `purchase_order_line_receipt` with **actual** `unit_cost`/`currency` (not silently copied from the PO line) and `inventory_lot_id`; (3) a positive signed `input_transaction` (`movement_type = receipt`) linked to the lot and receipt. Medical items (`item_class = medical_product`) require `expiry_date`. Injected failure after lot insert rolls back lot, receipt, and ledger. Lots and bins have **no** writable balance columns — on-hand is `SUM(input_transaction.quantity)` (FR-4.1). `input_transaction` is append-only (UPDATE/DELETE triggers; FR-4.3 foundation).
 
 ## Non-Negotiable Invariants
 

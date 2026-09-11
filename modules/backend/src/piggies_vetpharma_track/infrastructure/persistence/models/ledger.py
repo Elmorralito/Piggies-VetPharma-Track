@@ -1,0 +1,153 @@
+"""Append-only signed inventory ledger (FR-4.1 / FR-4.3 / FR-3.2).
+
+No writable balance columns exist anywhere — stock is the sum of signed
+``quantity`` values. Application UPDATE/DELETE is rejected by triggers.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    Uuid,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from piggies_vetpharma_track.domain.ledger import MOVEMENT_TYPES
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
+    from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
+    from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+    from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+        PurchaseOrderLineReceipt,
+    )
+    from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+_MOVEMENT_TYPE_CSV = ", ".join(f"'{value}'" for value in sorted(MOVEMENT_TYPES))
+
+
+class InputTransaction(TimestampMixin, Base):
+    """One immutable signed stock movement."""
+
+    __tablename__ = "input_transaction"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "item_id"],
+            ["inventory_item.tenant_id", "inventory_item.id"],
+            name="fk_input_txn_item_tenant_id_item_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "bin_id"],
+            ["bin.tenant_id", "bin.id"],
+            name="fk_input_txn_bin_tenant_id_bin_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_input_txn_lot_tenant_id_lot_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_order_line_receipt_id"],
+            [
+                "purchase_order_line_receipt.tenant_id",
+                "purchase_order_line_receipt.id",
+            ],
+            name="fk_input_txn_po_receipt_tenant_id_receipt_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_input_txn_actor_tenant_id_user_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "corrects_transaction_id"],
+            ["input_transaction.tenant_id", "input_transaction.id"],
+            name="fk_input_txn_corrects_tenant_id_txn_id",
+        ),
+        CheckConstraint(
+            f"movement_type IN ({_MOVEMENT_TYPE_CSV})",
+            name="movement_type_known",
+        ),
+        CheckConstraint(
+            "("
+            "  (movement_type IN ('receipt', 'transfer_in') AND quantity > 0)"
+            "  OR (movement_type IN ('consumption', 'waste', 'transfer_out')"
+            "      AND quantity < 0)"
+            "  OR (movement_type = 'adjustment' AND quantity <> 0)"
+            ")",
+            name="signed_quantity_by_type",
+        ),
+        CheckConstraint(
+            "char_length(trim(quantity_uom)) > 0",
+            name="quantity_uom_nonempty",
+        ),
+        CheckConstraint(
+            "("
+            "  movement_type <> 'receipt'"
+            "  OR ("
+            "    lot_id IS NOT NULL"
+            "    AND unit_cost IS NOT NULL AND unit_cost >= 0"
+            "    AND currency IS NOT NULL"
+            "    AND char_length(currency) = 3 AND currency = upper(currency)"
+            "    AND purchase_order_line_receipt_id IS NOT NULL"
+            "  )"
+            ")",
+            name="receipt_requires_lot_cost_receipt",
+        ),
+        Index("ix_input_txn_tenant_id_item_id_bin_id", "tenant_id", "item_id", "bin_id"),
+        Index("ix_input_txn_tenant_id_lot_id", "tenant_id", "lot_id"),
+        Index("ix_input_txn_tenant_id_occurred_at", "tenant_id", "occurred_at"),
+        Index(
+            "ix_input_txn_tenant_id_po_line_receipt_id",
+            "tenant_id",
+            "purchase_order_line_receipt_id",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    bin_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    lot_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    movement_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purchase_order_line_receipt_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    corrects_transaction_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+
+    tenant: Mapped[Tenant] = relationship(back_populates="input_transactions")
+    inventory_item: Mapped[InventoryItem] = relationship(back_populates="input_transactions")
+    bin: Mapped[Bin] = relationship(back_populates="input_transactions")
+    inventory_lot: Mapped[InventoryLot | None] = relationship(back_populates="transactions")
+    purchase_order_line_receipt: Mapped[PurchaseOrderLineReceipt | None] = relationship(
+        back_populates="input_transaction",
+    )
+    actor: Mapped[AppUser | None] = relationship(back_populates="input_transactions")

@@ -13,10 +13,13 @@ from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import 
     RationLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
+    PurchaseOrderLineReceipt,
     Supplier,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
@@ -28,11 +31,14 @@ __all__ = [
     "Bin",
     "FeedBatch",
     "FeedIngredient",
+    "InputTransaction",
     "InventoryItem",
+    "InventoryLot",
     "MedicalProduct",
     "Pen",
     "PurchaseOrder",
     "PurchaseOrderLine",
+    "PurchaseOrderLineReceipt",
     "Ration",
     "RationLine",
     "Role",

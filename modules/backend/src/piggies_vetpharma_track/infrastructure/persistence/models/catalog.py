@@ -51,6 +51,8 @@ from piggies_vetpharma_track.infrastructure.persistence.base import Base, Timest
 
 if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import RationLine
+    from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+    from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrderLine,
     )
@@ -108,6 +110,10 @@ class InventoryItem(TimestampMixin, Base):
         overlaps="tenant,uom_conversions",
     )
     purchase_order_lines: Mapped[list[PurchaseOrderLine]] = relationship(
+        back_populates="inventory_item",
+    )
+    inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="inventory_item")
+    input_transactions: Mapped[list[InputTransaction]] = relationship(
         back_populates="inventory_item",
     )
 

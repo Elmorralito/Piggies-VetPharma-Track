@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0011` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1).
+Covered revisions: `0001`–`0013` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 lot/ledger foundation / FR-4.1–4.3 receipt path).
 
 ```mermaid
 erDiagram
@@ -36,6 +36,17 @@ erDiagram
     site ||--o{ purchase_order : receives
     purchase_order ||--o{ purchase_order_line : contains
     inventory_item ||--o{ purchase_order_line : ordered
+    purchase_order_line ||--o{ purchase_order_line_receipt : receives
+    purchase_order_line ||--o{ inventory_lot : traces
+    bin ||--o{ inventory_lot : stores
+    inventory_item ||--o{ inventory_lot : batched
+    inventory_lot ||--o{ purchase_order_line_receipt : linked
+    inventory_lot ||--o{ input_transaction : moved
+    bin ||--o{ input_transaction : located
+    inventory_item ||--o{ input_transaction : moved
+    purchase_order_line_receipt ||--o| input_transaction : posts
+    tenant ||--o{ inventory_lot : owns
+    tenant ||--o{ input_transaction : owns
 
     tenant {
         uuid id PK
@@ -211,6 +222,49 @@ erDiagram
         timestamptz cancelled_at
         timestamptz created_at
     }
+
+    purchase_order_line_receipt {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid purchase_order_line_id FK
+        uuid inventory_lot_id FK
+        numeric quantity
+        string qty_uom
+        numeric unit_cost
+        string currency
+        timestamptz received_at
+        timestamptz created_at
+    }
+
+    inventory_lot {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid item_id FK
+        uuid bin_id FK
+        uuid purchase_order_line_id FK
+        string lot_code
+        date expiry_date
+        timestamptz received_at
+        timestamptz created_at
+    }
+
+    input_transaction {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid item_id FK
+        uuid bin_id FK
+        uuid lot_id FK
+        string movement_type
+        numeric quantity
+        string quantity_uom
+        numeric unit_cost
+        string currency
+        timestamptz occurred_at
+        uuid purchase_order_line_receipt_id FK
+        uuid actor_user_id FK
+        uuid corrects_transaction_id FK
+        timestamptz created_at
+    }
 ```
 
 ## Notes
@@ -221,4 +275,6 @@ erDiagram
 - Soft-deactivate (FR-2.4): hard DELETE of `inventory_item` is rejected; retire with `is_active = false`. Active-list queries default to active rows in the catalog repository; deactivated rows remain readable by id for audit.
 - UoM: `uom_conversion` is directional; `item_id` null = universal factor, non-null = item override that wins for the same pair (FR-2.3). No silent inverse. Factor snapshots on ledger movements are FR-4.x.
 - Feed mill (FR-2.5–2.6): `ration` versions and `ration_line` percentages are immutable; lines FK to `feed_ingredient`; deferred triggers require inclusion totals of 100 per version. `feed_batch` retains ration version, mill `lot_code`, produced quantity, and `produced_at`, and is immutable. **Mill ≠ barn:** `feed_batch` has no bin/location FK and no balance column; barn stock appears only via later ledger receipt/transfer (invariant 13).
-- Procurement (FR-3.1): `supplier` + `purchase_order` + `purchase_order_line`. PO destination is `site` (auth boundary); bin receipt/lots are FR-3.2. **No writable PO `status`** — header status is derived from `confirmed_at` and receipt facts (FR-3.3). Lines carry ordered qty, UoM, unit cost, ISO currency, and optional `cancelled_at`.
+- Procurement (FR-3.1): `supplier` + `purchase_order` + `purchase_order_line`. PO destination is `site` (auth boundary). **No writable PO `status`** — header status is derived from `confirmed_at` and receipt facts (FR-3.3). Lines carry ordered qty, UoM, unit cost, ISO currency, and optional `cancelled_at`.
+- Partial receipts (FR-3.3): `purchase_order_line_receipt` stores each receipt fact (`quantity`, UoM, actual cost/currency, `received_at`, optional `inventory_lot_id`). Line `qty_received` and line/PO statuses are derived; no `qty_received` or status columns on the line/header. Schema does not clamp totals to `qty_ordered` (DEC-4).
+- Lots + ledger receive (FR-3.2 / FR-4.1 foundation): `inventory_lot` has **no** balance column; `input_transaction` is the signed append-only ledger (`receipt` / `consumption` / `waste` / `transfer_in` / `transfer_out` / `adjustment`). Receive atomically writes lot + receipt fact + positive receipt transaction. Medical lots require `expiry_date`. UPDATE/DELETE on `input_transaction` are blocked by triggers (FR-4.3 foundation; DB-role INSERT-only hardening can follow).
