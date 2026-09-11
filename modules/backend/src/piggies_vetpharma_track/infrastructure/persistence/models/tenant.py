@@ -15,7 +15,7 @@ if TYPE_CHECKING:
         InventoryItem,
         UomConversion,
     )
-    from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import Ration
+    from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import FeedBatch, Ration
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
 
@@ -43,3 +43,4 @@ class Tenant(TimestampMixin, Base):
         overlaps="inventory_item,uom_conversions",
     )
     rations: Mapped[list[Ration]] = relationship(back_populates="tenant")
+    feed_batches: Mapped[list[FeedBatch]] = relationship(back_populates="tenant")

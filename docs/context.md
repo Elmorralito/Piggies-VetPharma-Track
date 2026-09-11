@@ -60,6 +60,7 @@ Not in the initial scope:
 - **`uom_conversion`:** directional from→to unit factor; `item_id` null = universal, non-null = item override (item wins).
 - **`ration`:** immutable mill recipe version (`name` + `version` + `target_stage`).
 - **`ration_line`:** ingredient inclusion percentage for one ration version; references `feed_ingredient`.
+- **`feed_batch`:** immutable mill production fact (`ration` version + mill `lot_code` + produced quantity + `produced_at`). Not barn inventory.
 - **`inventory_lot`:** a traceable physical batch created at receipt; it has no stored balance.
 - **`input_transaction`:** immutable, signed ledger entry for one stock movement.
 - **Stock on hand:** sum of ledger quantities for an item and location, optionally as of a time.
@@ -106,6 +107,10 @@ Items are never hard-deleted: a `BEFORE DELETE` trigger on `inventory_item` reje
 ### Feed rations and versioned ingredient lines (FR-2.5)
 
 `ration` is a tenant-owned mill recipe version with PK `(tenant_id, id)`, unique `(tenant_id, name, version)`, required `target_stage`, and `version >= 1`. Versions are immutable after insert (`BEFORE UPDATE` trigger): recipe changes create a new version row. `ration_line` stores directional inclusion percentages (`pct_inclusion`) for that version; lines are likewise immutable and reference `feed_ingredient` via composite FK `(tenant_id, item_id)`—canonical catalog identity, not barn stock balances. One ingredient may appear once per version. At commit, deferred constraint triggers require `SUM(pct_inclusion) = 100` for every ration (the approved total). Empty versions and under/over totals fail closed. Mill batches that consume a version arrive with FR-2.6; mill production remains distinct from barn inventory (invariant 13).
+
+### Trace mill batches into barn inventory (FR-2.6)
+
+`feed_batch` records what the mill manufactured: composite PK `(tenant_id, id)`, required `ration_id` (composite FK to an immutable ration version), tenant-unique `lot_code` (mill lot identity), `quantity` > 0 with `quantity_uom`, and `produced_at`. Production facts are immutable after insert (`BEFORE UPDATE` trigger). The table has **no** barn `bin`/`location` FK and **no** writable balance column — inventoring a batch into a bin is a later ledger receipt/transfer (FR-4.x / FR-5.x) that may reference the batch without treating mill production as on-hand stock (invariant 13). Indexes on `(tenant_id, ration_id)` and `(tenant_id, produced_at)` support version and time lookups.
 
 ## Non-Negotiable Invariants
 

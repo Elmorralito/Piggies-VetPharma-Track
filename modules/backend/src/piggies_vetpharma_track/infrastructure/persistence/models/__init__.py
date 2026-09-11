@@ -7,7 +7,11 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     UomConversion,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import Ration, RationLine
+from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import (
+    FeedBatch,
+    Ration,
+    RationLine,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
@@ -17,6 +21,7 @@ __all__ = [
     "Barn",
     "Base",
     "Bin",
+    "FeedBatch",
     "FeedIngredient",
     "InventoryItem",
     "MedicalProduct",
