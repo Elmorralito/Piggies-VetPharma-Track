@@ -24,6 +24,7 @@ from piggies_vetpharma_track.domain.catalog import (
     ITEM_CLASS_FEED_INGREDIENT,
     ITEM_CLASS_MEDICAL_PRODUCT,
     ITEM_CLASS_SUPPLY,
+    STORAGE_CONDITION_AMBIENT,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models import Base
 from support.alembic_config import make_alembic_config, psycopg_url
@@ -161,14 +162,23 @@ def _insert_medical_item(
         conn.execute(
             text(
                 """
-                INSERT INTO medical_product (tenant_id, id, item_class)
-                VALUES (:tenant_id, :id, :item_class)
+                INSERT INTO medical_product (
+                    tenant_id, id, item_class,
+                    requires_vfd, withdrawal_days, storage_condition
+                )
+                VALUES (
+                    :tenant_id, :id, :item_class,
+                    :requires_vfd, :withdrawal_days, :storage_condition
+                )
                 """
             ),
             {
                 "tenant_id": tenant_id,
                 "id": item_id,
                 "item_class": ITEM_CLASS_MEDICAL_PRODUCT,
+                "requires_vfd": False,
+                "withdrawal_days": 0,
+                "storage_condition": STORAGE_CONDITION_AMBIENT,
             },
         )
     return item_id
@@ -356,14 +366,21 @@ def test_medical_subtype_rejects_mismatched_item_class(db_engine: Engine) -> Non
         conn.execute(
             text(
                 """
-                INSERT INTO medical_product (tenant_id, id, item_class)
-                VALUES (:tenant_id, :id, :item_class)
+                INSERT INTO medical_product (
+                    tenant_id, id, item_class,
+                    requires_vfd, withdrawal_days, storage_condition
+                )
+                VALUES (
+                    :tenant_id, :id, :item_class,
+                    false, 0, :storage_condition
+                )
                 """
             ),
             {
                 "tenant_id": tenant_id,
                 "id": feed_id,
                 "item_class": ITEM_CLASS_MEDICAL_PRODUCT,
+                "storage_condition": STORAGE_CONDITION_AMBIENT,
             },
         )
 
@@ -507,10 +524,17 @@ def test_null_tenant_id_insert_is_rejected(db_engine: Engine, table_name: str) -
         ),
         "medical_product": (
             """
-            INSERT INTO medical_product (tenant_id, id, item_class)
-            VALUES (NULL, :id, :item_class)
+            INSERT INTO medical_product (
+                tenant_id, id, item_class,
+                requires_vfd, withdrawal_days, storage_condition
+            )
+            VALUES (NULL, :id, :item_class, false, 0, :storage_condition)
             """,
-            {"id": uuid.uuid4(), "item_class": ITEM_CLASS_MEDICAL_PRODUCT},
+            {
+                "id": uuid.uuid4(),
+                "item_class": ITEM_CLASS_MEDICAL_PRODUCT,
+                "storage_condition": STORAGE_CONDITION_AMBIENT,
+            },
         ),
     }
     sql, params = statements[table_name]
