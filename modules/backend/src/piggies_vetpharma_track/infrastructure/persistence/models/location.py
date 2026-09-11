@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -51,6 +52,7 @@ class Site(TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="sites")
     barns: Mapped[list[Barn]] = relationship(back_populates="site")
+    purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="destination_site")
 
 
 class Barn(TimestampMixin, Base):

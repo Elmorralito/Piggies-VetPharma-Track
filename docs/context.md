@@ -71,6 +71,9 @@ Not in the initial scope:
 - **Replenishment request:** system-generated request that cannot dispatch without explicit approval.
 - **Location:** an owned hierarchy of `site → barn → pen → bin`.
 - **Tenant:** top-level data-isolation boundary.
+- **`supplier`:** tenant-owned external party that sells inventory items.
+- **`purchase_order`:** supplier order destined for a site; header receiving status is derived, not stored.
+- **`purchase_order_line`:** priced ordered line (`item`, `qty_ordered`, `unit_cost`, `currency`) with optional cancellation.
 
 ### Physical tenant ownership (FR-1.1)
 
@@ -111,6 +114,10 @@ Items are never hard-deleted: a `BEFORE DELETE` trigger on `inventory_item` reje
 ### Trace mill batches into barn inventory (FR-2.6)
 
 `feed_batch` records what the mill manufactured: composite PK `(tenant_id, id)`, required `ration_id` (composite FK to an immutable ration version), tenant-unique `lot_code` (mill lot identity), `quantity` > 0 with `quantity_uom`, and `produced_at`. Production facts are immutable after insert (`BEFORE UPDATE` trigger). The table has **no** barn `bin`/`location` FK and **no** writable balance column — inventoring a batch into a bin is a later ledger receipt/transfer (FR-4.x / FR-5.x) that may reference the batch without treating mill production as on-hand stock (invariant 13). Indexes on `(tenant_id, ration_id)` and `(tenant_id, produced_at)` support version and time lookups.
+
+### Supplier purchase orders and lines (FR-3.1)
+
+Procurement opens lot traceability. `supplier` is a tenant-owned party with scoped unique `code` and soft-active flag. `purchase_order` is tenant-owned with composite FKs to `supplier` and destination `site` (farm/site boundary; bin-level receiving is FR-3.2), tenant-unique `po_number`, and optional `confirmed_at` (null = draft lifecycle). **No writable header `status` column** — DRAFT/CONFIRMED/PARTIALLY_RECEIVED/FULLY_RECEIVED are derived from `confirmed_at` plus line receipt facts (FR-3.3). `purchase_order_line` stores `line_number` (unique per PO), `item_id` → `inventory_item`, `qty_ordered` > 0, `qty_uom`, `unit_cost` ≥ 0, ISO-4217 `currency` (exactly three uppercase letters), and optional `cancelled_at` for explicit line cancellation. Composite FKs include `tenant_id` so supplier, site, and item references cannot cross tenants.
 
 ## Non-Negotiable Invariants
 
