@@ -144,6 +144,10 @@ Stock on hand is exclusively `SUM(input_transaction.quantity)` for a tenant/item
 
 `ScanLotsNearingExpiryHandler` selects lots with **positive derived on-hand** whose `expiry_date` falls in `[as_of, as_of + within_days]`, inserts into `lot_expiry_alert` with unique `(tenant_id, lot_id, within_days)` and composite FKs to lot/item/bin, and records outcome rows in `scheduled_job_run`. Failures roll back alert writes then commit a `failed` job-run row with `error_message`. Worker entrypoint: `infrastructure.workers.lot_expiry_scan.run_lot_expiry_scan_for_tenant` / `run_lot_expiry_scan_all_tenants`. Alerts are the deduplicated event store until the transactional outbox (FR-9.2) lands.
 
+### Paired stock transfers (FR-5.1 / FR-5.2 / FR-5.3)
+
+`stock_transfer` is the transfer aggregate with status machine `initiated → completed | cancelled`. Initiated and cancelled transfers have **no** ledger legs. Completing a transfer in one Unit of Work inserts exactly two append-only legs (`transfer_out` at the source bin, `transfer_in` at the destination) for the same item, lot, and quantity magnitude, then sets both leg FKs and `completed_at`. Database CHECKs reject completed+unpaired headers; a deferred trigger verifies leg types, bins, lot, and opposite signed quantities. V1 moves an **entire lot** (quantity must equal source on-hand) and relocates `inventory_lot.bin_id` to the destination so FEFO/consume keep resolving the lot. Cancel is allowed only from `initiated` (no ledger writes). Complete/cancel are **status-idempotent on `transfer_id`** (replay returns the same completed/cancelled snapshot; concurrent completes share one leg pair via `FOR UPDATE`). HTTP `Idempotency-Key` (FR-9.1) is not required yet. Illegal transitions raise `TRANSFER_STATE_CONFLICT` (HTTP 409). Fault injection after the outbound leg rolls back to zero new legs and leaves status `initiated`.
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.

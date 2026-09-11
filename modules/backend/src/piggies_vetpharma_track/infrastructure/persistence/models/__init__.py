@@ -27,6 +27,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     Supplier,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 __all__ = [
     "AppUser",
@@ -49,6 +50,7 @@ __all__ = [
     "Role",
     "ScheduledJobRun",
     "Site",
+    "StockTransfer",
     "Supplier",
     "Tenant",
     "UomConversion",

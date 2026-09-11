@@ -57,6 +57,7 @@ if TYPE_CHECKING:
         PurchaseOrderLine,
     )
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+    from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 _ITEM_CLASS_CHECK = (
     f"item_class IN ('{ITEM_CLASS_FEED_INGREDIENT}', '{ITEM_CLASS_MEDICAL_PRODUCT}', '{ITEM_CLASS_SUPPLY}')"
@@ -116,6 +117,7 @@ class InventoryItem(TimestampMixin, Base):
     input_transactions: Mapped[list[InputTransaction]] = relationship(
         back_populates="inventory_item",
     )
+    stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="inventory_item")
 
 
 class FeedIngredient(TimestampMixin, Base):

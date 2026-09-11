@@ -13,6 +13,13 @@ from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.cancel_stock_transfer import CancelStockTransferHandler
+from piggies_vetpharma_track.application.use_cases.complete_stock_transfer import (
+    CompleteStockTransferHandler,
+)
+from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer import (
+    InitiateStockTransferHandler,
+)
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
@@ -30,9 +37,13 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
     InMemoryQueryLatencyRecorder,
     SqlAlchemyStockQuery,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
+    SqlAlchemyStockTransferWriter,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
 )
+from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -132,4 +143,34 @@ def get_query_stock_handler(
     return QueryStockHandler(
         stock=SqlAlchemyStockQuery(session),
         latency=_latency_recorder,
+    )
+
+
+def get_initiate_stock_transfer_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> InitiateStockTransferHandler:
+    """Compose initiate transfer with SQLAlchemy writer + UoW."""
+    return InitiateStockTransferHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_complete_stock_transfer_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> CompleteStockTransferHandler:
+    """Compose complete transfer with SQLAlchemy writer + UoW."""
+    return CompleteStockTransferHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_cancel_stock_transfer_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> CancelStockTransferHandler:
+    """Compose cancel transfer with SQLAlchemy writer + UoW."""
+    return CancelStockTransferHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
     )

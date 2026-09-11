@@ -18,6 +18,10 @@ from piggies_vetpharma_track.domain.identity.errors import (
 )
 from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError, LotDomainError
+from piggies_vetpharma_track.domain.transfers.errors import (
+    TransferDomainError,
+    TransferStateConflictError,
+)
 
 
 class ErrorBody(BaseModel):
@@ -110,6 +114,27 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(LedgerDomainError)
     async def handle_ledger_domain(_request: Request, exc: LedgerDomainError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(TransferStateConflictError)
+    async def handle_transfer_state_conflict(
+        _request: Request,
+        exc: TransferStateConflictError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(TransferDomainError)
+    async def handle_transfer_domain(_request: Request, exc: TransferDomainError) -> JSONResponse:
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
