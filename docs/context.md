@@ -58,6 +58,8 @@ Not in the initial scope:
 - **`inventory_item`:** canonical product master. Earlier material may call it `input_product`.
 - **`feed_ingredient` / `medical_product`:** one-to-one subtype extensions of an inventory item.
 - **`uom_conversion`:** directional from→to unit factor; `item_id` null = universal, non-null = item override (item wins).
+- **`ration`:** immutable mill recipe version (`name` + `version` + `target_stage`).
+- **`ration_line`:** ingredient inclusion percentage for one ration version; references `feed_ingredient`.
 - **`inventory_lot`:** a traceable physical batch created at receipt; it has no stored balance.
 - **`input_transaction`:** immutable, signed ledger entry for one stock movement.
 - **Stock on hand:** sum of ledger quantities for an item and location, optionally as of a time.
@@ -100,6 +102,10 @@ Product language uses “farm/site”; the physical ownership node is `site` (no
 ### Soft-deactivate inventory items (FR-2.4)
 
 Items are never hard-deleted: a `BEFORE DELETE` trigger on `inventory_item` rejects DELETE so ledger and audit history keep a stable product identity. Retirement is `is_active = false` (column from FR-2.1). A partial index on `(tenant_id) WHERE is_active` supports active-list queries. The catalog repository lists active items by default (`include_inactive=False`); `get` and optional include-inactive lists remain available for audit and historical stock. Blocking new movements against inactive items is an application concern for M2.
+
+### Feed rations and versioned ingredient lines (FR-2.5)
+
+`ration` is a tenant-owned mill recipe version with PK `(tenant_id, id)`, unique `(tenant_id, name, version)`, required `target_stage`, and `version >= 1`. Versions are immutable after insert (`BEFORE UPDATE` trigger): recipe changes create a new version row. `ration_line` stores directional inclusion percentages (`pct_inclusion`) for that version; lines are likewise immutable and reference `feed_ingredient` via composite FK `(tenant_id, item_id)`—canonical catalog identity, not barn stock balances. One ingredient may appear once per version. At commit, deferred constraint triggers require `SUM(pct_inclusion) = 100` for every ration (the approved total). Empty versions and under/over totals fail closed. Mill batches that consume a version arrive with FR-2.6; mill production remains distinct from barn inventory (invariant 13).
 
 ## Non-Negotiable Invariants
 

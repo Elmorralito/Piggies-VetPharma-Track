@@ -50,6 +50,7 @@ from piggies_vetpharma_track.domain.catalog import (
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import RationLine
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 _ITEM_CLASS_CHECK = (
@@ -129,6 +130,7 @@ class FeedIngredient(TimestampMixin, Base):
     )
 
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="feed_ingredient")
+    ration_lines: Mapped[list[RationLine]] = relationship(back_populates="feed_ingredient")
 
 
 class MedicalProduct(TimestampMixin, Base):
