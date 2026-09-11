@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0005` (FR-1.1 … FR-1.4, FR-2.1).
+Covered revisions: `0001`–`0006` (FR-1.1 … FR-1.4, FR-2.1, FR-2.2).
 
 ```mermaid
 erDiagram
@@ -118,6 +118,10 @@ erDiagram
         uuid tenant_id PK_FK
         uuid id PK_FK
         string item_class
+        boolean requires_vfd
+        int withdrawal_days
+        string controlled_schedule
+        string storage_condition
         timestamptz created_at
     }
 ```
@@ -126,4 +130,4 @@ erDiagram
 
 - Tenant-owned tables use composite PK `(tenant_id, id)` and composite FKs that include `tenant_id` (FR-1.1).
 - Location chain is `site → barn → pen → bin` (FR-1.3). Farm/site authorization attaches at `site` via `user_role.site_id` (FR-1.4).
-- Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. Regulated medical columns are FR-2.2.
+- Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. `medical_product` stores `requires_vfd`, `withdrawal_days`, `controlled_schedule`, and `storage_condition` with CHECKs (FR-2.2).
