@@ -108,6 +108,18 @@ class InputTransaction(TimestampMixin, Base):
             ")",
             name="receipt_requires_lot_cost_receipt",
         ),
+        CheckConstraint(
+            "(  movement_type NOT IN ('consumption', 'waste', 'transfer_out')  OR lot_id IS NOT NULL)",
+            name="stock_out_requires_lot",
+        ),
+        CheckConstraint(
+            "(  movement_type <> 'transfer_in'  OR lot_id IS NOT NULL)",
+            name="transfer_in_requires_lot",
+        ),
+        CheckConstraint(
+            "(  corrects_transaction_id IS NULL  OR movement_type = 'adjustment')",
+            name="correction_requires_adjustment",
+        ),
         Index("ix_input_txn_tenant_id_item_id_bin_id", "tenant_id", "item_id", "bin_id"),
         Index("ix_input_txn_tenant_id_lot_id", "tenant_id", "lot_id"),
         Index("ix_input_txn_tenant_id_occurred_at", "tenant_id", "occurred_at"),

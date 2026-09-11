@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
+    from piggies_vetpharma_track.infrastructure.persistence.models.platform import LotExpiryAlert
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrderLine,
     )
@@ -100,3 +101,4 @@ class InventoryLot(TimestampMixin, Base):
         back_populates="inventory_lots",
     )
     transactions: Mapped[list[InputTransaction]] = relationship(back_populates="inventory_lot")
+    expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="inventory_lot")

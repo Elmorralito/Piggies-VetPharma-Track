@@ -16,6 +16,8 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     TokenExpiredError,
 )
+from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
+from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError, LotDomainError
 
 
 class ErrorBody(BaseModel):
@@ -80,6 +82,36 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_authorization(_request: Request, exc: AuthorizationError) -> JSONResponse:
         return _error_response(
             status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(InsufficientStockError)
+    async def handle_insufficient_stock(
+        _request: Request,
+        exc: InsufficientStockError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(LotDomainError)
+    async def handle_lot_domain(_request: Request, exc: LotDomainError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(LedgerDomainError)
+    async def handle_ledger_domain(_request: Request, exc: LedgerDomainError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

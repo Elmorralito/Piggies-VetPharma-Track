@@ -14,6 +14,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
+from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
@@ -24,6 +25,10 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_si
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
     SqlAlchemySiteRoleGrantRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query import (
+    InMemoryQueryLatencyRecorder,
+    SqlAlchemyStockQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
@@ -115,3 +120,16 @@ def get_assign_site_role_grant_handler(
     """Compose admin site-role assignment (caller must hold inventory_manager)."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
     return AssignSiteRoleGrantHandler(grants=grants, writer=grants)
+
+
+_latency_recorder = InMemoryQueryLatencyRecorder()
+
+
+def get_query_stock_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> QueryStockHandler:
+    """Compose derived stock queries with process-local p95 instrumentation."""
+    return QueryStockHandler(
+        stock=SqlAlchemyStockQuery(session),
+        latency=_latency_recorder,
+    )

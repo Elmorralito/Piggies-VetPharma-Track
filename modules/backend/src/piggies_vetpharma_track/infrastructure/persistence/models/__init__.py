@@ -16,6 +16,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.identity import A
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
+    LotExpiryAlert,
+    ScheduledJobRun,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
@@ -34,6 +38,7 @@ __all__ = [
     "InputTransaction",
     "InventoryItem",
     "InventoryLot",
+    "LotExpiryAlert",
     "MedicalProduct",
     "Pen",
     "PurchaseOrder",
@@ -42,6 +47,7 @@ __all__ = [
     "Ration",
     "RationLine",
     "Role",
+    "ScheduledJobRun",
     "Site",
     "Supplier",
     "Tenant",

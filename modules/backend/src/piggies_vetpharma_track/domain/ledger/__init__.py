@@ -1,5 +1,12 @@
 """Ledger domain: append-only signed stock movements."""
 
+from piggies_vetpharma_track.domain.ledger.balance import derive_stock_on_hand
+from piggies_vetpharma_track.domain.ledger.correction import assert_linked_correction
+from piggies_vetpharma_track.domain.ledger.errors import (
+    CorrectionQuantityMismatchError,
+    LedgerDomainError,
+    LinkedCorrectionRequiredError,
+)
 from piggies_vetpharma_track.domain.ledger.movement import (
     MOVEMENT_TYPE_ADJUSTMENT,
     MOVEMENT_TYPE_CONSUMPTION,
@@ -14,6 +21,9 @@ from piggies_vetpharma_track.domain.ledger.movement import (
 )
 
 __all__ = [
+    "CorrectionQuantityMismatchError",
+    "LedgerDomainError",
+    "LinkedCorrectionRequiredError",
     "MOVEMENT_TYPE_ADJUSTMENT",
     "MOVEMENT_TYPE_CONSUMPTION",
     "MOVEMENT_TYPE_RECEIPT",
@@ -23,5 +33,7 @@ __all__ = [
     "MOVEMENT_TYPES",
     "STOCK_IN_MOVEMENT_TYPES",
     "STOCK_OUT_MOVEMENT_TYPES",
+    "assert_linked_correction",
     "assert_signed_quantity_for_movement",
+    "derive_stock_on_hand",
 ]

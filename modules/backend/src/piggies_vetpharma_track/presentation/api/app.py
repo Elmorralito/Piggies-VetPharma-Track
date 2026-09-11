@@ -16,6 +16,7 @@ from piggies_vetpharma_track.presentation.api.routers.auth import router as auth
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.stock import router as stock_router
 
 
 def create_app(
@@ -44,4 +45,5 @@ def create_app(
     register_exception_handlers(app)
     app.include_router(auth_router)
     app.include_router(authorization_router)
+    app.include_router(stock_router)
     return app
