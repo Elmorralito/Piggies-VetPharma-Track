@@ -87,7 +87,7 @@ Product language uses “farm/site”; the physical ownership node is `site` (no
 
 ### Inventory items and subtype extensions (FR-2.1)
 
-`inventory_item` is the canonical product master (earlier drafts: `input_product`). Each row is tenant-owned with PK `(tenant_id, id)`, scoped unique `code`, required `base_uom`, and `item_class` in `{feed_ingredient, medical_product, supply}`. `item_class` is immutable after create (database trigger); reclassification is deactivate the old row and create a new item. `feed_ingredient` and `medical_product` are 1:1 subtype tables that share `(tenant_id, id)` and pin class via a composite FK on `(tenant_id, id, item_class)`, so a subtype cannot attach to the wrong class or another tenant. Feed/medical masters **must** have their subtype row at commit (deferred constraint triggers); deleting a subtype while the parent remains is rejected. Supply items have no subtype row. Soft-deactivate list defaults are FR-2.4.
+`inventory_item` is the canonical product master (earlier drafts: `input_product`). Each row is tenant-owned with PK `(tenant_id, id)`, scoped unique `code`, required `base_uom`, and `item_class` in `{feed_ingredient, medical_product, supply}`. `item_class` is immutable after create (database trigger); reclassification is deactivate the old row and create a new item. `feed_ingredient` and `medical_product` are 1:1 subtype tables that share `(tenant_id, id)` and pin class via a composite FK on `(tenant_id, id, item_class)`, so a subtype cannot attach to the wrong class or another tenant. Feed/medical masters **must** have their subtype row at commit (deferred constraint triggers); deleting a subtype while the parent remains is rejected. Supply items have no subtype row. Soft-deactivate rules are FR-2.4.
 
 ### Regulated medical-product attributes (FR-2.2)
 
@@ -96,6 +96,10 @@ Product language uses “farm/site”; the physical ownership node is `site` (no
 ### Directional UoM conversions (FR-2.3)
 
 `uom_conversion` stores directional `from_uom` → `to_uom` factors as tenant-owned rows with PK `(tenant_id, id)`. UoM codes are strings matching `inventory_item.base_uom` width (no separate `uom` catalog table in this revision). `item_id` NULL is a **universal** (tenant-wide) factor; a non-null `item_id` is an **item-specific** override for the same pair and always wins at resolution time. Factors are not assumed invertible—store or look up each direction explicitly. CHECKs require non-empty trimmed UoM codes, `from_uom <> to_uom`, and `factor > 0`. Partial unique indexes enforce one universal row and one item-scoped row per `(from_uom, to_uom)` within a tenant. Composite FK `(tenant_id, item_id)` → `inventory_item` applies when `item_id` is set (Postgres MATCH SIMPLE skips the FK for universal rows). Ledger movements will snapshot the factor used at write time so later master changes do not rewrite history (invariant 15; column arrives with FR-4.x).
+
+### Soft-deactivate inventory items (FR-2.4)
+
+Items are never hard-deleted: a `BEFORE DELETE` trigger on `inventory_item` rejects DELETE so ledger and audit history keep a stable product identity. Retirement is `is_active = false` (column from FR-2.1). A partial index on `(tenant_id) WHERE is_active` supports active-list queries. The catalog repository lists active items by default (`include_inactive=False`); `get` and optional include-inactive lists remain available for audit and historical stock. Blocking new movements against inactive items is an application concern for M2.
 
 ## Non-Negotiable Invariants
 

@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0007` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.3).
+Covered revisions: `0001`–`0008` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.4).
 
 ```mermaid
 erDiagram
@@ -143,4 +143,5 @@ erDiagram
 - Tenant-owned tables use composite PK `(tenant_id, id)` and composite FKs that include `tenant_id` (FR-1.1).
 - Location chain is `site → barn → pen → bin` (FR-1.3). Farm/site authorization attaches at `site` via `user_role.site_id` (FR-1.4).
 - Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. `medical_product` stores `requires_vfd`, `withdrawal_days`, `controlled_schedule`, and `storage_condition` with CHECKs (FR-2.2).
+- Soft-deactivate (FR-2.4): hard DELETE of `inventory_item` is rejected; retire with `is_active = false`. Active-list queries default to active rows in the catalog repository; deactivated rows remain readable by id for audit.
 - UoM: `uom_conversion` is directional; `item_id` null = universal factor, non-null = item override that wins for the same pair (FR-2.3). No silent inverse. Factor snapshots on ledger movements are FR-4.x.
