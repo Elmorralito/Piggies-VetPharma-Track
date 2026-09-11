@@ -27,6 +27,8 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+    from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
@@ -146,3 +148,5 @@ class Bin(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     pen: Mapped[Pen] = relationship(back_populates="bins")
+    inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="bin")
+    input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="bin")

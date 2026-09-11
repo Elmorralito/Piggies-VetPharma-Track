@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
@@ -57,6 +58,7 @@ class AppUser(TimestampMixin, Base):
         back_populates="user",
         overlaps="role,user_assignments,site",
     )
+    input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="actor")
 
 
 class Role(TimestampMixin, Base):

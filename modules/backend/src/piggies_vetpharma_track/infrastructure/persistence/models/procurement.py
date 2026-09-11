@@ -1,9 +1,15 @@
-"""Tenant-owned suppliers, purchase orders, and priced lines (FR-3.1).
+"""Tenant-owned suppliers, purchase orders, priced lines, and line receipts.
 
-Procurement starts lot traceability: a purchase order belongs to a supplier and
-a destination site, and carries priced item lines. Header status is **not** a
-writable column — it is derived from ``confirmed_at`` and later receipt facts
-(FR-3.3). Line cancellation is an explicit ``cancelled_at`` fact.
+FR-3.1: a purchase order belongs to a supplier and destination site with priced
+item lines. Header status is **not** a writable column — it is derived from
+``confirmed_at`` and receipt facts (FR-3.3). Line cancellation is an explicit
+``cancelled_at`` fact.
+
+FR-3.3: ``purchase_order_line_receipt`` stores each partial/repeated receipt
+against a line. ``qty_received`` is the sum of receipt quantities (never a
+mutable counter). Over-receipt rows are allowed at the schema layer; policy is
+DEC-4 (never silent clamp). FR-3.2 receive also creates lot + ledger and links
+``inventory_lot_id`` on the receipt fact.
 """
 
 from __future__ import annotations
@@ -32,7 +38,9 @@ from piggies_vetpharma_track.infrastructure.persistence.base import Base, Timest
 
 if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
+    from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -166,3 +174,77 @@ class PurchaseOrderLine(TimestampMixin, Base):
 
     purchase_order: Mapped[PurchaseOrder] = relationship(back_populates="lines")
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="purchase_order_lines")
+    receipts: Mapped[list[PurchaseOrderLineReceipt]] = relationship(
+        back_populates="purchase_order_line",
+        cascade="all, delete-orphan",
+    )
+    inventory_lots: Mapped[list[InventoryLot]] = relationship(
+        back_populates="purchase_order_line",
+    )
+
+
+class PurchaseOrderLineReceipt(TimestampMixin, Base):
+    """One partial or repeated receipt fact against a purchase-order line (FR-3.3).
+
+    Actual ``unit_cost`` / ``currency`` are captured per receipt (not inherited
+    silently from the line). No CHECK caps total received at ``qty_ordered``.
+    When FR-3.2 receive runs, ``inventory_lot_id`` links the fact to its lot.
+    """
+
+    __tablename__ = "purchase_order_line_receipt"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_order_line_id"],
+            ["purchase_order_line.tenant_id", "purchase_order_line.id"],
+            name="fk_po_line_receipt_line_tenant_id_line_id",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "inventory_lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_po_line_receipt_lot_tenant_id_lot_id",
+        ),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("char_length(trim(qty_uom)) > 0", name="qty_uom_nonempty"),
+        CheckConstraint("unit_cost >= 0", name="unit_cost_non_negative"),
+        CheckConstraint(
+            "char_length(currency) = 3 AND currency = upper(currency)",
+            name="currency_iso4217",
+        ),
+        Index(
+            "ix_po_line_receipt_tenant_id_line_id",
+            "tenant_id",
+            "purchase_order_line_id",
+        ),
+        Index(
+            "ix_po_line_receipt_tenant_id_received_at",
+            "tenant_id",
+            "received_at",
+        ),
+        Index(
+            "ix_po_line_receipt_tenant_id_inventory_lot_id",
+            "tenant_id",
+            "inventory_lot_id",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    purchase_order_line_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    inventory_lot_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    qty_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    purchase_order_line: Mapped[PurchaseOrderLine] = relationship(back_populates="receipts")
+    inventory_lot: Mapped[InventoryLot | None] = relationship()
+    input_transaction: Mapped[InputTransaction | None] = relationship(
+        back_populates="purchase_order_line_receipt",
+        uselist=False,
+    )

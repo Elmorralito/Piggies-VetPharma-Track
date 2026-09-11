@@ -1,0 +1,148 @@
+"""SQLAlchemy adapter: atomic PO-line receive into lot + ledger (FR-3.2)."""
+
+from __future__ import annotations
+
+import uuid
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from piggies_vetpharma_track.application.ports.purchase_order_line_receiver import (
+    ReceivePurchaseOrderLineRequest,
+    ReceivePurchaseOrderLineResult,
+)
+from piggies_vetpharma_track.domain.ledger import (
+    MOVEMENT_TYPE_RECEIPT,
+    assert_signed_quantity_for_movement,
+)
+from piggies_vetpharma_track.domain.lots import require_medical_lot_expiry
+from piggies_vetpharma_track.domain.procurement.errors import (
+    PurchaseOrderLineCancelledError,
+    PurchaseOrderLineNotFoundError,
+    PurchaseOrderNotConfirmedError,
+    ReceiveBinOutsideDestinationSiteError,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+    PurchaseOrderLine,
+    PurchaseOrderLineReceipt,
+)
+
+
+class SqlAlchemyPurchaseOrderLineReceiver:
+    """Insert inventory_lot, receipt fact, and positive input_transaction together."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def receive(
+        self,
+        *,
+        tenant_id: UUID,
+        request: ReceivePurchaseOrderLineRequest,
+    ) -> ReceivePurchaseOrderLineResult:
+        line = self._session.execute(
+            select(PurchaseOrderLine)
+            .where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.id == request.purchase_order_line_id,
+            )
+            .options(
+                selectinload(PurchaseOrderLine.purchase_order),
+                selectinload(PurchaseOrderLine.inventory_item),
+            )
+        ).scalar_one_or_none()
+        if line is None:
+            raise PurchaseOrderLineNotFoundError()
+        if line.cancelled_at is not None:
+            raise PurchaseOrderLineCancelledError()
+        if line.purchase_order.confirmed_at is None:
+            raise PurchaseOrderNotConfirmedError()
+
+        bin_site_id = self._session.execute(
+            select(Barn.site_id)
+            .select_from(Bin)
+            .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+            .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+            .where(Bin.tenant_id == tenant_id, Bin.id == request.bin_id)
+        ).scalar_one_or_none()
+        if bin_site_id is None:
+            raise ReceiveBinOutsideDestinationSiteError(
+                message="Receive bin not found in tenant",
+                details={"bin_id": str(request.bin_id)},
+            )
+        if bin_site_id != line.purchase_order.destination_site_id:
+            raise ReceiveBinOutsideDestinationSiteError(
+                details={
+                    "bin_id": str(request.bin_id),
+                    "destination_site_id": str(line.purchase_order.destination_site_id),
+                    "bin_site_id": str(bin_site_id),
+                },
+            )
+
+        require_medical_lot_expiry(
+            item_class=line.inventory_item.item_class,
+            expiry_date=request.expiry_date,
+        )
+        assert_signed_quantity_for_movement(
+            movement_type=MOVEMENT_TYPE_RECEIPT,
+            quantity=request.valuation.quantity,
+        )
+
+        lot_id = uuid.uuid4()
+        receipt_id = uuid.uuid4()
+        txn_id = uuid.uuid4()
+
+        lot = InventoryLot(
+            tenant_id=tenant_id,
+            id=lot_id,
+            item_id=line.item_id,
+            bin_id=request.bin_id,
+            purchase_order_line_id=line.id,
+            lot_code=request.lot_code,
+            expiry_date=request.expiry_date,
+            received_at=request.received_at,
+        )
+        self._session.add(lot)
+        self._session.flush()
+
+        receipt = PurchaseOrderLineReceipt(
+            tenant_id=tenant_id,
+            id=receipt_id,
+            purchase_order_line_id=line.id,
+            inventory_lot_id=lot_id,
+            quantity=request.valuation.quantity,
+            qty_uom=request.valuation.qty_uom,
+            unit_cost=request.valuation.unit_cost,
+            currency=request.valuation.currency,
+            received_at=request.received_at,
+        )
+        self._session.add(receipt)
+        self._session.flush()
+
+        txn = InputTransaction(
+            tenant_id=tenant_id,
+            id=txn_id,
+            item_id=line.item_id,
+            bin_id=request.bin_id,
+            lot_id=lot_id,
+            movement_type=MOVEMENT_TYPE_RECEIPT,
+            quantity=request.valuation.quantity,
+            quantity_uom=request.valuation.qty_uom,
+            unit_cost=request.valuation.unit_cost,
+            currency=request.valuation.currency,
+            occurred_at=request.received_at,
+            purchase_order_line_receipt_id=receipt_id,
+            actor_user_id=request.actor_user_id,
+        )
+        self._session.add(txn)
+        self._session.flush()
+
+        return ReceivePurchaseOrderLineResult(
+            inventory_lot_id=lot_id,
+            purchase_order_line_receipt_id=receipt_id,
+            input_transaction_id=txn_id,
+        )
