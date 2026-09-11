@@ -1,4 +1,4 @@
-"""Tenant-owned inventory items and 1:1 subtype extensions (FR-2.1, FR-2.2).
+"""Tenant-owned inventory items, subtypes, and UoM conversions (FR-2.1–2.3).
 
 ``inventory_item`` is the canonical product master. ``feed_ingredient`` and
 ``medical_product`` share the item primary key and pin ``item_class`` through a
@@ -10,11 +10,17 @@ an in-place update.
 ``medical_product`` stores regulated attributes used by VFD gating and
 withdrawal derivation (FR-2.2). Per the source ERD: ``storage_condition`` is a
 closed enum; ``controlled_schedule`` is nullable free text.
+
+``uom_conversion`` stores directional from→to factors (FR-2.3). ``item_id`` NULL
+is a universal (tenant-wide) factor; a non-null ``item_id`` overrides the same
+pair for that item. Factors are not assumed invertible. Ledger rows will
+snapshot the factor used at write time (FR-4.x / invariant 15).
 """
 
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
@@ -23,6 +29,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
     Uuid,
@@ -82,6 +89,9 @@ class InventoryItem(TimestampMixin, Base):
     medical_product: Mapped[MedicalProduct | None] = relationship(
         back_populates="inventory_item",
         uselist=False,
+    )
+    uom_conversions: Mapped[list[UomConversion]] = relationship(
+        back_populates="inventory_item",
     )
 
 
@@ -151,3 +161,55 @@ class MedicalProduct(TimestampMixin, Base):
     controlled_schedule: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="medical_product")
+
+
+class UomConversion(TimestampMixin, Base):
+    """Directional unit conversion factor — universal or item-scoped (FR-2.3)."""
+
+    __tablename__ = "uom_conversion"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        # MATCH SIMPLE: when item_id is NULL (universal), the FK is not checked.
+        ForeignKeyConstraint(
+            ["tenant_id", "item_id"],
+            ["inventory_item.tenant_id", "inventory_item.id"],
+        ),
+        CheckConstraint("char_length(trim(from_uom)) > 0", name="from_uom_nonempty"),
+        CheckConstraint("char_length(trim(to_uom)) > 0", name="to_uom_nonempty"),
+        CheckConstraint("from_uom <> to_uom", name="from_to_uom_distinct"),
+        CheckConstraint("factor > 0", name="factor_positive"),
+        Index(
+            "uq_uom_conversion_tenant_universal_pair",
+            "tenant_id",
+            "from_uom",
+            "to_uom",
+            unique=True,
+            postgresql_where=text("item_id IS NULL"),
+        ),
+        Index(
+            "uq_uom_conversion_tenant_item_pair",
+            "tenant_id",
+            "item_id",
+            "from_uom",
+            "to_uom",
+            unique=True,
+            postgresql_where=text("item_id IS NOT NULL"),
+        ),
+        Index("ix_uom_conversion_tenant_id_item_id", "tenant_id", "item_id"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    from_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    to_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    factor: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="uom_conversions")
+    inventory_item: Mapped[InventoryItem | None] = relationship(
+        back_populates="uom_conversions",
+    )

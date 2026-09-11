@@ -46,7 +46,7 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
     with migrated_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE medical_product, feed_ingredient, inventory_item, "
+                "TRUNCATE TABLE uom_conversion, medical_product, feed_ingredient, inventory_item, "
                 "bin, pen, barn, site, user_role, role, app_user, tenant CASCADE"
             )
         )

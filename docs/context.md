@@ -57,6 +57,7 @@ Not in the initial scope:
 
 - **`inventory_item`:** canonical product master. Earlier material may call it `input_product`.
 - **`feed_ingredient` / `medical_product`:** one-to-one subtype extensions of an inventory item.
+- **`uom_conversion`:** directional from→to unit factor; `item_id` null = universal, non-null = item override (item wins).
 - **`inventory_lot`:** a traceable physical batch created at receipt; it has no stored balance.
 - **`input_transaction`:** immutable, signed ledger entry for one stock movement.
 - **Stock on hand:** sum of ledger quantities for an item and location, optionally as of a time.
@@ -91,6 +92,10 @@ Product language uses “farm/site”; the physical ownership node is `site` (no
 ### Regulated medical-product attributes (FR-2.2)
 
 `medical_product` stores product-level regulatory facts used by VFD gating and withdrawal derivation (source ERD): `requires_vfd` (boolean), `withdrawal_days` (integer ≥ 0), `storage_condition` (`ambient` | `refrigerated` | `frozen`), and `controlled_schedule` (nullable free text; blank strings rejected). CHECK constraints reject negative withdrawal days and unknown storage values. Required regulatory columns have no permanent server defaults after migration backfill. VFD-controlled products are selected with `WHERE requires_vfd` from stored rows—no application code-constant product lists. A partial index on `(tenant_id) WHERE requires_vfd` supports that lookup.
+
+### Directional UoM conversions (FR-2.3)
+
+`uom_conversion` stores directional `from_uom` → `to_uom` factors as tenant-owned rows with PK `(tenant_id, id)`. UoM codes are strings matching `inventory_item.base_uom` width (no separate `uom` catalog table in this revision). `item_id` NULL is a **universal** (tenant-wide) factor; a non-null `item_id` is an **item-specific** override for the same pair and always wins at resolution time. Factors are not assumed invertible—store or look up each direction explicitly. CHECKs require non-empty trimmed UoM codes, `from_uom <> to_uom`, and `factor > 0`. Partial unique indexes enforce one universal row and one item-scoped row per `(from_uom, to_uom)` within a tenant. Composite FK `(tenant_id, item_id)` → `inventory_item` applies when `item_id` is set (Postgres MATCH SIMPLE skips the FK for universal rows). Ledger movements will snapshot the factor used at write time so later master changes do not rewrite history (invariant 15; column arrives with FR-4.x).
 
 ## Non-Negotiable Invariants
 
