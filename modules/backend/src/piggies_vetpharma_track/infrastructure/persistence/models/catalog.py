@@ -1,4 +1,4 @@
-"""Tenant-owned inventory items, subtypes, and UoM conversions (FR-2.1–2.3).
+"""Tenant-owned inventory items, subtypes, and UoM conversions (FR-2.1–2.4).
 
 ``inventory_item`` is the canonical product master. ``feed_ingredient`` and
 ``medical_product`` share the item primary key and pin ``item_class`` through a
@@ -15,6 +15,10 @@ closed enum; ``controlled_schedule`` is nullable free text.
 is a universal (tenant-wide) factor; a non-null ``item_id`` overrides the same
 pair for that item. Factors are not assumed invertible. Ledger rows will
 snapshot the factor used at write time (FR-4.x / invariant 15).
+
+Hard DELETE of ``inventory_item`` is rejected (FR-2.4); retire with
+``is_active = false``. Active-list queries default to active rows via the
+catalog repository; get-by-id remains available for audit of deactivated items.
 """
 
 from __future__ import annotations
@@ -67,6 +71,11 @@ class InventoryItem(TimestampMixin, Base):
         UniqueConstraint("tenant_id", "id", "item_class"),
         CheckConstraint(_ITEM_CLASS_CHECK, name="item_class_allowed"),
         CheckConstraint("char_length(trim(base_uom)) > 0", name="base_uom_nonempty"),
+        Index(
+            "ix_inventory_item_tenant_id_active",
+            "tenant_id",
+            postgresql_where=text("is_active"),
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -92,6 +101,7 @@ class InventoryItem(TimestampMixin, Base):
     )
     uom_conversions: Mapped[list[UomConversion]] = relationship(
         back_populates="inventory_item",
+        overlaps="tenant,uom_conversions",
     )
 
 
@@ -209,7 +219,11 @@ class UomConversion(TimestampMixin, Base):
     item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     factor: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
 
-    tenant: Mapped[Tenant] = relationship(back_populates="uom_conversions")
+    tenant: Mapped[Tenant] = relationship(
+        back_populates="uom_conversions",
+        overlaps="uom_conversions",
+    )
     inventory_item: Mapped[InventoryItem | None] = relationship(
         back_populates="uom_conversions",
+        overlaps="tenant",
     )

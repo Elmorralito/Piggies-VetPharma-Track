@@ -37,4 +37,7 @@ class Tenant(TimestampMixin, Base):
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")
     sites: Mapped[list[Site]] = relationship(back_populates="tenant")
     inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="tenant")
-    uom_conversions: Mapped[list[UomConversion]] = relationship(back_populates="tenant")
+    uom_conversions: Mapped[list[UomConversion]] = relationship(
+        back_populates="tenant",
+        overlaps="inventory_item,uom_conversions",
+    )

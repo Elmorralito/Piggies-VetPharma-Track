@@ -33,6 +33,7 @@ CATALOG_TABLES = frozenset({"inventory_item", "feed_ingredient", "medical_produc
 PRIOR_TABLES = frozenset({"tenant", "app_user", "role", "user_role", "site", "barn", "pen", "bin"})
 IMMUTABLE_CLASS_TRIGGER = "trg_inventory_item_immutable_item_class"
 REQUIRE_SUBTYPE_TRIGGER = "trg_inventory_item_require_subtype"
+NO_HARD_DELETE_TRIGGER = "trg_inventory_item_no_hard_delete"
 
 
 def _insert_tenant(engine: Engine, *, name: str, slug: str) -> uuid.UUID:
@@ -415,14 +416,11 @@ def test_deleting_feed_subtype_while_parent_remains_is_rejected(db_engine: Engin
         )
 
 
-def test_deleting_feed_item_and_subtype_together_succeeds(db_engine: Engine) -> None:
+def test_hard_delete_inventory_item_is_rejected(db_engine: Engine) -> None:
+    """FR-2.4: product identity is retired via is_active, never hard DELETE."""
     tenant_id = _insert_tenant(db_engine, name="Farm A", slug="farm-a")
     feed_id = _insert_feed_item(db_engine, tenant_id=tenant_id, code="CORN")
-    with db_engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM feed_ingredient WHERE tenant_id = :tenant_id AND id = :id"),
-            {"tenant_id": tenant_id, "id": feed_id},
-        )
+    with pytest.raises((IntegrityError, DBAPIError)), db_engine.begin() as conn:
         conn.execute(
             text("DELETE FROM inventory_item WHERE tenant_id = :tenant_id AND id = :id"),
             {"tenant_id": tenant_id, "id": feed_id},
@@ -432,7 +430,7 @@ def test_deleting_feed_item_and_subtype_together_succeeds(db_engine: Engine) -> 
             text("SELECT COUNT(*) FROM inventory_item WHERE id = :id"),
             {"id": feed_id},
         ).scalar_one()
-    assert remaining == 0
+    assert remaining == 1
 
 
 def test_item_class_update_is_rejected(db_engine: Engine) -> None:
@@ -578,6 +576,7 @@ def test_catalog_invariant_triggers_exist_after_upgrade(db_engine: Engine) -> No
     triggers = _catalog_triggers(db_engine)
     assert IMMUTABLE_CLASS_TRIGGER in triggers
     assert REQUIRE_SUBTYPE_TRIGGER in triggers
+    assert NO_HARD_DELETE_TRIGGER in triggers
     assert "trg_feed_ingredient_retained" in triggers
     assert "trg_medical_product_retained" in triggers
 
@@ -606,6 +605,7 @@ def test_alembic_downgrade_and_upgrade_preserves_catalog_tables() -> None:
             triggers_after_reupgrade = _catalog_triggers(engine)
             assert IMMUTABLE_CLASS_TRIGGER in triggers_after_reupgrade
             assert REQUIRE_SUBTYPE_TRIGGER in triggers_after_reupgrade
+            assert NO_HARD_DELETE_TRIGGER in triggers_after_reupgrade
             assert "trg_feed_ingredient_retained" in triggers_after_reupgrade
             assert "trg_medical_product_retained" in triggers_after_reupgrade
         finally:
