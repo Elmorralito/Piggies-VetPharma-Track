@@ -1,20 +1,27 @@
-"""Tenant-owned feed rations and versioned ingredient lines (FR-2.5).
+"""Tenant-owned feed rations, ingredient lines, and mill batches (FR-2.5–2.6).
 
 ``ration`` is an immutable mill recipe version (name + version). Recipe changes
 create a new version row; in-place UPDATE of ration or ``ration_line`` is
 rejected at the database. Lines reference ``feed_ingredient`` (canonical
 catalog identity), never barn stock balances. At commit, inclusion percentages
 for each version must sum to the approved total (100).
+
+``feed_batch`` is an immutable mill production fact: ration version, mill lot
+code, produced quantity, and produced_at. It is not barn inventory — no
+location/bin FK and no writable balance (invariant 13). Barn stock appears
+only after a later ledger receipt/transfer references the batch (FR-4.x).
 """
 
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -63,6 +70,7 @@ class Ration(TimestampMixin, Base):
         back_populates="ration",
         cascade="all, delete-orphan",
     )
+    batches: Mapped[list[FeedBatch]] = relationship(back_populates="ration")
 
 
 class RationLine(TimestampMixin, Base):
@@ -102,3 +110,37 @@ class RationLine(TimestampMixin, Base):
 
     ration: Mapped[Ration] = relationship(back_populates="lines")
     feed_ingredient: Mapped[FeedIngredient] = relationship(back_populates="ration_lines")
+
+
+class FeedBatch(TimestampMixin, Base):
+    """Immutable mill production fact — not barn stock (invariant 13)."""
+
+    __tablename__ = "feed_batch"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "ration_id"],
+            ["ration.tenant_id", "ration.id"],
+        ),
+        UniqueConstraint("tenant_id", "lot_code"),
+        CheckConstraint("char_length(trim(lot_code)) > 0", name="lot_code_nonempty"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("char_length(trim(quantity_uom)) > 0", name="quantity_uom_nonempty"),
+        Index("ix_feed_batch_tenant_id_ration_id", "tenant_id", "ration_id"),
+        Index("ix_feed_batch_tenant_id_produced_at", "tenant_id", "produced_at"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    ration_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    lot_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    produced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="feed_batches")
+    ration: Mapped[Ration] = relationship(back_populates="batches")

@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0009` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.5).
+Covered revisions: `0001`–`0010` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6).
 
 ```mermaid
 erDiagram
@@ -12,6 +12,7 @@ erDiagram
     tenant ||--o{ inventory_item : owns
     tenant ||--o{ uom_conversion : owns
     tenant ||--o{ ration : owns
+    tenant ||--o{ feed_batch : owns
 
     app_user ||--o{ user_role : granted
     role ||--o{ user_role : assigned
@@ -27,6 +28,7 @@ erDiagram
 
     ration ||--o{ ration_line : contains
     feed_ingredient ||--o{ ration_line : included_in
+    ration ||--o{ feed_batch : produces
 
     tenant {
         uuid id PK
@@ -158,6 +160,17 @@ erDiagram
         numeric pct_inclusion
         timestamptz created_at
     }
+
+    feed_batch {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid ration_id FK
+        string lot_code
+        numeric quantity
+        string quantity_uom
+        timestamptz produced_at
+        timestamptz created_at
+    }
 ```
 
 ## Notes
@@ -167,4 +180,4 @@ erDiagram
 - Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. `medical_product` stores `requires_vfd`, `withdrawal_days`, `controlled_schedule`, and `storage_condition` with CHECKs (FR-2.2).
 - Soft-deactivate (FR-2.4): hard DELETE of `inventory_item` is rejected; retire with `is_active = false`. Active-list queries default to active rows in the catalog repository; deactivated rows remain readable by id for audit.
 - UoM: `uom_conversion` is directional; `item_id` null = universal factor, non-null = item override that wins for the same pair (FR-2.3). No silent inverse. Factor snapshots on ledger movements are FR-4.x.
-- Feed mill (FR-2.5): `ration` versions are immutable; `ration_line.pct_inclusion` is immutable; lines FK to `feed_ingredient`; deferred triggers require inclusion totals of 100 per version. `feed_batch` is FR-2.6.
+- Feed mill (FR-2.5–2.6): `ration` versions and `ration_line` percentages are immutable; lines FK to `feed_ingredient`; deferred triggers require inclusion totals of 100 per version. `feed_batch` retains ration version, mill `lot_code`, produced quantity, and `produced_at`, and is immutable. **Mill ≠ barn:** `feed_batch` has no bin/location FK and no balance column; barn stock appears only via later ledger receipt/transfer (invariant 13).
