@@ -28,6 +28,7 @@ if TYPE_CHECKING:
         PurchaseOrder,
         Supplier,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 
 class Tenant(TimestampMixin, Base):
@@ -58,5 +59,6 @@ class Tenant(TimestampMixin, Base):
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="tenant")
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="tenant")
     input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="tenant")
+    stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="tenant")
     scheduled_job_runs: Mapped[list[ScheduledJobRun]] = relationship(back_populates="tenant")
     lot_expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="tenant")

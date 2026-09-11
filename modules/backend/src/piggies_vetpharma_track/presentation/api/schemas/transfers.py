@@ -1,0 +1,59 @@
+"""HTTP schemas for stock transfers (FR-5.x)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class InitiateStockTransferRequestBody(BaseModel):
+    """POST /v1/transfers body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    lot_id: UUID
+    source_bin_id: UUID
+    destination_bin_id: UUID
+    quantity: Decimal = Field(gt=0)
+    quantity_uom: str = Field(min_length=1)
+    initiated_at: datetime
+
+
+class CompleteStockTransferRequestBody(BaseModel):
+    """POST /v1/transfers/{id}/complete body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    completed_at: datetime
+
+
+class CancelStockTransferRequestBody(BaseModel):
+    """POST /v1/transfers/{id}/cancel body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cancelled_at: datetime
+
+
+class StockTransferResponse(BaseModel):
+    """Transfer snapshot returned by initiate/complete/cancel."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    transfer_id: UUID
+    status: str
+    item_id: UUID
+    lot_id: UUID
+    source_bin_id: UUID
+    destination_bin_id: UUID
+    quantity: Decimal
+    quantity_uom: str
+    outbound_transaction_id: UUID | None
+    inbound_transaction_id: UUID | None
+    initiated_at: datetime
+    completed_at: datetime | None
+    cancelled_at: datetime | None

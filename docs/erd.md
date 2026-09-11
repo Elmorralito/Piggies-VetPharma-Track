@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0014` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts).
+Covered revisions: `0001`–`0015` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts, FR-5.1 stock transfers).
 
 ```mermaid
 erDiagram
@@ -17,6 +17,7 @@ erDiagram
     tenant ||--o{ purchase_order : owns
     tenant ||--o{ inventory_lot : owns
     tenant ||--o{ input_transaction : owns
+    tenant ||--o{ stock_transfer : owns
     tenant ||--o{ scheduled_job_run : owns
     tenant ||--o{ lot_expiry_alert : owns
 
@@ -47,9 +48,14 @@ erDiagram
     inventory_lot ||--o{ purchase_order_line_receipt : linked
     inventory_lot ||--o{ input_transaction : moved
     inventory_lot ||--o{ lot_expiry_alert : alerts
+    inventory_lot ||--o{ stock_transfer : relocates
     bin ||--o{ input_transaction : located
     inventory_item ||--o{ input_transaction : moved
     purchase_order_line_receipt ||--o| input_transaction : posts
+    inventory_item ||--o{ stock_transfer : moved
+    bin ||--o{ stock_transfer : source_or_dest
+    input_transaction ||--o| stock_transfer : outbound_leg
+    input_transaction ||--o| stock_transfer : inbound_leg
 
     tenant {
         uuid id PK
@@ -269,6 +275,25 @@ erDiagram
         timestamptz created_at
     }
 
+    stock_transfer {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string status
+        uuid item_id FK
+        uuid lot_id FK
+        uuid source_bin_id FK
+        uuid destination_bin_id FK
+        numeric quantity
+        string quantity_uom
+        uuid outbound_transaction_id FK
+        uuid inbound_transaction_id FK
+        uuid actor_user_id FK
+        timestamptz initiated_at
+        timestamptz completed_at
+        timestamptz cancelled_at
+        timestamptz created_at
+    }
+
     scheduled_job_run {
         uuid tenant_id PK_FK
         uuid id PK
@@ -307,4 +332,5 @@ erDiagram
 - Procurement (FR-3.1): `supplier` + `purchase_order` + `purchase_order_line`. PO destination is `site` (auth boundary). **No writable PO `status`** — header status is derived from `confirmed_at` and receipt facts (FR-3.3). Lines carry ordered qty, UoM, unit cost, ISO currency, and optional `cancelled_at`.
 - Partial receipts (FR-3.3): `purchase_order_line_receipt` stores each receipt fact (`quantity`, UoM, actual cost/currency, `received_at`, optional `inventory_lot_id`). Line `qty_received` and line/PO statuses are derived; no `qty_received` or status columns on the line/header. Schema does not clamp totals to `qty_ordered` (DEC-4).
 - Lots + ledger (FR-3.2 / FR-4.1 / FR-4.3): `inventory_lot` has **no** balance column; `input_transaction` is the signed append-only ledger. Receipt requires lot + cost + PO receipt link; stock-outs and `transfer_in` require `lot_id`. UPDATE/DELETE blocked by triggers; corrections are `adjustment` rows with `corrects_transaction_id`.
+- Transfers (FR-5.1): `stock_transfer` status `initiated|completed|cancelled`. Completed rows require two distinct ledger leg FKs; initiated/cancelled require both null. Deferred trigger enforces equal-magnitude opposite `transfer_out`/`transfer_in` legs for the same item/lot/bins/quantity. V1 relocates full lots (`inventory_lot.bin_id` updated on complete).
 - Near-expiry (FR-4.5): `lot_expiry_alert` unique on `(tenant_id, lot_id, within_days)` with composite FKs to lot, item, and bin; only positive on-hand lots qualify; `scheduled_job_run` records succeeded and failed outcomes.

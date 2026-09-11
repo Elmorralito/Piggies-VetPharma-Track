@@ -1,0 +1,156 @@
+"""Paired stock-transfer aggregate (FR-5.1).
+
+A completed transfer references exactly two ledger legs (``transfer_out`` +
+``transfer_in``). Initiated and cancelled transfers have no legs.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Numeric,
+    String,
+    Uuid,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from piggies_vetpharma_track.domain.transfers import TRANSFER_STATUSES
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
+    from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+    from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+_STATUS_CSV = ", ".join(f"'{value}'" for value in sorted(TRANSFER_STATUSES))
+
+
+class StockTransfer(TimestampMixin, Base):
+    """Tenant-owned transfer header with status machine initiated → completed|cancelled."""
+
+    __tablename__ = "stock_transfer"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "item_id"],
+            ["inventory_item.tenant_id", "inventory_item.id"],
+            name="fk_stock_transfer_item_tenant_id_item_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_stock_transfer_lot_tenant_id_lot_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_bin_id"],
+            ["bin.tenant_id", "bin.id"],
+            name="fk_stock_transfer_source_bin_tenant_id_bin_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "destination_bin_id"],
+            ["bin.tenant_id", "bin.id"],
+            name="fk_stock_transfer_dest_bin_tenant_id_bin_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "outbound_transaction_id"],
+            ["input_transaction.tenant_id", "input_transaction.id"],
+            name="fk_stock_transfer_outbound_tenant_id_txn_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "inbound_transaction_id"],
+            ["input_transaction.tenant_id", "input_transaction.id"],
+            name="fk_stock_transfer_inbound_tenant_id_txn_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "actor_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_stock_transfer_actor_tenant_id_user_id",
+        ),
+        CheckConstraint(
+            f"status IN ({_STATUS_CSV})",
+            name="stock_transfer_status_known",
+        ),
+        CheckConstraint("quantity > 0", name="stock_transfer_quantity_positive"),
+        CheckConstraint(
+            "char_length(trim(quantity_uom)) > 0",
+            name="stock_transfer_quantity_uom_nonempty",
+        ),
+        CheckConstraint(
+            "source_bin_id <> destination_bin_id",
+            name="stock_transfer_bins_distinct",
+        ),
+        CheckConstraint(
+            "("
+            "  (status = 'initiated'"
+            "   AND outbound_transaction_id IS NULL"
+            "   AND inbound_transaction_id IS NULL"
+            "   AND completed_at IS NULL"
+            "   AND cancelled_at IS NULL)"
+            "  OR (status = 'cancelled'"
+            "   AND outbound_transaction_id IS NULL"
+            "   AND inbound_transaction_id IS NULL"
+            "   AND cancelled_at IS NOT NULL"
+            "   AND completed_at IS NULL)"
+            "  OR (status = 'completed'"
+            "   AND outbound_transaction_id IS NOT NULL"
+            "   AND inbound_transaction_id IS NOT NULL"
+            "   AND outbound_transaction_id <> inbound_transaction_id"
+            "   AND completed_at IS NOT NULL"
+            "   AND cancelled_at IS NULL)"
+            ")",
+            name="stock_transfer_status_leg_consistency",
+        ),
+        Index("ix_stock_transfer_tenant_id_status", "tenant_id", "status"),
+        Index("ix_stock_transfer_tenant_id_lot_id", "tenant_id", "lot_id"),
+        Index(
+            "ix_stock_transfer_tenant_id_source_bin_id",
+            "tenant_id",
+            "source_bin_id",
+        ),
+        Index(
+            "ix_stock_transfer_tenant_id_destination_bin_id",
+            "tenant_id",
+            "destination_bin_id",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    lot_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    source_bin_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    destination_bin_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    outbound_transaction_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+    inbound_transaction_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    initiated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    tenant: Mapped[Tenant] = relationship(back_populates="stock_transfers")
+    inventory_item: Mapped[InventoryItem] = relationship(back_populates="stock_transfers")
+    inventory_lot: Mapped[InventoryLot] = relationship(back_populates="stock_transfers")
+    actor: Mapped[AppUser | None] = relationship(back_populates="stock_transfers")
