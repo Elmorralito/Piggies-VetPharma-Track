@@ -14,6 +14,11 @@ from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import 
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
+from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+    PurchaseOrder,
+    PurchaseOrderLine,
+    Supplier,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 __all__ = [
@@ -26,10 +31,13 @@ __all__ = [
     "InventoryItem",
     "MedicalProduct",
     "Pen",
+    "PurchaseOrder",
+    "PurchaseOrderLine",
     "Ration",
     "RationLine",
     "Role",
     "Site",
+    "Supplier",
     "Tenant",
     "UomConversion",
     "UserRole",

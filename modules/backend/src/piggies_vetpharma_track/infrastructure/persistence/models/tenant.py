@@ -18,6 +18,10 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import FeedBatch, Ration
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
+    from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+        PurchaseOrder,
+        Supplier,
+    )
 
 
 class Tenant(TimestampMixin, Base):
@@ -44,3 +48,5 @@ class Tenant(TimestampMixin, Base):
     )
     rations: Mapped[list[Ration]] = relationship(back_populates="tenant")
     feed_batches: Mapped[list[FeedBatch]] = relationship(back_populates="tenant")
+    suppliers: Mapped[list[Supplier]] = relationship(back_populates="tenant")
+    purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="tenant")
