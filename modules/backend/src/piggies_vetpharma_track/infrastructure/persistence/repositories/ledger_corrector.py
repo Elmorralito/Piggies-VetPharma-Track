@@ -1,0 +1,92 @@
+"""SQLAlchemy adapter: linked ledger corrections (FR-4.3)."""
+
+from __future__ import annotations
+
+import uuid
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.ledger_corrector import (
+    CorrectLedgerEntryRequest,
+    CorrectLedgerEntryResult,
+)
+from piggies_vetpharma_track.domain.ledger import (
+    MOVEMENT_TYPE_ADJUSTMENT,
+    assert_linked_correction,
+    assert_signed_quantity_for_movement,
+)
+from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+
+
+class LedgerTransactionNotFoundError(LedgerDomainError):
+    """Original transaction is missing in the tenant."""
+
+    error_code = "LEDGER_TRANSACTION_NOT_FOUND"
+
+    def __init__(self, message: str = "Ledger transaction not found") -> None:
+        super().__init__(message)
+
+
+class SqlAlchemyLedgerCorrector:
+    """Insert a full reverse adjustment linked via ``corrects_transaction_id``.
+
+    Corrections always use ``adjustment`` so stock-in/out type CHECKs remain
+    intact while the signed quantity fully negates the original row.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def correct(
+        self,
+        *,
+        tenant_id: UUID,
+        request: CorrectLedgerEntryRequest,
+    ) -> CorrectLedgerEntryResult:
+        original = self._session.execute(
+            select(InputTransaction).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.id == request.original_transaction_id,
+            )
+        ).scalar_one_or_none()
+        if original is None:
+            raise LedgerTransactionNotFoundError()
+
+        offset_quantity = -original.quantity
+        assert_linked_correction(
+            corrects_transaction_id=original.id,
+            original_quantity=original.quantity,
+            offset_quantity=offset_quantity,
+        )
+        assert_signed_quantity_for_movement(
+            movement_type=MOVEMENT_TYPE_ADJUSTMENT,
+            quantity=offset_quantity,
+        )
+
+        correction_id = uuid.uuid4()
+        self._session.add(
+            InputTransaction(
+                tenant_id=tenant_id,
+                id=correction_id,
+                item_id=original.item_id,
+                bin_id=original.bin_id,
+                lot_id=original.lot_id,
+                movement_type=MOVEMENT_TYPE_ADJUSTMENT,
+                quantity=offset_quantity,
+                quantity_uom=original.quantity_uom,
+                unit_cost=original.unit_cost,
+                currency=original.currency,
+                occurred_at=request.occurred_at,
+                actor_user_id=request.actor_user_id,
+                corrects_transaction_id=original.id,
+            )
+        )
+        self._session.flush()
+        return CorrectLedgerEntryResult(
+            correction_transaction_id=correction_id,
+            original_transaction_id=original.id,
+            quantity=offset_quantity,
+        )

@@ -128,6 +128,22 @@ Agricultural POs routinely short-ship, so receiving is modeled as append-only re
 
 Receiving is the seam where external goods become barn inventory. `ReceivePurchaseOrderLineHandler` runs in one Unit of Work and atomically creates: (1) `inventory_lot` at a `bin` under the PO destination site (`lot_code`, optional `expiry_date`, `received_at`, PO-line traceability); (2) `purchase_order_line_receipt` with **actual** `unit_cost`/`currency` (not silently copied from the PO line) and `inventory_lot_id`; (3) a positive signed `input_transaction` (`movement_type = receipt`) linked to the lot and receipt. Medical items (`item_class = medical_product`) require `expiry_date`. Injected failure after lot insert rolls back lot, receipt, and ledger. Lots and bins have **no** writable balance columns — on-hand is `SUM(input_transaction.quantity)` (FR-4.1). `input_transaction` is append-only (UPDATE/DELETE triggers; FR-4.3 foundation).
 
+### Derived stock and append-only ledger (FR-4.1 / FR-4.3)
+
+Stock on hand is exclusively `SUM(input_transaction.quantity)` for a tenant/item/bin (optionally `occurred_at <= as_of`). There is no writable balance on lot, bin, or item. Movement types are `receipt`, `consumption`, `waste`, `transfer_in`, `transfer_out`, and `adjustment` with signed-quantity CHECKs. Receipts require lot, actual cost/currency, and PO receipt link; stock-outs (`consumption` / `waste` / `transfer_out`) and `transfer_in` require `lot_id`. Corrections are new `adjustment` inserts via `CorrectLedgerEntryHandler` with `corrects_transaction_id` that fully negate the original quantity — never UPDATE/DELETE. Linked corrections must use `movement_type = adjustment`.
+
+### FEFO consumption (FR-4.2)
+
+`ConsumeInventoryHandler` locks lots for the item/bin (`FOR UPDATE`), derives each lot’s on-hand from ledger rows for that item/bin/lot, allocates demand by earliest `expiry_date` (null last) then oldest `received_at`, and appends one negative `consumption` row per lot slice in a single Unit of Work. Insufficient stock raises `INSUFFICIENT_STOCK` before any write. Concurrent consumers are serialized by lot row locks.
+
+### Stock and bin-content queries (FR-4.4)
+
+`QueryStockHandler` exposes `stock_on_hand` and `bin_contents` from ledger sums with as-of filters and records query duration samples for p95 instrumentation (`InMemoryQueryLatencyRecorder.p95_ms`). HTTP routes under `/v1/stock` return the derived quantities plus duration and process-local p95.
+
+### Near-expiry lot scan (FR-4.5)
+
+`ScanLotsNearingExpiryHandler` selects lots with **positive derived on-hand** whose `expiry_date` falls in `[as_of, as_of + within_days]`, inserts into `lot_expiry_alert` with unique `(tenant_id, lot_id, within_days)` and composite FKs to lot/item/bin, and records outcome rows in `scheduled_job_run`. Failures roll back alert writes then commit a `failed` job-run row with `error_message`. Worker entrypoint: `infrastructure.workers.lot_expiry_scan.run_lot_expiry_scan_for_tenant` / `run_lot_expiry_scan_all_tenants`. Alerts are the deduplicated event store until the transactional outbox (FR-9.2) lands.
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.

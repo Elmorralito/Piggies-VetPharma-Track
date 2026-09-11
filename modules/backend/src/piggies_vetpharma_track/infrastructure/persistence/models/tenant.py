@@ -20,6 +20,10 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+    from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
+        LotExpiryAlert,
+        ScheduledJobRun,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrder,
         Supplier,
@@ -54,3 +58,5 @@ class Tenant(TimestampMixin, Base):
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="tenant")
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="tenant")
     input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="tenant")
+    scheduled_job_runs: Mapped[list[ScheduledJobRun]] = relationship(back_populates="tenant")
+    lot_expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="tenant")

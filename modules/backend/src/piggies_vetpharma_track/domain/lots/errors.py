@@ -28,3 +28,17 @@ class MedicalLotExpiryRequiredError(LotDomainError):
 
     def __init__(self, message: str = "Medical lots require expiry_date at receipt") -> None:
         super().__init__(message)
+
+
+class InsufficientStockError(LotDomainError):
+    """FEFO allocation cannot cover the requested quantity."""
+
+    error_code = "INSUFFICIENT_STOCK"
+
+    def __init__(
+        self,
+        message: str = "Insufficient stock for FEFO allocation",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
