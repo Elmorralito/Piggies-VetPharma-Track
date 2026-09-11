@@ -5,6 +5,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     FeedIngredient,
     InventoryItem,
     MedicalProduct,
+    UomConversion,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
@@ -22,5 +23,6 @@ __all__ = [
     "Role",
     "Site",
     "Tenant",
+    "UomConversion",
     "UserRole",
 ]

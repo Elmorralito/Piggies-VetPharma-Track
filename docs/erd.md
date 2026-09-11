@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0006` (FR-1.1 … FR-1.4, FR-2.1, FR-2.2).
+Covered revisions: `0001`–`0007` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.3).
 
 ```mermaid
 erDiagram
@@ -10,6 +10,7 @@ erDiagram
     tenant ||--o{ role : owns
     tenant ||--o{ site : owns
     tenant ||--o{ inventory_item : owns
+    tenant ||--o{ uom_conversion : owns
 
     app_user ||--o{ user_role : granted
     role ||--o{ user_role : assigned
@@ -21,6 +22,7 @@ erDiagram
 
     inventory_item ||--o| feed_ingredient : extends
     inventory_item ||--o| medical_product : extends
+    inventory_item ||--o{ uom_conversion : overrides
 
     tenant {
         uuid id PK
@@ -124,6 +126,16 @@ erDiagram
         string storage_condition
         timestamptz created_at
     }
+
+    uom_conversion {
+        uuid tenant_id PK_FK
+        uuid id PK
+        string from_uom
+        string to_uom
+        uuid item_id FK
+        numeric factor
+        timestamptz created_at
+    }
 ```
 
 ## Notes
@@ -131,3 +143,4 @@ erDiagram
 - Tenant-owned tables use composite PK `(tenant_id, id)` and composite FKs that include `tenant_id` (FR-1.1).
 - Location chain is `site → barn → pen → bin` (FR-1.3). Farm/site authorization attaches at `site` via `user_role.site_id` (FR-1.4).
 - Catalog: `inventory_item.item_class` is immutable; feed/medical classes require a matching 1:1 subtype row at commit (FR-2.1). `supply` has no subtype table. `medical_product` stores `requires_vfd`, `withdrawal_days`, `controlled_schedule`, and `storage_condition` with CHECKs (FR-2.2).
+- UoM: `uom_conversion` is directional; `item_id` null = universal factor, non-null = item override that wins for the same pair (FR-2.3). No silent inverse. Factor snapshots on ledger movements are FR-4.x.
