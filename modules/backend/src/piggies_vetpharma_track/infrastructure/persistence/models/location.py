@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder
+    from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -152,3 +153,4 @@ class Bin(TimestampMixin, Base):
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="bin")
     input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="bin")
     inventory_counts: Mapped[list[InventoryCount]] = relationship(back_populates="bin")
+    stock_policies: Mapped[list[StockPolicy]] = relationship(back_populates="bin")

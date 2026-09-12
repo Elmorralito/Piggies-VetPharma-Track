@@ -12,6 +12,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
     AdjustInventoryCountLineHandler,
 )
+from piggies_vetpharma_track.application.use_cases.approve_replenishment_request import (
+    ApproveReplenishmentRequestHandler,
+)
 from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import AssignSiteRoleGrantHandler
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteScopedActionHandler,
@@ -21,16 +24,26 @@ from piggies_vetpharma_track.application.use_cases.close_inventory_count import 
 from piggies_vetpharma_track.application.use_cases.complete_stock_transfer import (
     CompleteStockTransferHandler,
 )
+from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
+    DispatchReplenishmentRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies import (
+    EvaluateReorderPoliciesHandler,
+)
 from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer import (
     InitiateStockTransferHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
+from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
+    RejectReplenishmentRequestHandler,
+)
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
 from piggies_vetpharma_track.application.use_cases.upsert_inventory_count_line import (
     UpsertInventoryCountLineHandler,
 )
+from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import UpsertStockPolicyHandler
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
@@ -41,8 +54,17 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_c
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
+    SqlAlchemyReorderPolicyEvaluator,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.replenishment_request import (
+    SqlAlchemyReplenishmentRequestWriter,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
     SqlAlchemySiteRoleGrantRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_policy import (
+    SqlAlchemyStockPolicyWriter,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query import (
     InMemoryQueryLatencyRecorder,
@@ -223,5 +245,73 @@ def get_adjust_inventory_count_line_handler(
     """Compose count-line adjustment with SQLAlchemy writer + UoW."""
     return AdjustInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_upsert_stock_policy_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> UpsertStockPolicyHandler:
+    """Compose stock-policy upsert with SQLAlchemy writer + UoW."""
+    return UpsertStockPolicyHandler(
+        writer=SqlAlchemyStockPolicyWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_approve_replenishment_request_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ApproveReplenishmentRequestHandler:
+    """Compose versioned approval with live site-scoped authorizer."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    authorizer = AuthorizeSiteScopedActionHandler(
+        grants=grants,
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+    return ApproveReplenishmentRequestHandler(
+        writer=SqlAlchemyReplenishmentRequestWriter(session),
+        authorizer=authorizer,
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_reject_replenishment_request_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> RejectReplenishmentRequestHandler:
+    """Compose versioned reject with live site-scoped authorizer."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    authorizer = AuthorizeSiteScopedActionHandler(
+        grants=grants,
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+    return RejectReplenishmentRequestHandler(
+        writer=SqlAlchemyReplenishmentRequestWriter(session),
+        authorizer=authorizer,
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_dispatch_replenishment_request_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> DispatchReplenishmentRequestHandler:
+    """Compose dispatch with approval gate + inventory_manager authorizer."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    authorizer = AuthorizeSiteScopedActionHandler(
+        grants=grants,
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+    return DispatchReplenishmentRequestHandler(
+        writer=SqlAlchemyReplenishmentRequestWriter(session),
+        authorizer=authorizer,
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_evaluate_reorder_policies_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> EvaluateReorderPoliciesHandler:
+    """Compose reorder evaluation with SQLAlchemy evaluator + UoW."""
+    return EvaluateReorderPoliciesHandler(
+        evaluator=SqlAlchemyReorderPolicyEvaluator(session),
         uow=SqlAlchemyUnitOfWork(session),
     )

@@ -1,0 +1,219 @@
+"""Stock-policy and replenishment-request HTTP routes (FR-7.1–7.4)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+
+from piggies_vetpharma_track.application.ports.replenishment_request import (
+    ReplenishmentRequestSnapshot,
+)
+from piggies_vetpharma_track.application.ports.stock_policy import StockPolicySnapshot
+from piggies_vetpharma_track.application.use_cases.approve_replenishment_request import (
+    ApproveReplenishmentRequestCommand,
+    ApproveReplenishmentRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
+    DispatchReplenishmentRequestCommand,
+    DispatchReplenishmentRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies import (
+    EvaluateReorderPoliciesCommand,
+    EvaluateReorderPoliciesHandler,
+)
+from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
+    RejectReplenishmentRequestCommand,
+    RejectReplenishmentRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import (
+    UpsertStockPolicyCommand,
+    UpsertStockPolicyHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.deps import (
+    get_approve_replenishment_request_handler,
+    get_auth_context,
+    get_dispatch_replenishment_request_handler,
+    get_evaluate_reorder_policies_handler,
+    get_reject_replenishment_request_handler,
+    get_upsert_stock_policy_handler,
+)
+from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
+    DecideReplenishmentRequestBody,
+    DispatchReplenishmentRequestBody,
+    DraftRequestEventResponse,
+    EvaluateReorderPoliciesRequestBody,
+    EvaluateReorderPoliciesResponse,
+    ReplenishmentRequestResponse,
+    StockPolicyResponse,
+    UpsertStockPolicyRequestBody,
+)
+
+router = APIRouter(prefix="/v1/replenishment", tags=["replenishment"])
+
+
+def _to_policy_response(snapshot: StockPolicySnapshot) -> StockPolicyResponse:
+    return StockPolicyResponse(
+        policy_id=snapshot.policy_id,
+        item_id=snapshot.item_id,
+        bin_id=snapshot.bin_id,
+        average_daily_demand=snapshot.average_daily_demand,
+        lead_time_days=snapshot.lead_time_days,
+        safety_stock=snapshot.safety_stock,
+        quantity_uom=snapshot.quantity_uom,
+        is_active=snapshot.is_active,
+        reorder_point=snapshot.reorder_point,
+    )
+
+
+def _to_request_response(snapshot: ReplenishmentRequestSnapshot) -> ReplenishmentRequestResponse:
+    return ReplenishmentRequestResponse(
+        request_id=snapshot.request_id,
+        stock_policy_id=snapshot.stock_policy_id,
+        item_id=snapshot.item_id,
+        bin_id=snapshot.bin_id,
+        status=snapshot.status,
+        version=snapshot.version,
+        suggested_qty=snapshot.suggested_qty,
+        quantity_uom=snapshot.quantity_uom,
+        decided_at=snapshot.decided_at,
+        decided_by_user_id=snapshot.decided_by_user_id,
+        dispatched_at=snapshot.dispatched_at,
+        dispatched_by_user_id=snapshot.dispatched_by_user_id,
+    )
+
+
+@router.put("/policies", response_model=StockPolicyResponse)
+def upsert_stock_policy(
+    body: UpsertStockPolicyRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpsertStockPolicyHandler, Depends(get_upsert_stock_policy_handler)],
+) -> StockPolicyResponse:
+    """Create or replace stock-policy inputs; response includes derived reorder point."""
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=UpsertStockPolicyCommand(
+            item_id=body.item_id,
+            bin_id=body.bin_id,
+            average_daily_demand=body.average_daily_demand,
+            lead_time_days=body.lead_time_days,
+            safety_stock=body.safety_stock,
+            quantity_uom=body.quantity_uom,
+            is_active=body.is_active,
+        ),
+    )
+    return _to_policy_response(result)
+
+
+@router.post(
+    "/requests/{request_id}/approve",
+    response_model=ReplenishmentRequestResponse,
+)
+def approve_replenishment_request(
+    request_id: UUID,
+    body: DecideReplenishmentRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        ApproveReplenishmentRequestHandler,
+        Depends(get_approve_replenishment_request_handler),
+    ],
+) -> ReplenishmentRequestResponse:
+    """Approve a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
+    result = handler.handle(
+        context=context,
+        command=ApproveReplenishmentRequestCommand(
+            request_id=request_id,
+            expected_version=body.expected_version,
+            decided_at=body.decided_at,
+        ),
+    )
+    return _to_request_response(result)
+
+
+@router.post(
+    "/requests/{request_id}/reject",
+    response_model=ReplenishmentRequestResponse,
+)
+def reject_replenishment_request(
+    request_id: UUID,
+    body: DecideReplenishmentRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        RejectReplenishmentRequestHandler,
+        Depends(get_reject_replenishment_request_handler),
+    ],
+) -> ReplenishmentRequestResponse:
+    """Reject a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
+    result = handler.handle(
+        context=context,
+        command=RejectReplenishmentRequestCommand(
+            request_id=request_id,
+            expected_version=body.expected_version,
+            decided_at=body.decided_at,
+        ),
+    )
+    return _to_request_response(result)
+
+
+@router.post(
+    "/requests/{request_id}/dispatch",
+    response_model=ReplenishmentRequestResponse,
+)
+def dispatch_replenishment_request(
+    request_id: UUID,
+    body: DispatchReplenishmentRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        DispatchReplenishmentRequestHandler,
+        Depends(get_dispatch_replenishment_request_handler),
+    ],
+) -> ReplenishmentRequestResponse:
+    """Dispatch an approved request; unapproved returns 403 with no PO side effect."""
+    result = handler.handle(
+        context=context,
+        command=DispatchReplenishmentRequestCommand(
+            request_id=request_id,
+            dispatched_at=body.dispatched_at,
+        ),
+    )
+    return _to_request_response(result)
+
+
+@router.post(
+    "/evaluate",
+    response_model=EvaluateReorderPoliciesResponse,
+    status_code=status.HTTP_200_OK,
+)
+def evaluate_reorder_policies(
+    body: EvaluateReorderPoliciesRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        EvaluateReorderPoliciesHandler,
+        Depends(get_evaluate_reorder_policies_handler),
+    ],
+) -> EvaluateReorderPoliciesResponse:
+    """Create deduplicated draft requests for breached policies (never auto-approves)."""
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=EvaluateReorderPoliciesCommand(
+            started_at=body.started_at or datetime.now(tz=UTC),
+        ),
+    )
+    return EvaluateReorderPoliciesResponse(
+        job_run_id=result.job_run_id,
+        status=result.status,
+        policies_evaluated=result.policies_evaluated,
+        drafts_skipped_duplicate=result.drafts_skipped_duplicate,
+        drafts_created=[
+            DraftRequestEventResponse(
+                request_id=event.request_id,
+                stock_policy_id=event.stock_policy_id,
+                item_id=event.item_id,
+                bin_id=event.bin_id,
+            )
+            for event in result.drafts_created
+        ],
+    )

@@ -1,0 +1,123 @@
+"""SQLAlchemy adapter: stock-policy upsert with derived reorder point (FR-7.1)."""
+
+from __future__ import annotations
+
+import uuid
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.stock_policy import (
+    StockPolicySnapshot,
+    UpsertStockPolicyRequest,
+)
+from piggies_vetpharma_track.domain.replenishment import (
+    assert_valid_policy_inputs,
+    derive_reorder_point,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
+from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
+
+
+class SqlAlchemyStockPolicyWriter:
+    """Persist demand / lead-time / safety-stock inputs; never store reorder point."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def upsert(
+        self,
+        *,
+        tenant_id: UUID,
+        request: UpsertStockPolicyRequest,
+    ) -> StockPolicySnapshot:
+        assert_valid_policy_inputs(
+            average_daily_demand=request.average_daily_demand,
+            lead_time_days=request.lead_time_days,
+            safety_stock=request.safety_stock,
+            quantity_uom=request.quantity_uom,
+        )
+        self._require_item(tenant_id=tenant_id, item_id=request.item_id)
+        self._require_bin(tenant_id=tenant_id, bin_id=request.bin_id)
+
+        existing = self._session.execute(
+            select(StockPolicy)
+            .where(
+                StockPolicy.tenant_id == tenant_id,
+                StockPolicy.item_id == request.item_id,
+                StockPolicy.bin_id == request.bin_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+
+        if existing is None:
+            policy = StockPolicy(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                item_id=request.item_id,
+                bin_id=request.bin_id,
+                average_daily_demand=request.average_daily_demand,
+                lead_time_days=request.lead_time_days,
+                safety_stock=request.safety_stock,
+                quantity_uom=request.quantity_uom.strip(),
+                is_active=request.is_active,
+            )
+            self._session.add(policy)
+        else:
+            policy = existing
+            policy.average_daily_demand = request.average_daily_demand
+            policy.lead_time_days = request.lead_time_days
+            policy.safety_stock = request.safety_stock
+            policy.quantity_uom = request.quantity_uom.strip()
+            policy.is_active = request.is_active
+
+        self._session.flush()
+        return self._to_snapshot(policy)
+
+    def _require_item(self, *, tenant_id: UUID, item_id: UUID) -> None:
+        exists = self._session.execute(
+            select(InventoryItem.id).where(
+                InventoryItem.tenant_id == tenant_id,
+                InventoryItem.id == item_id,
+            )
+        ).scalar_one_or_none()
+        if exists is None:
+            from piggies_vetpharma_track.domain.replenishment import ReplenishmentNotFoundError
+
+            raise ReplenishmentNotFoundError(
+                message="Inventory item not found",
+                details={"item_id": str(item_id)},
+            )
+
+    def _require_bin(self, *, tenant_id: UUID, bin_id: UUID) -> None:
+        exists = self._session.execute(
+            select(Bin.id).where(Bin.tenant_id == tenant_id, Bin.id == bin_id)
+        ).scalar_one_or_none()
+        if exists is None:
+            from piggies_vetpharma_track.domain.replenishment import ReplenishmentNotFoundError
+
+            raise ReplenishmentNotFoundError(
+                message="Bin not found",
+                details={"bin_id": str(bin_id)},
+            )
+
+    @staticmethod
+    def _to_snapshot(policy: StockPolicy) -> StockPolicySnapshot:
+        reorder_point = derive_reorder_point(
+            average_daily_demand=policy.average_daily_demand,
+            lead_time_days=policy.lead_time_days,
+            safety_stock=policy.safety_stock,
+        )
+        return StockPolicySnapshot(
+            policy_id=policy.id,
+            item_id=policy.item_id,
+            bin_id=policy.bin_id,
+            average_daily_demand=policy.average_daily_demand,
+            lead_time_days=policy.lead_time_days,
+            safety_stock=policy.safety_stock,
+            quantity_uom=policy.quantity_uom,
+            is_active=policy.is_active,
+            reorder_point=reorder_point,
+        )
