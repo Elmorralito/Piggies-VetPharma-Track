@@ -7,6 +7,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     UomConversion,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
+    InventoryCount,
+    InventoryCountLine,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import (
     FeedBatch,
     Ration,
@@ -37,6 +41,8 @@ __all__ = [
     "FeedBatch",
     "FeedIngredient",
     "InputTransaction",
+    "InventoryCount",
+    "InventoryCountLine",
     "InventoryItem",
     "InventoryLot",
     "LotExpiryAlert",

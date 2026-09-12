@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCount
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
@@ -59,8 +60,23 @@ class AppUser(TimestampMixin, Base):
         back_populates="user",
         overlaps="role,user_assignments,site",
     )
-    input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="actor")
+    input_transactions: Mapped[list[InputTransaction]] = relationship(
+        back_populates="actor",
+        foreign_keys="InputTransaction.actor_user_id",
+    )
+    approved_input_transactions: Mapped[list[InputTransaction]] = relationship(
+        back_populates="approved_by",
+        foreign_keys="InputTransaction.approved_by_user_id",
+    )
     stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="actor")
+    opened_inventory_counts: Mapped[list[InventoryCount]] = relationship(
+        back_populates="actor",
+        foreign_keys="InventoryCount.actor_user_id",
+    )
+    closed_inventory_counts: Mapped[list[InventoryCount]] = relationship(
+        back_populates="closed_by",
+        foreign_keys="InventoryCount.closed_by_user_id",
+    )
 
 
 class Role(TimestampMixin, Base):

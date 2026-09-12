@@ -8,6 +8,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from piggies_vetpharma_track.domain.counts.errors import (
+    CountDomainError,
+    CountStateConflictError,
+)
 from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
     AuthorizationError,
@@ -135,6 +139,27 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(TransferDomainError)
     async def handle_transfer_domain(_request: Request, exc: TransferDomainError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CountStateConflictError)
+    async def handle_count_state_conflict(
+        _request: Request,
+        exc: CountStateConflictError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CountDomainError)
+    async def handle_count_domain(_request: Request, exc: CountDomainError) -> JSONResponse:
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
