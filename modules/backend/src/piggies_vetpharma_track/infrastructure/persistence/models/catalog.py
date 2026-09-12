@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrderLine,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
     from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
@@ -122,6 +123,7 @@ class InventoryItem(TimestampMixin, Base):
     inventory_count_lines: Mapped[list[InventoryCountLine]] = relationship(
         back_populates="inventory_item",
     )
+    stock_policies: Mapped[list[StockPolicy]] = relationship(back_populates="inventory_item")
 
 
 class FeedIngredient(TimestampMixin, Base):

@@ -1,0 +1,200 @@
+"""SQLAlchemy adapter: versioned replenishment approvals and dispatch (FR-7.2 / FR-7.3)."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.replenishment_request import (
+    ApproveReplenishmentRequestRequest,
+    DispatchReplenishmentRequestRequest,
+    RejectReplenishmentRequestRequest,
+    ReplenishmentRequestSnapshot,
+)
+from piggies_vetpharma_track.domain.replenishment import (
+    STATUS_APPROVED,
+    STATUS_DISPATCHED,
+    STATUS_REJECTED,
+    assert_can_approve,
+    assert_can_dispatch,
+    assert_can_reject,
+    next_version_after_decision,
+)
+from piggies_vetpharma_track.domain.replenishment.errors import (
+    ReplenishmentNotFoundError,
+    StaleVersionError,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
+    ReplenishmentRequest,
+    StockPolicy,
+)
+
+
+class SqlAlchemyReplenishmentRequestWriter:
+    """Compare-and-set approve/reject; dispatch only from approved."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def get(
+        self,
+        *,
+        tenant_id: UUID,
+        request_id: UUID,
+    ) -> ReplenishmentRequestSnapshot:
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request_id)
+        return self._to_snapshot(row, policy)
+
+    def approve(
+        self,
+        *,
+        tenant_id: UUID,
+        request: ApproveReplenishmentRequestRequest,
+    ) -> ReplenishmentRequestSnapshot:
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        assert_can_approve(
+            current_status=row.status,
+            current_version=row.version,
+            expected_version=request.expected_version,
+        )
+        self._cas_decision(
+            tenant_id=tenant_id,
+            request_id=request.request_id,
+            expected_version=request.expected_version,
+            new_status=STATUS_APPROVED,
+            new_version=next_version_after_decision(current_version=row.version),
+            decided_at=request.decided_at,
+            decided_by_user_id=request.decided_by_user_id,
+        )
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        return self._to_snapshot(row, policy)
+
+    def reject(
+        self,
+        *,
+        tenant_id: UUID,
+        request: RejectReplenishmentRequestRequest,
+    ) -> ReplenishmentRequestSnapshot:
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        assert_can_reject(
+            current_status=row.status,
+            current_version=row.version,
+            expected_version=request.expected_version,
+        )
+        self._cas_decision(
+            tenant_id=tenant_id,
+            request_id=request.request_id,
+            expected_version=request.expected_version,
+            new_status=STATUS_REJECTED,
+            new_version=next_version_after_decision(current_version=row.version),
+            decided_at=request.decided_at,
+            decided_by_user_id=request.decided_by_user_id,
+        )
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        return self._to_snapshot(row, policy)
+
+    def dispatch(
+        self,
+        *,
+        tenant_id: UUID,
+        request: DispatchReplenishmentRequestRequest,
+    ) -> ReplenishmentRequestSnapshot:
+        row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        # Idempotent replay of an already-dispatched request.
+        if row.status == STATUS_DISPATCHED:
+            return self._to_snapshot(row, policy)
+        assert_can_dispatch(current_status=row.status)
+
+        row.status = STATUS_DISPATCHED
+        row.version = next_version_after_decision(current_version=row.version)
+        row.dispatched_at = request.dispatched_at
+        row.dispatched_by_user_id = request.dispatched_by_user_id
+        self._session.flush()
+        return self._to_snapshot(row, policy)
+
+    def _cas_decision(
+        self,
+        *,
+        tenant_id: UUID,
+        request_id: UUID,
+        expected_version: int,
+        new_status: str,
+        new_version: int,
+        decided_at: datetime,
+        decided_by_user_id: UUID,
+    ) -> None:
+        """Compare-and-set draft → decision; raise STALE_VERSION when no row matches."""
+        result = self._session.execute(
+            update(ReplenishmentRequest)
+            .where(
+                ReplenishmentRequest.tenant_id == tenant_id,
+                ReplenishmentRequest.id == request_id,
+                ReplenishmentRequest.version == expected_version,
+                ReplenishmentRequest.status == "draft",
+            )
+            .values(
+                status=new_status,
+                version=new_version,
+                decided_at=decided_at,
+                decided_by_user_id=decided_by_user_id,
+            )
+        )
+        updated = int(getattr(result, "rowcount", 0) or 0)
+        if updated != 1:
+            raise StaleVersionError(
+                details={
+                    "request_id": str(request_id),
+                    "expected_version": expected_version,
+                },
+            )
+        self._session.flush()
+
+    def _load_locked(
+        self,
+        *,
+        tenant_id: UUID,
+        request_id: UUID,
+    ) -> tuple[ReplenishmentRequest, StockPolicy]:
+        row = self._session.execute(
+            select(ReplenishmentRequest)
+            .where(
+                ReplenishmentRequest.tenant_id == tenant_id,
+                ReplenishmentRequest.id == request_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if row is None:
+            raise ReplenishmentNotFoundError(
+                message="Replenishment request not found",
+                details={"request_id": str(request_id)},
+            )
+        policy = self._session.execute(
+            select(StockPolicy).where(
+                StockPolicy.tenant_id == tenant_id,
+                StockPolicy.id == row.stock_policy_id,
+            )
+        ).scalar_one()
+        return row, policy
+
+    @staticmethod
+    def _to_snapshot(
+        row: ReplenishmentRequest,
+        policy: StockPolicy,
+    ) -> ReplenishmentRequestSnapshot:
+        return ReplenishmentRequestSnapshot(
+            request_id=row.id,
+            stock_policy_id=row.stock_policy_id,
+            bin_id=policy.bin_id,
+            item_id=policy.item_id,
+            status=row.status,
+            version=row.version,
+            suggested_qty=row.suggested_qty,
+            quantity_uom=row.quantity_uom,
+            decided_at=row.decided_at,
+            decided_by_user_id=row.decided_by_user_id,
+            dispatched_at=row.dispatched_at,
+            dispatched_by_user_id=row.dispatched_by_user_id,
+        )

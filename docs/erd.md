@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0017` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts, FR-5.1 stock transfers, FR-6.1 / FR-6.3 / FR-6.4 physical counts).
+Covered revisions: `0001`–`0018` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts, FR-5.1 stock transfers, FR-6.1 / FR-6.3 / FR-6.4 physical counts, FR-7.1–7.4 replenishment).
 
 ```mermaid
 erDiagram
@@ -20,6 +20,8 @@ erDiagram
     tenant ||--o{ stock_transfer : owns
     tenant ||--o{ inventory_count : owns
     tenant ||--o{ inventory_count_line : owns
+    tenant ||--o{ stock_policy : owns
+    tenant ||--o{ replenishment_request : owns
     tenant ||--o{ scheduled_job_run : owns
     tenant ||--o{ lot_expiry_alert : owns
 
@@ -37,6 +39,12 @@ erDiagram
     inventory_count_line ||--o{ input_transaction : adjusts
     app_user ||--o{ inventory_count : opens
     app_user ||--o{ input_transaction : approves_adjustment
+
+    stock_policy }o--|| inventory_item : covers
+    stock_policy }o--|| bin : scopes
+    stock_policy ||--o{ replenishment_request : generates
+    app_user ||--o{ replenishment_request : decides
+    app_user ||--o{ replenishment_request : dispatches
 
     inventory_item ||--o| feed_ingredient : extends
     inventory_item ||--o| medical_product : extends
@@ -329,6 +337,34 @@ erDiagram
         timestamptz created_at
     }
 
+    stock_policy {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid item_id FK
+        uuid bin_id FK
+        numeric average_daily_demand
+        numeric lead_time_days
+        numeric safety_stock
+        string quantity_uom
+        boolean is_active
+        timestamptz created_at
+    }
+
+    replenishment_request {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid stock_policy_id FK
+        string status
+        int version
+        numeric suggested_qty
+        string quantity_uom
+        timestamptz decided_at
+        uuid decided_by_user_id FK
+        timestamptz dispatched_at
+        uuid dispatched_by_user_id FK
+        timestamptz created_at
+    }
+
     scheduled_job_run {
         uuid tenant_id PK_FK
         uuid id PK
@@ -369,4 +405,5 @@ erDiagram
 - Lots + ledger (FR-3.2 / FR-4.1 / FR-4.3): `inventory_lot` has **no** balance column; `input_transaction` is the signed append-only ledger. Receipt requires lot + cost + PO receipt link; stock-outs and `transfer_in` require `lot_id`. UPDATE/DELETE blocked by triggers; corrections are `adjustment` rows with `corrects_transaction_id`.
 - Transfers (FR-5.1): `stock_transfer` status `initiated|completed|cancelled`. Completed rows require two distinct ledger leg FKs; initiated/cancelled require both null. Deferred trigger enforces equal-magnitude opposite `transfer_out`/`transfer_in` legs for the same item/lot/bins/quantity. V1 relocates full lots (`inventory_lot.bin_id` updated on complete).
 - Counts (FR-6.1 / FR-6.4): `inventory_count` status `open|closed` at a bin; lines store `counted_qty` and snapshot `expected_qty` only on close. Variance is derived (`counted − expected`), never an editable column. Count-sourced ledger adjustments require `reason_code`, `approved_by_user_id`, `actor_user_id`, and `source_count_line_id` (unique per line); optional `corrects_transaction_id` for offsets. Closed counts/lines are structurally immutable (triggers); `expected_qty` cannot be rewritten after snapshot.
+- Replenishment (FR-7.1–7.4): `stock_policy` stores `average_daily_demand`, `lead_time_days`, and `safety_stock` per `(item, bin)` — **no writable reorder-point column**; reorder point is `demand × lead_time_days + safety_stock`. `replenishment_request` status `draft|approved|rejected|dispatched` with optimistic `version`; at most one open draft per policy (partial unique index). Approval/reject require matching `expected_version` (`STALE_VERSION`); dispatch without approval is refused; evaluation creates drafts only and never auto-approves or dispatches.
 - Near-expiry (FR-4.5): `lot_expiry_alert` unique on `(tenant_id, lot_id, within_days)` with composite FKs to lot, item, and bin; only positive on-hand lots qualify; `scheduled_job_run` records succeeded and failed outcomes.

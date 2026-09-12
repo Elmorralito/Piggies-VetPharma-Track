@@ -1,0 +1,180 @@
+"""SQLAlchemy adapter: hourly reorder evaluation with draft dedupe (FR-7.4)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.reorder_policy_evaluator import (
+    DraftRequestEvent,
+    EvaluateReorderPoliciesRequest,
+    EvaluateReorderPoliciesResult,
+)
+from piggies_vetpharma_track.domain.replenishment import (
+    STATUS_DRAFT,
+    derive_reorder_point,
+    is_reorder_breached,
+    suggested_replenishment_qty,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
+    JOB_STATUS_FAILED,
+    JOB_STATUS_SUCCEEDED,
+    ScheduledJobRun,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
+    ReplenishmentRequest,
+    StockPolicy,
+)
+
+JOB_NAME_REORDER_POLICY_EVAL = "reorder_policy_eval"
+
+
+class SqlAlchemyReorderPolicyEvaluator:
+    """Create at most one draft per breached policy; never approve or dispatch."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def evaluate(
+        self,
+        *,
+        tenant_id: UUID,
+        request: EvaluateReorderPoliciesRequest,
+    ) -> EvaluateReorderPoliciesResult:
+        policies = (
+            self._session.execute(
+                select(StockPolicy)
+                .where(
+                    StockPolicy.tenant_id == tenant_id,
+                    StockPolicy.is_active.is_(True),
+                )
+                .order_by(StockPolicy.id.asc())
+            )
+            .scalars()
+            .all()
+        )
+
+        created: list[DraftRequestEvent] = []
+        skipped = 0
+        finished_at = datetime.now(tz=UTC)
+
+        for policy in policies:
+            on_hand = self._stock_on_hand(
+                tenant_id=tenant_id,
+                item_id=policy.item_id,
+                bin_id=policy.bin_id,
+            )
+            reorder_point = derive_reorder_point(
+                average_daily_demand=policy.average_daily_demand,
+                lead_time_days=policy.lead_time_days,
+                safety_stock=policy.safety_stock,
+            )
+            if not is_reorder_breached(stock_on_hand=on_hand, reorder_point=reorder_point):
+                continue
+
+            suggested = suggested_replenishment_qty(
+                stock_on_hand=on_hand,
+                average_daily_demand=policy.average_daily_demand,
+                lead_time_days=policy.lead_time_days,
+                safety_stock=policy.safety_stock,
+            )
+            request_id = uuid.uuid4()
+            stmt = (
+                insert(ReplenishmentRequest)
+                .values(
+                    tenant_id=tenant_id,
+                    id=request_id,
+                    stock_policy_id=policy.id,
+                    status=STATUS_DRAFT,
+                    version=1,
+                    suggested_qty=suggested,
+                    quantity_uom=policy.quantity_uom,
+                )
+                .on_conflict_do_nothing(
+                    index_elements=["tenant_id", "stock_policy_id"],
+                    index_where=text("status = 'draft'"),
+                )
+                .returning(ReplenishmentRequest.id)
+            )
+            inserted_id = self._session.execute(stmt).scalar_one_or_none()
+            if inserted_id is None:
+                skipped += 1
+                continue
+            created.append(
+                DraftRequestEvent(
+                    request_id=inserted_id,
+                    stock_policy_id=policy.id,
+                    item_id=policy.item_id,
+                    bin_id=policy.bin_id,
+                )
+            )
+
+        job_run_id = uuid.uuid4()
+        self._session.add(
+            ScheduledJobRun(
+                tenant_id=tenant_id,
+                id=job_run_id,
+                job_name=JOB_NAME_REORDER_POLICY_EVAL,
+                status=JOB_STATUS_SUCCEEDED,
+                started_at=request.started_at,
+                finished_at=finished_at,
+                alerts_emitted=len(created),
+                alerts_skipped=skipped,
+            )
+        )
+        self._session.flush()
+        return EvaluateReorderPoliciesResult(
+            job_run_id=job_run_id,
+            drafts_created=tuple(created),
+            drafts_skipped_duplicate=skipped,
+            policies_evaluated=len(policies),
+            status=JOB_STATUS_SUCCEEDED,
+        )
+
+    def record_failure(
+        self,
+        *,
+        tenant_id: UUID,
+        started_at: datetime,
+        error_message: str,
+    ) -> UUID:
+        job_run_id = uuid.uuid4()
+        finished_at = datetime.now(tz=UTC)
+        self._session.add(
+            ScheduledJobRun(
+                tenant_id=tenant_id,
+                id=job_run_id,
+                job_name=JOB_NAME_REORDER_POLICY_EVAL,
+                status=JOB_STATUS_FAILED,
+                started_at=started_at,
+                finished_at=finished_at,
+                alerts_emitted=0,
+                alerts_skipped=0,
+                error_message=error_message[:2000],
+            )
+        )
+        self._session.flush()
+        return job_run_id
+
+    def _stock_on_hand(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        bin_id: UUID,
+    ) -> Decimal:
+        total = self._session.execute(
+            select(func.coalesce(func.sum(InputTransaction.quantity), 0)).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.item_id == item_id,
+                InputTransaction.bin_id == bin_id,
+            )
+        ).scalar_one()
+        return Decimal(total)

@@ -30,6 +30,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     PurchaseOrderLineReceipt,
     Supplier,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
+    ReplenishmentRequest,
+    StockPolicy,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
@@ -53,9 +57,11 @@ __all__ = [
     "PurchaseOrderLineReceipt",
     "Ration",
     "RationLine",
+    "ReplenishmentRequest",
     "Role",
     "ScheduledJobRun",
     "Site",
+    "StockPolicy",
     "StockTransfer",
     "Supplier",
     "Tenant",

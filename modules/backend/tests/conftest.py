@@ -48,6 +48,7 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
             text(
                 "TRUNCATE TABLE lot_expiry_alert, scheduled_job_run, stock_transfer, "
                 "input_transaction, inventory_count_line, inventory_count, "
+                "replenishment_request, stock_policy, "
                 "purchase_order_line_receipt, inventory_lot, "
                 "purchase_order_line, purchase_order, supplier, feed_batch, ration_line, ration, "
                 "uom_conversion, medical_product, feed_ingredient, inventory_item, bin, pen, barn, "

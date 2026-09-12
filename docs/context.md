@@ -148,6 +148,10 @@ Stock on hand is exclusively `SUM(input_transaction.quantity)` for a tenant/item
 
 `stock_transfer` is the transfer aggregate with status machine `initiated → completed | cancelled`. Initiated and cancelled transfers have **no** ledger legs. Completing a transfer in one Unit of Work inserts exactly two append-only legs (`transfer_out` at the source bin, `transfer_in` at the destination) for the same item, lot, and quantity magnitude, then sets both leg FKs and `completed_at`. Database CHECKs reject completed+unpaired headers; a deferred trigger verifies leg types, bins, lot, and opposite signed quantities. V1 moves an **entire lot** (quantity must equal source on-hand) and relocates `inventory_lot.bin_id` to the destination so FEFO/consume keep resolving the lot. Cancel is allowed only from `initiated` (no ledger writes). Complete/cancel are **status-idempotent on `transfer_id`** (replay returns the same completed/cancelled snapshot; concurrent completes share one leg pair via `FOR UPDATE`). HTTP `Idempotency-Key` (FR-9.1) is not required yet. Illegal transitions raise `TRANSFER_STATE_CONFLICT` (HTTP 409). Fault injection after the outbound leg rolls back to zero new legs and leaves status `initiated`.
 
+### Replenishment policies and approval (FR-7.1–FR-7.4)
+
+`stock_policy` stores reorder inputs per `(tenant, item, bin)`: `average_daily_demand`, `lead_time_days`, and `safety_stock`. The reorder point is derived as `demand × lead_time_days + safety_stock` and is **never** a writable column. Hourly evaluation (`EvaluateReorderPoliciesHandler` / `reorder_policy_eval` worker) compares derived ledger on-hand to that point, inserts at most one `draft` `replenishment_request` per policy (partial unique index), and never auto-approves or dispatches. Approval and reject require `expected_version` (optimistic lock); stale concurrent decisions raise `STALE_VERSION` (HTTP 409). Dispatch requires status `approved` plus site-scoped `inventory_manager`; unapproved dispatch returns HTTP 403 `DISPATCH_NOT_APPROVED` with no purchase-order side effect. Downstream PO creation on successful dispatch is deferred.
+
 ## Non-Negotiable Invariants
 
 1. Stock and lot balances are derived from `input_transaction`; no writable balance column exists.
@@ -158,7 +162,7 @@ Stock on hand is exclusively `SUM(input_transaction.quantity)` for a tenant/item
 6. FEFO allocation is deterministic and protected against concurrent over-allocation.
 7. A completed transfer has exactly two equal, opposite ledger legs committed atomically.
 8. Count adjustments require a non-zero variance, reason, and approver; closed counts are immutable.
-9. Replenishment requests are generated as drafts and cannot dispatch without human approval.
+9. Replenishment requests are generated as drafts and cannot dispatch without human approval. Stock-policy reorder points are derived from demand, lead time, and safety stock (never manually stored). Approvals use optimistic versioning (`STALE_VERSION` on conflict).
 10. VFD-controlled consumption requires an applicable VFD valid at transaction time.
 11. VFD dose limits are checked before commit and protected against concurrent overshoot.
 12. Withdrawal state is derived live from treatment ledger facts and product withdrawal periods.

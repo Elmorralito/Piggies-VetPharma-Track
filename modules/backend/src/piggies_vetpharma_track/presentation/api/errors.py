@@ -22,6 +22,12 @@ from piggies_vetpharma_track.domain.identity.errors import (
 )
 from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError, LotDomainError
+from piggies_vetpharma_track.domain.replenishment.errors import (
+    DispatchNotApprovedError,
+    ReplenishmentDomainError,
+    ReplenishmentStateConflictError,
+    StaleVersionError,
+)
 from piggies_vetpharma_track.domain.transfers.errors import (
     TransferDomainError,
     TransferStateConflictError,
@@ -55,7 +61,7 @@ def _error_response(
     return JSONResponse(status_code=status_code, content=payload.model_dump())
 
 
-def register_exception_handlers(app: FastAPI) -> None:
+def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-many-locals
     """Map domain authentication and authorization errors to HTTP responses."""
 
     @app.exception_handler(InvalidCredentialsError)
@@ -160,6 +166,51 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(CountDomainError)
     async def handle_count_domain(_request: Request, exc: CountDomainError) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(StaleVersionError)
+    async def handle_stale_version(_request: Request, exc: StaleVersionError) -> JSONResponse:
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReplenishmentStateConflictError)
+    async def handle_replenishment_state_conflict(
+        _request: Request,
+        exc: ReplenishmentStateConflictError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DispatchNotApprovedError)
+    async def handle_dispatch_not_approved(
+        _request: Request,
+        exc: DispatchNotApprovedError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReplenishmentDomainError)
+    async def handle_replenishment_domain(
+        _request: Request,
+        exc: ReplenishmentDomainError,
+    ) -> JSONResponse:
         return _error_response(
             status_code=422,
             error_code=exc.error_code,

@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCount
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
+    from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
+        ReplenishmentRequest,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
     from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
@@ -76,6 +79,14 @@ class AppUser(TimestampMixin, Base):
     closed_inventory_counts: Mapped[list[InventoryCount]] = relationship(
         back_populates="closed_by",
         foreign_keys="InventoryCount.closed_by_user_id",
+    )
+    decided_replenishment_requests: Mapped[list[ReplenishmentRequest]] = relationship(
+        back_populates="decided_by",
+        foreign_keys="ReplenishmentRequest.decided_by_user_id",
+    )
+    dispatched_replenishment_requests: Mapped[list[ReplenishmentRequest]] = relationship(
+        back_populates="dispatched_by",
+        foreign_keys="ReplenishmentRequest.dispatched_by_user_id",
     )
 
 
