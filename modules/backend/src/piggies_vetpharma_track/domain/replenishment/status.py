@@ -19,23 +19,30 @@ REQUEST_STATUSES = frozenset(
 
 
 def assert_can_approve(*, current_status: str, current_version: int, expected_version: int) -> None:
-    """Allow approve only from draft when the caller holds the current version."""
-    if current_status != STATUS_DRAFT:
-        raise ReplenishmentStateConflictError(
-            message="Only draft replenishment requests can be approved",
-            details={"current_status": current_status, "requested": STATUS_APPROVED},
-        )
+    """Allow approve only from draft when the caller holds the current version.
+
+    Version is checked first so concurrent losers surface as ``STALE_VERSION``
+    (FR-7.2 / NFR-1.3) rather than a generic state conflict after the winner
+    already transitioned the row out of draft.
+    """
     _assert_expected_version(current_version=current_version, expected_version=expected_version)
+    if current_status == STATUS_DRAFT:
+        return
+    raise ReplenishmentStateConflictError(
+        message="Only draft replenishment requests can be approved",
+        details={"current_status": current_status, "requested": STATUS_APPROVED},
+    )
 
 
 def assert_can_reject(*, current_status: str, current_version: int, expected_version: int) -> None:
     """Allow reject only from draft when the caller holds the current version."""
-    if current_status != STATUS_DRAFT:
-        raise ReplenishmentStateConflictError(
-            message="Only draft replenishment requests can be rejected",
-            details={"current_status": current_status, "requested": STATUS_REJECTED},
-        )
     _assert_expected_version(current_version=current_version, expected_version=expected_version)
+    if current_status == STATUS_DRAFT:
+        return
+    raise ReplenishmentStateConflictError(
+        message="Only draft replenishment requests can be rejected",
+        details={"current_status": current_status, "requested": STATUS_REJECTED},
+    )
 
 
 def assert_can_dispatch(*, current_status: str) -> None:

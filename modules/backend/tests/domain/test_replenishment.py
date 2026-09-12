@@ -69,6 +69,14 @@ def test_approve_requires_draft_and_matching_version() -> None:
             expected_version=1,
         )
     assert stale.value.error_code == "STALE_VERSION"
+    # Concurrent loser: winner already approved and bumped version → STALE_VERSION
+    with pytest.raises(StaleVersionError):
+        assert_can_approve(
+            current_status=STATUS_APPROVED,
+            current_version=2,
+            expected_version=1,
+        )
+    # Same version but no longer draft → state conflict
     with pytest.raises(ReplenishmentStateConflictError):
         assert_can_approve(
             current_status=STATUS_APPROVED,
