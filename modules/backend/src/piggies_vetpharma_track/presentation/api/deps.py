@@ -9,11 +9,15 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
+    AdjustInventoryCountLineHandler,
+)
 from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import AssignSiteRoleGrantHandler
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.application.use_cases.cancel_stock_transfer import CancelStockTransferHandler
+from piggies_vetpharma_track.application.use_cases.close_inventory_count import CloseInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.complete_stock_transfer import (
     CompleteStockTransferHandler,
 )
@@ -21,12 +25,19 @@ from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer impor
     InitiateStockTransferHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
+from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
+from piggies_vetpharma_track.application.use_cases.upsert_inventory_count_line import (
+    UpsertInventoryCountLineHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
+    SqlAlchemyInventoryCountWriter,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
@@ -172,5 +183,45 @@ def get_cancel_stock_transfer_handler(
     """Compose cancel transfer with SQLAlchemy writer + UoW."""
     return CancelStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_open_inventory_count_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> OpenInventoryCountHandler:
+    """Compose open inventory count with SQLAlchemy writer + UoW."""
+    return OpenInventoryCountHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_upsert_inventory_count_line_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> UpsertInventoryCountLineHandler:
+    """Compose upsert count line with SQLAlchemy writer + UoW."""
+    return UpsertInventoryCountLineHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_close_inventory_count_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> CloseInventoryCountHandler:
+    """Compose close inventory count with SQLAlchemy writer + UoW."""
+    return CloseInventoryCountHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_adjust_inventory_count_line_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> AdjustInventoryCountLineHandler:
+    """Compose count-line adjustment with SQLAlchemy writer + UoW."""
+    return AdjustInventoryCountLineHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
         uow=SqlAlchemyUnitOfWork(session),
     )

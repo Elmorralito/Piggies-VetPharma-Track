@@ -1,0 +1,37 @@
+"""Physical counts: variances, close immutability, and audited adjustments."""
+
+from piggies_vetpharma_track.domain.counts.adjustment import assert_can_adjust_closed_line
+from piggies_vetpharma_track.domain.counts.errors import (
+    CountAdjustmentAuditError,
+    CountDomainError,
+    CountLineAlreadyAdjustedError,
+    CountNotFoundError,
+    CountStateConflictError,
+    ZeroVarianceAdjustmentError,
+)
+from piggies_vetpharma_track.domain.counts.status import (
+    COUNT_STATUSES,
+    STATUS_CLOSED,
+    STATUS_OPEN,
+    assert_can_close,
+    assert_can_edit_lines,
+    next_status_on_close,
+)
+from piggies_vetpharma_track.domain.counts.variance import derive_variance
+
+__all__ = [
+    "COUNT_STATUSES",
+    "STATUS_CLOSED",
+    "STATUS_OPEN",
+    "CountAdjustmentAuditError",
+    "CountDomainError",
+    "CountLineAlreadyAdjustedError",
+    "CountNotFoundError",
+    "CountStateConflictError",
+    "ZeroVarianceAdjustmentError",
+    "assert_can_adjust_closed_line",
+    "assert_can_close",
+    "assert_can_edit_lines",
+    "derive_variance",
+    "next_status_on_close",
+]

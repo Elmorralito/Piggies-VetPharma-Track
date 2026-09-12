@@ -28,6 +28,7 @@ from piggies_vetpharma_track.infrastructure.persistence.base import Base, Timest
 
 if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCountLine
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
@@ -78,6 +79,16 @@ class InputTransaction(TimestampMixin, Base):
             ["input_transaction.tenant_id", "input_transaction.id"],
             name="fk_input_txn_corrects_tenant_id_txn_id",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "approved_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_input_txn_approved_by_tenant_id_user_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "source_count_line_id"],
+            ["inventory_count_line.tenant_id", "inventory_count_line.id"],
+            name="fk_input_txn_source_count_line_tenant_id_line_id",
+        ),
         CheckConstraint(
             f"movement_type IN ({_MOVEMENT_TYPE_CSV})",
             name="movement_type_known",
@@ -120,6 +131,19 @@ class InputTransaction(TimestampMixin, Base):
             "(  corrects_transaction_id IS NULL  OR movement_type = 'adjustment')",
             name="correction_requires_adjustment",
         ),
+        CheckConstraint(
+            "("
+            "  source_count_line_id IS NULL"
+            "  OR ("
+            "    movement_type = 'adjustment'"
+            "    AND reason_code IS NOT NULL"
+            "    AND char_length(trim(reason_code)) > 0"
+            "    AND approved_by_user_id IS NOT NULL"
+            "    AND actor_user_id IS NOT NULL"
+            "  )"
+            ")",
+            name="count_adjustment_audit_required",
+        ),
         Index("ix_input_txn_tenant_id_item_id_bin_id", "tenant_id", "item_id", "bin_id"),
         Index("ix_input_txn_tenant_id_lot_id", "tenant_id", "lot_id"),
         Index("ix_input_txn_tenant_id_occurred_at", "tenant_id", "occurred_at"),
@@ -127,6 +151,18 @@ class InputTransaction(TimestampMixin, Base):
             "ix_input_txn_tenant_id_po_line_receipt_id",
             "tenant_id",
             "purchase_order_line_receipt_id",
+        ),
+        Index(
+            "ix_input_txn_tenant_id_source_count_line_id",
+            "tenant_id",
+            "source_count_line_id",
+        ),
+        Index(
+            "uq_input_txn_tenant_id_source_count_line_id",
+            "tenant_id",
+            "source_count_line_id",
+            unique=True,
+            postgresql_where=text("source_count_line_id IS NOT NULL"),
         ),
     )
 
@@ -154,6 +190,12 @@ class InputTransaction(TimestampMixin, Base):
         Uuid(as_uuid=True),
         nullable=True,
     )
+    reason_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    source_count_line_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
 
     tenant: Mapped[Tenant] = relationship(back_populates="input_transactions")
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="input_transactions")
@@ -162,4 +204,14 @@ class InputTransaction(TimestampMixin, Base):
     purchase_order_line_receipt: Mapped[PurchaseOrderLineReceipt | None] = relationship(
         back_populates="input_transaction",
     )
-    actor: Mapped[AppUser | None] = relationship(back_populates="input_transactions")
+    actor: Mapped[AppUser | None] = relationship(
+        back_populates="input_transactions",
+        foreign_keys=[actor_user_id],
+    )
+    approved_by: Mapped[AppUser | None] = relationship(
+        back_populates="approved_input_transactions",
+        foreign_keys=[approved_by_user_id],
+    )
+    source_count_line: Mapped[InventoryCountLine | None] = relationship(
+        back_populates="adjustment_transactions",
+    )

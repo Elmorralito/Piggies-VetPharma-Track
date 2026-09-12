@@ -1,0 +1,331 @@
+"""SQLAlchemy adapter: physical inventory counts (FR-6.1–6.4)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.inventory_count import (
+    AdjustInventoryCountLineRequest,
+    AdjustInventoryCountLineResult,
+    CloseInventoryCountRequest,
+    CountLineSnapshot,
+    InventoryCountSnapshot,
+    OpenInventoryCountRequest,
+    UpsertInventoryCountLineRequest,
+)
+from piggies_vetpharma_track.domain.counts import (
+    STATUS_CLOSED,
+    STATUS_OPEN,
+    CountLineAlreadyAdjustedError,
+    CountNotFoundError,
+    assert_can_adjust_closed_line,
+    assert_can_close,
+    assert_can_edit_lines,
+    derive_variance,
+)
+from piggies_vetpharma_track.domain.ledger import (
+    MOVEMENT_TYPE_ADJUSTMENT,
+    assert_signed_quantity_for_movement,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
+    InventoryCount,
+    InventoryCountLine,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+
+
+def _line_snapshot(
+    line: InventoryCountLine,
+    *,
+    adjustment_transaction_id: UUID | None = None,
+) -> CountLineSnapshot:
+    """Map a count line ORM row to a snapshot with derived variance."""
+    variance: Decimal | None = None
+    if line.expected_qty is not None:
+        variance = derive_variance(
+            counted_qty=line.counted_qty,
+            expected_qty=line.expected_qty,
+        )
+    return CountLineSnapshot(
+        line_id=line.id,
+        item_id=line.item_id,
+        counted_qty=line.counted_qty,
+        expected_qty=line.expected_qty,
+        quantity_uom=line.quantity_uom,
+        variance=variance,
+        adjustment_transaction_id=adjustment_transaction_id,
+    )
+
+
+def _snapshot(
+    count: InventoryCount,
+    lines: list[InventoryCountLine],
+    *,
+    adjustment_by_line: dict[UUID, UUID] | None = None,
+) -> InventoryCountSnapshot:
+    """Map a count header and its lines to an immutable snapshot."""
+    adj = adjustment_by_line or {}
+    return InventoryCountSnapshot(
+        count_id=count.id,
+        bin_id=count.bin_id,
+        status=count.status,
+        opened_at=count.opened_at,
+        closed_at=count.closed_at,
+        lines=tuple(_line_snapshot(line, adjustment_transaction_id=adj.get(line.id)) for line in lines),
+    )
+
+
+class SqlAlchemyInventoryCountWriter:
+    """Open counts, upsert lines, close with ledger snapshots, post adjustments."""
+
+    def __init__(self, session: Session) -> None:
+        """Bind the writer to a request-scoped SQLAlchemy session."""
+        self._session = session
+
+    def open(
+        self,
+        *,
+        tenant_id: UUID,
+        request: OpenInventoryCountRequest,
+    ) -> InventoryCountSnapshot:
+        """Insert an open count header at the requested bin."""
+        row = InventoryCount(
+            tenant_id=tenant_id,
+            id=uuid.uuid4(),
+            bin_id=request.bin_id,
+            status=STATUS_OPEN,
+            actor_user_id=request.actor_user_id,
+            opened_at=request.opened_at,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return _snapshot(row, [])
+
+    def upsert_line(
+        self,
+        *,
+        tenant_id: UUID,
+        request: UpsertInventoryCountLineRequest,
+    ) -> InventoryCountSnapshot:
+        """Add or replace counted quantity on an open count; reject if closed."""
+        count = self._lock_count(tenant_id=tenant_id, count_id=request.count_id)
+        assert_can_edit_lines(current_status=count.status)
+
+        if request.counted_qty < 0:
+            raise ValueError("counted_qty must be non-negative")
+
+        line = self._session.execute(
+            select(InventoryCountLine)
+            .where(
+                InventoryCountLine.tenant_id == tenant_id,
+                InventoryCountLine.count_id == request.count_id,
+                InventoryCountLine.item_id == request.item_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+
+        if line is None:
+            line = InventoryCountLine(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                count_id=request.count_id,
+                item_id=request.item_id,
+                counted_qty=request.counted_qty,
+                expected_qty=None,
+                quantity_uom=request.quantity_uom.strip(),
+            )
+            self._session.add(line)
+        else:
+            line.counted_qty = request.counted_qty
+            line.quantity_uom = request.quantity_uom.strip()
+
+        self._session.flush()
+        lines = self._load_lines(tenant_id=tenant_id, count_id=count.id)
+        return _snapshot(count, lines)
+
+    def close(
+        self,
+        *,
+        tenant_id: UUID,
+        request: CloseInventoryCountRequest,
+    ) -> InventoryCountSnapshot:
+        """Snapshot expected ledger quantities, then lock the count as closed."""
+        count = self._lock_count(tenant_id=tenant_id, count_id=request.count_id)
+        assert_can_close(current_status=count.status)
+
+        lines = self._load_lines(tenant_id=tenant_id, count_id=count.id, for_update=True)
+        for line in lines:
+            expected = self._stock_on_hand(
+                tenant_id=tenant_id,
+                item_id=line.item_id,
+                bin_id=count.bin_id,
+                as_of=request.closed_at,
+            )
+            line.expected_qty = expected
+        # Snapshot while status is still open so closed-count immutability
+        # triggers do not reject the expected_qty write.
+        self._session.flush()
+
+        count.status = STATUS_CLOSED
+        count.closed_at = request.closed_at
+        count.closed_by_user_id = request.closed_by_user_id
+        self._session.flush()
+        return _snapshot(count, lines, adjustment_by_line=self._adjustment_ids(tenant_id, lines))
+
+    def adjust_line(
+        self,
+        *,
+        tenant_id: UUID,
+        request: AdjustInventoryCountLineRequest,
+    ) -> AdjustInventoryCountLineResult:
+        """Post a non-zero variance adjustment with FR-6.4 audit provenance."""
+        count = self._lock_count(tenant_id=tenant_id, count_id=request.count_id)
+        line = self._session.execute(
+            select(InventoryCountLine)
+            .where(
+                InventoryCountLine.tenant_id == tenant_id,
+                InventoryCountLine.id == request.line_id,
+                InventoryCountLine.count_id == request.count_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if line is None:
+            raise CountNotFoundError(
+                message="Inventory count line not found",
+                details={"line_id": str(request.line_id)},
+            )
+
+        existing = self._session.execute(
+            select(InputTransaction.id).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.source_count_line_id == line.id,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise CountLineAlreadyAdjustedError(
+                details={
+                    "line_id": str(line.id),
+                    "transaction_id": str(existing),
+                },
+            )
+
+        variance = assert_can_adjust_closed_line(
+            count_status=count.status,
+            counted_qty=line.counted_qty,
+            expected_qty=line.expected_qty,
+            reason_code=request.reason_code,
+            approved_by_user_id=request.approved_by_user_id,
+            actor_user_id=request.actor_user_id,
+        )
+        assert_signed_quantity_for_movement(
+            movement_type=MOVEMENT_TYPE_ADJUSTMENT,
+            quantity=variance,
+        )
+
+        txn_id = uuid.uuid4()
+        txn = InputTransaction(
+            tenant_id=tenant_id,
+            id=txn_id,
+            item_id=line.item_id,
+            bin_id=count.bin_id,
+            lot_id=None,
+            movement_type=MOVEMENT_TYPE_ADJUSTMENT,
+            quantity=variance,
+            quantity_uom=line.quantity_uom,
+            occurred_at=request.occurred_at,
+            actor_user_id=request.actor_user_id,
+            approved_by_user_id=request.approved_by_user_id,
+            reason_code=request.reason_code.strip(),
+            source_count_line_id=line.id,
+            corrects_transaction_id=request.corrects_transaction_id,
+        )
+        self._session.add(txn)
+        self._session.flush()
+
+        lines = self._load_lines(tenant_id=tenant_id, count_id=count.id)
+        snapshot = _snapshot(
+            count,
+            lines,
+            adjustment_by_line=self._adjustment_ids(tenant_id, lines),
+        )
+        return AdjustInventoryCountLineResult(
+            count=snapshot,
+            transaction_id=txn_id,
+            variance=variance,
+        )
+
+    def _lock_count(self, *, tenant_id: UUID, count_id: UUID) -> InventoryCount:
+        """Load and row-lock a tenant-scoped count header."""
+        count = self._session.execute(
+            select(InventoryCount)
+            .where(
+                InventoryCount.tenant_id == tenant_id,
+                InventoryCount.id == count_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if count is None:
+            raise CountNotFoundError(details={"count_id": str(count_id)})
+        return count
+
+    def _load_lines(
+        self,
+        *,
+        tenant_id: UUID,
+        count_id: UUID,
+        for_update: bool = False,
+    ) -> list[InventoryCountLine]:
+        """Return count lines ordered by item, optionally locked for update."""
+        stmt = (
+            select(InventoryCountLine)
+            .where(
+                InventoryCountLine.tenant_id == tenant_id,
+                InventoryCountLine.count_id == count_id,
+            )
+            .order_by(InventoryCountLine.item_id)
+        )
+        if for_update:
+            stmt = stmt.with_for_update()
+        return list(self._session.execute(stmt).scalars().all())
+
+    def _stock_on_hand(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        bin_id: UUID,
+        as_of: datetime,
+    ) -> Decimal:
+        """Derive on-hand stock from signed ledger facts as of a timestamp."""
+        total = self._session.execute(
+            select(func.coalesce(func.sum(InputTransaction.quantity), 0)).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.item_id == item_id,
+                InputTransaction.bin_id == bin_id,
+                InputTransaction.occurred_at <= as_of,
+            )
+        ).scalar_one()
+        return Decimal(str(total))
+
+    def _adjustment_ids(
+        self,
+        tenant_id: UUID,
+        lines: list[InventoryCountLine],
+    ) -> dict[UUID, UUID]:
+        """Map count line ids to any posted adjustment transaction ids."""
+        if not lines:
+            return {}
+        line_ids = [line.id for line in lines]
+        rows = self._session.execute(
+            select(InputTransaction.source_count_line_id, InputTransaction.id).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.source_count_line_id.in_(line_ids),
+            )
+        ).all()
+        return {line_id: txn_id for line_id, txn_id in rows if line_id is not None}

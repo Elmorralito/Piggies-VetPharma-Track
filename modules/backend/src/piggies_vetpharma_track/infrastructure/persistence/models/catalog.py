@@ -50,6 +50,7 @@ from piggies_vetpharma_track.domain.catalog import (
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCountLine
     from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import RationLine
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
@@ -118,6 +119,9 @@ class InventoryItem(TimestampMixin, Base):
         back_populates="inventory_item",
     )
     stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="inventory_item")
+    inventory_count_lines: Mapped[list[InventoryCountLine]] = relationship(
+        back_populates="inventory_item",
+    )
 
 
 class FeedIngredient(TimestampMixin, Base):

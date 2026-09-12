@@ -15,6 +15,10 @@ if TYPE_CHECKING:
         InventoryItem,
         UomConversion,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
+        InventoryCount,
+        InventoryCountLine,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import FeedBatch, Ration
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
@@ -60,5 +64,7 @@ class Tenant(TimestampMixin, Base):
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="tenant")
     input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="tenant")
     stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="tenant")
+    inventory_counts: Mapped[list[InventoryCount]] = relationship(back_populates="tenant")
+    inventory_count_lines: Mapped[list[InventoryCountLine]] = relationship(back_populates="tenant")
     scheduled_job_runs: Mapped[list[ScheduledJobRun]] = relationship(back_populates="tenant")
     lot_expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="tenant")

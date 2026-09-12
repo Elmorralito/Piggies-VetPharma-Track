@@ -2,7 +2,7 @@
 
 Living diagram of tables delivered under **M1 — Data model**. Update this file with each schema FR. Conceptual vocabulary stays in [`context.md`](context.md).
 
-Covered revisions: `0001`–`0015` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts, FR-5.1 stock transfers).
+Covered revisions: `0001`–`0017` (FR-1.1 … FR-1.4, FR-2.1 … FR-2.6, FR-3.1 … FR-3.3, FR-3.2 / FR-4.1–4.5 ledger stock, FEFO foundation, near-expiry alerts, FR-5.1 stock transfers, FR-6.1 / FR-6.3 / FR-6.4 physical counts).
 
 ```mermaid
 erDiagram
@@ -18,6 +18,8 @@ erDiagram
     tenant ||--o{ inventory_lot : owns
     tenant ||--o{ input_transaction : owns
     tenant ||--o{ stock_transfer : owns
+    tenant ||--o{ inventory_count : owns
+    tenant ||--o{ inventory_count_line : owns
     tenant ||--o{ scheduled_job_run : owns
     tenant ||--o{ lot_expiry_alert : owns
 
@@ -28,6 +30,13 @@ erDiagram
     site ||--o{ barn : contains
     barn ||--o{ pen : contains
     pen ||--o{ bin : contains
+
+    inventory_count }o--|| bin : counts
+    inventory_count ||--o{ inventory_count_line : has
+    inventory_count_line }o--|| inventory_item : counts
+    inventory_count_line ||--o{ input_transaction : adjusts
+    app_user ||--o{ inventory_count : opens
+    app_user ||--o{ input_transaction : approves_adjustment
 
     inventory_item ||--o| feed_ingredient : extends
     inventory_item ||--o| medical_product : extends
@@ -272,6 +281,9 @@ erDiagram
         uuid purchase_order_line_receipt_id FK
         uuid actor_user_id FK
         uuid corrects_transaction_id FK
+        string reason_code
+        uuid approved_by_user_id FK
+        uuid source_count_line_id FK
         timestamptz created_at
     }
 
@@ -291,6 +303,29 @@ erDiagram
         timestamptz initiated_at
         timestamptz completed_at
         timestamptz cancelled_at
+        timestamptz created_at
+    }
+
+    inventory_count {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid bin_id FK
+        string status
+        uuid actor_user_id FK
+        timestamptz opened_at
+        timestamptz closed_at
+        uuid closed_by_user_id FK
+        timestamptz created_at
+    }
+
+    inventory_count_line {
+        uuid tenant_id PK_FK
+        uuid id PK
+        uuid count_id FK
+        uuid item_id FK
+        numeric counted_qty
+        numeric expected_qty
+        string quantity_uom
         timestamptz created_at
     }
 
@@ -333,4 +368,5 @@ erDiagram
 - Partial receipts (FR-3.3): `purchase_order_line_receipt` stores each receipt fact (`quantity`, UoM, actual cost/currency, `received_at`, optional `inventory_lot_id`). Line `qty_received` and line/PO statuses are derived; no `qty_received` or status columns on the line/header. Schema does not clamp totals to `qty_ordered` (DEC-4).
 - Lots + ledger (FR-3.2 / FR-4.1 / FR-4.3): `inventory_lot` has **no** balance column; `input_transaction` is the signed append-only ledger. Receipt requires lot + cost + PO receipt link; stock-outs and `transfer_in` require `lot_id`. UPDATE/DELETE blocked by triggers; corrections are `adjustment` rows with `corrects_transaction_id`.
 - Transfers (FR-5.1): `stock_transfer` status `initiated|completed|cancelled`. Completed rows require two distinct ledger leg FKs; initiated/cancelled require both null. Deferred trigger enforces equal-magnitude opposite `transfer_out`/`transfer_in` legs for the same item/lot/bins/quantity. V1 relocates full lots (`inventory_lot.bin_id` updated on complete).
+- Counts (FR-6.1 / FR-6.4): `inventory_count` status `open|closed` at a bin; lines store `counted_qty` and snapshot `expected_qty` only on close. Variance is derived (`counted − expected`), never an editable column. Count-sourced ledger adjustments require `reason_code`, `approved_by_user_id`, `actor_user_id`, and `source_count_line_id` (unique per line); optional `corrects_transaction_id` for offsets. Closed counts/lines are structurally immutable (triggers); `expected_qty` cannot be rewritten after snapshot.
 - Near-expiry (FR-4.5): `lot_expiry_alert` unique on `(tenant_id, lot_id, within_days)` with composite FKs to lot, item, and bin; only positive on-hand lots qualify; `scheduled_job_run` records succeeded and failed outcomes.
