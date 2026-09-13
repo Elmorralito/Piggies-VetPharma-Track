@@ -82,6 +82,9 @@ class SqlAlchemyLedgerCorrector:
                 occurred_at=request.occurred_at,
                 actor_user_id=request.actor_user_id,
                 corrects_transaction_id=original.id,
+                vfd_id=original.vfd_id,
+                vfd_version=original.vfd_version,
+                animal_group_id=original.animal_group_id,
             )
         )
         self._session.flush()

@@ -27,6 +27,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.compliance import AnimalGroup
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCount
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
@@ -42,6 +43,7 @@ class Site(TimestampMixin, Base):
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
         UniqueConstraint("tenant_id", "code"),
+        CheckConstraint("char_length(trim(timezone)) > 0", name="site_timezone_nonempty"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -52,10 +54,12 @@ class Site(TimestampMixin, Base):
     )
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     tenant: Mapped[Tenant] = relationship(back_populates="sites")
     barns: Mapped[list[Barn]] = relationship(back_populates="site")
+    animal_groups: Mapped[list[AnimalGroup]] = relationship(back_populates="site")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="destination_site")
 
 

@@ -7,6 +7,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     UomConversion,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.compliance import AnimalGroup, Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
     InventoryCount,
     InventoryCountLine,
@@ -21,8 +22,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.ledger import Inp
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
+    DoseLimitAlert,
     LotExpiryAlert,
     ScheduledJobRun,
+    VfdExpiryAlert,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
@@ -38,10 +41,12 @@ from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Ten
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 __all__ = [
+    "AnimalGroup",
     "AppUser",
     "Barn",
     "Base",
     "Bin",
+    "DoseLimitAlert",
     "FeedBatch",
     "FeedIngredient",
     "InputTransaction",
@@ -67,4 +72,6 @@ __all__ = [
     "Tenant",
     "UomConversion",
     "UserRole",
+    "Vfd",
+    "VfdExpiryAlert",
 ]

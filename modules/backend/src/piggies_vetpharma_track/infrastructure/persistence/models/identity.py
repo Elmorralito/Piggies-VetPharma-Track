@@ -22,6 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCount
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
@@ -88,6 +89,7 @@ class AppUser(TimestampMixin, Base):
         back_populates="dispatched_by",
         foreign_keys="ReplenishmentRequest.dispatched_by_user_id",
     )
+    issued_vfds: Mapped[list[Vfd]] = relationship(back_populates="issued_by")
 
 
 class Role(TimestampMixin, Base):

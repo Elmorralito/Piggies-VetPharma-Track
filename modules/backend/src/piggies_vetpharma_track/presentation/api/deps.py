@@ -24,6 +24,7 @@ from piggies_vetpharma_track.application.use_cases.close_inventory_count import 
 from piggies_vetpharma_track.application.use_cases.complete_stock_transfer import (
     CompleteStockTransferHandler,
 )
+from piggies_vetpharma_track.application.use_cases.consume_inventory import ConsumeInventoryHandler
 from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
     DispatchReplenishmentRequestHandler,
 )
@@ -36,6 +37,12 @@ from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer impor
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
+from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
+    QueryWithdrawalClearanceHandler,
+)
+from piggies_vetpharma_track.application.use_cases.reconstruct_vfd_evidence import (
+    ReconstructVfdEvidenceHandler,
+)
 from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
     RejectReplenishmentRequestHandler,
 )
@@ -48,6 +55,9 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
+    SqlAlchemyInventoryConsumer,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
     SqlAlchemyInventoryCountWriter,
 )
@@ -75,6 +85,12 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_trans
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.vfd_evidence import (
+    SqlAlchemyVfdEvidenceQuery,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.withdrawal_clearance import (
+    SqlAlchemyWithdrawalClearanceQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 
@@ -177,6 +193,31 @@ def get_query_stock_handler(
         stock=SqlAlchemyStockQuery(session),
         latency=_latency_recorder,
     )
+
+
+def get_consume_inventory_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ConsumeInventoryHandler:
+    """Compose FEFO consume with VFD/dose gating and Unit of Work."""
+    return ConsumeInventoryHandler(
+        consumer=SqlAlchemyInventoryConsumer(session),
+        locations=SqlAlchemyLocationSiteResolver(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_query_withdrawal_clearance_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> QueryWithdrawalClearanceHandler:
+    """Compose live withdrawal clearance from ledger treatment facts."""
+    return QueryWithdrawalClearanceHandler(query=SqlAlchemyWithdrawalClearanceQuery(session))
+
+
+def get_reconstruct_vfd_evidence_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ReconstructVfdEvidenceHandler:
+    """Compose VFD evidence reconstruction from ledger + VFD facts."""
+    return ReconstructVfdEvidenceHandler(query=SqlAlchemyVfdEvidenceQuery(session))
 
 
 def get_initiate_stock_transfer_handler(

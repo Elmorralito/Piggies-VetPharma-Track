@@ -1,4 +1,4 @@
-"""Port for FEFO consumption into the append-only ledger (FR-4.2)."""
+"""Port for FEFO consumption into the append-only ledger (FR-4.2 / FR-8.1–8.2)."""
 
 from __future__ import annotations
 
@@ -10,8 +10,12 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
-class ConsumeInventoryRequest:
-    """Consume a positive quantity of an item from a bin via FEFO."""
+class ConsumeInventoryRequest:  # pylint: disable=too-many-instance-attributes
+    """Consume a positive quantity of an item from a bin via FEFO.
+
+    ``vfd_id`` is required when the item's ``medical_product.requires_vfd`` is
+    true (FR-8.1). Non-VFD items ignore a provided ``vfd_id``.
+    """
 
     item_id: UUID
     bin_id: UUID
@@ -19,6 +23,9 @@ class ConsumeInventoryRequest:
     quantity_uom: str
     occurred_at: datetime
     actor_user_id: UUID | None = None
+    vfd_id: UUID | None = None
+    correlation_id: UUID | None = None
+    dose_warning_threshold_ratio: Decimal = Decimal("0.8")
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,10 +38,24 @@ class ConsumeInventoryLeg:
 
 
 @dataclass(frozen=True, slots=True)
+class DoseLimitApproachingEvent:
+    """Deduplicated dose-warning event emitted on the consumption path (FR-8.4)."""
+
+    alert_id: UUID
+    vfd_id: UUID
+    consumed_dose: Decimal
+    dose_limit: Decimal
+    threshold_ratio_bps: int
+    correlation_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class ConsumeInventoryResult:
     """Identifiers for all consumption legs written in one Unit of Work."""
 
     legs: tuple[ConsumeInventoryLeg, ...]
+    vfd_id: UUID | None = None
+    dose_warning: DoseLimitApproachingEvent | None = None
 
 
 class InventoryConsumer(Protocol):

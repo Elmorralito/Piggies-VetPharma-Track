@@ -16,6 +16,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKeyConstraint,
     Index,
+    Integer,
     Numeric,
     String,
     Uuid,
@@ -28,6 +29,10 @@ from piggies_vetpharma_track.infrastructure.persistence.base import Base, Timest
 
 if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.compliance import (
+        AnimalGroup,
+        Vfd,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCountLine
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
@@ -89,9 +94,29 @@ class InputTransaction(TimestampMixin, Base):
             ["inventory_count_line.tenant_id", "inventory_count_line.id"],
             name="fk_input_txn_source_count_line_tenant_id_line_id",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "vfd_id"],
+            ["vfd.tenant_id", "vfd.id"],
+            name="fk_input_txn_vfd_tenant_id_vfd_id",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "animal_group_id"],
+            ["animal_group.tenant_id", "animal_group.id"],
+            name="fk_input_txn_animal_group_tenant_id_group_id",
+        ),
         CheckConstraint(
             f"movement_type IN ({_MOVEMENT_TYPE_CSV})",
             name="movement_type_known",
+        ),
+        CheckConstraint(
+            "("
+            "  (vfd_id IS NULL AND vfd_version IS NULL AND animal_group_id IS NULL)"
+            "  OR ("
+            "    vfd_id IS NOT NULL AND vfd_version IS NOT NULL AND vfd_version >= 1"
+            "    AND animal_group_id IS NOT NULL"
+            "  )"
+            ")",
+            name="vfd_evidence_pair",
         ),
         CheckConstraint(
             "("
@@ -164,6 +189,18 @@ class InputTransaction(TimestampMixin, Base):
             unique=True,
             postgresql_where=text("source_count_line_id IS NOT NULL"),
         ),
+        Index(
+            "ix_input_txn_tenant_id_vfd_id",
+            "tenant_id",
+            "vfd_id",
+            postgresql_where=text("vfd_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_input_txn_tenant_id_animal_group_id",
+            "tenant_id",
+            "animal_group_id",
+            postgresql_where=text("animal_group_id IS NOT NULL"),
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -196,6 +233,9 @@ class InputTransaction(TimestampMixin, Base):
         Uuid(as_uuid=True),
         nullable=True,
     )
+    vfd_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    vfd_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    animal_group_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="input_transactions")
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="input_transactions")
@@ -215,3 +255,5 @@ class InputTransaction(TimestampMixin, Base):
     source_count_line: Mapped[InventoryCountLine | None] = relationship(
         back_populates="adjustment_transactions",
     )
+    vfd: Mapped[Vfd | None] = relationship(back_populates="input_transactions")
+    animal_group: Mapped[AnimalGroup | None] = relationship(back_populates="input_transactions")

@@ -1,33 +1,59 @@
-"""SQLAlchemy adapter: FEFO consume with lot row locks (FR-4.2)."""
+"""SQLAlchemy adapter: FEFO consume with VFD gate and dose lock (FR-4.2 / FR-8.x)."""
 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.inventory_consumer import (
     ConsumeInventoryLeg,
     ConsumeInventoryRequest,
     ConsumeInventoryResult,
+    DoseLimitApproachingEvent,
+)
+from piggies_vetpharma_track.domain.compliance import (
+    VfdAuthorizationRequiredError,
+    VfdNotApplicableError,
+    VfdSnapshot,
+    assert_dose_uom_matches,
+    assert_dose_within_limit,
+    assert_vfd_applicable_at,
+    is_dose_approaching_limit,
+    net_consumed_dose,
 )
 from piggies_vetpharma_track.domain.ledger import (
     MOVEMENT_TYPE_CONSUMPTION,
     assert_signed_quantity_for_movement,
 )
 from piggies_vetpharma_track.domain.lots import (
+    FefoAllocation,
     LotAvailability,
     allocate_fefo,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import MedicalProduct
+from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.models.platform import DoseLimitAlert
+
+
+@dataclass(frozen=True, slots=True)
+class _VfdGate:
+    """A locked, validated VFD plus the dose already consumed under it."""
+
+    vfd: Vfd
+    already_consumed: Decimal
 
 
 class SqlAlchemyInventoryConsumer:
-    """Lock candidate lots, allocate FEFO, append negative consumption rows."""
+    """Lock VFD (when required) + lots, allocate FEFO, append consumption rows."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -38,10 +64,53 @@ class SqlAlchemyInventoryConsumer:
         tenant_id: UUID,
         request: ConsumeInventoryRequest,
     ) -> ConsumeInventoryResult:
+        """Validate authorization before any ledger write; caller commits."""
         if request.quantity <= 0:
             raise ValueError("consumption quantity must be positive")
 
-        # Lock lots for this item/bin in a stable order before reading balances.
+        gate = self._authorize_vfd(tenant_id=tenant_id, request=request)
+        allocations = allocate_fefo(
+            lots=self._lock_lot_availability(tenant_id=tenant_id, request=request),
+            quantity_needed=request.quantity,
+        )
+        legs = self._append_consumption_legs(
+            tenant_id=tenant_id,
+            request=request,
+            allocations=allocations,
+            gate=gate,
+        )
+
+        dose_warning: DoseLimitApproachingEvent | None = None
+        if gate is not None:
+            # Savepoint: alert failure must not roll back the ledger write (FR-8.4).
+            nested = self._session.begin_nested()
+            try:
+                dose_warning = self._maybe_emit_dose_warning(
+                    tenant_id=tenant_id,
+                    vfd=gate.vfd,
+                    consumed=gate.already_consumed + request.quantity,
+                    threshold_ratio=request.dose_warning_threshold_ratio,
+                    correlation_id=request.correlation_id or uuid.uuid4(),
+                )
+                nested.commit()
+            except Exception:
+                nested.rollback()
+                dose_warning = None
+
+        self._session.flush()
+        return ConsumeInventoryResult(
+            legs=legs,
+            vfd_id=gate.vfd.id if gate is not None else None,
+            dose_warning=dose_warning,
+        )
+
+    def _lock_lot_availability(
+        self,
+        *,
+        tenant_id: UUID,
+        request: ConsumeInventoryRequest,
+    ) -> list[LotAvailability]:
+        """Lock the bin's lots in FEFO order, then derive each balance from the ledger."""
         locked_lots = (
             self._session.execute(
                 select(InventoryLot)
@@ -79,7 +148,7 @@ class SqlAlchemyInventoryConsumer:
             ).all()
             balances = {lot_id: Decimal(str(total)) for lot_id, total in rows if lot_id is not None}
 
-        available = [
+        return [
             LotAvailability(
                 lot_id=lot.id,
                 quantity_on_hand=balances.get(lot.id, Decimal("0")),
@@ -88,8 +157,16 @@ class SqlAlchemyInventoryConsumer:
             )
             for lot in locked_lots
         ]
-        allocations = allocate_fefo(lots=available, quantity_needed=request.quantity)
 
+    def _append_consumption_legs(
+        self,
+        *,
+        tenant_id: UUID,
+        request: ConsumeInventoryRequest,
+        allocations: list[FefoAllocation],
+        gate: _VfdGate | None,
+    ) -> tuple[ConsumeInventoryLeg, ...]:
+        """Append one negative ledger row per allocated lot, carrying VFD evidence."""
         legs: list[ConsumeInventoryLeg] = []
         for allocation in allocations:
             signed_qty = -allocation.quantity
@@ -97,7 +174,6 @@ class SqlAlchemyInventoryConsumer:
                 movement_type=MOVEMENT_TYPE_CONSUMPTION,
                 quantity=signed_qty,
             )
-            lot = next(lot for lot in locked_lots if lot.id == allocation.lot_id)
             txn_id = uuid.uuid4()
             self._session.add(
                 InputTransaction(
@@ -105,20 +181,152 @@ class SqlAlchemyInventoryConsumer:
                     id=txn_id,
                     item_id=request.item_id,
                     bin_id=request.bin_id,
-                    lot_id=lot.id,
+                    lot_id=allocation.lot_id,
                     movement_type=MOVEMENT_TYPE_CONSUMPTION,
                     quantity=signed_qty,
                     quantity_uom=request.quantity_uom,
                     occurred_at=request.occurred_at,
                     actor_user_id=request.actor_user_id,
+                    vfd_id=gate.vfd.id if gate is not None else None,
+                    vfd_version=gate.vfd.version if gate is not None else None,
+                    animal_group_id=gate.vfd.animal_group_id if gate is not None else None,
                 )
             )
             legs.append(
                 ConsumeInventoryLeg(
-                    lot_id=lot.id,
+                    lot_id=allocation.lot_id,
                     input_transaction_id=txn_id,
                     quantity=signed_qty,
                 )
             )
-        self._session.flush()
-        return ConsumeInventoryResult(legs=tuple(legs))
+        return tuple(legs)
+
+    def _authorize_vfd(
+        self,
+        *,
+        tenant_id: UUID,
+        request: ConsumeInventoryRequest,
+    ) -> _VfdGate | None:
+        """Lock and validate the VFD for VFD-controlled items (FR-8.1 / FR-8.2).
+
+        Returns ``None`` for products that do not require a VFD. The row lock is
+        what makes the dose-headroom check safe against concurrent consumption.
+        """
+        requires_vfd = self._session.execute(
+            select(MedicalProduct.requires_vfd).where(
+                MedicalProduct.tenant_id == tenant_id,
+                MedicalProduct.id == request.item_id,
+            )
+        ).scalar_one_or_none()
+        if not requires_vfd:
+            return None
+
+        if request.vfd_id is None:
+            raise VfdAuthorizationRequiredError(
+                "VFD-controlled consumption requires an explicit vfd_id",
+                details={"item_id": str(request.item_id)},
+            )
+        if request.actor_user_id is None:
+            raise VfdAuthorizationRequiredError(
+                "VFD-controlled consumption requires an actor_user_id for evidence",
+                details={"item_id": str(request.item_id)},
+            )
+
+        locked_vfd = (
+            self._session.execute(
+                select(Vfd).where(Vfd.tenant_id == tenant_id, Vfd.id == request.vfd_id).with_for_update()
+            )
+            .scalars()
+            .one_or_none()
+        )
+        if locked_vfd is None:
+            raise VfdNotApplicableError(
+                "VFD not found for tenant",
+                details={"vfd_id": str(request.vfd_id)},
+            )
+
+        assert_vfd_applicable_at(
+            vfd=VfdSnapshot(
+                vfd_id=locked_vfd.id,
+                item_id=locked_vfd.item_id,
+                animal_group_id=locked_vfd.animal_group_id,
+                version=locked_vfd.version,
+                valid_from=locked_vfd.valid_from,
+                valid_to=locked_vfd.valid_to,
+                revoked_at=locked_vfd.revoked_at,
+            ),
+            item_id=request.item_id,
+            occurred_at=request.occurred_at,
+        )
+        assert_dose_uom_matches(
+            request_uom=request.quantity_uom,
+            vfd_dose_uom=locked_vfd.dose_uom,
+        )
+
+        qty_rows = (
+            self._session.execute(
+                select(InputTransaction.quantity).where(
+                    InputTransaction.tenant_id == tenant_id,
+                    InputTransaction.vfd_id == locked_vfd.id,
+                )
+            )
+            .scalars()
+            .all()
+        )
+        already = net_consumed_dose(
+            signed_ledger_quantities=[Decimal(str(q)) for q in qty_rows],
+        )
+        assert_dose_within_limit(
+            already_consumed=already,
+            requested=request.quantity,
+            dose_limit=Decimal(str(locked_vfd.dose_limit)),
+        )
+        return _VfdGate(vfd=locked_vfd, already_consumed=already)
+
+    def _maybe_emit_dose_warning(
+        self,
+        *,
+        tenant_id: UUID,
+        vfd: Vfd,
+        consumed: Decimal,
+        threshold_ratio: Decimal,
+        correlation_id: UUID,
+    ) -> DoseLimitApproachingEvent | None:
+        """Insert one alert per (tenant, vfd, threshold); repeats return ``None``."""
+        if not is_dose_approaching_limit(
+            consumed=consumed,
+            dose_limit=Decimal(str(vfd.dose_limit)),
+            threshold_ratio=threshold_ratio,
+        ):
+            return None
+        threshold_bps = int(threshold_ratio * 10000)
+        alert_id = uuid.uuid4()
+        emitted_at = datetime.now(tz=UTC)
+        stmt = (
+            insert(DoseLimitAlert)
+            .values(
+                tenant_id=tenant_id,
+                id=alert_id,
+                vfd_id=vfd.id,
+                threshold_ratio_bps=threshold_bps,
+                consumed_dose=consumed,
+                dose_limit=vfd.dose_limit,
+                correlation_id=correlation_id,
+                emitted_at=emitted_at,
+            )
+            .on_conflict_do_nothing(
+                constraint="uq_dose_limit_alert_tenant_vfd_threshold",
+            )
+            .returning(DoseLimitAlert.id)
+        )
+        inserted_id = self._session.execute(stmt).scalar_one_or_none()
+        if inserted_id is None:
+            return None
+        return DoseLimitApproachingEvent(
+            alert_id=inserted_id,
+            vfd_id=vfd.id,
+            consumed_dose=consumed,
+            dose_limit=Decimal(str(vfd.dose_limit)),
+            threshold_ratio_bps=threshold_bps,
+            correlation_id=correlation_id,
+        )
