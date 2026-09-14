@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local pylint / sitecustomize scratch dirs (never commit)
+.tmp_pylint/
+.tmp_sitecustomize/
