@@ -50,6 +50,7 @@ from piggies_vetpharma_track.domain.catalog import (
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCountLine
     from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import RationLine
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
@@ -124,6 +125,7 @@ class InventoryItem(TimestampMixin, Base):
         back_populates="inventory_item",
     )
     stock_policies: Mapped[list[StockPolicy]] = relationship(back_populates="inventory_item")
+    vfds: Mapped[list[Vfd]] = relationship(back_populates="inventory_item")
 
 
 class FeedIngredient(TimestampMixin, Base):

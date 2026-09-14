@@ -1,4 +1,4 @@
-"""Stock query response schemas (FR-4.4)."""
+"""Stock query and consume response schemas (FR-4.4 / FR-8.x)."""
 
 from __future__ import annotations
 
@@ -34,3 +34,42 @@ class BinContentsResponse(BaseModel):
     as_of: datetime | None = None
     duration_ms: float
     p95_ms: float | None = None
+
+
+class ConsumeInventoryRequestBody(BaseModel):
+    """FEFO consume request; ``vfd_id`` is required for VFD-controlled items."""
+
+    item_id: UUID
+    bin_id: UUID
+    quantity: Decimal = Field(gt=0)
+    quantity_uom: str = Field(min_length=1)
+    occurred_at: datetime
+    vfd_id: UUID | None = None
+    correlation_id: UUID | None = None
+
+
+class ConsumeInventoryLegResponse(BaseModel):
+    """One negative ledger row written for a consumed lot."""
+
+    lot_id: UUID
+    input_transaction_id: UUID
+    quantity: Decimal
+
+
+class DoseLimitApproachingResponse(BaseModel):
+    """Dose-warning event emitted alongside a successful consumption (FR-8.4)."""
+
+    alert_id: UUID
+    vfd_id: UUID
+    consumed_dose: Decimal
+    dose_limit: Decimal
+    threshold_ratio_bps: int
+    correlation_id: UUID
+
+
+class ConsumeInventoryResponse(BaseModel):
+    """Consumption legs written, with the VFD used and any dose warning."""
+
+    legs: list[ConsumeInventoryLegResponse]
+    vfd_id: UUID | None = None
+    dose_warning: DoseLimitApproachingResponse | None = None

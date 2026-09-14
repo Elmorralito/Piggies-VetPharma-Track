@@ -77,13 +77,13 @@ M2 work may begin against reviewed M1 contracts, but an issue must state which M
 
 These are explicit discovery issues, not assumptions:
 
-- Whether overlapping VFDs for the same group and product are prohibited or explicitly selected.
-- Whether dose limits apply to a stable group or individual animals when membership changes.
-- Whether exactly reaching `dose_limit` is permitted.
+- Whether overlapping VFDs for the same group and product are prohibited or explicitly selected. **v1 default (DEC-1):** explicit `vfd_id` required; no auto-pick.
+- Whether dose limits apply to a stable group or individual animals when membership changes. **v1 default (DEC-2):** stable `vfd.animal_group_id`; animal-level attribution out of v1.
+- Whether exactly reaching `dose_limit` is permitted. **v1 default (DEC-3):** exact equality is legal (`>` rejects).
 - Whether over-receipt is blocked or recorded as an exception.
 - Whether unsolicited/off-PO receipts are allowed and how their cost is established.
 - Whether feed bins may contain more than one product at a time.
-- Whether VFD changes create immutable versions or tracked amendments; versioning is recommended.
+- Whether VFD changes create immutable versions or tracked amendments; versioning is recommended. **v1 default (DEC-7):** immutable versions + `revoked_at`.
 
 ## V1 Non-Goals
 

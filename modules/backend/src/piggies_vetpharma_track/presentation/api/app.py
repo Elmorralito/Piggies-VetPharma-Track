@@ -16,6 +16,7 @@ from piggies_vetpharma_track.presentation.api.routers.auth import router as auth
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.compliance import router as compliance_router
 from piggies_vetpharma_track.presentation.api.routers.counts import router as counts_router
 from piggies_vetpharma_track.presentation.api.routers.replenishment import (
     router as replenishment_router,
@@ -51,6 +52,7 @@ def create_app(
     app.include_router(auth_router)
     app.include_router(authorization_router)
     app.include_router(stock_router)
+    app.include_router(compliance_router)
     app.include_router(transfers_router)
     app.include_router(counts_router)
     app.include_router(replenishment_router)

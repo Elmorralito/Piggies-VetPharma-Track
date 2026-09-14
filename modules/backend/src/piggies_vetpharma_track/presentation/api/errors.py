@@ -8,6 +8,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from piggies_vetpharma_track.domain.compliance.errors import (
+    AnimalGroupNotFoundError,
+    ComplianceDomainError,
+    DoseLimitExceededError,
+    DoseUomMismatchError,
+    VfdAuthorizationRequiredError,
+    VfdEvidenceNotFoundError,
+    VfdNotApplicableError,
+)
 from piggies_vetpharma_track.domain.counts.errors import (
     CountDomainError,
     CountStateConflictError,
@@ -96,6 +105,90 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_authorization(_request: Request, exc: AuthorizationError) -> JSONResponse:
         return _error_response(
             status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(VfdAuthorizationRequiredError)
+    async def handle_vfd_authorization_required(
+        _request: Request,
+        exc: VfdAuthorizationRequiredError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(VfdNotApplicableError)
+    async def handle_vfd_not_applicable(
+        _request: Request,
+        exc: VfdNotApplicableError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=403,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DoseLimitExceededError)
+    async def handle_dose_limit_exceeded(
+        _request: Request,
+        exc: DoseLimitExceededError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DoseUomMismatchError)
+    async def handle_dose_uom_mismatch(
+        _request: Request,
+        exc: DoseUomMismatchError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(AnimalGroupNotFoundError)
+    async def handle_animal_group_not_found(
+        _request: Request,
+        exc: AnimalGroupNotFoundError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(VfdEvidenceNotFoundError)
+    async def handle_vfd_evidence_not_found(
+        _request: Request,
+        exc: VfdEvidenceNotFoundError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ComplianceDomainError)
+    async def handle_compliance_domain(
+        _request: Request,
+        exc: ComplianceDomainError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

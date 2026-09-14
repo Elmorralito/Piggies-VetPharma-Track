@@ -15,6 +15,10 @@ if TYPE_CHECKING:
         InventoryItem,
         UomConversion,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.compliance import (
+        AnimalGroup,
+        Vfd,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
         InventoryCount,
         InventoryCountLine,
@@ -25,8 +29,10 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
+        DoseLimitAlert,
         LotExpiryAlert,
         ScheduledJobRun,
+        VfdExpiryAlert,
     )
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrder,
@@ -76,3 +82,7 @@ class Tenant(TimestampMixin, Base):
     )
     scheduled_job_runs: Mapped[list[ScheduledJobRun]] = relationship(back_populates="tenant")
     lot_expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="tenant")
+    animal_groups: Mapped[list[AnimalGroup]] = relationship(back_populates="tenant")
+    vfds: Mapped[list[Vfd]] = relationship(back_populates="tenant")
+    vfd_expiry_alerts: Mapped[list[VfdExpiryAlert]] = relationship(back_populates="tenant")
+    dose_limit_alerts: Mapped[list[DoseLimitAlert]] = relationship(back_populates="tenant")
