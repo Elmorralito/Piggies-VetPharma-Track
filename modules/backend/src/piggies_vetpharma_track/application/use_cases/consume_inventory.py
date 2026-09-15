@@ -1,4 +1,4 @@
-"""Consume inventory from a bin using deterministic FEFO (FR-4.2 / FR-8.x)."""
+"""Consume inventory from a bin using deterministic FEFO (FR-4.2 / FR-8.x / NFR-4.3)."""
 
 from __future__ import annotations
 
@@ -12,11 +12,13 @@ from piggies_vetpharma_track.application.ports.inventory_consumer import (
     ConsumeInventoryResult,
     InventoryConsumer,
 )
-from piggies_vetpharma_track.application.ports.location_site_resolver import (
-    LocationScopeRef,
-    LocationSiteResolver,
-)
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,17 +43,17 @@ class ConsumeInventoryHandler:
         self,
         *,
         consumer: InventoryConsumer,
-        locations: LocationSiteResolver,
+        authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
     ) -> None:
         self._consumer = consumer
-        self._locations = locations
+        self._authorizer = authorizer
         self._uow = uow
 
     def handle(
         self,
         *,
-        tenant_id: UUID,
+        context: AuthContext,
         command: ConsumeInventoryCommand,
     ) -> ConsumeInventoryResult:
         if command.quantity <= 0:
@@ -60,14 +62,14 @@ class ConsumeInventoryHandler:
         if not uom:
             raise ValueError("quantity_uom must be non-empty")
 
-        self._locations.resolve_site_id(
-            tenant_id=tenant_id,
-            location=LocationScopeRef(bin_id=command.bin_id),
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
         )
 
         try:
             result = self._consumer.consume(
-                tenant_id=tenant_id,
+                tenant_id=context.tenant_id,
                 request=ConsumeInventoryRequest(
                     item_id=command.item_id,
                     bin_id=command.bin_id,

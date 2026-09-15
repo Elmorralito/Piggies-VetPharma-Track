@@ -96,6 +96,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.vfd_evidenc
 from piggies_vetpharma_track.infrastructure.persistence.repositories.withdrawal_clearance import (
     SqlAlchemyWithdrawalClearanceQuery,
 )
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.presentation.api.idempotency import (
     IdempotencyGate,
@@ -124,7 +125,7 @@ def get_session_factory(request: Request) -> sessionmaker[Session]:
 def get_db_session(
     factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
 ) -> Iterator[Session]:
-    """Yield a request-scoped database session."""
+    """Yield an unscoped session (login bootstrap before tenant GUC is known)."""
     session = factory()
     try:
         yield session
@@ -173,9 +174,22 @@ def get_auth_context(
     return handler.handle(token)
 
 
+def get_tenant_db_session(
+    factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+) -> Iterator[Session]:
+    """Yield a request session bound to JWT tenant_id for PostgreSQL RLS."""
+    session = factory()
+    try:
+        set_tenant_rls_context(session, context.tenant_id)
+        yield session
+    finally:
+        session.close()
+
+
 def get_idempotency_gate(
     request: Request,
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
     context: Annotated[AuthContext, Depends(get_auth_context)],
 ) -> IdempotencyGate:
     """Require Idempotency-Key and bind a same-session replay/record gate."""
@@ -193,7 +207,7 @@ def _http_uow(session: Session) -> SqlAlchemyUnitOfWork:
 
 
 def get_authorize_site_scoped_action_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> AuthorizeSiteScopedActionHandler:
     """Compose live-grant authorization with location → site resolution."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
@@ -203,8 +217,15 @@ def get_authorize_site_scoped_action_handler(
     )
 
 
+def _authorizer(session: Session) -> AuthorizeSiteScopedActionHandler:
+    return AuthorizeSiteScopedActionHandler(
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+
+
 def get_assign_site_role_grant_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> AssignSiteRoleGrantHandler:
     """Compose admin site-role assignment (caller must hold inventory_manager)."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
@@ -215,7 +236,7 @@ _latency_recorder = get_platform_metrics().as_query_latency_recorder()
 
 
 def get_query_stock_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> QueryStockHandler:
     """Compose derived stock queries with process-local p95 instrumentation."""
     return QueryStockHandler(
@@ -225,79 +246,83 @@ def get_query_stock_handler(
 
 
 def get_list_inventory_items_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListInventoryItemsHandler:
     """Compose cursor-paginated catalog listing."""
     return ListInventoryItemsHandler(catalog=SqlAlchemyCatalogQuery(session))
 
 
 def get_consume_inventory_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConsumeInventoryHandler:
-    """Compose FEFO consume with VFD/dose gating and Unit of Work."""
+    """Compose FEFO consume with VFD/dose gating, site authZ, and Unit of Work."""
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
-        locations=SqlAlchemyLocationSiteResolver(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_query_withdrawal_clearance_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> QueryWithdrawalClearanceHandler:
     """Compose live withdrawal clearance from ledger treatment facts."""
     return QueryWithdrawalClearanceHandler(query=SqlAlchemyWithdrawalClearanceQuery(session))
 
 
 def get_reconstruct_vfd_evidence_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ReconstructVfdEvidenceHandler:
     """Compose VFD evidence reconstruction from ledger + VFD facts."""
     return ReconstructVfdEvidenceHandler(query=SqlAlchemyVfdEvidenceQuery(session))
 
 
 def get_initiate_stock_transfer_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> InitiateStockTransferHandler:
-    """Compose initiate transfer with SQLAlchemy writer + UoW."""
+    """Compose initiate transfer with site authZ + SQLAlchemy writer + UoW."""
     return InitiateStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_complete_stock_transfer_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CompleteStockTransferHandler:
-    """Compose complete transfer with SQLAlchemy writer + UoW."""
+    """Compose complete transfer with site authZ + SQLAlchemy writer + UoW."""
     return CompleteStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_cancel_stock_transfer_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CancelStockTransferHandler:
-    """Compose cancel transfer with SQLAlchemy writer + UoW."""
+    """Compose cancel transfer with site authZ + SQLAlchemy writer + UoW."""
     return CancelStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_open_inventory_count_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> OpenInventoryCountHandler:
-    """Compose open inventory count with SQLAlchemy writer + UoW."""
+    """Compose open inventory count with site authZ + SQLAlchemy writer + UoW."""
     return OpenInventoryCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_upsert_inventory_count_line_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> UpsertInventoryCountLineHandler:
     """Compose upsert count line with SQLAlchemy writer + UoW."""
     return UpsertInventoryCountLineHandler(
@@ -307,7 +332,7 @@ def get_upsert_inventory_count_line_handler(
 
 
 def get_close_inventory_count_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CloseInventoryCountHandler:
     """Compose close inventory count with SQLAlchemy writer + UoW."""
     return CloseInventoryCountHandler(
@@ -317,17 +342,18 @@ def get_close_inventory_count_handler(
 
 
 def get_adjust_inventory_count_line_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> AdjustInventoryCountLineHandler:
-    """Compose count-line adjustment with SQLAlchemy writer + UoW."""
+    """Compose count-line adjustment with site authZ + SQLAlchemy writer + UoW."""
     return AdjustInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
 def get_upsert_stock_policy_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> UpsertStockPolicyHandler:
     """Compose stock-policy upsert with SQLAlchemy writer + UoW."""
     return UpsertStockPolicyHandler(
@@ -337,7 +363,7 @@ def get_upsert_stock_policy_handler(
 
 
 def get_approve_replenishment_request_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ApproveReplenishmentRequestHandler:
     """Compose versioned approval with live site-scoped authorizer."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
@@ -353,7 +379,7 @@ def get_approve_replenishment_request_handler(
 
 
 def get_reject_replenishment_request_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> RejectReplenishmentRequestHandler:
     """Compose versioned reject with live site-scoped authorizer."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
@@ -369,7 +395,7 @@ def get_reject_replenishment_request_handler(
 
 
 def get_dispatch_replenishment_request_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> DispatchReplenishmentRequestHandler:
     """Compose dispatch with approval gate + inventory_manager authorizer."""
     grants = SqlAlchemySiteRoleGrantRepository(session)
@@ -385,7 +411,7 @@ def get_dispatch_replenishment_request_handler(
 
 
 def get_evaluate_reorder_policies_handler(
-    session: Annotated[Session, Depends(get_db_session)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> EvaluateReorderPoliciesHandler:
     """Compose reorder evaluation with SQLAlchemy evaluator + UoW."""
     return EvaluateReorderPoliciesHandler(

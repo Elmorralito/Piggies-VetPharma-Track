@@ -59,6 +59,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.withdrawal_
     SqlAlchemyWithdrawalClearanceQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -309,7 +310,7 @@ def _seed_lot(
 def _handler(session: Session) -> ConsumeInventoryHandler:
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
-        locations=SqlAlchemyLocationSiteResolver(session),
+        authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
         uow=SqlAlchemyUnitOfWork(session),
     )
 
@@ -325,7 +326,7 @@ def test_requires_vfd_blocks_without_vfd_id(db_engine: Engine) -> None:
     try:
         with pytest.raises(VfdAuthorizationRequiredError):
             _handler(session).handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -362,7 +363,7 @@ def test_expired_vfd_returns_before_ledger_write(db_engine: Engine) -> None:
     try:
         with pytest.raises(VfdNotApplicableError):
             _handler(session).handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -400,7 +401,7 @@ def test_successful_consume_stores_vfd_evidence(db_engine: Engine) -> None:
     session = factory()
     try:
         result = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -449,7 +450,7 @@ def test_dose_limit_exact_is_legal_and_overshoot_422(db_engine: Engine) -> None:
     session = factory()
     try:
         _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -462,7 +463,7 @@ def test_dose_limit_exact_is_legal_and_overshoot_422(db_engine: Engine) -> None:
         )
         with pytest.raises(DoseLimitExceededError) as exc:
             _handler(session).handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -498,7 +499,7 @@ def test_correction_reduces_net_dose_without_phantom(db_engine: Engine) -> None:
     session = factory()
     try:
         consumed = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -522,7 +523,7 @@ def test_correction_reduces_net_dose_without_phantom(db_engine: Engine) -> None:
         )
         # After full offset, another 40 should succeed (no phantom dose).
         again = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -580,7 +581,7 @@ def test_concurrent_dose_consumers_cannot_overshoot(db_engine: Engine) -> None:
             barrier.wait(timeout=10)
             try:
                 _handler(session).handle(
-                    tenant_id=tenant_id,
+                    context=auth_context_for(tenant_id=tenant_id),
                     command=ConsumeInventoryCommand(
                         item_id=item_id,
                         bin_id=bin_id,
@@ -642,7 +643,7 @@ def test_withdrawal_clearance_from_consumption_not_vfd_issuance(db_engine: Engin
     session = factory()
     try:
         _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -718,7 +719,7 @@ def test_vfd_expiry_scan_dedupes_and_dose_warning_emits(db_engine: Engine) -> No
         assert second.alerts_skipped_duplicate == 1
 
         result = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -763,7 +764,7 @@ def test_non_vfd_supply_consume_ignores_missing_vfd(db_engine: Engine) -> None:
     session = factory()
     try:
         result = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -798,7 +799,7 @@ def test_revoked_vfd_blocks_before_ledger_write(db_engine: Engine) -> None:
     try:
         with pytest.raises(VfdNotApplicableError):
             _handler(session).handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -836,7 +837,7 @@ def test_dose_uom_mismatch_rejected(db_engine: Engine) -> None:
     try:
         with pytest.raises(DoseUomMismatchError):
             _handler(session).handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -904,7 +905,7 @@ def test_evidence_reconstruction_answers_authorization(db_engine: Engine) -> Non
     session = factory()
     try:
         consumed = _handler(session).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,

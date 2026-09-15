@@ -39,7 +39,11 @@ from piggies_vetpharma_track.domain.counts import (
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
     SqlAlchemyInventoryCountWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    SqlAlchemyLocationSiteResolver,
+)
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -199,11 +203,12 @@ def _handlers(
     session = factory()
     writer = SqlAlchemyInventoryCountWriter(session)
     uow = SqlAlchemyUnitOfWork(session)
+    authorizer = PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session))
     return (
-        OpenInventoryCountHandler(writer=writer, uow=uow),
+        OpenInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
         UpsertInventoryCountLineHandler(writer=writer, uow=uow),
         CloseInventoryCountHandler(writer=writer, uow=uow),
-        AdjustInventoryCountLineHandler(writer=writer, uow=uow),
+        AdjustInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
         factory,
     )
 
@@ -223,7 +228,7 @@ def test_open_upsert_close_snapshots_expected_and_derives_variance(db_engine: En
     session = factory()
 
     opened = open_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=OpenInventoryCountCommand(
             bin_id=bin_id,
             opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
@@ -285,7 +290,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
     open_h, upsert_h, close_h, _, _ = _handlers(db_engine)
 
     opened = open_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=OpenInventoryCountCommand(
             bin_id=bin_id,
             opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
@@ -346,7 +351,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
     session = factory()
 
     opened = open_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=OpenInventoryCountCommand(
             bin_id=bin_id,
             opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
@@ -378,7 +383,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
 
     with pytest.raises(ZeroVarianceAdjustmentError):
         adjust_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=AdjustInventoryCountLineCommand(
                 count_id=opened.count_id,
                 line_id=with_line.lines[0].line_id,
@@ -414,7 +419,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
     session = factory()
 
     opened = open_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=OpenInventoryCountCommand(
             bin_id=bin_id,
             opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
@@ -440,7 +445,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
     )
 
     result = adjust_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=AdjustInventoryCountLineCommand(
             count_id=opened.count_id,
             line_id=with_line.lines[0].line_id,
@@ -474,7 +479,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
 
     with pytest.raises(CountLineAlreadyAdjustedError):
         adjust_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=AdjustInventoryCountLineCommand(
                 count_id=opened.count_id,
                 line_id=with_line.lines[0].line_id,
@@ -501,7 +506,7 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
     open_h, upsert_h, close_h, _, _ = _handlers(db_engine)
 
     opened = open_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=OpenInventoryCountCommand(
             bin_id=bin_id,
             opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),

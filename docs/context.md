@@ -78,7 +78,7 @@ Not in the initial scope:
 
 ### Physical tenant ownership (FR-1.1)
 
-Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite foreign keys that include `tenant_id` on every ownership edge. Cross-tenant references fail at the database; `tenant_id` is non-null. Uniqueness that would otherwise be global (for example role code) is scoped by `tenant_id`. Email uniqueness within a tenant is case-insensitive (`lower(email)`). Constraint names follow a shared SQLAlchemy naming convention so Alembic migrations stay aligned with the ORM. Row-level security is a separate control (NFR-4.1).
+Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite foreign keys that include `tenant_id` on every ownership edge. Cross-tenant references fail at the database; `tenant_id` is non-null. Uniqueness that would otherwise be global (for example role code) is scoped by `tenant_id`. Email uniqueness within a tenant is case-insensitive (`lower(email)`). Constraint names follow a shared SQLAlchemy naming convention so Alembic migrations stay aligned with the ORM. Row-level security (NFR-4.1) is enabled with `FORCE` on tenant-owned tables for the `piggies_app` role (`NOBYPASSRLS`): authenticated sessions `SET LOCAL ROLE piggies_app` and set `app.tenant_id` so cross-tenant reads fail closed even when the login role is a superuser. The root `tenant` table is excluded so login can resolve `slug` before the GUC is known.
 
 ### Site-to-bin location hierarchy (FR-1.3)
 
@@ -86,11 +86,11 @@ Physical locations are four tenant-owned tables chained by typed parents: `site 
 
 ### Owned JWT authentication (FR-1.2)
 
-The API issues and validates its own signed JWTs (HS256) without an external IdP. Login is `tenant_slug` + email + password; `app_user.password_hash` stores an Argon2 hash. A valid bearer token injects an `AuthContext` with `tenant_id`, `user_id`, email, role codes, and site-scoped role grants. Invalid or expired tokens are rejected. The signing secret loads from `JWT_SECRET_KEY` and fails closed when missing or shorter than 32 characters.
+The API issues and validates its own signed JWTs (HS256) without an external IdP. Login is `tenant_slug` + email + password; `app_user.password_hash` stores an Argon2 hash. A valid bearer token injects an `AuthContext` with `tenant_id`, `user_id`, email, role codes, and site-scoped role grants. Invalid or expired tokens are rejected. The signing secret loads from `JWT_SECRET_KEY` and fails closed when missing or shorter than 32 characters. Rotation is env-only: update the managed secret and restart (or clear the settings cache); secrets must never appear in source, images, or logs (redacting filter installed at app boot).
 
 ### Farm- and site-scoped roles (FR-1.4)
 
-Product language uses “farm/site”; the physical ownership node is `site` (no separate farm table). Every `user_role` assignment is `(tenant_id, user_id, role_id, site_id)` with a composite FK to `site`, so grants cannot cross tenants. Authorization for **approval** (`approver`) and **dispatch** (`inventory_manager`) reloads grants from the database (JWT site claims are not authoritative for authz), resolves barn/pen/bin upward to `site` when needed, and rejects cross-scope attempts with HTTP 403. `AuthContext.role_codes` is display-only. Site role grants can be assigned via the authorization API by a caller who already holds `inventory_manager` at that site. Missing or revoked grants fail closed.
+Product language uses “farm/site”; the physical ownership node is `site` (no separate farm table). Every `user_role` assignment is `(tenant_id, user_id, role_id, site_id)` with a composite FK to `site`, so grants cannot cross tenants. Authorization for **approval** (`approver`), **dispatch** (`inventory_manager`), and **ledger writes** (consume, transfer lifecycle, count adjust — also `inventory_manager`) reloads grants from the database (JWT site claims are not authoritative for authz), resolves barn/pen/bin upward to `site` when needed, and rejects cross-scope attempts with HTTP 403. `AuthContext.role_codes` is display-only. Site role grants can be assigned via the authorization API by a caller who already holds `inventory_manager` at that site. Missing or revoked grants fail closed.
 
 ### Inventory items and subtype extensions (FR-2.1)
 

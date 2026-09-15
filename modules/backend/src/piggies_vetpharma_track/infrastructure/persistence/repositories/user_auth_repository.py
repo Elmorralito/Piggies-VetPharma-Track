@@ -9,6 +9,7 @@ from piggies_vetpharma_track.application.ports.user_auth_repository import Authe
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 
 class SqlAlchemyUserAuthRepository:
@@ -23,12 +24,22 @@ class SqlAlchemyUserAuthRepository:
         tenant_slug: str,
         email: str,
     ) -> AuthenticatedUserRecord | None:
-        """Match tenant slug + case-insensitive email; include site-scoped roles."""
+        """Match tenant slug + case-insensitive email; include site-scoped roles.
+
+        Resolves ``tenant`` first (no RLS on that table), then binds the session
+        tenant GUC so ``app_user`` / role reads respect NFR-4.1 RLS.
+        """
+        tenant = self._session.execute(select(Tenant).where(Tenant.slug == tenant_slug)).scalar_one_or_none()
+        if tenant is None:
+            return None
+
+        set_tenant_rls_context(self._session, tenant.id)
+
         statement = (
             select(AppUser, Tenant.is_active)
             .join(Tenant, Tenant.id == AppUser.tenant_id)
             .where(
-                Tenant.slug == tenant_slug,
+                AppUser.tenant_id == tenant.id,
                 func.lower(AppUser.email) == func.lower(email),
             )
             .options(

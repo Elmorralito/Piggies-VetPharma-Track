@@ -73,7 +73,7 @@ def initiate_stock_transfer(
 
     def execute() -> tuple[int, StockTransferResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=body.item_id,
@@ -107,7 +107,7 @@ def complete_stock_transfer(
 
     def execute() -> tuple[int, StockTransferResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=CompleteStockTransferCommand(
                 transfer_id=transfer_id,
                 completed_at=body.completed_at,
@@ -132,7 +132,7 @@ def cancel_stock_transfer(
 
     def execute() -> tuple[int, StockTransferResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=CancelStockTransferCommand(
                 transfer_id=transfer_id,
                 cancelled_at=body.cancelled_at,

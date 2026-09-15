@@ -47,6 +47,7 @@ from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from support.http_headers import bearer_headers
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 @pytest.fixture
@@ -434,7 +435,7 @@ def test_receive_handler_outbox_and_single_write_on_retry(db_engine: Engine) -> 
             def execute() -> tuple[int, dict[str, str]]:
                 calls["n"] += 1
                 result = handler.handle(
-                    tenant_id=tenant_id,
+                    context=auth_context_for(tenant_id=tenant_id),
                     command=ReceivePurchaseOrderLineCommand(
                         purchase_order_line_id=line_id,
                         bin_id=bin_id,
@@ -521,14 +522,14 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
             )
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
-                locations=SqlAlchemyLocationSiteResolver(session),
+                authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
             def execute() -> tuple[int, dict[str, object]]:
                 with call_lock:
                     calls["n"] += 1
-                result = handler.handle(tenant_id=tenant_id, command=command)
+                result = handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
                 return 200, {
                     "legs": [
                         {
@@ -598,10 +599,10 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
         )
-        handler.handle(tenant_id=tenant_id, command=command)
+        handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
         session.rollback()
     finally:
         session.close()
@@ -631,13 +632,13 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
             )
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
-                locations=SqlAlchemyLocationSiteResolver(session),
+                authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
             def execute() -> tuple[int, dict[str, object]]:
                 calls["n"] += 1
-                result = handler.handle(tenant_id=tenant_id, command=command)
+                result = handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
                 return 200, {
                     "legs": [
                         {
@@ -703,7 +704,7 @@ def test_http_evaluate_persists_failed_job_run_under_flush_uow(db_engine: Engine
 
         def execute() -> tuple[int, dict[str, str]]:
             handler.handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=EvaluateReorderPoliciesCommand(started_at=started_at),
             )
             return 200, {"ok": "true"}

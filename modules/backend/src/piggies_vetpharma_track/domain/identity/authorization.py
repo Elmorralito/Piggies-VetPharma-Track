@@ -12,7 +12,11 @@ from uuid import UUID
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
+from piggies_vetpharma_track.domain.identity.roles import (
+    ROLE_APPROVER,
+    ROLE_DISPATCH,
+    ROLE_LEDGER_WRITER,
+)
 
 
 def has_role_at_site(
@@ -54,3 +58,8 @@ def assert_can_approve_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID
 def assert_can_dispatch_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID) -> None:
     """Gate replenishment dispatch at a farm/site."""
     assert_has_role_at_site(grants, role_code=ROLE_DISPATCH, site_id=site_id)
+
+
+def assert_can_write_ledger_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID) -> None:
+    """Gate consume / transfer / count ledger writes at a farm/site (NFR-4.3)."""
+    assert_has_role_at_site(grants, role_code=ROLE_LEDGER_WRITER, site_id=site_id)

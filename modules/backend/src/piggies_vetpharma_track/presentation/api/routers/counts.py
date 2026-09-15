@@ -81,7 +81,7 @@ def open_inventory_count(
 
     def execute() -> tuple[int, InventoryCountResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=OpenInventoryCountCommand(
                 bin_id=body.bin_id,
                 opened_at=body.opened_at,
@@ -172,7 +172,7 @@ def adjust_inventory_count_line(
 
     def execute() -> tuple[int, AdjustInventoryCountLineResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=AdjustInventoryCountLineCommand(
                 count_id=count_id,
                 line_id=line_id,

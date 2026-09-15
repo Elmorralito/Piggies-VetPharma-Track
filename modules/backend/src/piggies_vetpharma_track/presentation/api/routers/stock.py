@@ -112,7 +112,7 @@ def consume_inventory(
 
     def execute() -> tuple[int, ConsumeInventoryResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=ConsumeInventoryCommand(
                 item_id=body.item_id,
                 bin_id=body.bin_id,
