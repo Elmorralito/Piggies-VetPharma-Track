@@ -1,4 +1,4 @@
-"""SQLAlchemy adapter: derived stock and bin-content queries (FR-4.4)."""
+"""SQLAlchemy adapter: derived stock and bin-content queries (FR-4.4 / FR-9.3)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.pagination import DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT
 from piggies_vetpharma_track.application.ports.stock_query import (
     BinContentLine,
     BinContentResult,
@@ -18,6 +19,12 @@ from piggies_vetpharma_track.application.ports.stock_query import (
     StockOnHandResult,
 )
 from piggies_vetpharma_track.domain.ledger import derive_stock_on_hand
+from piggies_vetpharma_track.domain.platform.cursor import (
+    CursorDecodeError,
+    decode_cursor,
+    encode_cursor,
+)
+from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 
 
@@ -54,12 +61,14 @@ class SqlAlchemyStockQuery:
             duration_ms=duration_ms,
         )
 
-    def bin_contents(
+    def bin_contents(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
         bin_id: UUID,
         as_of: datetime | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> BinContentResult:
         started = time.perf_counter()
         stmt = (
@@ -73,24 +82,46 @@ class SqlAlchemyStockQuery:
                 InputTransaction.bin_id == bin_id,
             )
             .group_by(InputTransaction.item_id)
+            .having(func.sum(InputTransaction.quantity) > 0)
         )
         if as_of is not None:
             stmt = stmt.where(InputTransaction.occurred_at <= as_of)
+        if cursor is not None:
+            try:
+                parts = decode_cursor(cursor)
+                cursor_item_id = UUID(parts["item_id"])
+            except (CursorDecodeError, KeyError, ValueError) as exc:
+                raise InvalidCursorError("invalid bin contents cursor") from exc
+            stmt = stmt.where(InputTransaction.item_id > cursor_item_id)
+
+        stmt = stmt.order_by(InputTransaction.item_id.asc())
+        paginate = limit is not None or cursor is not None
+        page_limit = DEFAULT_PAGE_LIMIT if limit is None else max(1, min(limit, MAX_PAGE_LIMIT))
+        if paginate:
+            stmt = stmt.limit(page_limit + 1)
 
         lines: list[BinContentLine] = []
         for item_id, total, uom in self._session.execute(stmt).all():
             quantity = derive_stock_on_hand([Decimal(str(total))])
-            if quantity > 0:
-                lines.append(
-                    BinContentLine(
-                        item_id=item_id,
-                        quantity=quantity,
-                        quantity_uom=uom,
-                    )
+            lines.append(
+                BinContentLine(
+                    item_id=item_id,
+                    quantity=quantity,
+                    quantity_uom=uom,
                 )
+            )
         duration_ms = (time.perf_counter() - started) * 1000.0
-        lines.sort(key=lambda line: str(line.item_id))
-        return BinContentResult(lines=tuple(lines), duration_ms=duration_ms)
+        next_cursor = None
+        if paginate:
+            has_more = len(lines) > page_limit
+            lines = lines[:page_limit]
+            if has_more and lines:
+                next_cursor = encode_cursor({"item_id": str(lines[-1].item_id)})
+        return BinContentResult(
+            lines=tuple(lines),
+            duration_ms=duration_ms,
+            next_cursor=next_cursor,
+        )
 
 
 class InMemoryQueryLatencyRecorder:

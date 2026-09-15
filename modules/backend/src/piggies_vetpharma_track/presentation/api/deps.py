@@ -35,6 +35,7 @@ from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer impor
     InitiateStockTransferHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
+from piggies_vetpharma_track.application.use_cases.list_inventory_items import ListInventoryItemsHandler
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
@@ -55,6 +56,10 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+    SqlAlchemyCatalogQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
@@ -77,7 +82,6 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_polic
     SqlAlchemyStockPolicyWriter,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query import (
-    InMemoryQueryLatencyRecorder,
     SqlAlchemyStockQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
@@ -207,7 +211,7 @@ def get_assign_site_role_grant_handler(
     return AssignSiteRoleGrantHandler(grants=grants, writer=grants)
 
 
-_latency_recorder = InMemoryQueryLatencyRecorder()
+_latency_recorder = get_platform_metrics().as_query_latency_recorder()
 
 
 def get_query_stock_handler(
@@ -218,6 +222,13 @@ def get_query_stock_handler(
         stock=SqlAlchemyStockQuery(session),
         latency=_latency_recorder,
     )
+
+
+def get_list_inventory_items_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+) -> ListInventoryItemsHandler:
+    """Compose cursor-paginated catalog listing."""
+    return ListInventoryItemsHandler(catalog=SqlAlchemyCatalogQuery(session))
 
 
 def get_consume_inventory_handler(

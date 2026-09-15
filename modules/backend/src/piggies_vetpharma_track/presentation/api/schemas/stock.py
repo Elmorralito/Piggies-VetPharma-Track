@@ -34,6 +34,8 @@ class BinContentsResponse(BaseModel):
     as_of: datetime | None = None
     duration_ms: float
     p95_ms: float | None = None
+    next_cursor: str | None = None
+    limit: int | None = None
 
 
 class ConsumeInventoryRequestBody(BaseModel):

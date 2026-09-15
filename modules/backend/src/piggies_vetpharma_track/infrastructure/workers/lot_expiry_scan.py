@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID
@@ -18,6 +19,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.lot_expiry_
     SqlAlchemyLotExpiryScanner,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from piggies_vetpharma_track.infrastructure.workers.scan_metrics import record_scheduled_scan_metrics
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +72,13 @@ def run_lot_expiry_scan_all_tenants(
     session_factory: sessionmaker[Session],
     as_of: date | None = None,
     within_days: int = 30,
+    interval_seconds: int = 3600,
 ) -> list[TenantScanOutcome]:
-    """Iterate active tenants and scan each in its own session/transaction."""
+    """Iterate active tenants and scan each in its own session/transaction.
+
+    Records duration/failure metrics and evaluates ≥50% interval headroom (NFR-2.3).
+    """
+    started = time.perf_counter()
     listing = session_factory()
     try:
         tenant_ids = list(
@@ -81,17 +88,26 @@ def run_lot_expiry_scan_all_tenants(
         listing.close()
 
     outcomes: list[TenantScanOutcome] = []
+    failures = 0
     for tenant_id in tenant_ids:
         session = session_factory()
         try:
-            outcomes.append(
-                run_lot_expiry_scan_for_tenant(
-                    session=session,
-                    tenant_id=tenant_id,
-                    as_of=as_of,
-                    within_days=within_days,
-                )
+            outcome = run_lot_expiry_scan_for_tenant(
+                session=session,
+                tenant_id=tenant_id,
+                as_of=as_of,
+                within_days=within_days,
             )
+            outcomes.append(outcome)
+            if outcome.status == "failed":
+                failures += 1
         finally:
             session.close()
+
+    record_scheduled_scan_metrics(
+        job_name="lot_expiry_scan",
+        duration_seconds=time.perf_counter() - started,
+        interval_seconds=interval_seconds,
+        failure_count=failures,
+    )
     return outcomes

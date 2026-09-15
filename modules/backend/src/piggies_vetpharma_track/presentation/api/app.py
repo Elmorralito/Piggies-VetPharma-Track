@@ -16,8 +16,10 @@ from piggies_vetpharma_track.presentation.api.routers.auth import router as auth
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.catalog import router as catalog_router
 from piggies_vetpharma_track.presentation.api.routers.compliance import router as compliance_router
 from piggies_vetpharma_track.presentation.api.routers.counts import router as counts_router
+from piggies_vetpharma_track.presentation.api.routers.health import router as health_router
 from piggies_vetpharma_track.presentation.api.routers.replenishment import (
     router as replenishment_router,
 )
@@ -49,8 +51,10 @@ def create_app(
     app.state.session_factory = resolved_factory
 
     register_exception_handlers(app)
+    app.include_router(health_router)
     app.include_router(auth_router)
     app.include_router(authorization_router)
+    app.include_router(catalog_router)
     app.include_router(stock_router)
     app.include_router(compliance_router)
     app.include_router(transfers_router)

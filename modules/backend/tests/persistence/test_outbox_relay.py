@@ -242,3 +242,109 @@ def test_relay_retries_and_marks_published_only_on_success(db_engine: Engine) ->
         ).one()
     assert status == OUTBOX_STATUS_PUBLISHED
     assert count == 2
+
+
+def test_ledger_write_survives_broker_outage(db_engine: Engine) -> None:
+    """NFR-3.1: consumption commits even when the outbox sink/broker is down."""
+    tenant_id = _insert_tenant(db_engine)
+    _, bin_id = _insert_bin_hierarchy(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    lot_id = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO inventory_lot (
+                    tenant_id, id, item_id, bin_id, lot_code, received_at
+                )
+                VALUES (:t, :id, :item, :bin, 'L1', :at)
+                """
+            ),
+            {
+                "t": tenant_id,
+                "id": lot_id,
+                "item": item_id,
+                "bin": bin_id,
+                "at": datetime(2026, 1, 1, tzinfo=UTC),
+            },
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO input_transaction (
+                    tenant_id, id, item_id, bin_id, lot_id, movement_type,
+                    quantity, quantity_uom, occurred_at
+                )
+                VALUES (
+                    :t, :id, :item, :bin, :lot, 'transfer_in',
+                    20, 'ea', :at
+                )
+                """
+            ),
+            {
+                "t": tenant_id,
+                "id": uuid.uuid4(),
+                "item": item_id,
+                "bin": bin_id,
+                "lot": lot_id,
+                "at": datetime(2026, 1, 1, tzinfo=UTC),
+            },
+        )
+
+    factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    session = factory()
+    try:
+        handler = ConsumeInventoryHandler(
+            consumer=SqlAlchemyInventoryConsumer(session),
+            locations=SqlAlchemyLocationSiteResolver(session),
+            uow=SqlAlchemyUnitOfWork(session),
+        )
+        handler.handle(
+            tenant_id=tenant_id,
+            command=ConsumeInventoryCommand(
+                item_id=item_id,
+                bin_id=bin_id,
+                quantity=Decimal("5"),
+                quantity_uom="ea",
+                occurred_at=datetime(2026, 6, 1, tzinfo=UTC),
+            ),
+        )
+    finally:
+        session.close()
+
+    def down_sink(_event) -> bool:
+        raise RuntimeError("broker unavailable")
+
+    session = factory()
+    try:
+        outcome = run_outbox_relay_for_tenant(
+            session=session,
+            tenant_id=tenant_id,
+            sink=down_sink,
+        )
+    finally:
+        session.close()
+    assert outcome.published == 0
+    assert outcome.failed >= 1
+
+    with db_engine.connect() as conn:
+        balance = conn.execute(
+            text(
+                """
+                SELECT coalesce(sum(quantity), 0) FROM input_transaction
+                WHERE tenant_id = :t AND item_id = :item AND bin_id = :bin
+                """
+            ),
+            {"t": tenant_id, "item": item_id, "bin": bin_id},
+        ).scalar_one()
+        status = conn.execute(
+            text(
+                """
+                SELECT publish_status FROM outbox_event
+                WHERE tenant_id = :t AND event_type = 'inventory.consumed'
+                """
+            ),
+            {"t": tenant_id},
+        ).scalar_one()
+    assert Decimal(str(balance)) == Decimal("15")
+    assert status == OUTBOX_STATUS_PENDING
