@@ -31,6 +31,9 @@ class SaveIdempotentResponseRequest:
 class IdempotencyStore(Protocol):
     """Lookup and store Idempotency-Key outcomes in the request Unit of Work."""
 
+    def acquire_key_lock(self, *, tenant_id: UUID, idempotency_key: str) -> None:
+        """Hold a transaction-scoped lock for this tenant key until commit/rollback."""
+
     def find(
         self,
         *,

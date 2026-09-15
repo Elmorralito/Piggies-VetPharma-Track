@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.idempotency import (
@@ -14,12 +14,22 @@ from piggies_vetpharma_track.application.ports.idempotency import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import IdempotencyRecord
 
+_IDEMPOTENCY_KEY_UNIQUE = "uq_idempotency_record_tenant_key"
+
 
 class SqlAlchemyIdempotencyStore:
     """Persist and replay Idempotency-Key responses in the request session."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def acquire_key_lock(self, *, tenant_id: UUID, idempotency_key: str) -> None:
+        """Serialize concurrent handlers for the same tenant Idempotency-Key."""
+        # Two-int advisory lock: held until this transaction commits or rolls back.
+        self._session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(CAST(:tenant_id AS text)), hashtext(:idempotency_key))"),
+            {"tenant_id": str(tenant_id), "idempotency_key": idempotency_key},
+        )
 
     def find(
         self,
@@ -55,3 +65,8 @@ class SqlAlchemyIdempotencyStore:
             )
         )
         self._session.flush()
+
+    @staticmethod
+    def is_key_conflict(exc: BaseException) -> bool:
+        """True when flush/commit hit the tenant+key unique constraint."""
+        return _IDEMPOTENCY_KEY_UNIQUE in str(getattr(exc, "orig", exc))

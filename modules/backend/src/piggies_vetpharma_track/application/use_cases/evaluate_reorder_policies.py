@@ -47,6 +47,7 @@ class EvaluateReorderPoliciesHandler:
                 started_at=command.started_at,
                 error_message=str(exc),
             )
-            self._uow.commit()
+            # Durable: HTTP flush-only UoW + IdempotencyGate skip commit on raise.
+            self._uow.commit_durable()
             raise
         return result

@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.replenishment_request import (
     ReplenishmentRequestSnapshot,
@@ -94,7 +95,7 @@ def upsert_stock_policy(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[UpsertStockPolicyHandler, Depends(get_upsert_stock_policy_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> StockPolicyResponse:
+) -> StockPolicyResponse | JSONResponse:
     """Create or replace stock-policy inputs; response includes derived reorder point."""
 
     def execute() -> tuple[int, StockPolicyResponse]:
@@ -128,7 +129,7 @@ def approve_replenishment_request(
         Depends(get_approve_replenishment_request_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> ReplenishmentRequestResponse:
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Approve a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
     payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
 
@@ -159,7 +160,7 @@ def reject_replenishment_request(
         Depends(get_reject_replenishment_request_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> ReplenishmentRequestResponse:
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Reject a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
     payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
 
@@ -190,7 +191,7 @@ def dispatch_replenishment_request(
         Depends(get_dispatch_replenishment_request_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> ReplenishmentRequestResponse:
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Dispatch an approved request; unapproved returns 403 with no PO side effect."""
     payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
 
@@ -220,7 +221,7 @@ def evaluate_reorder_policies(
         Depends(get_evaluate_reorder_policies_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> EvaluateReorderPoliciesResponse:
+) -> EvaluateReorderPoliciesResponse | JSONResponse:
     """Create deduplicated draft requests for breached policies (never auto-approves)."""
 
     def execute() -> tuple[int, EvaluateReorderPoliciesResponse]:

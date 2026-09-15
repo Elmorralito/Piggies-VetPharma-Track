@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import threading
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,6 +18,10 @@ from piggies_vetpharma_track.application.ports.purchase_order_line_receiver impo
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
     ConsumeInventoryCommand,
     ConsumeInventoryHandler,
+)
+from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies import (
+    EvaluateReorderPoliciesCommand,
+    EvaluateReorderPoliciesHandler,
 )
 from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
     ReceivePurchaseOrderLineCommand,
@@ -33,12 +39,16 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_si
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
+    SqlAlchemyReorderPolicyEvaluator,
+)
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from support.http_headers import bearer_headers
-from unittest.mock import MagicMock
+
+
 @pytest.fixture
 def auth_settings() -> Settings:
     return Settings.model_validate(
@@ -111,23 +121,16 @@ def _seed_stock(
             {"t": tenant_id, "id": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :s, 'B', 'B')"
-            ),
+            text("INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :s, 'B', 'B')"),
             {"t": tenant_id, "id": barn_id, "s": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO pen (tenant_id, id, barn_id, code, name) VALUES (:t, :id, :b, 'P', 'P')"
-            ),
+            text("INSERT INTO pen (tenant_id, id, barn_id, code, name) VALUES (:t, :id, :b, 'P', 'P')"),
             {"t": tenant_id, "id": pen_id, "b": barn_id},
         )
         for bin_id, code in ((source_bin, "SRC"), (dest_bin, "DST")):
             conn.execute(
-                text(
-                    "INSERT INTO bin (tenant_id, id, pen_id, code, name) "
-                    "VALUES (:t, :id, :p, :code, :code)"
-                ),
+                text("INSERT INTO bin (tenant_id, id, pen_id, code, name) VALUES (:t, :id, :p, :code, :code)"),
                 {"t": tenant_id, "id": bin_id, "p": pen_id, "code": code},
             )
         conn.execute(
@@ -233,17 +236,11 @@ def test_consume_idempotent_replay_single_ledger_write(
 
     with db_engine.connect() as conn:
         consumption_count = conn.execute(
-            text(
-                "SELECT count(*) FROM input_transaction "
-                "WHERE tenant_id = :t AND movement_type = 'consumption'"
-            ),
+            text("SELECT count(*) FROM input_transaction WHERE tenant_id = :t AND movement_type = 'consumption'"),
             {"t": tenant_id},
         ).scalar_one()
         outbox_count = conn.execute(
-            text(
-                "SELECT count(*) FROM outbox_event "
-                "WHERE tenant_id = :t AND event_type = 'inventory.consumed'"
-            ),
+            text("SELECT count(*) FROM outbox_event WHERE tenant_id = :t AND event_type = 'inventory.consumed'"),
             {"t": tenant_id},
         ).scalar_one()
     assert consumption_count == 1
@@ -332,10 +329,7 @@ def test_transfer_complete_idempotent_replay_single_leg_pair(
             {"t": tenant_id},
         ).scalar_one()
         outbox = conn.execute(
-            text(
-                "SELECT count(*) FROM outbox_event "
-                "WHERE tenant_id = :t AND event_type = 'stock_transfer.completed'"
-            ),
+            text("SELECT count(*) FROM outbox_event WHERE tenant_id = :t AND event_type = 'stock_transfer.completed'"),
             {"t": tenant_id},
         ).scalar_one()
     # Seed used one transfer_in; complete adds the paired out/in legs.
@@ -359,27 +353,19 @@ def test_receive_handler_outbox_and_single_write_on_retry(db_engine: Engine) -> 
             {"t": tenant_id, "id": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :s, 'B', 'B')"
-            ),
+            text("INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :s, 'B', 'B')"),
             {"t": tenant_id, "id": barn_id, "s": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO pen (tenant_id, id, barn_id, code, name) VALUES (:t, :id, :b, 'P', 'P')"
-            ),
+            text("INSERT INTO pen (tenant_id, id, barn_id, code, name) VALUES (:t, :id, :b, 'P', 'P')"),
             {"t": tenant_id, "id": pen_id, "b": barn_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO bin (tenant_id, id, pen_id, code, name) VALUES (:t, :id, :p, 'BIN', 'BIN')"
-            ),
+            text("INSERT INTO bin (tenant_id, id, pen_id, code, name) VALUES (:t, :id, :p, 'BIN', 'BIN')"),
             {"t": tenant_id, "id": bin_id, "p": pen_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO supplier (tenant_id, id, code, name) VALUES (:t, :id, 'SUP', 'Sup')"
-            ),
+            text("INSERT INTO supplier (tenant_id, id, code, name) VALUES (:t, :id, 'SUP', 'Sup')"),
             {"t": tenant_id, "id": supplier_id},
         )
         conn.execute(
@@ -484,22 +470,106 @@ def test_receive_handler_outbox_and_single_write_on_retry(db_engine: Engine) -> 
             {"t": tenant_id},
         ).scalar_one()
         txns = conn.execute(
-            text(
-                "SELECT count(*) FROM input_transaction "
-                "WHERE tenant_id = :t AND movement_type = 'receipt'"
-            ),
+            text("SELECT count(*) FROM input_transaction WHERE tenant_id = :t AND movement_type = 'receipt'"),
             {"t": tenant_id},
         ).scalar_one()
         outbox = conn.execute(
-            text(
-                "SELECT count(*) FROM outbox_event "
-                "WHERE tenant_id = :t AND event_type = 'inventory.received'"
-            ),
+            text("SELECT count(*) FROM outbox_event WHERE tenant_id = :t AND event_type = 'inventory.received'"),
             {"t": tenant_id},
         ).scalar_one()
     assert lots == 1
     assert txns == 1
     assert outbox == 1
+
+
+def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
+    """Double-submit: two in-flight same-key requests must not both run the domain write."""
+    slug, email, password = "idem-race", "race@ex.test", "s3cret-password"
+    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, quantity=Decimal("2"))
+    factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    key = "race-consume-1"
+    payload = {
+        "item_id": str(item_id),
+        "bin_id": str(source_bin),
+        "quantity": "2",
+        "quantity_uom": "ea",
+    }
+    command = ConsumeInventoryCommand(
+        item_id=item_id,
+        bin_id=source_bin,
+        quantity=Decimal("2"),
+        quantity_uom="ea",
+        occurred_at=datetime(2026, 6, 1, 12, 0, tzinfo=UTC),
+    )
+    barrier = threading.Barrier(2)
+    calls = {"n": 0}
+    call_lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def _worker() -> None:
+        session = factory()
+        try:
+            request = MagicMock()
+            request.method = "POST"
+            request.url.path = "/v1/stock/consume"
+            gate = IdempotencyGate(
+                session=session,
+                tenant_id=tenant_id,
+                request=request,
+                idempotency_key=key,
+            )
+            handler = ConsumeInventoryHandler(
+                consumer=SqlAlchemyInventoryConsumer(session),
+                locations=SqlAlchemyLocationSiteResolver(session),
+                uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
+            )
+
+            def execute() -> tuple[int, dict[str, object]]:
+                with call_lock:
+                    calls["n"] += 1
+                result = handler.handle(tenant_id=tenant_id, command=command)
+                return 200, {
+                    "legs": [
+                        {
+                            "lot_id": str(leg.lot_id),
+                            "input_transaction_id": str(leg.input_transaction_id),
+                            "quantity": str(leg.quantity),
+                        }
+                        for leg in result.legs
+                    ]
+                }
+
+            barrier.wait(timeout=10)
+            gate.run(payload=payload, execute=execute)
+        except BaseException as exc:  # noqa: BLE001 — collect for main thread
+            errors.append(exc)
+        finally:
+            session.close()
+
+    threads = [threading.Thread(target=_worker) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=30)
+
+    assert errors == []
+    assert calls["n"] == 1
+    with db_engine.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM input_transaction WHERE tenant_id = :t AND movement_type = 'consumption'"),
+                {"t": tenant_id},
+            ).scalar_one()
+            == 1
+        )
+        assert (
+            conn.execute(
+                text("SELECT count(*) FROM idempotency_record WHERE tenant_id = :t AND idempotency_key = :k"),
+                {"t": tenant_id, "k": key},
+            ).scalar_one()
+            == 1
+        )
 
 
 def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) -> None:
@@ -539,10 +609,7 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
     with db_engine.connect() as conn:
         assert (
             conn.execute(
-                text(
-                    "SELECT count(*) FROM input_transaction "
-                    "WHERE tenant_id = :t AND movement_type = 'consumption'"
-                ),
+                text("SELECT count(*) FROM input_transaction WHERE tenant_id = :t AND movement_type = 'consumption'"),
                 {"t": tenant_id},
             ).scalar_one()
             == 0
@@ -594,21 +661,68 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
     with db_engine.connect() as conn:
         assert (
             conn.execute(
-                text(
-                    "SELECT count(*) FROM input_transaction "
-                    "WHERE tenant_id = :t AND movement_type = 'consumption'"
-                ),
+                text("SELECT count(*) FROM input_transaction WHERE tenant_id = :t AND movement_type = 'consumption'"),
                 {"t": tenant_id},
             ).scalar_one()
             == 1
         )
         assert (
             conn.execute(
-                text(
-                    "SELECT count(*) FROM outbox_event "
-                    "WHERE tenant_id = :t AND event_type = 'inventory.consumed'"
-                ),
+                text("SELECT count(*) FROM outbox_event WHERE tenant_id = :t AND event_type = 'inventory.consumed'"),
                 {"t": tenant_id},
             ).scalar_one()
             == 1
         )
+
+
+def test_http_evaluate_persists_failed_job_run_under_flush_uow(db_engine: Engine) -> None:
+    """Flush-only UoW + gate re-raise must still durable-commit failed scheduled_job_run."""
+    tenant_id = _seed_user(db_engine, slug="eval-fail", email="eval-fail@ex.test", password="s3cret-password")
+    factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+    started_at = datetime(2026, 9, 15, 12, 0, tzinfo=UTC)
+
+    class BoomEvaluator(SqlAlchemyReorderPolicyEvaluator):
+        def evaluate(self, *, tenant_id: uuid.UUID, request):  # type: ignore[no-untyped-def]
+            raise RuntimeError("evaluate exploded")
+
+    session = factory()
+    try:
+        request = MagicMock()
+        request.method = "POST"
+        request.url.path = "/v1/replenishment/evaluate"
+        gate = IdempotencyGate(
+            session=session,
+            tenant_id=tenant_id,
+            request=request,
+            idempotency_key="eval-fail-key-1",
+        )
+        handler = EvaluateReorderPoliciesHandler(
+            evaluator=BoomEvaluator(session),
+            uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
+        )
+
+        def execute() -> tuple[int, dict[str, str]]:
+            handler.handle(
+                tenant_id=tenant_id,
+                command=EvaluateReorderPoliciesCommand(started_at=started_at),
+            )
+            return 200, {"ok": "true"}
+
+        with pytest.raises(RuntimeError, match="evaluate exploded"):
+            gate.run(payload={}, execute=execute)
+    finally:
+        # Mirrors get_db_session: close without a gate success commit.
+        session.close()
+
+    with db_engine.connect() as conn:
+        row = conn.execute(
+            text(
+                """
+                SELECT status, error_message FROM scheduled_job_run
+                WHERE tenant_id = :t AND status = 'failed'
+                """
+            ),
+            {"t": tenant_id},
+        ).one()
+    assert row.status == "failed"
+    assert "evaluate exploded" in row.error_message

@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.inventory_count import InventoryCountSnapshot
 from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
@@ -75,7 +76,7 @@ def open_inventory_count(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[OpenInventoryCountHandler, Depends(get_open_inventory_count_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> InventoryCountResponse:
+) -> InventoryCountResponse | JSONResponse:
     """Open a physical count at a bin (no expected_qty yet)."""
 
     def execute() -> tuple[int, InventoryCountResponse]:
@@ -102,7 +103,7 @@ def upsert_inventory_count_line(
         Depends(get_upsert_inventory_count_line_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> InventoryCountResponse:
+) -> InventoryCountResponse | JSONResponse:
     """Record or replace counted quantity for an item on an open count."""
     payload = {**body.model_dump(mode="json"), "count_id": str(count_id)}
 
@@ -128,7 +129,7 @@ def close_inventory_count(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CloseInventoryCountHandler, Depends(get_close_inventory_count_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> InventoryCountResponse:
+) -> InventoryCountResponse | JSONResponse:
     """Snapshot expected ledger quantities and lock the count."""
     payload = {**body.model_dump(mode="json"), "count_id": str(count_id)}
 
@@ -154,13 +155,14 @@ def adjust_inventory_count_line(
     count_id: UUID,
     line_id: UUID,
     body: AdjustInventoryCountLineRequestBody,
+    *,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[
         AdjustInventoryCountLineHandler,
         Depends(get_adjust_inventory_count_line_handler),
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> AdjustInventoryCountLineResponse:
+) -> AdjustInventoryCountLineResponse | JSONResponse:
     """Post a non-zero variance adjustment with FR-6.4 audit fields."""
     payload = {
         **body.model_dump(mode="json"),

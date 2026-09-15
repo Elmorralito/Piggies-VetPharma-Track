@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.stock_transfer import (
     StockTransferSnapshot,
@@ -67,7 +68,7 @@ def initiate_stock_transfer(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[InitiateStockTransferHandler, Depends(get_initiate_stock_transfer_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> StockTransferResponse:
+) -> StockTransferResponse | JSONResponse:
     """Open an initiated transfer header (no ledger legs yet)."""
 
     def execute() -> tuple[int, StockTransferResponse]:
@@ -100,7 +101,7 @@ def complete_stock_transfer(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CompleteStockTransferHandler, Depends(get_complete_stock_transfer_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> StockTransferResponse:
+) -> StockTransferResponse | JSONResponse:
     """Commit both ledger legs and flip status to completed in one Unit of Work."""
     payload = {**body.model_dump(mode="json"), "transfer_id": str(transfer_id)}
 
@@ -125,7 +126,7 @@ def cancel_stock_transfer(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CancelStockTransferHandler, Depends(get_cancel_stock_transfer_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> StockTransferResponse:
+) -> StockTransferResponse | JSONResponse:
     """Cancel an initiated transfer; invalid transitions return 409."""
     payload = {**body.model_dump(mode="json"), "transfer_id": str(transfer_id)}
 

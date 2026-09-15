@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import (
@@ -94,7 +95,7 @@ def assign_site_role_grant(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[AssignSiteRoleGrantHandler, Depends(get_assign_site_role_grant_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> SiteRoleGrantResponse:
+) -> SiteRoleGrantResponse | JSONResponse:
     """Assign a role at a site; caller must hold inventory_manager at that site."""
 
     def execute() -> tuple[int, SiteRoleGrantResponse]:

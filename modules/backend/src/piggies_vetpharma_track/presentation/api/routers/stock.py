@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
     ConsumeInventoryCommand,
@@ -96,7 +97,7 @@ def consume_inventory(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ConsumeInventoryHandler, Depends(get_consume_inventory_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> ConsumeInventoryResponse:
+) -> ConsumeInventoryResponse | JSONResponse:
     """FEFO-consume stock; hard-block VFD-controlled items without authorization."""
 
     def execute() -> tuple[int, ConsumeInventoryResponse]:
