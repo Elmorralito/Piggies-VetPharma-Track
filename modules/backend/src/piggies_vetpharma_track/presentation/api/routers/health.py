@@ -1,0 +1,86 @@
+"""Liveness, readiness, and SLI snapshot endpoints (NFR-3.1 / NFR-6.x)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import text
+from sqlalchemy.orm import Session, sessionmaker
+
+from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.workers.stock_projector import outbox_lag_seconds
+from piggies_vetpharma_track.presentation.api.deps import get_db_session, get_session_factory
+
+router = APIRouter(tags=["health"])
+
+
+@router.get("/health/live")
+def liveness() -> dict[str, str]:
+    """Process is up; no dependency checks (safe for orchestrator probes)."""
+    return {"status": "ok"}
+
+
+@router.get("/health/ready")
+def readiness(
+    session: Annotated[Session, Depends(get_db_session)],
+    response: Response,
+) -> dict[str, Any]:
+    """Ready when PostgreSQL accepts a trivial query.
+
+    Ledger writes depend only on Postgres (+ same-tx outbox). Redis/broker are
+    optional and never gate readiness (NFR-3.1).
+    """
+    try:
+        session.execute(text("SELECT 1"))
+        return {
+            "status": "ready",
+            "checks": {
+                "postgres": "ok",
+                "redis": "not_required",
+                "broker": "not_required",
+            },
+            "checked_at": datetime.now(tz=UTC).isoformat(),
+        }
+    except Exception as exc:  # noqa: BLE001 — surface dependency failure to orchestrators
+        response.status_code = 503
+        return {
+            "status": "not_ready",
+            "checks": {"postgres": f"error: {exc}"},
+            "checked_at": datetime.now(tz=UTC).isoformat(),
+        }
+
+
+@router.get("/health")
+def health_summary(
+    request: Request,
+    session_factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+) -> dict[str, Any]:
+    """Composite health with SLI snapshot for operators."""
+    metrics = get_platform_metrics()
+    lag_samples: list[float] = []
+    session = session_factory()
+    try:
+        from sqlalchemy import select
+
+        from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+        tenant_ids = list(session.execute(select(Tenant.id).where(Tenant.is_active.is_(True)).limit(20)).scalars())
+        for tenant_id in tenant_ids:
+            lag_samples.append(outbox_lag_seconds(session, tenant_id=tenant_id))
+    finally:
+        session.close()
+
+    max_lag = max(lag_samples) if lag_samples else 0.0
+    metrics.set_gauge(name="outbox_lag_seconds_max", value=max_lag)
+    return {
+        "status": "ok",
+        "service": request.app.title,
+        "version": request.app.version,
+        "sli": {
+            "outbox_lag_seconds_max": max_lag,
+            "metrics": metrics.snapshot(),
+        },
+        "slo_doc": "docs/slo.md",
+    }

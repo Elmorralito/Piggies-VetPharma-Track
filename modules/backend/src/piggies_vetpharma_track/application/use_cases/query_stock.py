@@ -26,6 +26,8 @@ class QueryStockOnHandCommand:
 class QueryBinContentsCommand:
     bin_id: UUID
     as_of: datetime | None = None
+    limit: int = 50
+    cursor: str | None = None
 
 
 class QueryStockHandler:
@@ -67,6 +69,8 @@ class QueryStockHandler:
             tenant_id=tenant_id,
             bin_id=command.bin_id,
             as_of=command.as_of,
+            limit=command.limit,
+            cursor=command.cursor,
         )
         self._latency.record(query_name="bin_contents", duration_ms=result.duration_ms)
         return result

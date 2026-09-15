@@ -47,3 +47,17 @@ class IdempotencyKeyConflictError(PlatformDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class InvalidCursorError(PlatformDomainError):
+    """Opaque pagination cursor is malformed or does not match the listing."""
+
+    error_code = "INVALID_CURSOR"
+
+    def __init__(
+        self,
+        message: str = "Pagination cursor is invalid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

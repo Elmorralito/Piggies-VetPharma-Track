@@ -73,6 +73,15 @@ class InventoryLot(TimestampMixin, Base):
             "expiry_date",
         ),
         Index(
+            "ix_inventory_lot_tenant_item_bin_fefo",
+            "tenant_id",
+            "item_id",
+            "bin_id",
+            "expiry_date",
+            "received_at",
+            "id",
+        ),
+        Index(
             "ix_inventory_lot_tenant_id_purchase_order_line_id",
             "tenant_id",
             "purchase_order_line_id",

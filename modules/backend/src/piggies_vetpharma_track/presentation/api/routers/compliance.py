@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceCommand,
@@ -37,15 +37,21 @@ router = APIRouter(prefix="/v1/compliance", tags=["compliance"])
 )
 def get_withdrawal_clearance(
     animal_group_id: UUID,
+    *,
     item_id: Annotated[UUID, Query()],
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[
         QueryWithdrawalClearanceHandler,
         Depends(get_query_withdrawal_clearance_handler),
     ],
+    response: Response,
     as_of: Annotated[datetime | None, Query()] = None,
 ) -> WithdrawalClearanceResponse:
-    """Compute live withdrawal clearance from treatment (consumption) facts."""
+    """Compute live withdrawal clearance from treatment (consumption) facts.
+
+    Never cached (NFR-6.2): clearance must reflect the latest ledger treatments.
+    """
+    response.headers["Cache-Control"] = "no-store"
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=QueryWithdrawalClearanceCommand(

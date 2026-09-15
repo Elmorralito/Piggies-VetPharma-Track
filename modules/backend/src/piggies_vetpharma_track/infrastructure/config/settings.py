@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = Field(default=60, ge=1)
     jwt_issuer: str = "piggies-vetpharma-track"
 
+    # Scheduled scan intervals (seconds). Headroom target: duration ≤ 50% of interval.
+    lot_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
+    vfd_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
+    reorder_policy_eval_interval_seconds: int = Field(default=86400, ge=60)
+
     @field_validator("jwt_secret_key")
     @classmethod
     def require_strong_secret(cls, value: str) -> str:

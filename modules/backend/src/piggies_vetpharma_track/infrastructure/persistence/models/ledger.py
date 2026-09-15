@@ -169,7 +169,13 @@ class InputTransaction(TimestampMixin, Base):
             ")",
             name="count_adjustment_audit_required",
         ),
-        Index("ix_input_txn_tenant_id_item_id_bin_id", "tenant_id", "item_id", "bin_id"),
+        Index(
+            "ix_input_txn_tenant_item_bin_occurred_at",
+            "tenant_id",
+            "item_id",
+            "bin_id",
+            "occurred_at",
+        ),
         Index("ix_input_txn_tenant_id_lot_id", "tenant_id", "lot_id"),
         Index("ix_input_txn_tenant_id_occurred_at", "tenant_id", "occurred_at"),
         Index(

@@ -339,6 +339,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
     )
     assert withdrawal.status_code == 200, withdrawal.text
     assert withdrawal.json()["is_clear_now"] is False
+    assert withdrawal.headers.get("cache-control", "").lower() == "no-store"
 
     missing_group = api_client.get(
         f"/v1/compliance/animal-groups/{uuid.uuid4()}/withdrawal-clearance",

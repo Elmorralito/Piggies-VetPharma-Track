@@ -1,7 +1,8 @@
-"""Worker entrypoint for VFD expiry scans (FR-8.4)."""
+"""Worker entrypoint for VFD expiry scans (FR-8.4 / NFR-2.3)."""
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -18,6 +19,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.vfd_expiry_
     SqlAlchemyVfdExpiryScanner,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from piggies_vetpharma_track.infrastructure.workers.scan_metrics import record_scheduled_scan_metrics
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,8 +75,10 @@ def run_vfd_expiry_scan_all_tenants(
     session_factory: sessionmaker[Session],
     as_of: datetime | None = None,
     within_days: int = 14,
+    interval_seconds: int = 3600,
 ) -> list[TenantScanOutcome]:
     """Iterate active tenants and scan each in its own session/transaction."""
+    started = time.perf_counter()
     listing = session_factory()
     try:
         tenant_ids = list(
@@ -84,17 +88,26 @@ def run_vfd_expiry_scan_all_tenants(
         listing.close()
 
     outcomes: list[TenantScanOutcome] = []
+    failures = 0
     for tenant_id in tenant_ids:
         session = session_factory()
         try:
-            outcomes.append(
-                run_vfd_expiry_scan_for_tenant(
-                    session=session,
-                    tenant_id=tenant_id,
-                    as_of=as_of,
-                    within_days=within_days,
-                )
+            outcome = run_vfd_expiry_scan_for_tenant(
+                session=session,
+                tenant_id=tenant_id,
+                as_of=as_of,
+                within_days=within_days,
             )
+            outcomes.append(outcome)
+            if outcome.status == "failed":
+                failures += 1
         finally:
             session.close()
+
+    record_scheduled_scan_metrics(
+        job_name="vfd_expiry_scan",
+        duration_seconds=time.perf_counter() - started,
+        interval_seconds=interval_seconds,
+        failure_count=failures,
+    )
     return outcomes

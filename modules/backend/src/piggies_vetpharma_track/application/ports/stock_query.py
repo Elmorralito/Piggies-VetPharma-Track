@@ -42,6 +42,7 @@ class BinContentResult:
 
     lines: tuple[BinContentLine, ...]
     duration_ms: float
+    next_cursor: str | None = None
 
 
 class StockQuery(Protocol):
@@ -61,8 +62,10 @@ class StockQuery(Protocol):
         tenant_id: UUID,
         bin_id: UUID,
         as_of: datetime | None = None,
+        limit: int | None = None,
+        cursor: str | None = None,
     ) -> BinContentResult:
-        """Return positive on-hand lines for a bin."""
+        """Return positive on-hand lines for a bin, optionally cursor-paginated."""
 
 
 class QueryLatencyRecorder(Protocol):

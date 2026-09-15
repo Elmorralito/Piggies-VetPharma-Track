@@ -66,14 +66,22 @@ def get_stock_on_hand(
 @router.get("/bins/{bin_id}/contents", response_model=BinContentsResponse)
 def get_bin_contents(
     bin_id: UUID,
+    *,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[QueryStockHandler, Depends(get_query_stock_handler)],
     as_of: Annotated[datetime | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
 ) -> BinContentsResponse:
-    """Return current positive on-hand lines for a bin."""
+    """Return current positive on-hand lines for a bin (opaque cursor pages)."""
     result = handler.bin_contents(
         tenant_id=context.tenant_id,
-        command=QueryBinContentsCommand(bin_id=bin_id, as_of=as_of),
+        command=QueryBinContentsCommand(
+            bin_id=bin_id,
+            as_of=as_of,
+            limit=limit,
+            cursor=cursor,
+        ),
     )
     return BinContentsResponse(
         bin_id=bin_id,
@@ -88,6 +96,8 @@ def get_bin_contents(
         as_of=as_of,
         duration_ms=result.duration_ms,
         p95_ms=handler.latency_p95_ms(query_name="bin_contents"),
+        next_cursor=result.next_cursor,
+        limit=limit,
     )
 
 

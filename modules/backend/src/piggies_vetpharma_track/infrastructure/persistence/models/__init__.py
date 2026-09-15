@@ -41,6 +41,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.replenishment imp
     ReplenishmentRequest,
     StockPolicy,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.reporting import (
+    ProjectorCheckpoint,
+    ReadModelStockOnHand,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
@@ -63,11 +67,13 @@ __all__ = [
     "MedicalProduct",
     "OutboxEvent",
     "Pen",
+    "ProjectorCheckpoint",
     "PurchaseOrder",
     "PurchaseOrderLine",
     "PurchaseOrderLineReceipt",
     "Ration",
     "RationLine",
+    "ReadModelStockOnHand",
     "ReplenishmentRequest",
     "Role",
     "ScheduledJobRun",

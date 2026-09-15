@@ -46,6 +46,10 @@ if TYPE_CHECKING:
         ReplenishmentRequest,
         StockPolicy,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.reporting import (
+        ProjectorCheckpoint,
+        ReadModelStockOnHand,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 
@@ -92,3 +96,9 @@ class Tenant(TimestampMixin, Base):
     dose_limit_alerts: Mapped[list[DoseLimitAlert]] = relationship(back_populates="tenant")
     outbox_events: Mapped[list[OutboxEvent]] = relationship(back_populates="tenant")
     idempotency_records: Mapped[list[IdempotencyRecord]] = relationship(back_populates="tenant")
+    projector_checkpoints: Mapped[list[ProjectorCheckpoint]] = relationship(
+        back_populates="tenant",
+    )
+    read_model_stock_on_hand: Mapped[list[ReadModelStockOnHand]] = relationship(
+        back_populates="tenant",
+    )

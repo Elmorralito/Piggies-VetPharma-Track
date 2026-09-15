@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -74,7 +75,7 @@ class SqlAlchemyInventoryConsumer:
 
         gate = self._authorize_vfd(tenant_id=tenant_id, request=request)
         allocations = allocate_fefo(
-            lots=self._lock_lot_availability(tenant_id=tenant_id, request=request),
+            lots=self.lock_lot_availability(tenant_id=tenant_id, request=request),
             quantity_needed=request.quantity,
         )
         legs = self._append_consumption_legs(
@@ -126,13 +127,19 @@ class SqlAlchemyInventoryConsumer:
             dose_warning=dose_warning,
         )
 
-    def _lock_lot_availability(
+    def lock_lot_availability(
         self,
         *,
         tenant_id: UUID,
         request: ConsumeInventoryRequest,
     ) -> list[LotAvailability]:
-        """Lock the bin's lots in FEFO order, then derive each balance from the ledger."""
+        """Lock the bin's lots in FEFO order, then derive each balance from the ledger.
+
+        Public for NFR-2.2 latency probes — row locks are never dropped.
+        """
+        from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+
+        started = time.perf_counter()
         locked_lots = (
             self._session.execute(
                 select(InventoryLot)
@@ -169,6 +176,12 @@ class SqlAlchemyInventoryConsumer:
                 .group_by(InputTransaction.lot_id)
             ).all()
             balances = {lot_id: Decimal(str(total)) for lot_id, total in rows if lot_id is not None}
+
+        duration_ms = (time.perf_counter() - started) * 1000.0
+        get_platform_metrics().observe_duration(
+            name="fefo_selection_duration_seconds",
+            seconds=duration_ms / 1000.0,
+        )
 
         return [
             LotAvailability(
