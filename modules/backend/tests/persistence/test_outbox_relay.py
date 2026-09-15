@@ -53,24 +53,15 @@ def _insert_bin_hierarchy(engine: Engine, *, tenant_id: uuid.UUID) -> tuple[uuid
             {"t": tenant_id, "id": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO barn (tenant_id, id, site_id, code, name) "
-                "VALUES (:t, :id, :site, 'B1', 'Barn')"
-            ),
+            text("INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :site, 'B1', 'Barn')"),
             {"t": tenant_id, "id": barn_id, "site": site_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO pen (tenant_id, id, barn_id, code, name) "
-                "VALUES (:t, :id, :barn, 'P1', 'Pen')"
-            ),
+            text("INSERT INTO pen (tenant_id, id, barn_id, code, name) VALUES (:t, :id, :barn, 'P1', 'Pen')"),
             {"t": tenant_id, "id": pen_id, "barn": barn_id},
         )
         conn.execute(
-            text(
-                "INSERT INTO bin (tenant_id, id, pen_id, code, name) "
-                "VALUES (:t, :id, :pen, 'BIN1', 'Bin')"
-            ),
+            text("INSERT INTO bin (tenant_id, id, pen_id, code, name) VALUES (:t, :id, :pen, 'BIN1', 'Bin')"),
             {"t": tenant_id, "id": bin_id, "pen": pen_id},
         )
     return site_id, bin_id
@@ -224,8 +215,7 @@ def test_relay_retries_and_marks_published_only_on_success(db_engine: Engine) ->
     with db_engine.connect() as conn:
         status, count, err = conn.execute(
             text(
-                "SELECT publish_status, attempt_count, last_error "
-                "FROM outbox_event WHERE tenant_id = :t AND id = :id"
+                "SELECT publish_status, attempt_count, last_error FROM outbox_event WHERE tenant_id = :t AND id = :id"
             ),
             {"t": tenant_id, "id": event_id},
         ).one()
@@ -247,10 +237,7 @@ def test_relay_retries_and_marks_published_only_on_success(db_engine: Engine) ->
 
     with db_engine.connect() as conn:
         status, count = conn.execute(
-            text(
-                "SELECT publish_status, attempt_count "
-                "FROM outbox_event WHERE tenant_id = :t AND id = :id"
-            ),
+            text("SELECT publish_status, attempt_count FROM outbox_event WHERE tenant_id = :t AND id = :id"),
             {"t": tenant_id, "id": event_id},
         ).one()
     assert status == OUTBOX_STATUS_PUBLISHED

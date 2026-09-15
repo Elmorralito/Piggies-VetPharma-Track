@@ -27,15 +27,15 @@ from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
     ScheduledJobRun,
     VfdExpiryAlert,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
-    IdempotencyRecord,
-    OutboxEvent,
-)
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderLineReceipt,
     Supplier,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+    IdempotencyRecord,
+    OutboxEvent,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
     ReplenishmentRequest,

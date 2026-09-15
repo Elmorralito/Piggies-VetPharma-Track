@@ -256,7 +256,7 @@ def test_consume_without_vfd_returns_403(api_client: TestClient, db_engine: Engi
     )
     response = api_client.post(
         "/v1/stock/consume",
-        headers = bearer_headers(token),
+        headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),
@@ -372,7 +372,7 @@ def test_revoked_vfd_returns_403(api_client: TestClient, db_engine: Engine) -> N
     )
     response = api_client.post(
         "/v1/stock/consume",
-        headers = bearer_headers(token),
+        headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),

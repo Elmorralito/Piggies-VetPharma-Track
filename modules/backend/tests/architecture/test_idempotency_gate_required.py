@@ -6,12 +6,7 @@ import ast
 from pathlib import Path
 
 ROUTERS_ROOT = (
-    Path(__file__).resolve().parents[2]
-    / "src"
-    / "piggies_vetpharma_track"
-    / "presentation"
-    / "api"
-    / "routers"
+    Path(__file__).resolve().parents[2] / "src" / "piggies_vetpharma_track" / "presentation" / "api" / "routers"
 )
 
 # State-changing methods that must wire get_idempotency_gate.
@@ -67,6 +62,4 @@ def test_mutating_routes_require_idempotency_gate() -> None:
                 continue
             if not _uses_idempotency_gate(node):
                 offenders.append(f"{path.name}:{node.name}")
-    assert offenders == [], (
-        "mutating routes missing get_idempotency_gate / IdempotencyGate: " + ", ".join(offenders)
-    )
+    assert offenders == [], "mutating routes missing get_idempotency_gate / IdempotencyGate: " + ", ".join(offenders)

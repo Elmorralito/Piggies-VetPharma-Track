@@ -34,13 +34,13 @@ if TYPE_CHECKING:
         ScheduledJobRun,
         VfdExpiryAlert,
     )
-    from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
-        IdempotencyRecord,
-        OutboxEvent,
-    )
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrder,
         Supplier,
+    )
+    from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+        IdempotencyRecord,
+        OutboxEvent,
     )
     from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
         ReplenishmentRequest,
