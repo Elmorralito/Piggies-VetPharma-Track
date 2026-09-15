@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.use_cases.assign_site_role_grant import (
@@ -20,7 +21,9 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_assign_site_role_grant_handler,
     get_auth_context,
     get_authorize_site_scoped_action_handler,
+    get_idempotency_gate,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AssignSiteRoleGrantRequest,
     LocationScopeRequest,
@@ -91,14 +94,22 @@ def assign_site_role_grant(
     body: AssignSiteRoleGrantRequest,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[AssignSiteRoleGrantHandler, Depends(get_assign_site_role_grant_handler)],
-) -> SiteRoleGrantResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> SiteRoleGrantResponse | JSONResponse:
     """Assign a role at a site; caller must hold inventory_manager at that site."""
-    grant = handler.handle(
-        context,
-        AssignSiteRoleGrantCommand(
-            user_id=body.user_id,
-            role_code=body.role_code,
-            site_id=body.site_id,
-        ),
-    )
-    return SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id)
+
+    def execute() -> tuple[int, SiteRoleGrantResponse]:
+        grant = handler.handle(
+            context,
+            AssignSiteRoleGrantCommand(
+                user_id=body.user_id,
+                role_code=body.role_code,
+                site_id=body.site_id,
+            ),
+        )
+        return status.HTTP_201_CREATED, SiteRoleGrantResponse(
+            role_code=grant.role_code,
+            site_id=grant.site_id,
+        )
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)

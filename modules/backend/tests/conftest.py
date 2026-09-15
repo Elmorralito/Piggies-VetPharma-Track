@@ -46,7 +46,8 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
     with migrated_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE dose_limit_alert, vfd_expiry_alert, "
+                "TRUNCATE TABLE idempotency_record, outbox_event, "
+                "dose_limit_alert, vfd_expiry_alert, "
                 "lot_expiry_alert, scheduled_job_run, stock_transfer, "
                 "input_transaction, inventory_count_line, inventory_count, "
                 "replenishment_request, stock_policy, "

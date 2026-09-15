@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.replenishment_request import (
     ReplenishmentRequestSnapshot,
@@ -38,9 +39,11 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_dispatch_replenishment_request_handler,
     get_evaluate_reorder_policies_handler,
+    get_idempotency_gate,
     get_reject_replenishment_request_handler,
     get_upsert_stock_policy_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
     DecideReplenishmentRequestBody,
     DispatchReplenishmentRequestBody,
@@ -91,21 +94,26 @@ def upsert_stock_policy(
     body: UpsertStockPolicyRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[UpsertStockPolicyHandler, Depends(get_upsert_stock_policy_handler)],
-) -> StockPolicyResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> StockPolicyResponse | JSONResponse:
     """Create or replace stock-policy inputs; response includes derived reorder point."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=UpsertStockPolicyCommand(
-            item_id=body.item_id,
-            bin_id=body.bin_id,
-            average_daily_demand=body.average_daily_demand,
-            lead_time_days=body.lead_time_days,
-            safety_stock=body.safety_stock,
-            quantity_uom=body.quantity_uom,
-            is_active=body.is_active,
-        ),
-    )
-    return _to_policy_response(result)
+
+    def execute() -> tuple[int, StockPolicyResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=UpsertStockPolicyCommand(
+                item_id=body.item_id,
+                bin_id=body.bin_id,
+                average_daily_demand=body.average_daily_demand,
+                lead_time_days=body.lead_time_days,
+                safety_stock=body.safety_stock,
+                quantity_uom=body.quantity_uom,
+                is_active=body.is_active,
+            ),
+        )
+        return status.HTTP_200_OK, _to_policy_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
 @router.post(
@@ -120,17 +128,23 @@ def approve_replenishment_request(
         ApproveReplenishmentRequestHandler,
         Depends(get_approve_replenishment_request_handler),
     ],
-) -> ReplenishmentRequestResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Approve a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
-    result = handler.handle(
-        context=context,
-        command=ApproveReplenishmentRequestCommand(
-            request_id=request_id,
-            expected_version=body.expected_version,
-            decided_at=body.decided_at,
-        ),
-    )
-    return _to_request_response(result)
+    payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
+
+    def execute() -> tuple[int, ReplenishmentRequestResponse]:
+        result = handler.handle(
+            context=context,
+            command=ApproveReplenishmentRequestCommand(
+                request_id=request_id,
+                expected_version=body.expected_version,
+                decided_at=body.decided_at,
+            ),
+        )
+        return status.HTTP_200_OK, _to_request_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post(
@@ -145,17 +159,23 @@ def reject_replenishment_request(
         RejectReplenishmentRequestHandler,
         Depends(get_reject_replenishment_request_handler),
     ],
-) -> ReplenishmentRequestResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Reject a draft when ``expected_version`` matches (else 409 STALE_VERSION)."""
-    result = handler.handle(
-        context=context,
-        command=RejectReplenishmentRequestCommand(
-            request_id=request_id,
-            expected_version=body.expected_version,
-            decided_at=body.decided_at,
-        ),
-    )
-    return _to_request_response(result)
+    payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
+
+    def execute() -> tuple[int, ReplenishmentRequestResponse]:
+        result = handler.handle(
+            context=context,
+            command=RejectReplenishmentRequestCommand(
+                request_id=request_id,
+                expected_version=body.expected_version,
+                decided_at=body.decided_at,
+            ),
+        )
+        return status.HTTP_200_OK, _to_request_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post(
@@ -170,16 +190,22 @@ def dispatch_replenishment_request(
         DispatchReplenishmentRequestHandler,
         Depends(get_dispatch_replenishment_request_handler),
     ],
-) -> ReplenishmentRequestResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReplenishmentRequestResponse | JSONResponse:
     """Dispatch an approved request; unapproved returns 403 with no PO side effect."""
-    result = handler.handle(
-        context=context,
-        command=DispatchReplenishmentRequestCommand(
-            request_id=request_id,
-            dispatched_at=body.dispatched_at,
-        ),
-    )
-    return _to_request_response(result)
+    payload = {**body.model_dump(mode="json"), "request_id": str(request_id)}
+
+    def execute() -> tuple[int, ReplenishmentRequestResponse]:
+        result = handler.handle(
+            context=context,
+            command=DispatchReplenishmentRequestCommand(
+                request_id=request_id,
+                dispatched_at=body.dispatched_at,
+            ),
+        )
+        return status.HTTP_200_OK, _to_request_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post(
@@ -194,26 +220,32 @@ def evaluate_reorder_policies(
         EvaluateReorderPoliciesHandler,
         Depends(get_evaluate_reorder_policies_handler),
     ],
-) -> EvaluateReorderPoliciesResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> EvaluateReorderPoliciesResponse | JSONResponse:
     """Create deduplicated draft requests for breached policies (never auto-approves)."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=EvaluateReorderPoliciesCommand(
-            started_at=body.started_at or datetime.now(tz=UTC),
-        ),
-    )
-    return EvaluateReorderPoliciesResponse(
-        job_run_id=result.job_run_id,
-        status=result.status,
-        policies_evaluated=result.policies_evaluated,
-        drafts_skipped_duplicate=result.drafts_skipped_duplicate,
-        drafts_created=[
-            DraftRequestEventResponse(
-                request_id=event.request_id,
-                stock_policy_id=event.stock_policy_id,
-                item_id=event.item_id,
-                bin_id=event.bin_id,
-            )
-            for event in result.drafts_created
-        ],
-    )
+
+    def execute() -> tuple[int, EvaluateReorderPoliciesResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=EvaluateReorderPoliciesCommand(
+                started_at=body.started_at or datetime.now(tz=UTC),
+            ),
+        )
+        response = EvaluateReorderPoliciesResponse(
+            job_run_id=result.job_run_id,
+            status=result.status,
+            policies_evaluated=result.policies_evaluated,
+            drafts_skipped_duplicate=result.drafts_skipped_duplicate,
+            drafts_created=[
+                DraftRequestEventResponse(
+                    request_id=event.request_id,
+                    stock_policy_id=event.stock_policy_id,
+                    item_id=event.item_id,
+                    bin_id=event.bin_id,
+                )
+                for event in result.drafts_created
+            ],
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)

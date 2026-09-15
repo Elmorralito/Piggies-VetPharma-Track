@@ -32,6 +32,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.replenishment imp
     ReplenishmentRequest,
     StockPolicy,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 JOB_NAME_REORDER_POLICY_EVAL = "reorder_policy_eval"
 
@@ -130,6 +131,19 @@ class SqlAlchemyReorderPolicyEvaluator:
             )
         )
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="replenishment.evaluated",
+            aggregate_type="scheduled_job_run",
+            aggregate_id=job_run_id,
+            payload={
+                "job_run_id": str(job_run_id),
+                "drafts_created": [str(event.request_id) for event in created],
+                "drafts_skipped_duplicate": skipped,
+                "policies_evaluated": len(policies),
+            },
+        )
         return EvaluateReorderPoliciesResult(
             job_run_id=job_run_id,
             drafts_created=tuple(created),

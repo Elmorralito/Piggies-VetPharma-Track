@@ -38,6 +38,10 @@ if TYPE_CHECKING:
         PurchaseOrder,
         Supplier,
     )
+    from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+        IdempotencyRecord,
+        OutboxEvent,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
         ReplenishmentRequest,
         StockPolicy,
@@ -86,3 +90,5 @@ class Tenant(TimestampMixin, Base):
     vfds: Mapped[list[Vfd]] = relationship(back_populates="tenant")
     vfd_expiry_alerts: Mapped[list[VfdExpiryAlert]] = relationship(back_populates="tenant")
     dose_limit_alerts: Mapped[list[DoseLimitAlert]] = relationship(back_populates="tenant")
+    outbox_events: Mapped[list[OutboxEvent]] = relationship(back_populates="tenant")
+    idempotency_records: Mapped[list[IdempotencyRecord]] = relationship(back_populates="tenant")

@@ -6,6 +6,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.inventory_count import InventoryCountSnapshot
 from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
@@ -29,9 +30,11 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_adjust_inventory_count_line_handler,
     get_auth_context,
     get_close_inventory_count_handler,
+    get_idempotency_gate,
     get_open_inventory_count_handler,
     get_upsert_inventory_count_line_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.counts import (
     AdjustInventoryCountLineRequestBody,
     AdjustInventoryCountLineResponse,
@@ -72,17 +75,22 @@ def open_inventory_count(
     body: OpenInventoryCountRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[OpenInventoryCountHandler, Depends(get_open_inventory_count_handler)],
-) -> InventoryCountResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> InventoryCountResponse | JSONResponse:
     """Open a physical count at a bin (no expected_qty yet)."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=OpenInventoryCountCommand(
-            bin_id=body.bin_id,
-            opened_at=body.opened_at,
-            actor_user_id=context.user_id,
-        ),
-    )
-    return _to_count_response(result)
+
+    def execute() -> tuple[int, InventoryCountResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=OpenInventoryCountCommand(
+                bin_id=body.bin_id,
+                opened_at=body.opened_at,
+                actor_user_id=context.user_id,
+            ),
+        )
+        return status.HTTP_201_CREATED, _to_count_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
 @router.put("/{count_id}/lines", response_model=InventoryCountResponse)
@@ -94,18 +102,24 @@ def upsert_inventory_count_line(
         UpsertInventoryCountLineHandler,
         Depends(get_upsert_inventory_count_line_handler),
     ],
-) -> InventoryCountResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> InventoryCountResponse | JSONResponse:
     """Record or replace counted quantity for an item on an open count."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=UpsertInventoryCountLineCommand(
-            count_id=count_id,
-            item_id=body.item_id,
-            counted_qty=body.counted_qty,
-            quantity_uom=body.quantity_uom,
-        ),
-    )
-    return _to_count_response(result)
+    payload = {**body.model_dump(mode="json"), "count_id": str(count_id)}
+
+    def execute() -> tuple[int, InventoryCountResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=UpsertInventoryCountLineCommand(
+                count_id=count_id,
+                item_id=body.item_id,
+                counted_qty=body.counted_qty,
+                quantity_uom=body.quantity_uom,
+            ),
+        )
+        return status.HTTP_200_OK, _to_count_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post("/{count_id}/close", response_model=InventoryCountResponse)
@@ -114,17 +128,23 @@ def close_inventory_count(
     body: CloseInventoryCountRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CloseInventoryCountHandler, Depends(get_close_inventory_count_handler)],
-) -> InventoryCountResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> InventoryCountResponse | JSONResponse:
     """Snapshot expected ledger quantities and lock the count."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=CloseInventoryCountCommand(
-            count_id=count_id,
-            closed_at=body.closed_at,
-            closed_by_user_id=context.user_id,
-        ),
-    )
-    return _to_count_response(result)
+    payload = {**body.model_dump(mode="json"), "count_id": str(count_id)}
+
+    def execute() -> tuple[int, InventoryCountResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=CloseInventoryCountCommand(
+                count_id=count_id,
+                closed_at=body.closed_at,
+                closed_by_user_id=context.user_id,
+            ),
+        )
+        return status.HTTP_200_OK, _to_count_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post(
@@ -135,27 +155,39 @@ def adjust_inventory_count_line(
     count_id: UUID,
     line_id: UUID,
     body: AdjustInventoryCountLineRequestBody,
+    *,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[
         AdjustInventoryCountLineHandler,
         Depends(get_adjust_inventory_count_line_handler),
     ],
-) -> AdjustInventoryCountLineResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> AdjustInventoryCountLineResponse | JSONResponse:
     """Post a non-zero variance adjustment with FR-6.4 audit fields."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=AdjustInventoryCountLineCommand(
-            count_id=count_id,
-            line_id=line_id,
-            reason_code=body.reason_code,
-            approved_by_user_id=body.approved_by_user_id,
-            actor_user_id=context.user_id,
-            occurred_at=body.occurred_at,
-            corrects_transaction_id=body.corrects_transaction_id,
-        ),
-    )
-    return AdjustInventoryCountLineResponse(
-        count=_to_count_response(result.count),
-        transaction_id=result.transaction_id,
-        variance=result.variance,
-    )
+    payload = {
+        **body.model_dump(mode="json"),
+        "count_id": str(count_id),
+        "line_id": str(line_id),
+    }
+
+    def execute() -> tuple[int, AdjustInventoryCountLineResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=AdjustInventoryCountLineCommand(
+                count_id=count_id,
+                line_id=line_id,
+                reason_code=body.reason_code,
+                approved_by_user_id=body.approved_by_user_id,
+                actor_user_id=context.user_id,
+                occurred_at=body.occurred_at,
+                corrects_transaction_id=body.corrects_transaction_id,
+            ),
+        )
+        response = AdjustInventoryCountLineResponse(
+            count=_to_count_response(result.count),
+            transaction_id=result.transaction_id,
+            variance=result.variance,
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=payload, execute=execute)

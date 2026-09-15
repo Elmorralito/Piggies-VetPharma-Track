@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import A
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
+from support.http_headers import bearer_headers, with_fresh_idempotency
 
 
 @pytest.fixture
@@ -241,11 +242,11 @@ def test_cancel_completed_transfer_returns_409(
         quantity=qty,
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
 
     initiated = api_client.post(
         "/v1/transfers",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
             "lot_id": str(lot_id),
@@ -261,7 +262,7 @@ def test_cancel_completed_transfer_returns_409(
 
     completed = api_client.post(
         f"/v1/transfers/{transfer_id}/complete",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T11:00:00Z"},
     )
     assert completed.status_code == 200
@@ -270,7 +271,7 @@ def test_cancel_completed_transfer_returns_409(
     # Idempotent complete replay (same transfer id).
     replay = api_client.post(
         f"/v1/transfers/{transfer_id}/complete",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T12:00:00Z"},
     )
     assert replay.status_code == 200
@@ -278,7 +279,7 @@ def test_cancel_completed_transfer_returns_409(
 
     cancelled = api_client.post(
         f"/v1/transfers/{transfer_id}/cancel",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T13:00:00Z"},
     )
     assert cancelled.status_code == 409
@@ -306,11 +307,11 @@ def test_complete_cancelled_transfer_returns_409(
         quantity=qty,
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
 
     initiated = api_client.post(
         "/v1/transfers",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
             "lot_id": str(lot_id),
@@ -326,7 +327,7 @@ def test_complete_cancelled_transfer_returns_409(
 
     cancelled = api_client.post(
         f"/v1/transfers/{transfer_id}/cancel",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T10:30:00Z"},
     )
     assert cancelled.status_code == 200
@@ -335,7 +336,7 @@ def test_complete_cancelled_transfer_returns_409(
     # Idempotent cancel replay.
     replay = api_client.post(
         f"/v1/transfers/{transfer_id}/cancel",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T10:45:00Z"},
     )
     assert replay.status_code == 200
@@ -343,7 +344,7 @@ def test_complete_cancelled_transfer_returns_409(
 
     completed = api_client.post(
         f"/v1/transfers/{transfer_id}/complete",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T11:00:00Z"},
     )
     assert completed.status_code == 409

@@ -3,10 +3,7 @@
   "python.terminal.activateEnvironment": true,
   "python.terminal.useEnvFile": true,
   "python.envFile": "${workspaceFolder}/.env",
-  "python-envs.workspaceSearchPaths": [
-    ".venv",
-    "*/.venv"
-  ],
+  "python-envs.workspaceSearchPaths": [".venv", "*/.venv"],
   "python.terminal.shellIntegration.enabled": true,
   "python.terminal.shellIntegration.shell": "zsh",
   "python.terminal.shellIntegration.cwd": "${workspaceFolder}",

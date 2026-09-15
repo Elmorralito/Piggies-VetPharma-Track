@@ -31,6 +31,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.replenishment imp
     ReplenishmentRequest,
     StockPolicy,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
 class SqlAlchemyReplenishmentRequestWriter:
@@ -70,6 +71,14 @@ class SqlAlchemyReplenishmentRequestWriter:
             decided_by_user_id=request.decided_by_user_id,
         )
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="replenishment.approved",
+            aggregate_type="replenishment_request",
+            aggregate_id=row.id,
+            payload={"request_id": str(row.id), "version": row.version, "status": row.status},
+        )
         return self._to_snapshot(row, policy)
 
     def reject(
@@ -94,6 +103,14 @@ class SqlAlchemyReplenishmentRequestWriter:
             decided_by_user_id=request.decided_by_user_id,
         )
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="replenishment.rejected",
+            aggregate_type="replenishment_request",
+            aggregate_id=row.id,
+            payload={"request_id": str(row.id), "version": row.version, "status": row.status},
+        )
         return self._to_snapshot(row, policy)
 
     def dispatch(
@@ -113,6 +130,14 @@ class SqlAlchemyReplenishmentRequestWriter:
         row.dispatched_at = request.dispatched_at
         row.dispatched_by_user_id = request.dispatched_by_user_id
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="replenishment.dispatched",
+            aggregate_type="replenishment_request",
+            aggregate_id=row.id,
+            payload={"request_id": str(row.id), "version": row.version, "status": row.status},
+        )
         return self._to_snapshot(row, policy)
 
     def _cas_decision(

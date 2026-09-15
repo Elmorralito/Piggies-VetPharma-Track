@@ -11,6 +11,7 @@ from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
 class SqlAlchemySiteRoleGrantRepository:
@@ -79,5 +80,18 @@ class SqlAlchemySiteRoleGrantRepository:
                     site_id=site_id,
                 ),
             )
-            self._session.commit()
+            # Flush only — HTTP IdempotencyGate (or caller UoW) commits the transaction.
+            self._session.flush()
+            emit_outbox(
+                self._session,
+                tenant_id=tenant_id,
+                event_type="identity.site_role_granted",
+                aggregate_type="user_role",
+                aggregate_id=user_id,
+                payload={
+                    "user_id": str(user_id),
+                    "role_code": role_code,
+                    "site_id": str(site_id),
+                },
+            )
         return SiteRoleGrant(role_code=role_code, site_id=site_id)

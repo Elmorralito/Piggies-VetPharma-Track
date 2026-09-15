@@ -93,8 +93,14 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.withdrawal_
     SqlAlchemyWithdrawalClearanceQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from piggies_vetpharma_track.presentation.api.idempotency import (
+    IdempotencyGate,
+    require_idempotency_key,
+)
 
 _bearer_scheme = HTTPBearer(auto_error=False)
+
+_HTTP_UOW = "flush"
 
 
 def get_app_settings() -> Settings:
@@ -163,6 +169,25 @@ def get_auth_context(
     return handler.handle(token)
 
 
+def get_idempotency_gate(
+    request: Request,
+    session: Annotated[Session, Depends(get_db_session)],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+) -> IdempotencyGate:
+    """Require Idempotency-Key and bind a same-session replay/record gate."""
+    return IdempotencyGate(
+        session=session,
+        tenant_id=context.tenant_id,
+        request=request,
+        idempotency_key=require_idempotency_key(request),
+    )
+
+
+def _http_uow(session: Session) -> SqlAlchemyUnitOfWork:
+    """Flush-only UoW so the idempotency gate can commit with the domain write."""
+    return SqlAlchemyUnitOfWork(session, commit_mode=_HTTP_UOW)
+
+
 def get_authorize_site_scoped_action_handler(
     session: Annotated[Session, Depends(get_db_session)],
 ) -> AuthorizeSiteScopedActionHandler:
@@ -202,7 +227,7 @@ def get_consume_inventory_handler(
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
         locations=SqlAlchemyLocationSiteResolver(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -226,7 +251,7 @@ def get_initiate_stock_transfer_handler(
     """Compose initiate transfer with SQLAlchemy writer + UoW."""
     return InitiateStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -236,7 +261,7 @@ def get_complete_stock_transfer_handler(
     """Compose complete transfer with SQLAlchemy writer + UoW."""
     return CompleteStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -246,7 +271,7 @@ def get_cancel_stock_transfer_handler(
     """Compose cancel transfer with SQLAlchemy writer + UoW."""
     return CancelStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -256,7 +281,7 @@ def get_open_inventory_count_handler(
     """Compose open inventory count with SQLAlchemy writer + UoW."""
     return OpenInventoryCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -266,7 +291,7 @@ def get_upsert_inventory_count_line_handler(
     """Compose upsert count line with SQLAlchemy writer + UoW."""
     return UpsertInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -276,7 +301,7 @@ def get_close_inventory_count_handler(
     """Compose close inventory count with SQLAlchemy writer + UoW."""
     return CloseInventoryCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -286,7 +311,7 @@ def get_adjust_inventory_count_line_handler(
     """Compose count-line adjustment with SQLAlchemy writer + UoW."""
     return AdjustInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -296,7 +321,7 @@ def get_upsert_stock_policy_handler(
     """Compose stock-policy upsert with SQLAlchemy writer + UoW."""
     return UpsertStockPolicyHandler(
         writer=SqlAlchemyStockPolicyWriter(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -312,7 +337,7 @@ def get_approve_replenishment_request_handler(
     return ApproveReplenishmentRequestHandler(
         writer=SqlAlchemyReplenishmentRequestWriter(session),
         authorizer=authorizer,
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -328,7 +353,7 @@ def get_reject_replenishment_request_handler(
     return RejectReplenishmentRequestHandler(
         writer=SqlAlchemyReplenishmentRequestWriter(session),
         authorizer=authorizer,
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -344,7 +369,7 @@ def get_dispatch_replenishment_request_handler(
     return DispatchReplenishmentRequestHandler(
         writer=SqlAlchemyReplenishmentRequestWriter(session),
         authorizer=authorizer,
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )
 
 
@@ -354,5 +379,5 @@ def get_evaluate_reorder_policies_handler(
     """Compose reorder evaluation with SQLAlchemy evaluator + UoW."""
     return EvaluateReorderPoliciesHandler(
         evaluator=SqlAlchemyReorderPolicyEvaluator(session),
-        uow=SqlAlchemyUnitOfWork(session),
+        uow=_http_uow(session),
     )

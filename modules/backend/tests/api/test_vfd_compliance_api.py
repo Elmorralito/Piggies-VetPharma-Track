@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import A
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
+from support.http_headers import bearer_headers, with_fresh_idempotency
 
 
 @pytest.fixture
@@ -255,7 +256,7 @@ def test_consume_without_vfd_returns_403(api_client: TestClient, db_engine: Engi
     )
     response = api_client.post(
         "/v1/stock/consume",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),
@@ -276,10 +277,10 @@ def test_consume_dose_overshoot_returns_422(api_client: TestClient, db_engine: E
         email=str(world["email"]),
         password=str(world["password"]),
     )
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
     ok = api_client.post(
         "/v1/stock/consume",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),
@@ -292,7 +293,7 @@ def test_consume_dose_overshoot_returns_422(api_client: TestClient, db_engine: E
     assert ok.status_code == 200, ok.text
     excess = api_client.post(
         "/v1/stock/consume",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),
@@ -316,10 +317,10 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
         email=str(world["email"]),
         password=str(world["password"]),
     )
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
     consume = api_client.post(
         "/v1/stock/consume",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),
@@ -333,7 +334,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
 
     withdrawal = api_client.get(
         f"/v1/compliance/animal-groups/{world['group_id']}/withdrawal-clearance",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         params={"item_id": str(world["item_id"]), "as_of": "2026-06-05T12:00:00Z"},
     )
     assert withdrawal.status_code == 200, withdrawal.text
@@ -341,7 +342,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
 
     missing_group = api_client.get(
         f"/v1/compliance/animal-groups/{uuid.uuid4()}/withdrawal-clearance",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         params={"item_id": str(world["item_id"])},
     )
     assert missing_group.status_code == 404
@@ -349,7 +350,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
 
     evidence = api_client.get(
         f"/v1/compliance/vfds/{world['vfd_id']}/evidence",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
     )
     assert evidence.status_code == 200, evidence.text
     payload = evidence.json()
@@ -371,7 +372,7 @@ def test_revoked_vfd_returns_403(api_client: TestClient, db_engine: Engine) -> N
     )
     response = api_client.post(
         "/v1/stock/consume",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),
             "bin_id": str(world["bin_id"]),

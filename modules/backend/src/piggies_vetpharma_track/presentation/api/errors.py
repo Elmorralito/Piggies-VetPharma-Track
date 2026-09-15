@@ -31,6 +31,11 @@ from piggies_vetpharma_track.domain.identity.errors import (
 )
 from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError, LotDomainError
+from piggies_vetpharma_track.domain.platform import (
+    IdempotencyKeyConflictError,
+    IdempotencyKeyMissingError,
+    PlatformDomainError,
+)
 from piggies_vetpharma_track.domain.replenishment.errors import (
     DispatchNotApprovedError,
     ReplenishmentDomainError,
@@ -303,6 +308,42 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_replenishment_domain(
         _request: Request,
         exc: ReplenishmentDomainError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(IdempotencyKeyMissingError)
+    async def handle_idempotency_key_missing(
+        _request: Request,
+        exc: IdempotencyKeyMissingError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(IdempotencyKeyConflictError)
+    async def handle_idempotency_key_conflict(
+        _request: Request,
+        exc: IdempotencyKeyConflictError,
+    ) -> JSONResponse:
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PlatformDomainError)
+    async def handle_platform_domain(
+        _request: Request,
+        exc: PlatformDomainError,
     ) -> JSONResponse:
         return _error_response(
             status_code=422,

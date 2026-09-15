@@ -63,6 +63,6 @@ class ScanLotsNearingExpiryHandler:
                 started_at=command.started_at,
                 error_message=str(exc),
             )
-            self._uow.commit()
+            self._uow.commit_durable()
             raise
         return result

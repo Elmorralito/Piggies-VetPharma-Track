@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
 from piggies_vetpharma_track.application.ports.purchase_order_line_receiver import (
     ReceivePurchaseOrderLineRequest,
     ReceivePurchaseOrderLineResult,
@@ -29,6 +30,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.lots import Inven
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrderLine,
     PurchaseOrderLineReceipt,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
+    SqlAlchemyOutboxWriter,
 )
 
 
@@ -139,6 +143,25 @@ class SqlAlchemyPurchaseOrderLineReceiver:
             actor_user_id=request.actor_user_id,
         )
         self._session.add(txn)
+        self._session.flush()
+
+        SqlAlchemyOutboxWriter(self._session).append(
+            tenant_id=tenant_id,
+            request=OutboxAppendRequest(
+                event_type="inventory.received",
+                aggregate_type="input_transaction",
+                aggregate_id=txn_id,
+                payload={
+                    "purchase_order_line_id": str(line.id),
+                    "inventory_lot_id": str(lot_id),
+                    "purchase_order_line_receipt_id": str(receipt_id),
+                    "input_transaction_id": str(txn_id),
+                    "bin_id": str(request.bin_id),
+                    "quantity": str(request.valuation.quantity),
+                    "quantity_uom": request.valuation.qty_uom,
+                },
+            ),
+        )
         self._session.flush()
 
         return ReceivePurchaseOrderLineResult(

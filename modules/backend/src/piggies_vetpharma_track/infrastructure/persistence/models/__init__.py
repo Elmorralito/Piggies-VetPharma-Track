@@ -33,6 +33,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     PurchaseOrderLineReceipt,
     Supplier,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+    IdempotencyRecord,
+    OutboxEvent,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import (
     ReplenishmentRequest,
     StockPolicy,
@@ -49,6 +53,7 @@ __all__ = [
     "DoseLimitAlert",
     "FeedBatch",
     "FeedIngredient",
+    "IdempotencyRecord",
     "InputTransaction",
     "InventoryCount",
     "InventoryCountLine",
@@ -56,6 +61,7 @@ __all__ = [
     "InventoryLot",
     "LotExpiryAlert",
     "MedicalProduct",
+    "OutboxEvent",
     "Pen",
     "PurchaseOrder",
     "PurchaseOrderLine",
