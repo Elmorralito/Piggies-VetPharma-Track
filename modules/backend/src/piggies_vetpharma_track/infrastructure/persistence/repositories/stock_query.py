@@ -92,7 +92,7 @@ class SqlAlchemyStockQuery:
                 cursor_item_id = UUID(parts["item_id"])
             except (CursorDecodeError, KeyError, ValueError) as exc:
                 raise InvalidCursorError("invalid bin contents cursor") from exc
-            stmt = stmt.having(InputTransaction.item_id > cursor_item_id)
+            stmt = stmt.where(InputTransaction.item_id > cursor_item_id)
 
         stmt = stmt.order_by(InputTransaction.item_id.asc())
         paginate = limit is not None or cursor is not None
