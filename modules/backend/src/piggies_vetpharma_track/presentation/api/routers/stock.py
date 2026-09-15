@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
     ConsumeInventoryCommand,
@@ -21,8 +21,10 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_consume_inventory_handler,
+    get_idempotency_gate,
     get_query_stock_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.stock import (
     BinContentLineResponse,
     BinContentsResponse,
@@ -93,40 +95,46 @@ def consume_inventory(
     body: ConsumeInventoryRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ConsumeInventoryHandler, Depends(get_consume_inventory_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ConsumeInventoryResponse:
     """FEFO-consume stock; hard-block VFD-controlled items without authorization."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=ConsumeInventoryCommand(
-            item_id=body.item_id,
-            bin_id=body.bin_id,
-            quantity=body.quantity,
-            quantity_uom=body.quantity_uom,
-            occurred_at=body.occurred_at,
-            actor_user_id=context.user_id,
-            vfd_id=body.vfd_id,
-            correlation_id=body.correlation_id,
-        ),
-    )
-    dose_warning = None
-    if result.dose_warning is not None:
-        dose_warning = DoseLimitApproachingResponse(
-            alert_id=result.dose_warning.alert_id,
-            vfd_id=result.dose_warning.vfd_id,
-            consumed_dose=result.dose_warning.consumed_dose,
-            dose_limit=result.dose_warning.dose_limit,
-            threshold_ratio_bps=result.dose_warning.threshold_ratio_bps,
-            correlation_id=result.dose_warning.correlation_id,
+
+    def execute() -> tuple[int, ConsumeInventoryResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=ConsumeInventoryCommand(
+                item_id=body.item_id,
+                bin_id=body.bin_id,
+                quantity=body.quantity,
+                quantity_uom=body.quantity_uom,
+                occurred_at=body.occurred_at,
+                actor_user_id=context.user_id,
+                vfd_id=body.vfd_id,
+                correlation_id=body.correlation_id,
+            ),
         )
-    return ConsumeInventoryResponse(
-        legs=[
-            ConsumeInventoryLegResponse(
-                lot_id=leg.lot_id,
-                input_transaction_id=leg.input_transaction_id,
-                quantity=leg.quantity,
+        dose_warning = None
+        if result.dose_warning is not None:
+            dose_warning = DoseLimitApproachingResponse(
+                alert_id=result.dose_warning.alert_id,
+                vfd_id=result.dose_warning.vfd_id,
+                consumed_dose=result.dose_warning.consumed_dose,
+                dose_limit=result.dose_warning.dose_limit,
+                threshold_ratio_bps=result.dose_warning.threshold_ratio_bps,
+                correlation_id=result.dose_warning.correlation_id,
             )
-            for leg in result.legs
-        ],
-        vfd_id=result.vfd_id,
-        dose_warning=dose_warning,
-    )
+        response = ConsumeInventoryResponse(
+            legs=[
+                ConsumeInventoryLegResponse(
+                    lot_id=leg.lot_id,
+                    input_transaction_id=leg.input_transaction_id,
+                    quantity=leg.quantity,
+                )
+                for leg in result.legs
+            ],
+            vfd_id=result.vfd_id,
+            dose_warning=dose_warning,
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)

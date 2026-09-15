@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
 from piggies_vetpharma_track.application.ports.stock_transfer import (
     CancelStockTransferRequest,
     CompleteStockTransferRequest,
@@ -40,6 +41,10 @@ from piggies_vetpharma_track.domain.transfers.errors import FullLotTransferRequi
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
+    SqlAlchemyOutboxWriter,
+    emit_outbox,
+)
 
 
 def _snapshot(row: StockTransfer) -> StockTransferSnapshot:
@@ -151,6 +156,21 @@ class SqlAlchemyStockTransferWriter:
         )
         self._session.add(row)
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="stock_transfer.initiated",
+            aggregate_type="stock_transfer",
+            aggregate_id=row.id,
+            payload={
+                "transfer_id": str(row.id),
+                "item_id": str(row.item_id),
+                "lot_id": str(row.lot_id),
+                "source_bin_id": str(row.source_bin_id),
+                "destination_bin_id": str(row.destination_bin_id),
+                "quantity": str(row.quantity),
+            },
+        )
         return _snapshot(row)
 
     def complete(
@@ -288,6 +308,23 @@ class SqlAlchemyStockTransferWriter:
 
         # Full-lot move: relocate the lot home bin so FEFO/consume keep working.
         lot.bin_id = transfer.destination_bin_id
+        SqlAlchemyOutboxWriter(self._session).append(
+            tenant_id=tenant_id,
+            request=OutboxAppendRequest(
+                event_type="stock_transfer.completed",
+                aggregate_type="stock_transfer",
+                aggregate_id=transfer.id,
+                payload={
+                    "transfer_id": str(transfer.id),
+                    "outbound_transaction_id": str(outbound_id),
+                    "inbound_transaction_id": str(inbound_id),
+                    "item_id": str(transfer.item_id),
+                    "lot_id": str(transfer.lot_id),
+                    "quantity": str(transfer.quantity),
+                    "quantity_uom": transfer.quantity_uom,
+                },
+            ),
+        )
         self._session.flush()
         return _snapshot(transfer)
 
@@ -316,6 +353,14 @@ class SqlAlchemyStockTransferWriter:
         transfer.cancelled_at = request.cancelled_at
         if request.actor_user_id is not None:
             transfer.actor_user_id = request.actor_user_id
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="stock_transfer.cancelled",
+            aggregate_type="stock_transfer",
+            aggregate_id=transfer.id,
+            payload={"transfer_id": str(transfer.id)},
+        )
         self._session.flush()
         return _snapshot(transfer)
 

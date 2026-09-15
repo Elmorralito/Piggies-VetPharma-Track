@@ -1,0 +1,72 @@
+"""Architecture guard: mutating HTTP routes require Idempotency-Key (FR-9.1)."""
+
+from __future__ import annotations
+
+import ast
+from pathlib import Path
+
+ROUTERS_ROOT = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "piggies_vetpharma_track"
+    / "presentation"
+    / "api"
+    / "routers"
+)
+
+# State-changing methods that must wire get_idempotency_gate.
+MUTATING_DECORATORS = frozenset({"post", "put", "patch", "delete"})
+
+# Endpoints that intentionally skip Idempotency-Key.
+ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("auth.py", "issue_token"),  # POST /v1/auth/token
+        ("authorization.py", "authorize_approval"),  # read-only probe
+        ("authorization.py", "authorize_dispatch"),  # read-only probe
+    }
+)
+
+
+def _decorator_methods(decorator: ast.AST) -> set[str]:
+    """Return HTTP methods named by a FastAPI route decorator, if any."""
+    call = decorator
+    if isinstance(decorator, ast.Call):
+        call = decorator.func
+    names: set[str] = set()
+    if isinstance(call, ast.Attribute) and call.attr in MUTATING_DECORATORS:
+        names.add(call.attr)
+    return names
+
+
+def _uses_idempotency_gate(fn: ast.FunctionDef) -> bool:
+    for arg in fn.args.args + fn.args.kwonlyargs:
+        if arg.annotation is None:
+            continue
+        text = ast.unparse(arg.annotation)
+        if "get_idempotency_gate" in text or "IdempotencyGate" in text:
+            return True
+    return False
+
+
+def test_mutating_routes_require_idempotency_gate() -> None:
+    offenders: list[str] = []
+    for path in sorted(ROUTERS_ROOT.glob("*.py")):
+        if path.name == "__init__.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in tree.body:
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            mutating = set()
+            for decorator in node.decorator_list:
+                mutating |= _decorator_methods(decorator)
+            if not mutating:
+                continue
+            key = (path.name, node.name)
+            if key in ALLOWLIST:
+                continue
+            if not _uses_idempotency_gate(node):
+                offenders.append(f"{path.name}:{node.name}")
+    assert offenders == [], (
+        "mutating routes missing get_idempotency_gate / IdempotencyGate: " + ", ".join(offenders)
+    )

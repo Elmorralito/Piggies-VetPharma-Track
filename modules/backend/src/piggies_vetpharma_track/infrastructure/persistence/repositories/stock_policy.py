@@ -19,6 +19,7 @@ from piggies_vetpharma_track.domain.replenishment import (
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
 from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
 class SqlAlchemyStockPolicyWriter:
@@ -74,6 +75,19 @@ class SqlAlchemyStockPolicyWriter:
             policy.is_active = request.is_active
 
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="stock_policy.upserted",
+            aggregate_type="stock_policy",
+            aggregate_id=policy.id,
+            payload={
+                "policy_id": str(policy.id),
+                "item_id": str(policy.item_id),
+                "bin_id": str(policy.bin_id),
+                "is_active": policy.is_active,
+            },
+        )
         return self._to_snapshot(policy)
 
     def _require_item(self, *, tenant_id: UUID, item_id: UUID) -> None:

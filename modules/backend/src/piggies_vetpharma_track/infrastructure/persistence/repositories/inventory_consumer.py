@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.ports.inventory_consumer import (
     ConsumeInventoryResult,
     DoseLimitApproachingEvent,
 )
+from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
 from piggies_vetpharma_track.domain.compliance import (
     VfdAuthorizationRequiredError,
     VfdNotApplicableError,
@@ -42,6 +43,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.compliance import
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import DoseLimitAlert
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
+    SqlAlchemyOutboxWriter,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +101,24 @@ class SqlAlchemyInventoryConsumer:
                 nested.rollback()
                 dose_warning = None
 
+        aggregate_id = legs[0].input_transaction_id if legs else uuid.uuid4()
+        SqlAlchemyOutboxWriter(self._session).append(
+            tenant_id=tenant_id,
+            request=OutboxAppendRequest(
+                event_type="inventory.consumed",
+                aggregate_type="input_transaction",
+                aggregate_id=aggregate_id,
+                correlation_id=request.correlation_id,
+                payload={
+                    "item_id": str(request.item_id),
+                    "bin_id": str(request.bin_id),
+                    "quantity": str(request.quantity),
+                    "quantity_uom": request.quantity_uom,
+                    "leg_transaction_ids": [str(leg.input_transaction_id) for leg in legs],
+                    "vfd_id": str(gate.vfd.id) if gate is not None else None,
+                },
+            ),
+        )
         self._session.flush()
         return ConsumeInventoryResult(
             legs=legs,

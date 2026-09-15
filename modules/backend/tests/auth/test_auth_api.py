@@ -15,6 +15,7 @@ from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import A
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
+from support.http_headers import bearer_headers
 
 
 @pytest.fixture
@@ -455,7 +456,7 @@ def test_assign_site_role_grant_requires_manager_at_site(
     )
     created = auth_client.post(
         "/v1/authorization/site-role-grants",
-        headers={"Authorization": f"Bearer {token}"},
+        headers=bearer_headers(token),
         json={
             "user_id": str(other_user),
             "role_code": ROLE_APPROVER,

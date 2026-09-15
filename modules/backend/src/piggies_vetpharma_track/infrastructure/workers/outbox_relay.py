@@ -1,0 +1,145 @@
+"""Postgres-polling outbox relay (FR-9.2 / NFR-3.2).
+
+At-least-once delivery: unpublished rows are retried and attempt counts are
+recorded. ``publish_status`` becomes ``published`` only after confirmed delivery.
+Consumers dedupe on stable ``outbox_event.id``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, sessionmaker
+
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+    OUTBOX_STATUS_PENDING,
+    OUTBOX_STATUS_PUBLISHED,
+    OutboxEvent,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+# Delivery sink: return True on confirmed delivery, False/raise on failure.
+OutboxSink = Callable[[OutboxEvent], bool]
+
+
+def log_outbox_sink(event: OutboxEvent) -> bool:
+    """V1 sink: acknowledge delivery without an external broker."""
+    _ = event
+    return True
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxRelayOutcome:
+    tenant_id: UUID
+    claimed: int
+    published: int
+    failed: int
+
+
+def _claim_pending(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    limit: int,
+) -> list[OutboxEvent]:
+    rows = list(
+        session.execute(
+            select(OutboxEvent)
+            .where(
+                OutboxEvent.tenant_id == tenant_id,
+                OutboxEvent.publish_status == OUTBOX_STATUS_PENDING,
+            )
+            .order_by(OutboxEvent.created_at, OutboxEvent.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        ).scalars()
+    )
+    return rows
+
+
+def run_outbox_relay_for_tenant(
+    *,
+    session: Session,
+    tenant_id: UUID,
+    sink: OutboxSink = log_outbox_sink,
+    batch_size: int = 100,
+    now: datetime | None = None,
+) -> OutboxRelayOutcome:
+    """Claim pending outbox rows for one tenant and attempt delivery."""
+    clock = now or datetime.now(tz=UTC)
+    claimed = _claim_pending(session, tenant_id=tenant_id, limit=batch_size)
+    published = 0
+    failed = 0
+    for event in claimed:
+        event.attempt_count += 1
+        event.last_attempt_at = clock
+        try:
+            ok = sink(event)
+            if not ok:
+                event.last_error = "sink returned false"
+                failed += 1
+                continue
+            event.publish_status = OUTBOX_STATUS_PUBLISHED
+            event.published_at = clock
+            event.last_error = None
+            published += 1
+        except Exception as exc:  # noqa: BLE001 — relay must not crash the batch
+            event.last_error = str(exc)[:2000]
+            failed += 1
+    session.commit()
+    return OutboxRelayOutcome(
+        tenant_id=tenant_id,
+        claimed=len(claimed),
+        published=published,
+        failed=failed,
+    )
+
+
+def run_outbox_relay_all_tenants(
+    *,
+    session_factory: sessionmaker[Session],
+    sink: OutboxSink = log_outbox_sink,
+    batch_size: int = 100,
+) -> list[OutboxRelayOutcome]:
+    """Poll every active tenant for unpublished outbox rows."""
+    listing = session_factory()
+    try:
+        tenant_ids = list(
+            listing.execute(select(Tenant.id).where(Tenant.is_active.is_(True)).order_by(Tenant.id)).scalars()
+        )
+    finally:
+        listing.close()
+
+    outcomes: list[OutboxRelayOutcome] = []
+    for tenant_id in tenant_ids:
+        session = session_factory()
+        try:
+            outcomes.append(
+                run_outbox_relay_for_tenant(
+                    session=session,
+                    tenant_id=tenant_id,
+                    sink=sink,
+                    batch_size=batch_size,
+                )
+            )
+        finally:
+            session.close()
+    return outcomes
+
+
+def outbox_event_as_dict(event: OutboxEvent) -> dict[str, Any]:
+    """Stable consumer payload including the dedupe id."""
+    return {
+        "event_id": str(event.id),
+        "tenant_id": str(event.tenant_id),
+        "event_type": event.event_type,
+        "aggregate_type": event.aggregate_type,
+        "aggregate_id": str(event.aggregate_id),
+        "correlation_id": str(event.correlation_id) if event.correlation_id else None,
+        "payload": event.payload,
+    }

@@ -29,8 +29,10 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_cancel_stock_transfer_handler,
     get_complete_stock_transfer_handler,
+    get_idempotency_gate,
     get_initiate_stock_transfer_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.transfers import (
     CancelStockTransferRequestBody,
     CompleteStockTransferRequestBody,
@@ -64,26 +66,31 @@ def initiate_stock_transfer(
     body: InitiateStockTransferRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[InitiateStockTransferHandler, Depends(get_initiate_stock_transfer_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> StockTransferResponse:
     """Open an initiated transfer header (no ledger legs yet)."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=InitiateStockTransferCommand(
-            route=TransferRoute(
-                item_id=body.item_id,
-                lot_id=body.lot_id,
-                source_bin_id=body.source_bin_id,
-                destination_bin_id=body.destination_bin_id,
-                amount=TransferQuantity(
-                    quantity=body.quantity,
-                    quantity_uom=body.quantity_uom,
+
+    def execute() -> tuple[int, StockTransferResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=InitiateStockTransferCommand(
+                route=TransferRoute(
+                    item_id=body.item_id,
+                    lot_id=body.lot_id,
+                    source_bin_id=body.source_bin_id,
+                    destination_bin_id=body.destination_bin_id,
+                    amount=TransferQuantity(
+                        quantity=body.quantity,
+                        quantity_uom=body.quantity_uom,
+                    ),
                 ),
+                initiated_at=body.initiated_at,
+                actor_user_id=context.user_id,
             ),
-            initiated_at=body.initiated_at,
-            actor_user_id=context.user_id,
-        ),
-    )
-    return _to_response(result)
+        )
+        return status.HTTP_201_CREATED, _to_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
 @router.post("/{transfer_id}/complete", response_model=StockTransferResponse)
@@ -92,17 +99,23 @@ def complete_stock_transfer(
     body: CompleteStockTransferRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CompleteStockTransferHandler, Depends(get_complete_stock_transfer_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> StockTransferResponse:
     """Commit both ledger legs and flip status to completed in one Unit of Work."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=CompleteStockTransferCommand(
-            transfer_id=transfer_id,
-            completed_at=body.completed_at,
-            actor_user_id=context.user_id,
-        ),
-    )
-    return _to_response(result)
+    payload = {**body.model_dump(mode="json"), "transfer_id": str(transfer_id)}
+
+    def execute() -> tuple[int, StockTransferResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=CompleteStockTransferCommand(
+                transfer_id=transfer_id,
+                completed_at=body.completed_at,
+                actor_user_id=context.user_id,
+            ),
+        )
+        return status.HTTP_200_OK, _to_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.post("/{transfer_id}/cancel", response_model=StockTransferResponse)
@@ -111,14 +124,20 @@ def cancel_stock_transfer(
     body: CancelStockTransferRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CancelStockTransferHandler, Depends(get_cancel_stock_transfer_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> StockTransferResponse:
     """Cancel an initiated transfer; invalid transitions return 409."""
-    result = handler.handle(
-        tenant_id=context.tenant_id,
-        command=CancelStockTransferCommand(
-            transfer_id=transfer_id,
-            cancelled_at=body.cancelled_at,
-            actor_user_id=context.user_id,
-        ),
-    )
-    return _to_response(result)
+    payload = {**body.model_dump(mode="json"), "transfer_id": str(transfer_id)}
+
+    def execute() -> tuple[int, StockTransferResponse]:
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            command=CancelStockTransferCommand(
+                transfer_id=transfer_id,
+                cancelled_at=body.cancelled_at,
+                actor_user_id=context.user_id,
+            ),
+        )
+        return status.HTTP_200_OK, _to_response(result)
+
+    return gate.run(payload=payload, execute=execute)

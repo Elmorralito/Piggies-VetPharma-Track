@@ -1,0 +1,83 @@
+"""SQLAlchemy outbox writer (FR-9.2)."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
+    OUTBOX_STATUS_PENDING,
+    OutboxEvent,
+)
+
+
+class SqlAlchemyOutboxWriter:
+    """Insert pending outbox rows into the caller's session (no commit)."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def append(self, *, tenant_id: UUID, request: OutboxAppendRequest) -> UUID:
+        event_id = request.event_id or uuid.uuid4()
+        self._session.add(
+            OutboxEvent(
+                tenant_id=tenant_id,
+                id=event_id,
+                event_type=request.event_type,
+                aggregate_type=request.aggregate_type,
+                aggregate_id=request.aggregate_id,
+                correlation_id=request.correlation_id,
+                payload=request.payload,
+                publish_status=OUTBOX_STATUS_PENDING,
+                attempt_count=0,
+            )
+        )
+        self._session.flush()
+        return event_id
+
+    def emit(
+        self,
+        *,
+        tenant_id: UUID,
+        event_type: str,
+        aggregate_type: str,
+        aggregate_id: UUID,
+        payload: dict[str, Any],
+        correlation_id: UUID | None = None,
+    ) -> UUID:
+        """Convenience wrapper for repository call sites."""
+        return self.append(
+            tenant_id=tenant_id,
+            request=OutboxAppendRequest(
+                event_type=event_type,
+                aggregate_type=aggregate_type,
+                aggregate_id=aggregate_id,
+                payload=payload,
+                correlation_id=correlation_id,
+            ),
+        )
+
+
+def emit_outbox(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    event_type: str,
+    aggregate_type: str,
+    aggregate_id: UUID,
+    payload: dict[str, Any],
+    correlation_id: UUID | None = None,
+) -> UUID:
+    """Module-level helper used by persistence adapters."""
+    return SqlAlchemyOutboxWriter(session).emit(
+        tenant_id=tenant_id,
+        event_type=event_type,
+        aggregate_type=aggregate_type,
+        aggregate_id=aggregate_id,
+        payload=payload,
+        correlation_id=correlation_id,
+    )

@@ -38,6 +38,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
     InventoryCountLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
 def _line_snapshot(
@@ -105,6 +106,14 @@ class SqlAlchemyInventoryCountWriter:
         )
         self._session.add(row)
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="inventory_count.opened",
+            aggregate_type="inventory_count",
+            aggregate_id=row.id,
+            payload={"count_id": str(row.id), "bin_id": str(row.bin_id)},
+        )
         return _snapshot(row, [])
 
     def upsert_line(
@@ -176,6 +185,14 @@ class SqlAlchemyInventoryCountWriter:
         count.closed_at = request.closed_at
         count.closed_by_user_id = request.closed_by_user_id
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="inventory_count.closed",
+            aggregate_type="inventory_count",
+            aggregate_id=count.id,
+            payload={"count_id": str(count.id), "bin_id": str(count.bin_id)},
+        )
         return _snapshot(count, lines, adjustment_by_line=self._adjustment_ids(tenant_id, lines))
 
     def adjust_line(
@@ -247,6 +264,19 @@ class SqlAlchemyInventoryCountWriter:
         )
         self._session.add(txn)
         self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="inventory_count.adjusted",
+            aggregate_type="inventory_count",
+            aggregate_id=count.id,
+            payload={
+                "count_id": str(count.id),
+                "line_id": str(line.id),
+                "transaction_id": str(txn_id),
+                "variance": str(variance),
+            },
+        )
 
         lines = self._load_lines(tenant_id=tenant_id, count_id=count.id)
         snapshot = _snapshot(

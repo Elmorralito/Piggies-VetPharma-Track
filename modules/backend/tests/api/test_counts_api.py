@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import A
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
+from support.http_headers import bearer_headers, with_fresh_idempotency
 
 
 @pytest.fixture
@@ -222,7 +223,7 @@ def _open_count_with_line(
 ) -> tuple[str, str]:
     opened = client.post(
         "/v1/counts",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "bin_id": str(bin_id),
             "opened_at": "2026-09-11T10:00:00Z",
@@ -233,7 +234,7 @@ def _open_count_with_line(
 
     lined = client.put(
         f"/v1/counts/{count_id}/lines",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
             "counted_qty": counted_qty,
@@ -264,11 +265,11 @@ def test_second_close_and_line_edit_return_409(
         quantity=Decimal("10"),
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
 
     count_id, _line_id = _open_count_with_line(
         api_client,
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         bin_id=bin_id,
         item_id=item_id,
         counted_qty="8",
@@ -276,7 +277,7 @@ def test_second_close_and_line_edit_return_409(
 
     closed = api_client.post(
         f"/v1/counts/{count_id}/close",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T11:00:00Z"},
     )
     assert closed.status_code == 200
@@ -286,7 +287,7 @@ def test_second_close_and_line_edit_return_409(
 
     second_close = api_client.post(
         f"/v1/counts/{count_id}/close",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T12:00:00Z"},
     )
     assert second_close.status_code == 409
@@ -294,7 +295,7 @@ def test_second_close_and_line_edit_return_409(
 
     edit = api_client.put(
         f"/v1/counts/{count_id}/lines",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
             "counted_qty": "7",
@@ -324,11 +325,11 @@ def test_zero_variance_adjustment_returns_422(
         quantity=Decimal("10"),
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = bearer_headers(token)
 
     count_id, line_id = _open_count_with_line(
         api_client,
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         bin_id=bin_id,
         item_id=item_id,
         counted_qty="10",
@@ -336,7 +337,7 @@ def test_zero_variance_adjustment_returns_422(
 
     closed = api_client.post(
         f"/v1/counts/{count_id}/close",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T11:00:00Z"},
     )
     assert closed.status_code == 200
@@ -350,7 +351,7 @@ def test_zero_variance_adjustment_returns_422(
 
     adjusted = api_client.post(
         f"/v1/counts/{count_id}/lines/{line_id}/adjust",
-        headers=headers,
+        headers=with_fresh_idempotency(headers),
         json={
             "reason_code": "NOOP",
             "approved_by_user_id": str(user_id),
