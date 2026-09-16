@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Ten
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
 )
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.infrastructure.workers.scan_metrics import record_scheduled_scan_metrics
 
@@ -38,6 +39,7 @@ def run_reorder_policy_eval_for_tenant(
     started_at: datetime | None = None,
 ) -> TenantEvalOutcome:
     """Run one tenant evaluation using the request-scoped session."""
+    set_tenant_rls_context(session, tenant_id)
     handler = EvaluateReorderPoliciesHandler(
         evaluator=SqlAlchemyReorderPolicyEvaluator(session),
         uow=SqlAlchemyUnitOfWork(session),
@@ -59,7 +61,7 @@ def run_reorder_policy_eval_for_tenant(
             status="failed",
             job_run_id=None,
             drafts_created=0,
-            error_message=str(exc),
+            error_message=f"{type(exc).__name__}: reorder evaluation failed",
         )
 
 

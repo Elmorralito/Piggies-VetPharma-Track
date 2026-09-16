@@ -6,14 +6,38 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.use_cases.resolve_auth_context import (
+    ResolveAuthContextHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.workers.stock_projector import outbox_lag_seconds
-from piggies_vetpharma_track.presentation.api.deps import get_db_session, get_session_factory
+from piggies_vetpharma_track.presentation.api.deps import (
+    get_db_session,
+    get_resolve_auth_context_handler,
+    get_session_factory,
+)
 
 router = APIRouter(tags=["health"])
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_optional_auth_context(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    handler: Annotated[ResolveAuthContextHandler, Depends(get_resolve_auth_context_handler)],
+) -> AuthContext | None:
+    """Return AuthContext when a valid bearer token is present; else None.
+
+    Missing credentials stay anonymous (public liveness/summary). Invalid tokens
+    still raise from the resolver so misconfiguration is visible.
+    """
+    if credentials is None or not credentials.credentials:
+        return None
+    return handler.handle(credentials.credentials)
 
 
 @router.get("/health/live")
@@ -30,7 +54,7 @@ def readiness(
     """Ready when PostgreSQL accepts a trivial query.
 
     Ledger writes depend only on Postgres (+ same-tx outbox). Redis/broker are
-    optional and never gate readiness (NFR-3.1).
+    optional and never gate readiness (NFR-3.1). Exception text is redacted.
     """
     try:
         session.execute(text("SELECT 1"))
@@ -43,11 +67,11 @@ def readiness(
             },
             "checked_at": datetime.now(tz=UTC).isoformat(),
         }
-    except Exception as exc:  # noqa: BLE001 — surface dependency failure to orchestrators
+    except Exception:  # noqa: BLE001 — surface dependency failure to orchestrators
         response.status_code = 503
         return {
             "status": "not_ready",
-            "checks": {"postgres": f"error: {exc}"},
+            "checks": {"postgres": "error"},
             "checked_at": datetime.now(tz=UTC).isoformat(),
         }
 
@@ -56,8 +80,17 @@ def readiness(
 def health_summary(
     request: Request,
     session_factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+    context: Annotated[AuthContext | None, Depends(get_optional_auth_context)],
 ) -> dict[str, Any]:
-    """Composite health with SLI snapshot for operators."""
+    """Composite health. Public response omits SLI metrics; auth unlocks details."""
+    base: dict[str, Any] = {
+        "status": "ok",
+        "service": request.app.title,
+        "version": request.app.version,
+    }
+    if context is None:
+        return base
+
     metrics = get_platform_metrics()
     lag_samples: list[float] = []
     session = session_factory()
@@ -75,9 +108,7 @@ def health_summary(
     max_lag = max(lag_samples) if lag_samples else 0.0
     metrics.set_gauge(name="outbox_lag_seconds_max", value=max_lag)
     return {
-        "status": "ok",
-        "service": request.app.title,
-        "version": request.app.version,
+        **base,
         "sli": {
             "outbox_lag_seconds_max": max_lag,
             "metrics": metrics.snapshot(),

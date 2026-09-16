@@ -59,6 +59,12 @@ class CompleteStockTransferHandler:
                 location=LocationScopeRef(bin_id=current.route.source_bin_id),
             ),
         )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(bin_id=current.route.destination_bin_id),
+            ),
+        )
         try:
             result = self._writer.complete(
                 tenant_id=context.tenant_id,

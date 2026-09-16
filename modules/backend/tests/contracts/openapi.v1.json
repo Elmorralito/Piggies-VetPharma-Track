@@ -33,7 +33,11 @@
             "type": "string"
           }
         },
-        "required": ["reason_code", "approved_by_user_id", "occurred_at"],
+        "required": [
+          "reason_code",
+          "approved_by_user_id",
+          "occurred_at"
+        ],
         "title": "AdjustInventoryCountLineRequestBody",
         "type": "object"
       },
@@ -55,7 +59,11 @@
             "type": "string"
           }
         },
-        "required": ["count", "transaction_id", "variance"],
+        "required": [
+          "count",
+          "transaction_id",
+          "variance"
+        ],
         "title": "AdjustInventoryCountLineResponse",
         "type": "object"
       },
@@ -79,7 +87,11 @@
             "type": "string"
           }
         },
-        "required": ["user_id", "role_code", "site_id"],
+        "required": [
+          "user_id",
+          "role_code",
+          "site_id"
+        ],
         "title": "AssignSiteRoleGrantRequest",
         "type": "object"
       },
@@ -150,7 +162,10 @@
             "title": "Quantity Uom"
           }
         },
-        "required": ["item_id", "quantity"],
+        "required": [
+          "item_id",
+          "quantity"
+        ],
         "title": "BinContentLineResponse",
         "type": "object"
       },
@@ -218,7 +233,11 @@
             "title": "P95 Ms"
           }
         },
-        "required": ["bin_id", "lines", "duration_ms"],
+        "required": [
+          "bin_id",
+          "lines",
+          "duration_ms"
+        ],
         "title": "BinContentsResponse",
         "type": "object"
       },
@@ -232,7 +251,9 @@
             "type": "string"
           }
         },
-        "required": ["cancelled_at"],
+        "required": [
+          "cancelled_at"
+        ],
         "title": "CancelStockTransferRequestBody",
         "type": "object"
       },
@@ -246,7 +267,9 @@
             "type": "string"
           }
         },
-        "required": ["closed_at"],
+        "required": [
+          "closed_at"
+        ],
         "title": "CloseInventoryCountRequestBody",
         "type": "object"
       },
@@ -260,7 +283,9 @@
             "type": "string"
           }
         },
-        "required": ["completed_at"],
+        "required": [
+          "completed_at"
+        ],
         "title": "CompleteStockTransferRequestBody",
         "type": "object"
       },
@@ -283,11 +308,16 @@
             "type": "string"
           }
         },
-        "required": ["lot_id", "input_transaction_id", "quantity"],
+        "required": [
+          "lot_id",
+          "input_transaction_id",
+          "quantity"
+        ],
         "title": "ConsumeInventoryLegResponse",
         "type": "object"
       },
       "ConsumeInventoryRequestBody": {
+        "additionalProperties": false,
         "description": "FEFO consume request; ``vfd_id`` is required for VFD-controlled items.",
         "properties": {
           "bin_id": {
@@ -391,8 +421,60 @@
             "title": "Vfd Id"
           }
         },
-        "required": ["legs"],
+        "required": [
+          "legs"
+        ],
         "title": "ConsumeInventoryResponse",
+        "type": "object"
+      },
+      "CorrectLedgerEntryRequestBody": {
+        "additionalProperties": false,
+        "description": "Fully reverse one existing ledger row with a linked offsetting insert.",
+        "properties": {
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "original_transaction_id": {
+            "format": "uuid",
+            "title": "Original Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "original_transaction_id",
+          "occurred_at"
+        ],
+        "title": "CorrectLedgerEntryRequestBody",
+        "type": "object"
+      },
+      "CorrectLedgerEntryResponse": {
+        "additionalProperties": false,
+        "description": "Identifiers for the correction row.",
+        "properties": {
+          "correction_transaction_id": {
+            "format": "uuid",
+            "title": "Correction Transaction Id",
+            "type": "string"
+          },
+          "original_transaction_id": {
+            "format": "uuid",
+            "title": "Original Transaction Id",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "correction_transaction_id",
+          "original_transaction_id",
+          "quantity"
+        ],
+        "title": "CorrectLedgerEntryResponse",
         "type": "object"
       },
       "CountLineResponse": {
@@ -482,7 +564,10 @@
             "type": "integer"
           }
         },
-        "required": ["expected_version", "decided_at"],
+        "required": [
+          "expected_version",
+          "decided_at"
+        ],
         "title": "DecideReplenishmentRequestBody",
         "type": "object"
       },
@@ -496,7 +581,9 @@
             "type": "string"
           }
         },
-        "required": ["dispatched_at"],
+        "required": [
+          "dispatched_at"
+        ],
         "title": "DispatchReplenishmentRequestBody",
         "type": "object"
       },
@@ -569,7 +656,12 @@
             "type": "string"
           }
         },
-        "required": ["request_id", "stock_policy_id", "item_id", "bin_id"],
+        "required": [
+          "request_id",
+          "stock_policy_id",
+          "item_id",
+          "bin_id"
+        ],
         "title": "DraftRequestEventResponse",
         "type": "object"
       },
@@ -786,7 +878,10 @@
             "title": "Next Cursor"
           }
         },
-        "required": ["items", "limit"],
+        "required": [
+          "items",
+          "limit"
+        ],
         "title": "InventoryItemListResponse",
         "type": "object"
       },
@@ -890,6 +985,7 @@
           "email": {
             "maxLength": 320,
             "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
             "title": "Email",
             "type": "string"
           },
@@ -906,7 +1002,11 @@
             "type": "string"
           }
         },
-        "required": ["tenant_slug", "email", "password"],
+        "required": [
+          "tenant_slug",
+          "email",
+          "password"
+        ],
         "title": "LoginRequest",
         "type": "object"
       },
@@ -925,8 +1025,128 @@
             "type": "string"
           }
         },
-        "required": ["bin_id", "opened_at"],
+        "required": [
+          "bin_id",
+          "opened_at"
+        ],
         "title": "OpenInventoryCountRequestBody",
+        "type": "object"
+      },
+      "ReceivePurchaseOrderLineRequestBody": {
+        "additionalProperties": false,
+        "description": "Receive quantity of a confirmed PO line into a bin as a new lot.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "lot_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Lot Code",
+            "type": "string"
+          },
+          "purchase_order_line_id": {
+            "format": "uuid",
+            "title": "Purchase Order Line Id",
+            "type": "string"
+          },
+          "qty_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Qty Uom",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "purchase_order_line_id",
+          "bin_id",
+          "quantity",
+          "qty_uom",
+          "unit_cost",
+          "currency",
+          "lot_code",
+          "received_at"
+        ],
+        "title": "ReceivePurchaseOrderLineRequestBody",
+        "type": "object"
+      },
+      "ReceivePurchaseOrderLineResponse": {
+        "additionalProperties": false,
+        "description": "Identifiers created by one atomic receive.",
+        "properties": {
+          "input_transaction_id": {
+            "format": "uuid",
+            "title": "Input Transaction Id",
+            "type": "string"
+          },
+          "inventory_lot_id": {
+            "format": "uuid",
+            "title": "Inventory Lot Id",
+            "type": "string"
+          },
+          "purchase_order_line_receipt_id": {
+            "format": "uuid",
+            "title": "Purchase Order Line Receipt Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "inventory_lot_id",
+          "purchase_order_line_receipt_id",
+          "input_transaction_id"
+        ],
+        "title": "ReceivePurchaseOrderLineResponse",
         "type": "object"
       },
       "ReplenishmentRequestResponse": {
@@ -1045,7 +1265,9 @@
             "type": "string"
           }
         },
-        "required": ["site_id"],
+        "required": [
+          "site_id"
+        ],
         "title": "SiteAuthorizationResponse",
         "type": "object"
       },
@@ -1062,11 +1284,15 @@
             "type": "string"
           }
         },
-        "required": ["role_code", "site_id"],
+        "required": [
+          "role_code",
+          "site_id"
+        ],
         "title": "SiteRoleGrantResponse",
         "type": "object"
       },
       "StockOnHandResponse": {
+        "additionalProperties": false,
         "properties": {
           "as_of": {
             "anyOf": [
@@ -1123,7 +1349,12 @@
             "title": "Quantity Uom"
           }
         },
-        "required": ["item_id", "bin_id", "quantity", "duration_ms"],
+        "required": [
+          "item_id",
+          "bin_id",
+          "quantity",
+          "duration_ms"
+        ],
         "title": "StockOnHandResponse",
         "type": "object"
       },
@@ -1320,7 +1551,10 @@
             "type": "string"
           }
         },
-        "required": ["access_token", "expires_in"],
+        "required": [
+          "access_token",
+          "expires_in"
+        ],
         "title": "TokenResponse",
         "type": "object"
       },
@@ -1352,7 +1586,11 @@
             "type": "string"
           }
         },
-        "required": ["item_id", "counted_qty", "quantity_uom"],
+        "required": [
+          "item_id",
+          "counted_qty",
+          "quantity_uom"
+        ],
         "title": "UpsertInventoryCountLineRequestBody",
         "type": "object"
       },
@@ -1464,7 +1702,11 @@
             "type": "string"
           }
         },
-        "required": ["loc", "msg", "type"],
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
         "title": "ValidationError",
         "type": "object"
       },
@@ -1741,7 +1983,9 @@
           }
         ],
         "summary": "Read Me",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/api/v1/auth/token": {
@@ -1781,7 +2025,9 @@
           }
         },
         "summary": "Issue Token",
-        "tags": ["auth"]
+        "tags": [
+          "auth"
+        ]
       }
     },
     "/api/v1/authorization/approval": {
@@ -1826,7 +2072,9 @@
           }
         ],
         "summary": "Authorize Approval",
-        "tags": ["authorization"]
+        "tags": [
+          "authorization"
+        ]
       }
     },
     "/api/v1/authorization/dispatch": {
@@ -1871,7 +2119,9 @@
           }
         ],
         "summary": "Authorize Dispatch",
-        "tags": ["authorization"]
+        "tags": [
+          "authorization"
+        ]
       }
     },
     "/api/v1/authorization/site-role-grants": {
@@ -1916,7 +2166,9 @@
           }
         ],
         "summary": "Assign Site Role Grant",
-        "tags": ["authorization"]
+        "tags": [
+          "authorization"
+        ]
       }
     },
     "/api/v1/compliance/animal-groups/{animal_group_id}/withdrawal-clearance": {
@@ -1990,7 +2242,9 @@
           }
         ],
         "summary": "Get Withdrawal Clearance",
-        "tags": ["compliance"]
+        "tags": [
+          "compliance"
+        ]
       }
     },
     "/api/v1/compliance/vfds/{vfd_id}/evidence": {
@@ -2054,7 +2308,9 @@
           }
         ],
         "summary": "Get Vfd Evidence",
-        "tags": ["compliance"]
+        "tags": [
+          "compliance"
+        ]
       }
     },
     "/api/v1/counts": {
@@ -2099,7 +2355,9 @@
           }
         ],
         "summary": "Open Inventory Count",
-        "tags": ["counts"]
+        "tags": [
+          "counts"
+        ]
       }
     },
     "/api/v1/counts/{count_id}/close": {
@@ -2156,7 +2414,9 @@
           }
         ],
         "summary": "Close Inventory Count",
-        "tags": ["counts"]
+        "tags": [
+          "counts"
+        ]
       }
     },
     "/api/v1/counts/{count_id}/lines": {
@@ -2213,7 +2473,9 @@
           }
         ],
         "summary": "Upsert Inventory Count Line",
-        "tags": ["counts"]
+        "tags": [
+          "counts"
+        ]
       }
     },
     "/api/v1/counts/{count_id}/lines/{line_id}/adjust": {
@@ -2280,7 +2542,9 @@
           }
         ],
         "summary": "Adjust Inventory Count Line",
-        "tags": ["counts"]
+        "tags": [
+          "counts"
+        ]
       }
     },
     "/api/v1/items": {
@@ -2355,7 +2619,103 @@
           }
         ],
         "summary": "List Inventory Items",
-        "tags": ["catalog"]
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/ledger/corrections": {
+      "post": {
+        "description": "Insert a full reverse adjustment linked to the original ledger row.",
+        "operationId": "correct_ledger_entry_api_v1_ledger_corrections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectLedgerEntryRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectLedgerEntryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Correct Ledger Entry",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
+    "/api/v1/procurement/receive-line": {
+      "post": {
+        "description": "Receive a PO line into a lot + ledger entry (site-scoped ledger write).",
+        "operationId": "receive_purchase_order_line_api_v1_procurement_receive_line_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceivePurchaseOrderLineRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivePurchaseOrderLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Receive Purchase Order Line",
+        "tags": [
+          "procurement"
+        ]
       }
     },
     "/api/v1/replenishment/evaluate": {
@@ -2400,7 +2760,9 @@
           }
         ],
         "summary": "Evaluate Reorder Policies",
-        "tags": ["replenishment"]
+        "tags": [
+          "replenishment"
+        ]
       }
     },
     "/api/v1/replenishment/policies": {
@@ -2445,7 +2807,9 @@
           }
         ],
         "summary": "Upsert Stock Policy",
-        "tags": ["replenishment"]
+        "tags": [
+          "replenishment"
+        ]
       }
     },
     "/api/v1/replenishment/requests/{request_id}/approve": {
@@ -2502,7 +2866,9 @@
           }
         ],
         "summary": "Approve Replenishment Request",
-        "tags": ["replenishment"]
+        "tags": [
+          "replenishment"
+        ]
       }
     },
     "/api/v1/replenishment/requests/{request_id}/dispatch": {
@@ -2559,7 +2925,9 @@
           }
         ],
         "summary": "Dispatch Replenishment Request",
-        "tags": ["replenishment"]
+        "tags": [
+          "replenishment"
+        ]
       }
     },
     "/api/v1/replenishment/requests/{request_id}/reject": {
@@ -2616,7 +2984,9 @@
           }
         ],
         "summary": "Reject Replenishment Request",
-        "tags": ["replenishment"]
+        "tags": [
+          "replenishment"
+        ]
       }
     },
     "/api/v1/stock/bins/{bin_id}/contents": {
@@ -2708,7 +3078,9 @@
           }
         ],
         "summary": "Get Bin Contents",
-        "tags": ["stock"]
+        "tags": [
+          "stock"
+        ]
       }
     },
     "/api/v1/stock/consume": {
@@ -2753,7 +3125,9 @@
           }
         ],
         "summary": "Consume Inventory",
-        "tags": ["stock"]
+        "tags": [
+          "stock"
+        ]
       }
     },
     "/api/v1/stock/on-hand": {
@@ -2827,7 +3201,9 @@
           }
         ],
         "summary": "Get Stock On Hand",
-        "tags": ["stock"]
+        "tags": [
+          "stock"
+        ]
       }
     },
     "/api/v1/transfers": {
@@ -2872,7 +3248,9 @@
           }
         ],
         "summary": "Initiate Stock Transfer",
-        "tags": ["transfers"]
+        "tags": [
+          "transfers"
+        ]
       }
     },
     "/api/v1/transfers/{transfer_id}/cancel": {
@@ -2929,7 +3307,9 @@
           }
         ],
         "summary": "Cancel Stock Transfer",
-        "tags": ["transfers"]
+        "tags": [
+          "transfers"
+        ]
       }
     },
     "/api/v1/transfers/{transfer_id}/complete": {
@@ -2986,12 +3366,14 @@
           }
         ],
         "summary": "Complete Stock Transfer",
-        "tags": ["transfers"]
+        "tags": [
+          "transfers"
+        ]
       }
     },
     "/health": {
       "get": {
-        "description": "Composite health with SLI snapshot for operators.",
+        "description": "Composite health. Public response omits SLI metrics; auth unlocks details.",
         "operationId": "health_summary_health_get",
         "responses": {
           "200": {
@@ -3007,8 +3389,15 @@
             "description": "Successful Response"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Health Summary",
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/health/live": {
@@ -3032,12 +3421,14 @@
           }
         },
         "summary": "Liveness",
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     },
     "/health/ready": {
       "get": {
-        "description": "Ready when PostgreSQL accepts a trivial query.\n\nLedger writes depend only on Postgres (+ same-tx outbox). Redis/broker are\noptional and never gate readiness (NFR-3.1).",
+        "description": "Ready when PostgreSQL accepts a trivial query.\n\nLedger writes depend only on Postgres (+ same-tx outbox). Redis/broker are\noptional and never gate readiness (NFR-3.1). Exception text is redacted.",
         "operationId": "readiness_health_ready_get",
         "responses": {
           "200": {
@@ -3054,7 +3445,9 @@
           }
         },
         "summary": "Readiness",
-        "tags": ["health"]
+        "tags": [
+          "health"
+        ]
       }
     }
   }

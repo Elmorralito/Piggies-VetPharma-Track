@@ -89,3 +89,17 @@ class CountLineAlreadyAdjustedError(CountDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class AdjustmentLotUnavailableError(CountDomainError):
+    """Count adjustment cannot resolve a lot under FEFO lock for the variance."""
+
+    error_code = "ADJUSTMENT_LOT_UNAVAILABLE"
+
+    def __init__(
+        self,
+        message: str = "No suitable inventory lot for count adjustment",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

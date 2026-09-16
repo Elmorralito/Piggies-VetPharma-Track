@@ -2,6 +2,7 @@
 
 from piggies_vetpharma_track.domain.counts.adjustment import assert_can_adjust_closed_line
 from piggies_vetpharma_track.domain.counts.errors import (
+    AdjustmentLotUnavailableError,
     CountAdjustmentAuditError,
     CountDomainError,
     CountLineAlreadyAdjustedError,
@@ -23,6 +24,7 @@ __all__ = [
     "COUNT_STATUSES",
     "STATUS_CLOSED",
     "STATUS_OPEN",
+    "AdjustmentLotUnavailableError",
     "CountAdjustmentAuditError",
     "CountDomainError",
     "CountLineAlreadyAdjustedError",

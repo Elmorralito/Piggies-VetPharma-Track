@@ -13,7 +13,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
-from piggies_vetpharma_track.domain.identity.roles import ROLE_DISPATCH
+from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
@@ -52,7 +52,8 @@ def _seed_tenant_user(
     hasher = Argon2PasswordHasher()
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
-    role_id = uuid.uuid4()
+    dispatch_role_id = uuid.uuid4()
+    approver_role_id = uuid.uuid4()
     site_id = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(
@@ -78,29 +79,39 @@ def _seed_tenant_user(
             text("INSERT INTO role (tenant_id, id, code, name) VALUES (:tenant_id, :id, :code, :name)"),
             {
                 "tenant_id": tenant_id,
-                "id": role_id,
+                "id": dispatch_role_id,
                 "code": ROLE_DISPATCH,
                 "name": ROLE_DISPATCH,
+            },
+        )
+        conn.execute(
+            text("INSERT INTO role (tenant_id, id, code, name) VALUES (:tenant_id, :id, :code, :name)"),
+            {
+                "tenant_id": tenant_id,
+                "id": approver_role_id,
+                "code": ROLE_APPROVER,
+                "name": ROLE_APPROVER,
             },
         )
         conn.execute(
             text("INSERT INTO site (tenant_id, id, code, name) VALUES (:tenant_id, :id, 'S1', 'Site')"),
             {"tenant_id": tenant_id, "id": site_id},
         )
-        conn.execute(
-            text(
-                """
-                INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
-                VALUES (:tenant_id, :user_id, :role_id, :site_id)
-                """
-            ),
-            {
-                "tenant_id": tenant_id,
-                "user_id": user_id,
-                "role_id": role_id,
-                "site_id": site_id,
-            },
-        )
+        for role_id in (dispatch_role_id, approver_role_id):
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                    VALUES (:tenant_id, :user_id, :role_id, :site_id)
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "user_id": user_id,
+                    "role_id": role_id,
+                    "site_id": site_id,
+                },
+            )
     return tenant_id, user_id, site_id
 
 

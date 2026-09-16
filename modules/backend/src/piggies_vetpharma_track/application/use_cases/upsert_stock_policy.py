@@ -6,12 +6,18 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.stock_policy import (
     StockPolicySnapshot,
     StockPolicyWriter,
     UpsertStockPolicyRequest,
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,16 +34,32 @@ class UpsertStockPolicyCommand:
 
 
 class UpsertStockPolicyHandler:
-    """Orchestrate stock-policy upsert inside one Unit of Work."""
+    """Authorize at the bin's site, then upsert stock-policy inside one UoW."""
 
-    def __init__(self, *, writer: StockPolicyWriter, uow: UnitOfWork) -> None:
+    def __init__(
+        self,
+        *,
+        writer: StockPolicyWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
         self._uow = uow
 
-    def handle(self, *, tenant_id: UUID, command: UpsertStockPolicyCommand) -> StockPolicySnapshot:
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: UpsertStockPolicyCommand,
+    ) -> StockPolicySnapshot:
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+        )
         try:
             result = self._writer.upsert(
-                tenant_id=tenant_id,
+                tenant_id=context.tenant_id,
                 request=UpsertStockPolicyRequest(
                     item_id=command.item_id,
                     bin_id=command.bin_id,

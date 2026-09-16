@@ -58,6 +58,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_polic
     SqlAlchemyStockPolicyWriter,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -227,10 +228,11 @@ def test_stock_policy_stores_inputs_and_derives_reorder_point(db_engine: Engine)
     try:
         handler = UpsertStockPolicyHandler(
             writer=SqlAlchemyStockPolicyWriter(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         snap = handler.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertStockPolicyCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -277,9 +279,10 @@ def test_evaluate_creates_deduplicated_drafts_and_never_approves(db_engine: Engi
     try:
         UpsertStockPolicyHandler(
             writer=SqlAlchemyStockPolicyWriter(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertStockPolicyCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -357,9 +360,10 @@ def test_dispatch_without_approval_creates_no_purchase_action(db_engine: Engine)
     try:
         UpsertStockPolicyHandler(
             writer=SqlAlchemyStockPolicyWriter(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertStockPolicyCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -451,9 +455,10 @@ def test_concurrent_approve_one_wins_other_stale(db_engine: Engine) -> None:
     try:
         UpsertStockPolicyHandler(
             writer=SqlAlchemyStockPolicyWriter(bootstrap),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(bootstrap)),
             uow=SqlAlchemyUnitOfWork(bootstrap),
         ).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertStockPolicyCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -568,9 +573,10 @@ def test_approved_dispatch_transitions_without_creating_po(db_engine: Engine) ->
     try:
         UpsertStockPolicyHandler(
             writer=SqlAlchemyStockPolicyWriter(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertStockPolicyCommand(
                 item_id=item_id,
                 bin_id=bin_id,

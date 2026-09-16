@@ -56,6 +56,12 @@ class InitiateStockTransferHandler:
                 location=LocationScopeRef(bin_id=command.route.source_bin_id),
             ),
         )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(bin_id=command.route.destination_bin_id),
+            ),
+        )
         try:
             result = self._writer.initiate(
                 tenant_id=context.tenant_id,

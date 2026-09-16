@@ -10,3 +10,6 @@ ROLE_DISPATCH = "inventory_manager"
 
 # Alias: ledger mutators (consume, transfer, count adjust) use dispatch scope.
 ROLE_LEDGER_WRITER = ROLE_DISPATCH
+
+# Codes that may be assigned via site-role grants (no arbitrary role inserts).
+KNOWN_ROLE_CODES: frozenset[str] = frozenset({ROLE_APPROVER, ROLE_DISPATCH})

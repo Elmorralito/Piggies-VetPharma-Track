@@ -4,6 +4,7 @@ from piggies_vetpharma_track.domain.ledger.balance import derive_stock_on_hand
 from piggies_vetpharma_track.domain.ledger.correction import assert_linked_correction
 from piggies_vetpharma_track.domain.ledger.errors import (
     CorrectionQuantityMismatchError,
+    LedgerAlreadyCorrectedError,
     LedgerDomainError,
     LinkedCorrectionRequiredError,
 )
@@ -22,6 +23,7 @@ from piggies_vetpharma_track.domain.ledger.movement import (
 
 __all__ = [
     "CorrectionQuantityMismatchError",
+    "LedgerAlreadyCorrectedError",
     "LedgerDomainError",
     "LinkedCorrectionRequiredError",
     "MOVEMENT_TYPE_ADJUSTMENT",

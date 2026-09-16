@@ -41,10 +41,13 @@ from piggies_vetpharma_track.domain.lots import (
 )
 from piggies_vetpharma_track.infrastructure.observability.metric_names import METRIC_DOSE_WARNING
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.persistence.lot_locks import (
+    lock_inventory_lots_fefo,
+    lot_ledger_balances,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import MedicalProduct
 from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
-from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import DoseLimitAlert
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
@@ -140,42 +143,19 @@ class SqlAlchemyInventoryConsumer:
         Public for NFR-2.2 latency probes — row locks are never dropped.
         """
         started = time.perf_counter()
-        locked_lots = (
-            self._session.execute(
-                select(InventoryLot)
-                .where(
-                    InventoryLot.tenant_id == tenant_id,
-                    InventoryLot.item_id == request.item_id,
-                    InventoryLot.bin_id == request.bin_id,
-                )
-                .order_by(
-                    InventoryLot.expiry_date.asc().nulls_last(),
-                    InventoryLot.received_at.asc(),
-                    InventoryLot.id.asc(),
-                )
-                .with_for_update()
-            )
-            .scalars()
-            .all()
+        locked_lots = lock_inventory_lots_fefo(
+            self._session,
+            tenant_id=tenant_id,
+            item_id=request.item_id,
+            bin_id=request.bin_id,
         )
-
-        balances: dict[UUID, Decimal] = {}
-        if locked_lots:
-            lot_ids = [lot.id for lot in locked_lots]
-            rows = self._session.execute(
-                select(
-                    InputTransaction.lot_id,
-                    func.coalesce(func.sum(InputTransaction.quantity), 0),
-                )
-                .where(
-                    InputTransaction.tenant_id == tenant_id,
-                    InputTransaction.bin_id == request.bin_id,
-                    InputTransaction.item_id == request.item_id,
-                    InputTransaction.lot_id.in_(lot_ids),
-                )
-                .group_by(InputTransaction.lot_id)
-            ).all()
-            balances = {lot_id: Decimal(str(total)) for lot_id, total in rows if lot_id is not None}
+        balances = lot_ledger_balances(
+            self._session,
+            tenant_id=tenant_id,
+            item_id=request.item_id,
+            bin_id=request.bin_id,
+            lot_ids=[lot.id for lot in locked_lots],
+        )
 
         duration_ms = (time.perf_counter() - started) * 1000.0
         get_platform_metrics().observe_duration(
@@ -298,18 +278,14 @@ class SqlAlchemyInventoryConsumer:
             vfd_dose_uom=locked_vfd.dose_uom,
         )
 
-        qty_rows = (
-            self._session.execute(
-                select(InputTransaction.quantity).where(
-                    InputTransaction.tenant_id == tenant_id,
-                    InputTransaction.vfd_id == locked_vfd.id,
-                )
+        qty_total = self._session.execute(
+            select(func.coalesce(func.sum(InputTransaction.quantity), 0)).where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.vfd_id == locked_vfd.id,
             )
-            .scalars()
-            .all()
-        )
+        ).scalar_one()
         already = net_consumed_dose(
-            signed_ledger_quantities=[Decimal(str(q)) for q in qty_rows],
+            signed_ledger_quantities=[Decimal(str(qty_total))],
         )
         assert_dose_within_limit(
             already_consumed=already,

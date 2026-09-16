@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 
 class SqlAlchemyUnitOfWork:
@@ -36,3 +40,7 @@ class SqlAlchemyUnitOfWork:
 
     def rollback(self) -> None:
         self._session.rollback()
+
+    def rebind_tenant_rls(self, tenant_id: UUID) -> None:
+        """Re-apply RLS after rollback (``SET LOCAL`` is transaction-scoped)."""
+        set_tenant_rls_context(self._session, tenant_id)

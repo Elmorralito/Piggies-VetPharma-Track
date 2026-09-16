@@ -6,6 +6,7 @@ import uuid
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.stock_policy import (
@@ -43,37 +44,40 @@ class SqlAlchemyStockPolicyWriter:
         self._require_item(tenant_id=tenant_id, item_id=request.item_id)
         self._require_bin(tenant_id=tenant_id, bin_id=request.bin_id)
 
-        existing = self._session.execute(
-            select(StockPolicy)
-            .where(
-                StockPolicy.tenant_id == tenant_id,
-                StockPolicy.item_id == request.item_id,
-                StockPolicy.bin_id == request.bin_id,
-            )
-            .with_for_update()
-        ).scalar_one_or_none()
-
-        if existing is None:
-            policy = StockPolicy(
+        policy_id = uuid.uuid4()
+        quantity_uom = request.quantity_uom.strip()
+        stmt = (
+            insert(StockPolicy)
+            .values(
                 tenant_id=tenant_id,
-                id=uuid.uuid4(),
+                id=policy_id,
                 item_id=request.item_id,
                 bin_id=request.bin_id,
                 average_daily_demand=request.average_daily_demand,
                 lead_time_days=request.lead_time_days,
                 safety_stock=request.safety_stock,
-                quantity_uom=request.quantity_uom.strip(),
+                quantity_uom=quantity_uom,
                 is_active=request.is_active,
             )
-            self._session.add(policy)
-        else:
-            policy = existing
-            policy.average_daily_demand = request.average_daily_demand
-            policy.lead_time_days = request.lead_time_days
-            policy.safety_stock = request.safety_stock
-            policy.quantity_uom = request.quantity_uom.strip()
-            policy.is_active = request.is_active
-
+            .on_conflict_do_update(
+                constraint="uq_stock_policy_tenant_item_bin",
+                set_={
+                    "average_daily_demand": request.average_daily_demand,
+                    "lead_time_days": request.lead_time_days,
+                    "safety_stock": request.safety_stock,
+                    "quantity_uom": quantity_uom,
+                    "is_active": request.is_active,
+                },
+            )
+            .returning(StockPolicy.id)
+        )
+        upserted_id = self._session.execute(stmt).scalar_one()
+        policy = self._session.execute(
+            select(StockPolicy).where(
+                StockPolicy.tenant_id == tenant_id,
+                StockPolicy.id == upserted_id,
+            )
+        ).scalar_one()
         self._session.flush()
         emit_outbox(
             self._session,

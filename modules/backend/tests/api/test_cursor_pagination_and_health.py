@@ -403,7 +403,7 @@ def test_items_list_stable_under_concurrent_inserts(
     assert len(seen) == 8
 
 
-def test_health_endpoints(api_client: TestClient) -> None:
+def test_health_endpoints(api_client: TestClient, db_engine: Engine) -> None:
     live = api_client.get("/health/live")
     assert live.status_code == 200
     assert live.json()["status"] == "ok"
@@ -416,4 +416,17 @@ def test_health_endpoints(api_client: TestClient) -> None:
 
     summary = api_client.get("/health")
     assert summary.status_code == 200
-    assert "sli" in summary.json()
+    body = summary.json()
+    assert body["status"] == "ok"
+    assert "sli" not in body  # metrics require auth
+
+    seeded = _seed_catalog(db_engine, item_count=1)
+    token = _login(
+        api_client,
+        tenant_slug=str(seeded["tenant_slug"]),
+        email=str(seeded["email"]),
+        password=str(seeded["password"]),
+    )
+    authed = api_client.get("/health", headers={"Authorization": f"Bearer {token}"})
+    assert authed.status_code == 200
+    assert "sli" in authed.json()

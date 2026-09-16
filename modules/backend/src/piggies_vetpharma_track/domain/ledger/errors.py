@@ -33,6 +33,20 @@ class LinkedCorrectionRequiredError(LedgerDomainError):
         super().__init__(message)
 
 
+class LedgerAlreadyCorrectedError(LedgerDomainError):
+    """At most one FR-4.3 full reverse may exist for an original ledger row."""
+
+    error_code = "LEDGER_ALREADY_CORRECTED"
+
+    def __init__(
+        self,
+        message: str = "Ledger transaction already has a full reverse",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class CorrectionQuantityMismatchError(LedgerDomainError):
     """A linked correction must fully negate the original signed quantity."""
 

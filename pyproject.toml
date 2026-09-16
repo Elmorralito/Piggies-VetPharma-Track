@@ -18,6 +18,8 @@ package-mode = false
 piggies-vetpharma-track-backend = { path = "modules/backend", develop = true }
 
 # Tooling used by .pre-commit-config.yaml (and mirrored in `dev` for CI).
+# Poetry does not nest dependency-groups; listing pre-commit tools in both
+# groups is intentional so `poetry install --with pre-commit` and `--with dev` work.
 [dependency-groups]
 pre-commit = [
     "pre-commit>=4.6.2",
@@ -174,15 +176,15 @@ ignore-magic = true
 ignore-property-decorators = false
 ignore-nested-functions = true
 
-# Interpreter: pyenv 3.14.5 (no project .venv). Keep in sync with pyrightconfig.json.
+# Interpreter: project .venv (Poetry). Keep in sync with pyrightconfig.json.
 [tool.pyright]
-venvPath = "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions"
-venv = "3.14.5"
+venvPath = "."
+venv = ".venv"
 pythonVersion = "3.14"
 extraPaths = ["modules/backend/src"]
 
 [tool.basedpyright]
-venvPath = "/Users/drest/.cursor_profile_homes/cursor-ss/.pyenv/versions"
-venv = "3.14.5"
+venvPath = "."
+venv = ".venv"
 pythonVersion = "3.14"
 extraPaths = ["modules/backend/src"]

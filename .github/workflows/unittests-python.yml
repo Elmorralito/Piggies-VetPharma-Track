@@ -64,19 +64,11 @@ jobs:
             modules/backend/tests/domain/test_vfd_compliance.py \
             modules/backend/tests/domain/test_transfer_pairing_and_status.py \
             modules/backend/tests/domain/test_replenishment.py \
+            modules/backend/tests/domain/test_inventory_counts.py \
             -o addopts='--import-mode=importlib -raq' \
             -q
-          # coverage exits 1 when there is no data to report; treat that as a
-          # soft skip. fail_under misses still exit 2 and must fail the job.
-          set +e
+          # fail_under misses exit 2; no coverage data exits 1 — both fail the job.
           poetry run coverage report --rcfile="${RCFILE}"
-          status=$?
-          set -e
-          if [ "${status}" -eq 1 ]; then
-            echo "No coverage data to report; skipping NFR-5.2 fail_under gate."
-            exit 0
-          fi
-          exit "${status}"
 
       - name: OpenAPI contract gate (NFR-5.4)
         env:

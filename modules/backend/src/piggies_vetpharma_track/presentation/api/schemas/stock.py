@@ -6,10 +6,12 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class StockOnHandResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     item_id: UUID
     bin_id: UUID
     quantity: Decimal
@@ -40,6 +42,8 @@ class BinContentsResponse(BaseModel):
 
 class ConsumeInventoryRequestBody(BaseModel):
     """FEFO consume request; ``vfd_id`` is required for VFD-controlled items."""
+
+    model_config = ConfigDict(extra="forbid")
 
     item_id: UUID
     bin_id: UUID

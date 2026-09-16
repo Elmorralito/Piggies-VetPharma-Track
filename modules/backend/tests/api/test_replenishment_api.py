@@ -178,13 +178,18 @@ def _login(client: TestClient, *, slug: str, email: str, password: str) -> str:
 
 
 def test_stale_version_approve_returns_409(api_client: TestClient, db_engine: Engine) -> None:
-    slug, password, approver_email, bin_id, item_id, _dispatcher_id = _seed_users_and_stock(db_engine)
-    token = _login(api_client, slug=slug, email=approver_email, password=password)
-    headers = bearer_headers(token)
+    slug, password, approver_email, bin_id, item_id, dispatcher_id = _seed_users_and_stock(db_engine)
+    with db_engine.connect() as conn:
+        manager_email = conn.execute(
+            text("SELECT email FROM app_user WHERE id = :id"),
+            {"id": dispatcher_id},
+        ).scalar_one()
+    manager_headers = bearer_headers(_login(api_client, slug=slug, email=manager_email, password=password))
+    headers = bearer_headers(_login(api_client, slug=slug, email=approver_email, password=password))
 
     policy = api_client.put(
         "/api/v1/replenishment/policies",
-        headers=with_fresh_idempotency(headers),
+        headers=with_fresh_idempotency(manager_headers),
         json={
             "item_id": str(item_id),
             "bin_id": str(bin_id),
@@ -197,7 +202,11 @@ def test_stale_version_approve_returns_409(api_client: TestClient, db_engine: En
     assert policy.status_code == 200, policy.text
     assert Decimal(policy.json()["reorder_point"]) == Decimal("10")
 
-    evaluate = api_client.post("/api/v1/replenishment/evaluate", headers=with_fresh_idempotency(headers), json={})
+    evaluate = api_client.post(
+        "/api/v1/replenishment/evaluate",
+        headers=with_fresh_idempotency(manager_headers),
+        json={},
+    )
     assert evaluate.status_code == 200, evaluate.text
     request_id = evaluate.json()["drafts_created"][0]["request_id"]
 

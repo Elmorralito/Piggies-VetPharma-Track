@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.identity.roles import KNOWN_ROLE_CODES
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
@@ -50,6 +51,12 @@ class SqlAlchemySiteRoleGrantRepository:
         site_id: UUID,
     ) -> SiteRoleGrant:
         """Insert a site-scoped assignment; idempotent for the same key."""
+        normalized = role_code.strip()
+        if normalized not in KNOWN_ROLE_CODES:
+            raise AuthorizationError(
+                message="Unknown role code",
+                details={"role_code": role_code},
+            )
         user = self._session.get(AppUser, (tenant_id, user_id))
         if user is None:
             raise AuthorizationError(
@@ -63,12 +70,13 @@ class SqlAlchemySiteRoleGrantRepository:
                 details={"site_id": str(site_id)},
             )
         role = self._session.execute(
-            select(Role).where(Role.tenant_id == tenant_id, Role.code == role_code),
+            select(Role).where(Role.tenant_id == tenant_id, Role.code == normalized),
         ).scalar_one_or_none()
         if role is None:
-            role = Role(tenant_id=tenant_id, code=role_code, name=role_code)
-            self._session.add(role)
-            self._session.flush()
+            raise AuthorizationError(
+                message="Role is not provisioned for tenant",
+                details={"role_code": normalized},
+            )
 
         existing = self._session.get(UserRole, (tenant_id, user_id, role.id, site_id))
         if existing is None:
@@ -90,8 +98,8 @@ class SqlAlchemySiteRoleGrantRepository:
                 aggregate_id=user_id,
                 payload={
                     "user_id": str(user_id),
-                    "role_code": role_code,
+                    "role_code": normalized,
                     "site_id": str(site_id),
                 },
             )
-        return SiteRoleGrant(role_code=role_code, site_id=site_id)
+        return SiteRoleGrant(role_code=normalized, site_id=site_id)

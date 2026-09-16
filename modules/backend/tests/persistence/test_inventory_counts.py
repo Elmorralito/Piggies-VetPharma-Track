@@ -20,6 +20,10 @@ from piggies_vetpharma_track.application.use_cases.close_inventory_count import 
     CloseInventoryCountCommand,
     CloseInventoryCountHandler,
 )
+from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
+    CorrectLedgerEntryCommand,
+    CorrectLedgerEntryHandler,
+)
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import (
     OpenInventoryCountCommand,
     OpenInventoryCountHandler,
@@ -38,6 +42,9 @@ from piggies_vetpharma_track.domain.counts import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
     SqlAlchemyInventoryCountWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corrector import (
+    SqlAlchemyLedgerCorrector,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
@@ -137,10 +144,14 @@ def _seed_stock(
     item_id: uuid.UUID,
     bin_id: uuid.UUID,
     quantity: Decimal,
+    lot_code: str = "LOT-C",
+    expiry_date: date | None = None,
+    received_at: datetime | None = None,
+    lot_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
-    lot_id = uuid.uuid4()
+    lot_id = lot_id or uuid.uuid4()
     txn_id = uuid.uuid4()
-    received_at = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
+    received_at = received_at or datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -150,7 +161,7 @@ def _seed_stock(
                     expiry_date, received_at
                 )
                 VALUES (
-                    :tenant_id, :id, :item_id, :bin_id, 'LOT-C',
+                    :tenant_id, :id, :item_id, :bin_id, :lot_code,
                     :expiry_date, :received_at
                 )
                 """
@@ -160,7 +171,8 @@ def _seed_stock(
                 "id": lot_id,
                 "item_id": item_id,
                 "bin_id": bin_id,
-                "expiry_date": date(2027, 1, 1),
+                "lot_code": lot_code,
+                "expiry_date": expiry_date or date(2027, 1, 1),
                 "received_at": received_at,
             },
         )
@@ -206,8 +218,8 @@ def _handlers(
     authorizer = PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session))
     return (
         OpenInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
-        UpsertInventoryCountLineHandler(writer=writer, uow=uow),
-        CloseInventoryCountHandler(writer=writer, uow=uow),
+        UpsertInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
+        CloseInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
         AdjustInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
         factory,
     )
@@ -238,7 +250,7 @@ def test_open_upsert_close_snapshots_expected_and_derives_variance(db_engine: En
     assert opened.lines == ()
 
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -251,7 +263,7 @@ def test_open_upsert_close_snapshots_expected_and_derives_variance(db_engine: En
     assert with_line.lines[0].variance is None
 
     closed = close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -297,7 +309,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
         ),
     )
     upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -306,7 +318,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -315,7 +327,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
 
     with pytest.raises(CountStateConflictError):
         close_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CloseInventoryCountCommand(
                 count_id=opened.count_id,
                 closed_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
@@ -324,7 +336,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
 
     with pytest.raises(CountStateConflictError):
         upsert_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertInventoryCountLineCommand(
                 count_id=opened.count_id,
                 item_id=item_id,
@@ -359,7 +371,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -368,7 +380,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -427,7 +439,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -436,7 +448,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -462,7 +474,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         text(
             """
             SELECT movement_type, quantity, reason_code, approved_by_user_id,
-                   actor_user_id, source_count_line_id, corrects_transaction_id
+                   actor_user_id, source_count_line_id, corrects_transaction_id, lot_id
             FROM input_transaction
             WHERE tenant_id = :tenant_id AND id = :id
             """
@@ -476,6 +488,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
     assert row.actor_user_id == actor_id
     assert row.source_count_line_id == with_line.lines[0].line_id
     assert row.corrects_transaction_id == seed_txn
+    assert row.lot_id is not None
 
     with pytest.raises(CountLineAlreadyAdjustedError):
         adjust_h.handle(
@@ -489,6 +502,158 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
                 occurred_at=datetime(2026, 9, 11, 13, 0, tzinfo=UTC),
             ),
         )
+    session.close()
+
+
+def test_count_variance_link_does_not_collide_with_full_reverse(db_engine: Engine) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    actor_id = _insert_user(db_engine, tenant_id=tenant_id, email="actor-link@ex.com")
+    approver_id = _insert_user(db_engine, tenant_id=tenant_id, email="approver-link@ex.com")
+    seed_txn = _seed_stock(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        quantity=Decimal("10"),
+    )
+    open_h, upsert_h, close_h, adjust_h, factory = _handlers(db_engine)
+    session = factory()
+
+    opened = open_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=OpenInventoryCountCommand(
+            bin_id=bin_id,
+            opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
+            actor_user_id=actor_id,
+        ),
+    )
+    with_line = upsert_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=UpsertInventoryCountLineCommand(
+            count_id=opened.count_id,
+            item_id=item_id,
+            counted_qty=Decimal("7"),
+            quantity_uom="ea",
+        ),
+    )
+    close_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=CloseInventoryCountCommand(
+            count_id=opened.count_id,
+            closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
+            closed_by_user_id=actor_id,
+        ),
+    )
+    adjust_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=AdjustInventoryCountLineCommand(
+            count_id=opened.count_id,
+            line_id=with_line.lines[0].line_id,
+            reason_code="SHRINK",
+            approved_by_user_id=approver_id,
+            actor_user_id=actor_id,
+            occurred_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
+            corrects_transaction_id=seed_txn,
+        ),
+    )
+    reverse = CorrectLedgerEntryHandler(
+        corrector=SqlAlchemyLedgerCorrector(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    ).handle(
+        tenant_id=tenant_id,
+        command=CorrectLedgerEntryCommand(
+            original_transaction_id=seed_txn,
+            occurred_at=datetime(2026, 9, 11, 13, 0, tzinfo=UTC),
+        ),
+    )
+
+    rows = session.execute(
+        text(
+            """
+            SELECT source_count_line_id IS NOT NULL AS from_count, quantity
+            FROM input_transaction
+            WHERE tenant_id = :tenant_id AND corrects_transaction_id = :original_id
+            ORDER BY from_count
+            """
+        ),
+        {"tenant_id": tenant_id, "original_id": seed_txn},
+    ).all()
+    assert len(rows) == 2
+    assert rows[0].from_count is False
+    assert rows[0].quantity == Decimal("-10")
+    assert rows[1].from_count is True
+    assert rows[1].quantity == Decimal("-3")
+    assert reverse.original_transaction_id == seed_txn
+    session.close()
+
+
+def test_full_reverse_does_not_block_count_variance_link(db_engine: Engine) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    actor_id = _insert_user(db_engine, tenant_id=tenant_id, email="actor-rev@ex.com")
+    approver_id = _insert_user(db_engine, tenant_id=tenant_id, email="approver-rev@ex.com")
+    seed_txn = _seed_stock(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        quantity=Decimal("10"),
+    )
+    open_h, upsert_h, close_h, adjust_h, factory = _handlers(db_engine)
+    session = factory()
+
+    CorrectLedgerEntryHandler(
+        corrector=SqlAlchemyLedgerCorrector(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    ).handle(
+        tenant_id=tenant_id,
+        command=CorrectLedgerEntryCommand(
+            original_transaction_id=seed_txn,
+            occurred_at=datetime(2026, 9, 11, 9, 0, tzinfo=UTC),
+        ),
+    )
+
+    opened = open_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=OpenInventoryCountCommand(
+            bin_id=bin_id,
+            opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
+            actor_user_id=actor_id,
+        ),
+    )
+    with_line = upsert_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=UpsertInventoryCountLineCommand(
+            count_id=opened.count_id,
+            item_id=item_id,
+            counted_qty=Decimal("7"),
+            quantity_uom="ea",
+        ),
+    )
+    close_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=CloseInventoryCountCommand(
+            count_id=opened.count_id,
+            closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
+            closed_by_user_id=actor_id,
+        ),
+    )
+    result = adjust_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=AdjustInventoryCountLineCommand(
+            count_id=opened.count_id,
+            line_id=with_line.lines[0].line_id,
+            reason_code="SHRINK",
+            approved_by_user_id=approver_id,
+            actor_user_id=actor_id,
+            occurred_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
+            corrects_transaction_id=seed_txn,
+        ),
+    )
+    assert result.transaction_id is not None
     session.close()
 
 
@@ -513,7 +678,7 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -522,7 +687,7 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -584,3 +749,109 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
                 "item_id": item_id,
             },
         )
+
+
+def test_negative_variance_splits_across_fefo_lots_without_going_negative(
+    db_engine: Engine,
+) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    actor_id = _insert_user(db_engine, tenant_id=tenant_id, email="split-actor@ex.com")
+    approver_id = _insert_user(db_engine, tenant_id=tenant_id, email="split-appr@ex.com")
+    early_lot = uuid.uuid4()
+    later_lot = uuid.uuid4()
+    _seed_stock(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        quantity=Decimal("2"),
+        lot_code="LOT-EARLY",
+        expiry_date=date(2026, 10, 1),
+        received_at=datetime(2026, 8, 1, 12, 0, tzinfo=UTC),
+        lot_id=early_lot,
+    )
+    _seed_stock(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        quantity=Decimal("8"),
+        lot_code="LOT-LATER",
+        expiry_date=date(2026, 12, 1),
+        received_at=datetime(2026, 8, 2, 12, 0, tzinfo=UTC),
+        lot_id=later_lot,
+    )
+    open_h, upsert_h, close_h, adjust_h, factory = _handlers(db_engine)
+    session = factory()
+
+    opened = open_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=OpenInventoryCountCommand(
+            bin_id=bin_id,
+            opened_at=datetime(2026, 9, 11, 10, 0, tzinfo=UTC),
+            actor_user_id=actor_id,
+        ),
+    )
+    with_line = upsert_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=UpsertInventoryCountLineCommand(
+            count_id=opened.count_id,
+            item_id=item_id,
+            counted_qty=Decimal("5"),
+            quantity_uom="ea",
+        ),
+    )
+    close_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=CloseInventoryCountCommand(
+            count_id=opened.count_id,
+            closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
+            closed_by_user_id=actor_id,
+        ),
+    )
+    result = adjust_h.handle(
+        context=auth_context_for(tenant_id=tenant_id),
+        command=AdjustInventoryCountLineCommand(
+            count_id=opened.count_id,
+            line_id=with_line.lines[0].line_id,
+            reason_code="SHRINK",
+            approved_by_user_id=approver_id,
+            actor_user_id=actor_id,
+            occurred_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
+        ),
+    )
+    assert result.variance == Decimal("-5")
+
+    legs = session.execute(
+        text(
+            """
+            SELECT lot_id, quantity
+            FROM input_transaction
+            WHERE tenant_id = :tenant_id AND source_count_line_id = :line_id
+            ORDER BY quantity ASC
+            """
+        ),
+        {"tenant_id": tenant_id, "line_id": with_line.lines[0].line_id},
+    ).all()
+    assert {(row.lot_id, row.quantity) for row in legs} == {
+        (early_lot, Decimal("-2")),
+        (later_lot, Decimal("-3")),
+    }
+
+    balances = session.execute(
+        text(
+            """
+            SELECT lot_id, SUM(quantity) AS on_hand
+            FROM input_transaction
+            WHERE tenant_id = :tenant_id AND item_id = :item_id AND bin_id = :bin_id
+            GROUP BY lot_id
+            """
+        ),
+        {"tenant_id": tenant_id, "item_id": item_id, "bin_id": bin_id},
+    ).all()
+    on_hand = {row.lot_id: row.on_hand for row in balances}
+    assert on_hand[early_lot] == Decimal("0")
+    assert on_hand[later_lot] == Decimal("5")
+    session.close()

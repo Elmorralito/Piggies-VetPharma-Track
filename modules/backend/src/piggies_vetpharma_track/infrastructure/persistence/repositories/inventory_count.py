@@ -22,6 +22,7 @@ from piggies_vetpharma_track.application.ports.inventory_count import (
 from piggies_vetpharma_track.domain.counts import (
     STATUS_CLOSED,
     STATUS_OPEN,
+    AdjustmentLotUnavailableError,
     CountLineAlreadyAdjustedError,
     CountNotFoundError,
     assert_can_adjust_closed_line,
@@ -33,11 +34,18 @@ from piggies_vetpharma_track.domain.ledger import (
     MOVEMENT_TYPE_ADJUSTMENT,
     assert_signed_quantity_for_movement,
 )
+from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError
+from piggies_vetpharma_track.domain.lots.fefo import LotAvailability, allocate_fefo
+from piggies_vetpharma_track.infrastructure.persistence.lot_locks import (
+    lock_inventory_lots_fefo,
+    lot_ledger_balances,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
     InventoryCount,
     InventoryCountLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
@@ -187,13 +195,20 @@ class SqlAlchemyInventoryCountWriter:
 
         lines = self._load_lines(tenant_id=tenant_id, count_id=count.id, for_update=True)
         for line in lines:
-            expected = self._stock_on_hand(
+            lock_inventory_lots_fefo(
+                self._session,
                 tenant_id=tenant_id,
                 item_id=line.item_id,
                 bin_id=count.bin_id,
-                as_of=request.closed_at,
             )
-            line.expected_qty = expected
+        on_hand_by_item = self._batch_stock_on_hand(
+            tenant_id=tenant_id,
+            item_ids=[line.item_id for line in lines],
+            bin_id=count.bin_id,
+            as_of=request.closed_at,
+        )
+        for line in lines:
+            line.expected_qty = on_hand_by_item.get(line.item_id, Decimal("0"))
         # Snapshot while status is still open so closed-count immutability
         # triggers do not reject the expected_qty write.
         self._session.flush()
@@ -235,12 +250,16 @@ class SqlAlchemyInventoryCountWriter:
                 details={"line_id": str(request.line_id)},
             )
 
-        existing = self._session.execute(
-            select(InputTransaction.id).where(
-                InputTransaction.tenant_id == tenant_id,
-                InputTransaction.source_count_line_id == line.id,
+        existing = (
+            self._session.execute(
+                select(InputTransaction.id).where(
+                    InputTransaction.tenant_id == tenant_id,
+                    InputTransaction.source_count_line_id == line.id,
+                )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if existing is not None:
             raise CountLineAlreadyAdjustedError(
                 details={
@@ -262,25 +281,37 @@ class SqlAlchemyInventoryCountWriter:
             quantity=variance,
         )
 
-        txn_id = uuid.uuid4()
-        txn = InputTransaction(
+        allocations = self._resolve_adjustment_allocations(
             tenant_id=tenant_id,
-            id=txn_id,
             item_id=line.item_id,
             bin_id=count.bin_id,
-            lot_id=None,
-            movement_type=MOVEMENT_TYPE_ADJUSTMENT,
-            quantity=variance,
-            quantity_uom=line.quantity_uom,
-            occurred_at=request.occurred_at,
-            actor_user_id=request.actor_user_id,
-            approved_by_user_id=request.approved_by_user_id,
-            reason_code=request.reason_code.strip(),
-            source_count_line_id=line.id,
-            corrects_transaction_id=request.corrects_transaction_id,
+            variance=variance,
         )
-        self._session.add(txn)
+
+        txn_ids: list[UUID] = []
+        for index, (lot_id, qty) in enumerate(allocations):
+            txn_id = uuid.uuid4()
+            txn_ids.append(txn_id)
+            self._session.add(
+                InputTransaction(
+                    tenant_id=tenant_id,
+                    id=txn_id,
+                    item_id=line.item_id,
+                    bin_id=count.bin_id,
+                    lot_id=lot_id,
+                    movement_type=MOVEMENT_TYPE_ADJUSTMENT,
+                    quantity=qty,
+                    quantity_uom=line.quantity_uom,
+                    occurred_at=request.occurred_at,
+                    actor_user_id=request.actor_user_id,
+                    approved_by_user_id=request.approved_by_user_id,
+                    reason_code=request.reason_code.strip(),
+                    source_count_line_id=line.id,
+                    corrects_transaction_id=(request.corrects_transaction_id if index == 0 else None),
+                )
+            )
         self._session.flush()
+        txn_id = txn_ids[0]
         emit_outbox(
             self._session,
             tenant_id=tenant_id,
@@ -291,6 +322,7 @@ class SqlAlchemyInventoryCountWriter:
                 "count_id": str(count.id),
                 "line_id": str(line.id),
                 "transaction_id": str(txn_id),
+                "transaction_ids": [str(tid) for tid in txn_ids],
                 "variance": str(variance),
             },
         )
@@ -341,6 +373,65 @@ class SqlAlchemyInventoryCountWriter:
             stmt = stmt.with_for_update()
         return list(self._session.execute(stmt).scalars().all())
 
+    def _resolve_adjustment_allocations(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        bin_id: UUID,
+        variance: Decimal,
+    ) -> list[tuple[UUID, Decimal]]:
+        """Allocate signed variance across FEFO lots; never leave lot_id null."""
+        locked: list[InventoryLot] = lock_inventory_lots_fefo(
+            self._session,
+            tenant_id=tenant_id,
+            item_id=item_id,
+            bin_id=bin_id,
+        )
+        if not locked:
+            raise AdjustmentLotUnavailableError(
+                details={"item_id": str(item_id), "bin_id": str(bin_id)},
+            )
+
+        balances = lot_ledger_balances(
+            self._session,
+            tenant_id=tenant_id,
+            item_id=item_id,
+            bin_id=bin_id,
+            lot_ids=[lot.id for lot in locked],
+        )
+
+        if variance < 0:
+            lots = [
+                LotAvailability(
+                    lot_id=lot.id,
+                    quantity_on_hand=balances.get(lot.id, Decimal("0")),
+                    expiry_date=lot.expiry_date,
+                    received_at=lot.received_at,
+                )
+                for lot in locked
+            ]
+            try:
+                return [
+                    (alloc.lot_id, -alloc.quantity)
+                    for alloc in allocate_fefo(
+                        lots=lots,
+                        quantity_needed=-variance,
+                    )
+                ]
+            except InsufficientStockError as exc:
+                raise AdjustmentLotUnavailableError(
+                    message="Insufficient lot balance for negative variance adjustment",
+                    details={
+                        "item_id": str(item_id),
+                        "bin_id": str(bin_id),
+                        **exc.details,
+                    },
+                ) from exc
+
+        # Positive variance: attribute to the earliest FEFO lot for the bin/item.
+        return [(locked[0].id, variance)]
+
     def _stock_on_hand(
         self,
         *,
@@ -350,15 +441,38 @@ class SqlAlchemyInventoryCountWriter:
         as_of: datetime,
     ) -> Decimal:
         """Derive on-hand stock from signed ledger facts as of a timestamp."""
-        total = self._session.execute(
-            select(func.coalesce(func.sum(InputTransaction.quantity), 0)).where(
+        return self._batch_stock_on_hand(
+            tenant_id=tenant_id,
+            item_ids=[item_id],
+            bin_id=bin_id,
+            as_of=as_of,
+        ).get(item_id, Decimal("0"))
+
+    def _batch_stock_on_hand(
+        self,
+        *,
+        tenant_id: UUID,
+        item_ids: list[UUID],
+        bin_id: UUID,
+        as_of: datetime,
+    ) -> dict[UUID, Decimal]:
+        """One SUM query for all item keys at a bin (inventory-count close)."""
+        if not item_ids:
+            return {}
+        rows = self._session.execute(
+            select(
+                InputTransaction.item_id,
+                func.coalesce(func.sum(InputTransaction.quantity), 0),
+            )
+            .where(
                 InputTransaction.tenant_id == tenant_id,
-                InputTransaction.item_id == item_id,
                 InputTransaction.bin_id == bin_id,
+                InputTransaction.item_id.in_(item_ids),
                 InputTransaction.occurred_at <= as_of,
             )
-        ).scalar_one()
-        return Decimal(str(total))
+            .group_by(InputTransaction.item_id)
+        ).all()
+        return {item_id: Decimal(str(total)) for item_id, total in rows}
 
     def _adjustment_ids(
         self,

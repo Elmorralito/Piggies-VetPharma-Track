@@ -20,7 +20,12 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     TokenExpiredError,
 )
-from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH, ROLE_LEDGER_WRITER
+from piggies_vetpharma_track.domain.identity.roles import (
+    KNOWN_ROLE_CODES,
+    ROLE_APPROVER,
+    ROLE_DISPATCH,
+    ROLE_LEDGER_WRITER,
+)
 
 __all__ = [
     "AuthContext",
@@ -29,6 +34,7 @@ __all__ = [
     "InvalidCredentialsError",
     "InvalidTokenError",
     "IssuedAccessToken",
+    "KNOWN_ROLE_CODES",
     "LocationScopeError",
     "ROLE_APPROVER",
     "ROLE_DISPATCH",
