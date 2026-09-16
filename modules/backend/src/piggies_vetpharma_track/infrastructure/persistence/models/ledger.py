@@ -143,7 +143,7 @@ class InputTransaction(TimestampMixin, Base):
             "  )"
             ")",
             name="receipt_requires_lot_cost_receipt",
-        ),
+        ),  # DEC-5: no off-PO / unsolicited receipt path
         CheckConstraint(
             "(  movement_type NOT IN ('consumption', 'waste', 'transfer_out')  OR lot_id IS NOT NULL)",
             name="stock_out_requires_lot",

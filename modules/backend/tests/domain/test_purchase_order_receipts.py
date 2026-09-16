@@ -10,6 +10,7 @@ import pytest
 from piggies_vetpharma_track.domain.procurement import (
     LINE_STATUS_CANCELLED,
     LINE_STATUS_FULLY_RECEIVED,
+    LINE_STATUS_OVER_RECEIVED,
     LINE_STATUS_PARTIALLY_RECEIVED,
     LINE_STATUS_UNRECEIVED,
     PO_STATUS_CONFIRMED,
@@ -56,7 +57,7 @@ def test_derive_line_receiving_status_from_facts() -> None:
     )
     assert (
         derive_line_receiving_status(qty_ordered=Decimal("100"), qty_received=Decimal("150"))
-        == LINE_STATUS_FULLY_RECEIVED
+        == LINE_STATUS_OVER_RECEIVED
     )
     assert (
         derive_line_receiving_status(
@@ -131,6 +132,26 @@ def test_derive_po_header_status_partial_and_full() -> None:
             ),
         )
         == PO_STATUS_PARTIALLY_RECEIVED
+    )
+
+
+def test_over_received_line_counts_as_complete_for_header_dec4() -> None:
+    confirmed = datetime(2026, 9, 11, 12, 0, tzinfo=UTC)
+    assert (
+        derive_po_header_status(
+            confirmed_at=confirmed,
+            lines=(
+                PurchaseOrderLineReceiptView(
+                    qty_ordered=Decimal("100"),
+                    qty_received=Decimal("125"),
+                ),
+            ),
+        )
+        == PO_STATUS_FULLY_RECEIVED
+    )
+    assert (
+        derive_line_receiving_status(qty_ordered=Decimal("100"), qty_received=Decimal("125"))
+        == LINE_STATUS_OVER_RECEIVED
     )
 
 

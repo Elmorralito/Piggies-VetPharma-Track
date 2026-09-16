@@ -7,8 +7,9 @@ item lines. Header status is **not** a writable column — it is derived from
 
 FR-3.3: ``purchase_order_line_receipt`` stores each partial/repeated receipt
 against a line. ``qty_received`` is the sum of receipt quantities (never a
-mutable counter). Over-receipt rows are allowed at the schema layer; policy is
-DEC-4 (never silent clamp). FR-3.2 receive also creates lot + ledger and links
+mutable counter). Over-receipt is allowed as an explicit ``OVER_RECEIVED``
+exception (DEC-4); never silent clamp. Off-PO ledger receipts are disallowed
+(DEC-5). FR-3.2 receive also creates lot + ledger and links
 ``inventory_lot_id`` on the receipt fact.
 """
 
