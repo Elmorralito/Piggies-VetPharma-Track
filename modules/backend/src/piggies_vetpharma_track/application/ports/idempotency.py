@@ -26,6 +26,7 @@ class SaveIdempotentResponseRequest:
     payload_hash: str
     response_status: int
     response_body: dict[str, Any]
+    correlation_id: UUID | None = None
 
 
 class IdempotencyStore(Protocol):

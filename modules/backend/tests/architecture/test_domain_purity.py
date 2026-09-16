@@ -1,4 +1,4 @@
-"""Architecture guard: domain stays free of framework imports (NFR-5.1 preview)."""
+"""Architecture guard: domain stays free of framework imports (NFR-5.1)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,19 @@ FORBIDDEN_ROOTS = frozenset(
         "redis",
         "httpx",
         "uvicorn",
+        # Message brokers / job queues must stay outside the domain package.
+        "celery",
+        "kombu",
+        "kafka",
+        "aiokafka",
+        "confluent_kafka",
+        "pika",
+        "aio_pika",
+        "dramatiq",
+        "rq",
+        "huey",
+        "nats",
+        "pulsar",
     },
 )
 

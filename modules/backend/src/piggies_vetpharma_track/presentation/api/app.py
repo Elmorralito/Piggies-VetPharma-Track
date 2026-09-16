@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.observability.correlation_middleware import (
+    CorrelationMiddleware,
+)
 from piggies_vetpharma_track.infrastructure.observability.logging_filter import (
-    install_secret_redacting_filter,
+    install_observability_logging_filters,
 )
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
@@ -29,6 +32,9 @@ from piggies_vetpharma_track.presentation.api.routers.replenishment import (
 from piggies_vetpharma_track.presentation.api.routers.stock import router as stock_router
 from piggies_vetpharma_track.presentation.api.routers.transfers import router as transfers_router
 
+# NFR-5.4: versioned public contract base path.
+API_V1_PREFIX = "/api/v1"
+
 
 def create_app(
     *,
@@ -41,7 +47,7 @@ def create_app(
     Tests may inject settings, engine, and session_factory to avoid process env.
     """
     resolved_settings = settings or get_settings()
-    install_secret_redacting_filter()
+    install_observability_logging_filters()
     resolved_engine = engine or build_sync_engine(resolved_settings)
     resolved_factory = session_factory or build_session_factory(resolved_engine)
 
@@ -54,14 +60,19 @@ def create_app(
     app.state.engine = resolved_engine
     app.state.session_factory = resolved_factory
 
+    app.add_middleware(CorrelationMiddleware)
     register_exception_handlers(app)
     app.include_router(health_router)
-    app.include_router(auth_router)
-    app.include_router(authorization_router)
-    app.include_router(catalog_router)
-    app.include_router(stock_router)
-    app.include_router(compliance_router)
-    app.include_router(transfers_router)
-    app.include_router(counts_router)
-    app.include_router(replenishment_router)
+
+    # Remount domain routers under /api so existing /v1/* prefixes become /api/v1/*.
+    api = APIRouter(prefix="/api")
+    api.include_router(auth_router)
+    api.include_router(authorization_router)
+    api.include_router(catalog_router)
+    api.include_router(stock_router)
+    api.include_router(compliance_router)
+    api.include_router(transfers_router)
+    api.include_router(counts_router)
+    api.include_router(replenishment_router)
+    app.include_router(api)
     return app

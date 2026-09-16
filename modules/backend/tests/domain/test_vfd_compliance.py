@@ -119,6 +119,29 @@ def test_dose_approaching_threshold() -> None:
         dose_limit=Decimal("100"),
         threshold_ratio=Decimal("0.8"),
     )
+    assert not is_dose_approaching_limit(
+        consumed=Decimal("1"),
+        dose_limit=Decimal("0"),
+        threshold_ratio=Decimal("0.8"),
+    )
+    with pytest.raises(ValueError):
+        is_dose_approaching_limit(
+            consumed=Decimal("1"),
+            dose_limit=Decimal("10"),
+            threshold_ratio=Decimal("0"),
+        )
+    with pytest.raises(ValueError):
+        assert_dose_within_limit(
+            already_consumed=Decimal("0"),
+            requested=Decimal("0"),
+            dose_limit=Decimal("10"),
+        )
+    with pytest.raises(ValueError):
+        assert_dose_within_limit(
+            already_consumed=Decimal("0"),
+            requested=Decimal("1"),
+            dose_limit=Decimal("-1"),
+        )
 
 
 def test_withdrawal_clearance_uses_farm_local_dates() -> None:

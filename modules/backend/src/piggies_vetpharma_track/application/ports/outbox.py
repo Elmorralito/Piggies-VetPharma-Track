@@ -16,6 +16,7 @@ class OutboxAppendRequest:
     aggregate_id: UUID
     payload: dict[str, Any]
     correlation_id: UUID | None = None
+    idempotency_key: str | None = None
     event_id: UUID | None = None
 
 

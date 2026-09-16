@@ -12,6 +12,7 @@ from piggies_vetpharma_track.application.ports.idempotency import (
     SaveIdempotentResponseRequest,
     StoredIdempotentResponse,
 )
+from piggies_vetpharma_track.infrastructure.observability.request_context import get_correlation_uuid
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import IdempotencyRecord
 
 _IDEMPOTENCY_KEY_UNIQUE = "uq_idempotency_record_tenant_key"
@@ -57,6 +58,7 @@ class SqlAlchemyIdempotencyStore:
                 tenant_id=tenant_id,
                 id=uuid.uuid4(),
                 idempotency_key=request.idempotency_key,
+                correlation_id=request.correlation_id or get_correlation_uuid(),
                 request_method=request.request_method,
                 request_path=request.request_path,
                 payload_hash=request.payload_hash,

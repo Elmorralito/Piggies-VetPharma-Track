@@ -211,7 +211,7 @@ def _seed_bins_item_lot(
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200
@@ -242,7 +242,7 @@ def test_cancel_completed_transfer_returns_409(
     headers = bearer_headers(token)
 
     initiated = api_client.post(
-        "/v1/transfers",
+        "/api/v1/transfers",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
@@ -258,7 +258,7 @@ def test_cancel_completed_transfer_returns_409(
     transfer_id = initiated.json()["transfer_id"]
 
     completed = api_client.post(
-        f"/v1/transfers/{transfer_id}/complete",
+        f"/api/v1/transfers/{transfer_id}/complete",
         headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T11:00:00Z"},
     )
@@ -267,7 +267,7 @@ def test_cancel_completed_transfer_returns_409(
 
     # Idempotent complete replay (same transfer id).
     replay = api_client.post(
-        f"/v1/transfers/{transfer_id}/complete",
+        f"/api/v1/transfers/{transfer_id}/complete",
         headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T12:00:00Z"},
     )
@@ -275,7 +275,7 @@ def test_cancel_completed_transfer_returns_409(
     assert replay.json()["outbound_transaction_id"] == completed.json()["outbound_transaction_id"]
 
     cancelled = api_client.post(
-        f"/v1/transfers/{transfer_id}/cancel",
+        f"/api/v1/transfers/{transfer_id}/cancel",
         headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T13:00:00Z"},
     )
@@ -308,7 +308,7 @@ def test_complete_cancelled_transfer_returns_409(
     headers = bearer_headers(token)
 
     initiated = api_client.post(
-        "/v1/transfers",
+        "/api/v1/transfers",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
@@ -324,7 +324,7 @@ def test_complete_cancelled_transfer_returns_409(
     transfer_id = initiated.json()["transfer_id"]
 
     cancelled = api_client.post(
-        f"/v1/transfers/{transfer_id}/cancel",
+        f"/api/v1/transfers/{transfer_id}/cancel",
         headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T10:30:00Z"},
     )
@@ -333,7 +333,7 @@ def test_complete_cancelled_transfer_returns_409(
 
     # Idempotent cancel replay.
     replay = api_client.post(
-        f"/v1/transfers/{transfer_id}/cancel",
+        f"/api/v1/transfers/{transfer_id}/cancel",
         headers=with_fresh_idempotency(headers),
         json={"cancelled_at": "2026-09-11T10:45:00Z"},
     )
@@ -341,7 +341,7 @@ def test_complete_cancelled_transfer_returns_409(
     assert replay.json()["cancelled_at"] == cancelled.json()["cancelled_at"]
 
     completed = api_client.post(
-        f"/v1/transfers/{transfer_id}/complete",
+        f"/api/v1/transfers/{transfer_id}/complete",
         headers=with_fresh_idempotency(headers),
         json={"completed_at": "2026-09-11T11:00:00Z"},
     )

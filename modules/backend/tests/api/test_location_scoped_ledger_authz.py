@@ -43,7 +43,7 @@ def api_client(db_engine: Engine, auth_settings: Settings) -> TestClient:
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200, response.text
@@ -213,7 +213,7 @@ def test_consume_rejects_cross_site_with_403(api_client: TestClient, db_engine: 
         password=str(world["password"]),
     )
     denied = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=with_fresh_idempotency(bearer_headers(token)),
         json={
             "item_id": str(world["item_id"]),
@@ -227,7 +227,7 @@ def test_consume_rejects_cross_site_with_403(api_client: TestClient, db_engine: 
     assert denied.json()["error"]["error_code"] == "FORBIDDEN"
 
     allowed = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=with_fresh_idempotency(bearer_headers(token)),
         json={
             "item_id": str(world["item_id"]),
@@ -336,7 +336,7 @@ def test_evidence_endpoint_hides_foreign_tenant_vfd(
 
     token = _login(api_client, tenant_slug=slug_a, email=email_a, password=password)
     response = api_client.get(
-        f"/v1/compliance/vfds/{vfd_b}/evidence",
+        f"/api/v1/compliance/vfds/{vfd_b}/evidence",
         headers=bearer_headers(token),
     )
     assert response.status_code == 404, response.text

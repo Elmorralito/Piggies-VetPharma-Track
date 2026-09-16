@@ -39,6 +39,8 @@ from piggies_vetpharma_track.domain.lots import (
     LotAvailability,
     allocate_fefo,
 )
+from piggies_vetpharma_track.infrastructure.observability.metric_names import METRIC_DOSE_WARNING
+from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import MedicalProduct
 from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
@@ -137,8 +139,6 @@ class SqlAlchemyInventoryConsumer:
 
         Public for NFR-2.2 latency probes — row locks are never dropped.
         """
-        from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
-
         started = time.perf_counter()
         locked_lots = (
             self._session.execute(
@@ -357,6 +357,7 @@ class SqlAlchemyInventoryConsumer:
         inserted_id = self._session.execute(stmt).scalar_one_or_none()
         if inserted_id is None:
             return None
+        get_platform_metrics().increment(name=METRIC_DOSE_WARNING)
         return DoseLimitApproachingEvent(
             alert_id=inserted_id,
             vfd_id=vfd.id,

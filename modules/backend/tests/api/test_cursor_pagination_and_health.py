@@ -42,7 +42,7 @@ def api_client(db_engine: Engine, auth_settings: Settings) -> TestClient:
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200, response.text
@@ -220,7 +220,7 @@ def test_items_list_empty_page(api_client: TestClient, db_engine: Engine) -> Non
         email=str(world["email"]),
         password=str(world["password"]),
     )
-    response = api_client.get("/v1/items", headers=bearer_headers(token))
+    response = api_client.get("/api/v1/items", headers=bearer_headers(token))
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["items"] == []
@@ -237,7 +237,7 @@ def test_items_list_single_and_multi_page(api_client: TestClient, db_engine: Eng
     )
     headers = bearer_headers(token)
 
-    first = api_client.get("/v1/items", params={"limit": 2}, headers=headers)
+    first = api_client.get("/api/v1/items", params={"limit": 2}, headers=headers)
     assert first.status_code == 200, first.text
     page1 = first.json()
     assert len(page1["items"]) == 2
@@ -245,7 +245,7 @@ def test_items_list_single_and_multi_page(api_client: TestClient, db_engine: Eng
     codes1 = [row["code"] for row in page1["items"]]
 
     second = api_client.get(
-        "/v1/items",
+        "/api/v1/items",
         params={"limit": 2, "cursor": page1["next_cursor"]},
         headers=headers,
     )
@@ -256,7 +256,7 @@ def test_items_list_single_and_multi_page(api_client: TestClient, db_engine: Eng
     assert set(codes1).isdisjoint(codes2)
 
     third = api_client.get(
-        "/v1/items",
+        "/api/v1/items",
         params={"limit": 2, "cursor": page2["next_cursor"]},
         headers=headers,
     )
@@ -277,7 +277,7 @@ def test_bin_contents_empty_page(api_client: TestClient, db_engine: Engine) -> N
         password=str(world["password"]),
     )
     response = api_client.get(
-        f"/v1/stock/bins/{world['bin_id']}/contents",
+        f"/api/v1/stock/bins/{world['bin_id']}/contents",
         headers=bearer_headers(token),
     )
     assert response.status_code == 200, response.text
@@ -295,7 +295,7 @@ def test_bin_contents_single_and_multi_page(api_client: TestClient, db_engine: E
         password=str(world["password"]),
     )
     headers = bearer_headers(token)
-    path = f"/v1/stock/bins/{world['bin_id']}/contents"
+    path = f"/api/v1/stock/bins/{world['bin_id']}/contents"
 
     first = api_client.get(path, params={"limit": 2}, headers=headers)
     assert first.status_code == 200, first.text
@@ -338,7 +338,7 @@ def test_items_list_stable_under_concurrent_inserts(
     tenant_id = world["tenant_id"]
     assert isinstance(tenant_id, uuid.UUID)
 
-    first = api_client.get("/v1/items", params={"limit": 2}, headers=headers)
+    first = api_client.get("/api/v1/items", params={"limit": 2}, headers=headers)
     assert first.status_code == 200, first.text
     page1 = first.json()
     assert len(page1["items"]) == 2
@@ -386,7 +386,7 @@ def test_items_list_stable_under_concurrent_inserts(
     # Drain remaining pages.
     while cursor is not None:
         response = api_client.get(
-            "/v1/items",
+            "/api/v1/items",
             params={"limit": 2, "cursor": cursor},
             headers=headers,
         )

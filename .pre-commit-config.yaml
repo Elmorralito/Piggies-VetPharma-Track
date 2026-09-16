@@ -17,7 +17,7 @@ repos:
       - id: prettier
         name: prettier (repo)
         types_or: [yaml, markdown, json, toml]
-        exclude: '(\.svg$|coverage\.xml$|^uv\.lock$)'
+        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$)'
 
   - repo: https://github.com/koalaman/shellcheck-precommit
     rev: v0.11.0
@@ -36,14 +36,14 @@ repos:
     hooks:
       - id: mypy
         name: mypy
-        entry: uv run mypy
+        entry: poetry run mypy
         language: system
         types: [python]
         pass_filenames: false
         require_serial: true
       - id: pylint
         name: pylint
-        entry: uv run pylint
+        entry: poetry run pylint
         language: system
         types: [python]
         require_serial: true

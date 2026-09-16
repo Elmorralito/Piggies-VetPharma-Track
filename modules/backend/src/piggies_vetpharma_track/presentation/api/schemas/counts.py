@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class OpenInventoryCountRequestBody(BaseModel):
-    """POST /v1/counts body."""
+    """POST /api/v1/counts body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -19,7 +19,7 @@ class OpenInventoryCountRequestBody(BaseModel):
 
 
 class UpsertInventoryCountLineRequestBody(BaseModel):
-    """PUT /v1/counts/{id}/lines body."""
+    """PUT /api/v1/counts/{id}/lines body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -29,7 +29,7 @@ class UpsertInventoryCountLineRequestBody(BaseModel):
 
 
 class CloseInventoryCountRequestBody(BaseModel):
-    """POST /v1/counts/{id}/close body."""
+    """POST /api/v1/counts/{id}/close body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -37,7 +37,7 @@ class CloseInventoryCountRequestBody(BaseModel):
 
 
 class AdjustInventoryCountLineRequestBody(BaseModel):
-    """POST /v1/counts/{id}/lines/{line_id}/adjust body."""
+    """POST /api/v1/counts/{id}/lines/{line_id}/adjust body."""
 
     model_config = ConfigDict(extra="forbid")
 

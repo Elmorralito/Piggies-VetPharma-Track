@@ -50,7 +50,7 @@ HTTP → FastAPI routers → application handlers → domain → SQLAlchemy/Post
 ## Epic acceptance criteria
 
 - [ ] <!-- Measurable done condition -->
-- [ ] Tests in CI (`uv run pytest`)
+- [ ] Tests in CI (`poetry run pytest`)
 
 ## Out of scope
 

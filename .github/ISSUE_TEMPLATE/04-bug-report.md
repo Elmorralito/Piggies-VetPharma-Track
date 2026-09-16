@@ -31,7 +31,7 @@ labels: ["bug"]
 | Item            | Value                                   |
 | --------------- | --------------------------------------- |
 | Branch / commit | <!-- -->                                |
-| Runtime         | `uv run` / CI                           |
+| Runtime         | `poetry run` / CI                       |
 | DB              | local Postgres / other (no credentials) |
 
 ## Logs / evidence

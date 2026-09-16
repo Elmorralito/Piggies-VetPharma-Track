@@ -112,7 +112,7 @@ def _seed_user(
 
 def _login(client: TestClient, *, slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": slug, "email": email, "password": password},
     )
     assert response.status_code == 200
@@ -215,7 +215,7 @@ def test_missing_idempotency_key_returns_422(api_client: TestClient, db_engine: 
     source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, user_id=user_id, role_id=role_id)
     token = _login(api_client, slug=slug, email=email, password=password)
     response = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers={"Authorization": f"Bearer {token}"},
         json={
             "item_id": str(item_id),
@@ -246,14 +246,14 @@ def test_consume_idempotent_replay_single_ledger_write(
         "occurred_at": "2026-06-01T12:00:00Z",
     }
     first = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token, idempotency_key=key),
         json=body,
     )
     assert first.status_code == 200, first.text
     first_body = first.json()
     second = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token, idempotency_key=key),
         json=body,
     )
@@ -289,13 +289,13 @@ def test_idempotency_key_payload_mismatch_returns_409(
         "occurred_at": "2026-06-01T12:00:00Z",
     }
     first = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token, idempotency_key=key),
         json={**base, "quantity": "1"},
     )
     assert first.status_code == 200, first.text
     conflict = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token, idempotency_key=key),
         json={**base, "quantity": "2"},
     )
@@ -318,7 +318,7 @@ def test_transfer_complete_idempotent_replay_single_leg_pair(
     )
     token = _login(api_client, slug=slug, email=email, password=password)
     initiated = api_client.post(
-        "/v1/transfers",
+        "/api/v1/transfers",
         headers=bearer_headers(token),
         json={
             "item_id": str(item_id),
@@ -335,13 +335,13 @@ def test_transfer_complete_idempotent_replay_single_leg_pair(
     key = str(uuid.uuid4())
     body = {"completed_at": "2026-06-01T11:00:00Z"}
     first = api_client.post(
-        f"/v1/transfers/{transfer_id}/complete",
+        f"/api/v1/transfers/{transfer_id}/complete",
         headers=bearer_headers(token, idempotency_key=key),
         json=body,
     )
     assert first.status_code == 200, first.text
     second = api_client.post(
-        f"/v1/transfers/{transfer_id}/complete",
+        f"/api/v1/transfers/{transfer_id}/complete",
         headers=bearer_headers(token, idempotency_key=key),
         json=body,
     )
@@ -446,7 +446,7 @@ def test_receive_handler_outbox_and_single_write_on_retry(db_engine: Engine) -> 
         try:
             request = MagicMock()
             request.method = "POST"
-            request.url.path = "/v1/receipts"
+            request.url.path = "/api/v1/receipts"
             gate = IdempotencyGate(
                 session=session,
                 tenant_id=tenant_id,
@@ -540,7 +540,7 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
         try:
             request = MagicMock()
             request.method = "POST"
-            request.url.path = "/v1/stock/consume"
+            request.url.path = "/api/v1/stock/consume"
             gate = IdempotencyGate(
                 session=session,
                 tenant_id=tenant_id,
@@ -650,7 +650,7 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
         try:
             request = MagicMock()
             request.method = "POST"
-            request.url.path = "/v1/stock/consume"
+            request.url.path = "/api/v1/stock/consume"
             gate = IdempotencyGate(
                 session=session,
                 tenant_id=tenant_id,
@@ -719,7 +719,7 @@ def test_http_evaluate_persists_failed_job_run_under_flush_uow(db_engine: Engine
     try:
         request = MagicMock()
         request.method = "POST"
-        request.url.path = "/v1/replenishment/evaluate"
+        request.url.path = "/api/v1/replenishment/evaluate"
         gate = IdempotencyGate(
             session=session,
             tenant_id=tenant_id,

@@ -30,16 +30,10 @@ jobs:
           languages: python
           queries: security-extended
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Set up Poetry environment
+        uses: ./.github/actions/setup-poetry
         with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --frozen --group dev
+          with-groups: dev
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v3

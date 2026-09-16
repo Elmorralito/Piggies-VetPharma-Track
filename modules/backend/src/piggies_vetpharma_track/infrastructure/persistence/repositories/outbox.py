@@ -1,4 +1,4 @@
-"""SQLAlchemy outbox writer (FR-9.2)."""
+"""SQLAlchemy outbox writer (FR-9.2 / NFR-7.1)."""
 
 from __future__ import annotations
 
@@ -9,10 +9,24 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
+from piggies_vetpharma_track.infrastructure.observability.request_context import (
+    get_correlation_uuid,
+    get_idempotency_key,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
     OUTBOX_STATUS_PENDING,
     OutboxEvent,
 )
+
+
+def _resolve_correlation_id(explicit: UUID | None) -> UUID | None:
+    return explicit if explicit is not None else get_correlation_uuid()
+
+
+def _resolve_idempotency_key(explicit: str | None) -> str | None:
+    if explicit is not None and explicit.strip():
+        return explicit.strip()
+    return get_idempotency_key()
 
 
 class SqlAlchemyOutboxWriter:
@@ -30,7 +44,8 @@ class SqlAlchemyOutboxWriter:
                 event_type=request.event_type,
                 aggregate_type=request.aggregate_type,
                 aggregate_id=request.aggregate_id,
-                correlation_id=request.correlation_id,
+                correlation_id=_resolve_correlation_id(request.correlation_id),
+                idempotency_key=_resolve_idempotency_key(request.idempotency_key),
                 payload=request.payload,
                 publish_status=OUTBOX_STATUS_PENDING,
                 attempt_count=0,
@@ -48,6 +63,7 @@ class SqlAlchemyOutboxWriter:
         aggregate_id: UUID,
         payload: dict[str, Any],
         correlation_id: UUID | None = None,
+        idempotency_key: str | None = None,
     ) -> UUID:
         """Convenience wrapper for repository call sites."""
         return self.append(
@@ -58,6 +74,7 @@ class SqlAlchemyOutboxWriter:
                 aggregate_id=aggregate_id,
                 payload=payload,
                 correlation_id=correlation_id,
+                idempotency_key=idempotency_key,
             ),
         )
 
@@ -71,6 +88,7 @@ def emit_outbox(
     aggregate_id: UUID,
     payload: dict[str, Any],
     correlation_id: UUID | None = None,
+    idempotency_key: str | None = None,
 ) -> UUID:
     """Module-level helper used by persistence adapters."""
     return SqlAlchemyOutboxWriter(session).emit(
@@ -80,4 +98,5 @@ def emit_outbox(
         aggregate_id=aggregate_id,
         payload=payload,
         correlation_id=correlation_id,
+        idempotency_key=idempotency_key,
     )

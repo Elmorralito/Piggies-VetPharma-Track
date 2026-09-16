@@ -96,5 +96,50 @@ def test_dispatch_requires_approved_status() -> None:
         assert_can_dispatch(current_status=STATUS_DISPATCHED)
 
 
+def test_reject_and_next_status_helpers() -> None:
+    from piggies_vetpharma_track.domain.replenishment import (
+        assert_can_reject,
+        next_status_on_approve,
+        next_status_on_dispatch,
+        next_status_on_reject,
+    )
+
+    assert (
+        next_status_on_approve(
+            current_status=STATUS_DRAFT,
+            current_version=1,
+            expected_version=1,
+        )
+        == STATUS_APPROVED
+    )
+    assert (
+        next_status_on_reject(
+            current_status=STATUS_DRAFT,
+            current_version=1,
+            expected_version=1,
+        )
+        == STATUS_REJECTED
+    )
+    assert next_status_on_dispatch(current_status=STATUS_APPROVED) == STATUS_DISPATCHED
+
+    assert_can_reject(
+        current_status=STATUS_DRAFT,
+        current_version=1,
+        expected_version=1,
+    )
+    with pytest.raises(StaleVersionError):
+        assert_can_reject(
+            current_status=STATUS_DRAFT,
+            current_version=2,
+            expected_version=1,
+        )
+    with pytest.raises(ReplenishmentStateConflictError):
+        assert_can_reject(
+            current_status=STATUS_APPROVED,
+            current_version=1,
+            expected_version=1,
+        )
+
+
 def test_version_bumps_after_decision() -> None:
     assert next_version_after_decision(current_version=1) == 2

@@ -1,0 +1,3061 @@
+{
+  "components": {
+    "schemas": {
+      "AdjustInventoryCountLineRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/counts/{id}/lines/{line_id}/adjust body.",
+        "properties": {
+          "approved_by_user_id": {
+            "format": "uuid",
+            "title": "Approved By User Id",
+            "type": "string"
+          },
+          "corrects_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrects Transaction Id"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "reason_code": {
+            "minLength": 1,
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": ["reason_code", "approved_by_user_id", "occurred_at"],
+        "title": "AdjustInventoryCountLineRequestBody",
+        "type": "object"
+      },
+      "AdjustInventoryCountLineResponse": {
+        "additionalProperties": false,
+        "description": "Adjustment result including the ledger transaction id.",
+        "properties": {
+          "count": {
+            "$ref": "#/components/schemas/InventoryCountResponse"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          },
+          "variance": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Variance",
+            "type": "string"
+          }
+        },
+        "required": ["count", "transaction_id", "variance"],
+        "title": "AdjustInventoryCountLineResponse",
+        "type": "object"
+      },
+      "AssignSiteRoleGrantRequest": {
+        "description": "Admin assignment of a role at a farm/site.",
+        "properties": {
+          "role_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Role Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": ["user_id", "role_code", "site_id"],
+        "title": "AssignSiteRoleGrantRequest",
+        "type": "object"
+      },
+      "AuthContextResponse": {
+        "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "role_codes": {
+            "description": "Display-only distinct role codes; do not authorize from this alone.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Role Codes",
+            "type": "array"
+          },
+          "site_role_grants": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRoleGrantResponse"
+            },
+            "title": "Site Role Grants",
+            "type": "array"
+          },
+          "tenant_id": {
+            "format": "uuid",
+            "title": "Tenant Id",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "user_id",
+          "email",
+          "role_codes",
+          "site_role_grants"
+        ],
+        "title": "AuthContextResponse",
+        "type": "object"
+      },
+      "BinContentLineResponse": {
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          }
+        },
+        "required": ["item_id", "quantity"],
+        "title": "BinContentLineResponse",
+        "type": "object"
+      },
+      "BinContentsResponse": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BinContentLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          }
+        },
+        "required": ["bin_id", "lines", "duration_ms"],
+        "title": "BinContentsResponse",
+        "type": "object"
+      },
+      "CancelStockTransferRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/transfers/{id}/cancel body.",
+        "properties": {
+          "cancelled_at": {
+            "format": "date-time",
+            "title": "Cancelled At",
+            "type": "string"
+          }
+        },
+        "required": ["cancelled_at"],
+        "title": "CancelStockTransferRequestBody",
+        "type": "object"
+      },
+      "CloseInventoryCountRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/counts/{id}/close body.",
+        "properties": {
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          }
+        },
+        "required": ["closed_at"],
+        "title": "CloseInventoryCountRequestBody",
+        "type": "object"
+      },
+      "CompleteStockTransferRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/transfers/{id}/complete body.",
+        "properties": {
+          "completed_at": {
+            "format": "date-time",
+            "title": "Completed At",
+            "type": "string"
+          }
+        },
+        "required": ["completed_at"],
+        "title": "CompleteStockTransferRequestBody",
+        "type": "object"
+      },
+      "ConsumeInventoryLegResponse": {
+        "description": "One negative ledger row written for a consumed lot.",
+        "properties": {
+          "input_transaction_id": {
+            "format": "uuid",
+            "title": "Input Transaction Id",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": ["lot_id", "input_transaction_id", "quantity"],
+        "title": "ConsumeInventoryLegResponse",
+        "type": "object"
+      },
+      "ConsumeInventoryRequestBody": {
+        "description": "FEFO consume request; ``vfd_id`` is required for VFD-controlled items.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_uom": {
+            "minLength": 1,
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "vfd_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfd Id"
+          }
+        },
+        "required": [
+          "item_id",
+          "bin_id",
+          "quantity",
+          "quantity_uom",
+          "occurred_at"
+        ],
+        "title": "ConsumeInventoryRequestBody",
+        "type": "object"
+      },
+      "ConsumeInventoryResponse": {
+        "description": "Consumption legs written, with the VFD used and any dose warning.",
+        "properties": {
+          "dose_warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoseLimitApproachingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumeInventoryLegResponse"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "vfd_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfd Id"
+          }
+        },
+        "required": ["legs"],
+        "title": "ConsumeInventoryResponse",
+        "type": "object"
+      },
+      "CountLineResponse": {
+        "additionalProperties": false,
+        "description": "One count line with derived variance when closed.",
+        "properties": {
+          "adjustment_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Transaction Id"
+          },
+          "counted_qty": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Counted Qty",
+            "type": "string"
+          },
+          "expected_qty": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Qty"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "variance": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variance"
+          }
+        },
+        "required": [
+          "line_id",
+          "item_id",
+          "counted_qty",
+          "expected_qty",
+          "quantity_uom",
+          "variance",
+          "adjustment_transaction_id"
+        ],
+        "title": "CountLineResponse",
+        "type": "object"
+      },
+      "DecideReplenishmentRequestBody": {
+        "additionalProperties": false,
+        "description": "Approve or reject body carrying the optimistic-lock version.",
+        "properties": {
+          "decided_at": {
+            "format": "date-time",
+            "title": "Decided At",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": ["expected_version", "decided_at"],
+        "title": "DecideReplenishmentRequestBody",
+        "type": "object"
+      },
+      "DispatchReplenishmentRequestBody": {
+        "additionalProperties": false,
+        "description": "Dispatch body with wall-clock time.",
+        "properties": {
+          "dispatched_at": {
+            "format": "date-time",
+            "title": "Dispatched At",
+            "type": "string"
+          }
+        },
+        "required": ["dispatched_at"],
+        "title": "DispatchReplenishmentRequestBody",
+        "type": "object"
+      },
+      "DoseLimitApproachingResponse": {
+        "description": "Dose-warning event emitted alongside a successful consumption (FR-8.4).",
+        "properties": {
+          "alert_id": {
+            "format": "uuid",
+            "title": "Alert Id",
+            "type": "string"
+          },
+          "consumed_dose": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Consumed Dose",
+            "type": "string"
+          },
+          "correlation_id": {
+            "format": "uuid",
+            "title": "Correlation Id",
+            "type": "string"
+          },
+          "dose_limit": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Dose Limit",
+            "type": "string"
+          },
+          "threshold_ratio_bps": {
+            "title": "Threshold Ratio Bps",
+            "type": "integer"
+          },
+          "vfd_id": {
+            "format": "uuid",
+            "title": "Vfd Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alert_id",
+          "vfd_id",
+          "consumed_dose",
+          "dose_limit",
+          "threshold_ratio_bps",
+          "correlation_id"
+        ],
+        "title": "DoseLimitApproachingResponse",
+        "type": "object"
+      },
+      "DraftRequestEventResponse": {
+        "additionalProperties": false,
+        "description": "One newly created draft from a reorder evaluation.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "stock_policy_id": {
+            "format": "uuid",
+            "title": "Stock Policy Id",
+            "type": "string"
+          }
+        },
+        "required": ["request_id", "stock_policy_id", "item_id", "bin_id"],
+        "title": "DraftRequestEventResponse",
+        "type": "object"
+      },
+      "EvaluateReorderPoliciesRequestBody": {
+        "additionalProperties": false,
+        "description": "Optional evaluation start time; defaults to now on the server.",
+        "properties": {
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "title": "EvaluateReorderPoliciesRequestBody",
+        "type": "object"
+      },
+      "EvaluateReorderPoliciesResponse": {
+        "additionalProperties": false,
+        "description": "Outcome of a tenant reorder-policy evaluation job.",
+        "properties": {
+          "drafts_created": {
+            "items": {
+              "$ref": "#/components/schemas/DraftRequestEventResponse"
+            },
+            "title": "Drafts Created",
+            "type": "array"
+          },
+          "drafts_skipped_duplicate": {
+            "title": "Drafts Skipped Duplicate",
+            "type": "integer"
+          },
+          "job_run_id": {
+            "format": "uuid",
+            "title": "Job Run Id",
+            "type": "string"
+          },
+          "policies_evaluated": {
+            "title": "Policies Evaluated",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_run_id",
+          "status",
+          "policies_evaluated",
+          "drafts_skipped_duplicate",
+          "drafts_created"
+        ],
+        "title": "EvaluateReorderPoliciesResponse",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InitiateStockTransferRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/transfers body.",
+        "properties": {
+          "destination_bin_id": {
+            "format": "uuid",
+            "title": "Destination Bin Id",
+            "type": "string"
+          },
+          "initiated_at": {
+            "format": "date-time",
+            "title": "Initiated At",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_uom": {
+            "minLength": 1,
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "source_bin_id": {
+            "format": "uuid",
+            "title": "Source Bin Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "lot_id",
+          "source_bin_id",
+          "destination_bin_id",
+          "quantity",
+          "quantity_uom",
+          "initiated_at"
+        ],
+        "title": "InitiateStockTransferRequestBody",
+        "type": "object"
+      },
+      "InventoryCountResponse": {
+        "additionalProperties": false,
+        "description": "Count snapshot returned by open/upsert/close.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "count_id": {
+            "format": "uuid",
+            "title": "Count Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CountLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count_id",
+          "bin_id",
+          "status",
+          "opened_at",
+          "closed_at",
+          "lines"
+        ],
+        "title": "InventoryCountResponse",
+        "type": "object"
+      },
+      "InventoryItemListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": ["items", "limit"],
+        "title": "InventoryItemListResponse",
+        "type": "object"
+      },
+      "InventoryItemResponse": {
+        "properties": {
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "item_class",
+          "base_uom",
+          "is_active"
+        ],
+        "title": "InventoryItemResponse",
+        "type": "object"
+      },
+      "LocationScopeRequest": {
+        "description": "Exactly one location identifier; deeper nodes resolve to their site.",
+        "properties": {
+          "barn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barn Id"
+          },
+          "bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Id"
+          },
+          "pen_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pen Id"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          }
+        },
+        "title": "LocationScopeRequest",
+        "type": "object"
+      },
+      "LoginRequest": {
+        "description": "Owned credential login \u2014 tenant slug scopes the email uniqueness domain.",
+        "properties": {
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": ["tenant_slug", "email", "password"],
+        "title": "LoginRequest",
+        "type": "object"
+      },
+      "OpenInventoryCountRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/counts body.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          }
+        },
+        "required": ["bin_id", "opened_at"],
+        "title": "OpenInventoryCountRequestBody",
+        "type": "object"
+      },
+      "ReplenishmentRequestResponse": {
+        "additionalProperties": false,
+        "description": "Replenishment request snapshot returned after a write.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By User Id"
+          },
+          "dispatched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
+          },
+          "dispatched_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched By User Id"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stock_policy_id": {
+            "format": "uuid",
+            "title": "Stock Policy Id",
+            "type": "string"
+          },
+          "suggested_qty": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Suggested Qty",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "stock_policy_id",
+          "item_id",
+          "bin_id",
+          "status",
+          "version",
+          "suggested_qty",
+          "quantity_uom",
+          "decided_at",
+          "decided_by_user_id",
+          "dispatched_at",
+          "dispatched_by_user_id"
+        ],
+        "title": "ReplenishmentRequestResponse",
+        "type": "object"
+      },
+      "SiteAuthorizationResponse": {
+        "description": "Resolved site after a successful authorization gate.",
+        "properties": {
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": ["site_id"],
+        "title": "SiteAuthorizationResponse",
+        "type": "object"
+      },
+      "SiteRoleGrantResponse": {
+        "description": "Role authorized at one farm/site (physical ``site``).",
+        "properties": {
+          "role_code": {
+            "title": "Role Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": ["role_code", "site_id"],
+        "title": "SiteRoleGrantResponse",
+        "type": "object"
+      },
+      "StockOnHandResponse": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Process-local p95 for stock_on_hand samples when available",
+            "title": "P95 Ms"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          }
+        },
+        "required": ["item_id", "bin_id", "quantity", "duration_ms"],
+        "title": "StockOnHandResponse",
+        "type": "object"
+      },
+      "StockPolicyResponse": {
+        "additionalProperties": false,
+        "description": "Policy inputs plus the derived reorder point (never stored).",
+        "properties": {
+          "average_daily_demand": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Average Daily Demand",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lead_time_days": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Lead Time Days",
+            "type": "string"
+          },
+          "policy_id": {
+            "format": "uuid",
+            "title": "Policy Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "reorder_point": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Reorder Point",
+            "type": "string"
+          },
+          "safety_stock": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Safety Stock",
+            "type": "string"
+          }
+        },
+        "required": [
+          "policy_id",
+          "item_id",
+          "bin_id",
+          "average_daily_demand",
+          "lead_time_days",
+          "safety_stock",
+          "quantity_uom",
+          "is_active",
+          "reorder_point"
+        ],
+        "title": "StockPolicyResponse",
+        "type": "object"
+      },
+      "StockTransferResponse": {
+        "additionalProperties": false,
+        "description": "Transfer snapshot returned by initiate/complete/cancel.",
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "destination_bin_id": {
+            "format": "uuid",
+            "title": "Destination Bin Id",
+            "type": "string"
+          },
+          "inbound_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inbound Transaction Id"
+          },
+          "initiated_at": {
+            "format": "date-time",
+            "title": "Initiated At",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "outbound_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outbound Transaction Id"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "source_bin_id": {
+            "format": "uuid",
+            "title": "Source Bin Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "transfer_id": {
+            "format": "uuid",
+            "title": "Transfer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transfer_id",
+          "status",
+          "item_id",
+          "lot_id",
+          "source_bin_id",
+          "destination_bin_id",
+          "quantity",
+          "quantity_uom",
+          "outbound_transaction_id",
+          "inbound_transaction_id",
+          "initiated_at",
+          "completed_at",
+          "cancelled_at"
+        ],
+        "title": "StockTransferResponse",
+        "type": "object"
+      },
+      "TokenResponse": {
+        "description": "Issued bearer token plus expiry metadata.",
+        "properties": {
+          "access_token": {
+            "title": "Access Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token_type": {
+            "default": "bearer",
+            "title": "Token Type",
+            "type": "string"
+          }
+        },
+        "required": ["access_token", "expires_in"],
+        "title": "TokenResponse",
+        "type": "object"
+      },
+      "UpsertInventoryCountLineRequestBody": {
+        "additionalProperties": false,
+        "description": "PUT /api/v1/counts/{id}/lines body.",
+        "properties": {
+          "counted_qty": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Counted Qty"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "minLength": 1,
+            "title": "Quantity Uom",
+            "type": "string"
+          }
+        },
+        "required": ["item_id", "counted_qty", "quantity_uom"],
+        "title": "UpsertInventoryCountLineRequestBody",
+        "type": "object"
+      },
+      "UpsertStockPolicyRequestBody": {
+        "additionalProperties": false,
+        "description": "Create or replace stock-policy inputs for one item at one bin.",
+        "properties": {
+          "average_daily_demand": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Average Daily Demand"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "is_active": {
+            "default": true,
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lead_time_days": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Lead Time Days"
+          },
+          "quantity_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "safety_stock": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Safety Stock"
+          }
+        },
+        "required": [
+          "item_id",
+          "bin_id",
+          "average_daily_demand",
+          "lead_time_days",
+          "safety_stock",
+          "quantity_uom"
+        ],
+        "title": "UpsertStockPolicyRequestBody",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VfdEvidenceLegResponse": {
+        "description": "One immutable ledger leg recorded under a VFD authorization.",
+        "properties": {
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "animal_group_id": {
+            "format": "uuid",
+            "title": "Animal Group Id",
+            "type": "string"
+          },
+          "corrects_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrects Transaction Id"
+          },
+          "input_transaction_id": {
+            "format": "uuid",
+            "title": "Input Transaction Id",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "movement_type": {
+            "title": "Movement Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "vfd_id": {
+            "format": "uuid",
+            "title": "Vfd Id",
+            "type": "string"
+          },
+          "vfd_version": {
+            "title": "Vfd Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_transaction_id",
+          "movement_type",
+          "item_id",
+          "animal_group_id",
+          "quantity",
+          "quantity_uom",
+          "occurred_at",
+          "actor_user_id",
+          "vfd_id",
+          "vfd_version",
+          "corrects_transaction_id"
+        ],
+        "title": "VfdEvidenceLegResponse",
+        "type": "object"
+      },
+      "VfdEvidenceResponse": {
+        "description": "Reconstructed VFD authorization plus its consumption legs (NFR-4.2).",
+        "properties": {
+          "animal_group_id": {
+            "format": "uuid",
+            "title": "Animal Group Id",
+            "type": "string"
+          },
+          "authorization_code": {
+            "title": "Authorization Code",
+            "type": "string"
+          },
+          "dose_limit": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Dose Limit",
+            "type": "string"
+          },
+          "dose_uom": {
+            "title": "Dose Uom",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/VfdEvidenceLegResponse"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "net_consumed_dose": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Consumed Dose",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "format": "date-time",
+            "title": "Valid To",
+            "type": "string"
+          },
+          "vfd_id": {
+            "format": "uuid",
+            "title": "Vfd Id",
+            "type": "string"
+          },
+          "vfd_version": {
+            "title": "Vfd Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vfd_id",
+          "authorization_code",
+          "vfd_version",
+          "item_id",
+          "animal_group_id",
+          "dose_limit",
+          "dose_uom",
+          "valid_from",
+          "valid_to",
+          "revoked_at",
+          "net_consumed_dose",
+          "legs"
+        ],
+        "title": "VfdEvidenceResponse",
+        "type": "object"
+      },
+      "WithdrawalClearanceResponse": {
+        "description": "Live withdrawal clearance for an animal group and product (FR-8.3).",
+        "properties": {
+          "animal_group_id": {
+            "format": "uuid",
+            "title": "Animal Group Id",
+            "type": "string"
+          },
+          "as_of_local_date": {
+            "format": "date",
+            "title": "As Of Local Date",
+            "type": "string"
+          },
+          "clear_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clear Date"
+          },
+          "is_clear_now": {
+            "title": "Is Clear Now",
+            "type": "boolean"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "last_treatment_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Treatment Date"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "animal_group_id",
+          "item_id",
+          "last_treatment_date",
+          "clear_date",
+          "is_clear_now",
+          "as_of_local_date",
+          "timezone"
+        ],
+        "title": "WithdrawalClearanceResponse",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Multi-tenant veterinary and farm-supply inventory API",
+    "title": "Piggies VetPharma Track",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/auth/me": {
+      "get": {
+        "description": "Return the tenant, user, and display role context from a valid JWT.",
+        "operationId": "read_me_api_v1_auth_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthContextResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Me",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/auth/token": {
+      "post": {
+        "description": "Authenticate with owned credentials and issue a signed JWT.",
+        "operationId": "issue_token_api_v1_auth_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Issue Token",
+        "tags": ["auth"]
+      }
+    },
+    "/api/v1/authorization/approval": {
+      "post": {
+        "description": "Gate cross-scope approval: requires live ``approver`` grant at the site.",
+        "operationId": "authorize_approval_api_v1_authorization_approval_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAuthorizationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Authorize Approval",
+        "tags": ["authorization"]
+      }
+    },
+    "/api/v1/authorization/dispatch": {
+      "post": {
+        "description": "Gate cross-scope dispatch: requires live ``inventory_manager`` grant at the site.",
+        "operationId": "authorize_dispatch_api_v1_authorization_dispatch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteAuthorizationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Authorize Dispatch",
+        "tags": ["authorization"]
+      }
+    },
+    "/api/v1/authorization/site-role-grants": {
+      "post": {
+        "description": "Assign a role at a site; caller must hold inventory_manager at that site.",
+        "operationId": "assign_site_role_grant_api_v1_authorization_site_role_grants_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignSiteRoleGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteRoleGrantResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Assign Site Role Grant",
+        "tags": ["authorization"]
+      }
+    },
+    "/api/v1/compliance/animal-groups/{animal_group_id}/withdrawal-clearance": {
+      "get": {
+        "description": "Compute live withdrawal clearance from treatment (consumption) facts.\n\nNever cached (NFR-6.2): clearance must reflect the latest ledger treatments.",
+        "operationId": "get_withdrawal_clearance_api_v1_compliance_animal_groups__animal_group_id__withdrawal_clearance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "animal_group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Animal Group Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawalClearanceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Withdrawal Clearance",
+        "tags": ["compliance"]
+      }
+    },
+    "/api/v1/compliance/vfds/{vfd_id}/evidence": {
+      "get": {
+        "description": "Reconstruct historical VFD authorization evidence from stored facts.",
+        "operationId": "get_vfd_evidence_api_v1_compliance_vfds__vfd_id__evidence_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vfd_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vfd Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "input_transaction_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Input Transaction Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VfdEvidenceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Vfd Evidence",
+        "tags": ["compliance"]
+      }
+    },
+    "/api/v1/counts": {
+      "post": {
+        "description": "Open a physical count at a bin (no expected_qty yet).",
+        "operationId": "open_inventory_count_api_v1_counts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInventoryCountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Open Inventory Count",
+        "tags": ["counts"]
+      }
+    },
+    "/api/v1/counts/{count_id}/close": {
+      "post": {
+        "description": "Snapshot expected ledger quantities and lock the count.",
+        "operationId": "close_inventory_count_api_v1_counts__count_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseInventoryCountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Inventory Count",
+        "tags": ["counts"]
+      }
+    },
+    "/api/v1/counts/{count_id}/lines": {
+      "put": {
+        "description": "Record or replace counted quantity for an item on an open count.",
+        "operationId": "upsert_inventory_count_line_api_v1_counts__count_id__lines_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertInventoryCountLineRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upsert Inventory Count Line",
+        "tags": ["counts"]
+      }
+    },
+    "/api/v1/counts/{count_id}/lines/{line_id}/adjust": {
+      "post": {
+        "description": "Post a non-zero variance adjustment with FR-6.4 audit fields.",
+        "operationId": "adjust_inventory_count_line_api_v1_counts__count_id__lines__line_id__adjust_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustInventoryCountLineRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdjustInventoryCountLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Adjust Inventory Count Line",
+        "tags": ["counts"]
+      }
+    },
+    "/api/v1/items": {
+      "get": {
+        "description": "List catalog items with opaque cursor pagination and stable (code, id) order.",
+        "operationId": "list_inventory_items_api_v1_items_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Inventory Items",
+        "tags": ["catalog"]
+      }
+    },
+    "/api/v1/replenishment/evaluate": {
+      "post": {
+        "description": "Create deduplicated draft requests for breached policies (never auto-approves).",
+        "operationId": "evaluate_reorder_policies_api_v1_replenishment_evaluate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateReorderPoliciesRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluateReorderPoliciesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Evaluate Reorder Policies",
+        "tags": ["replenishment"]
+      }
+    },
+    "/api/v1/replenishment/policies": {
+      "put": {
+        "description": "Create or replace stock-policy inputs; response includes derived reorder point.",
+        "operationId": "upsert_stock_policy_api_v1_replenishment_policies_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertStockPolicyRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upsert Stock Policy",
+        "tags": ["replenishment"]
+      }
+    },
+    "/api/v1/replenishment/requests/{request_id}/approve": {
+      "post": {
+        "description": "Approve a draft when ``expected_version`` matches (else 409 STALE_VERSION).",
+        "operationId": "approve_replenishment_request_api_v1_replenishment_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReplenishmentRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Replenishment Request",
+        "tags": ["replenishment"]
+      }
+    },
+    "/api/v1/replenishment/requests/{request_id}/dispatch": {
+      "post": {
+        "description": "Dispatch an approved request; unapproved returns 403 with no PO side effect.",
+        "operationId": "dispatch_replenishment_request_api_v1_replenishment_requests__request_id__dispatch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchReplenishmentRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dispatch Replenishment Request",
+        "tags": ["replenishment"]
+      }
+    },
+    "/api/v1/replenishment/requests/{request_id}/reject": {
+      "post": {
+        "description": "Reject a draft when ``expected_version`` matches (else 409 STALE_VERSION).",
+        "operationId": "reject_replenishment_request_api_v1_replenishment_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReplenishmentRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject Replenishment Request",
+        "tags": ["replenishment"]
+      }
+    },
+    "/api/v1/stock/bins/{bin_id}/contents": {
+      "get": {
+        "description": "Return current positive on-hand lines for a bin (opaque cursor pages).",
+        "operationId": "get_bin_contents_api_v1_stock_bins__bin_id__contents_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinContentsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Bin Contents",
+        "tags": ["stock"]
+      }
+    },
+    "/api/v1/stock/consume": {
+      "post": {
+        "description": "FEFO-consume stock; hard-block VFD-controlled items without authorization.",
+        "operationId": "consume_inventory_api_v1_stock_consume_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsumeInventoryRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumeInventoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Consume Inventory",
+        "tags": ["stock"]
+      }
+    },
+    "/api/v1/stock/on-hand": {
+      "get": {
+        "description": "Return derived stock for one item at one bin from ledger facts.",
+        "operationId": "get_stock_on_hand_api_v1_stock_on_hand_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockOnHandResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Stock On Hand",
+        "tags": ["stock"]
+      }
+    },
+    "/api/v1/transfers": {
+      "post": {
+        "description": "Open an initiated transfer header (no ledger legs yet).",
+        "operationId": "initiate_stock_transfer_api_v1_transfers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InitiateStockTransferRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Initiate Stock Transfer",
+        "tags": ["transfers"]
+      }
+    },
+    "/api/v1/transfers/{transfer_id}/cancel": {
+      "post": {
+        "description": "Cancel an initiated transfer; invalid transitions return 409.",
+        "operationId": "cancel_stock_transfer_api_v1_transfers__transfer_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelStockTransferRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Stock Transfer",
+        "tags": ["transfers"]
+      }
+    },
+    "/api/v1/transfers/{transfer_id}/complete": {
+      "post": {
+        "description": "Commit both ledger legs and flip status to completed in one Unit of Work.",
+        "operationId": "complete_stock_transfer_api_v1_transfers__transfer_id__complete_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteStockTransferRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Complete Stock Transfer",
+        "tags": ["transfers"]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Composite health with SLI snapshot for operators.",
+        "operationId": "health_summary_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Health Summary Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health Summary",
+        "tags": ["health"]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "description": "Process is up; no dependency checks (safe for orchestrator probes).",
+        "operationId": "liveness_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Liveness Health Live Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Liveness",
+        "tags": ["health"]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "description": "Ready when PostgreSQL accepts a trivial query.\n\nLedger writes depend only on Postgres (+ same-tx outbox). Redis/broker are\noptional and never gate readiness (NFR-3.1).",
+        "operationId": "readiness_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Readiness Health Ready Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Readiness",
+        "tags": ["health"]
+      }
+    }
+  }
+}
