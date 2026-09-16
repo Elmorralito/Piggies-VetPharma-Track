@@ -8,6 +8,7 @@ from piggies_vetpharma_track.domain.identity.auth_context import (
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_can_approve_at_site,
     assert_can_dispatch_at_site,
+    assert_can_write_ledger_at_site,
     assert_has_role_at_site,
     has_role_at_site,
 )
@@ -19,7 +20,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     TokenExpiredError,
 )
-from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
+from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH, ROLE_LEDGER_WRITER
 
 __all__ = [
     "AuthContext",
@@ -31,10 +32,12 @@ __all__ = [
     "LocationScopeError",
     "ROLE_APPROVER",
     "ROLE_DISPATCH",
+    "ROLE_LEDGER_WRITER",
     "SiteRoleGrant",
     "TokenExpiredError",
     "assert_can_approve_at_site",
     "assert_can_dispatch_at_site",
+    "assert_can_write_ledger_at_site",
     "assert_has_role_at_site",
     "has_role_at_site",
 ]

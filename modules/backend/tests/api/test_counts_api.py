@@ -48,7 +48,7 @@ def _seed_tenant_user(
     tenant_slug: str,
     email: str,
     password: str,
-) -> tuple[uuid.UUID, uuid.UUID]:
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
     hasher = Argon2PasswordHasher()
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
@@ -101,16 +101,16 @@ def _seed_tenant_user(
                 "site_id": site_id,
             },
         )
-    return tenant_id, user_id
+    return tenant_id, user_id, site_id
 
 
 def _seed_bin_item_stock(
     engine: Engine,
     *,
     tenant_id: uuid.UUID,
+    site_id: uuid.UUID,
     quantity: Decimal,
 ) -> tuple[uuid.UUID, uuid.UUID]:
-    site_id = uuid.uuid4()
     barn_id = uuid.uuid4()
     pen_id = uuid.uuid4()
     bin_id = uuid.uuid4()
@@ -119,10 +119,6 @@ def _seed_bin_item_stock(
     txn_id = uuid.uuid4()
     received_at = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
     with engine.begin() as conn:
-        conn.execute(
-            text("INSERT INTO site (tenant_id, id, code, name) VALUES (:tenant_id, :id, 'SC', 'Site')"),
-            {"tenant_id": tenant_id, "id": site_id},
-        )
         conn.execute(
             text(
                 "INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:tenant_id, :id, :site_id, 'BC', 'Barn')"
@@ -253,7 +249,7 @@ def test_second_close_and_line_edit_return_409(
     tenant_slug = "count-http-409"
     email = "counter@example.com"
     password = "s3cret-password"
-    tenant_id, _user_id = _seed_tenant_user(
+    tenant_id, _user_id, site_id = _seed_tenant_user(
         db_engine,
         tenant_slug=tenant_slug,
         email=email,
@@ -262,6 +258,7 @@ def test_second_close_and_line_edit_return_409(
     bin_id, item_id = _seed_bin_item_stock(
         db_engine,
         tenant_id=tenant_id,
+        site_id=site_id,
         quantity=Decimal("10"),
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
@@ -313,7 +310,7 @@ def test_zero_variance_adjustment_returns_422(
     tenant_slug = "count-http-422"
     email = "counter2@example.com"
     password = "s3cret-password"
-    tenant_id, user_id = _seed_tenant_user(
+    tenant_id, user_id, site_id = _seed_tenant_user(
         db_engine,
         tenant_slug=tenant_slug,
         email=email,
@@ -322,6 +319,7 @@ def test_zero_variance_adjustment_returns_422(
     bin_id, item_id = _seed_bin_item_stock(
         db_engine,
         tenant_id=tenant_id,
+        site_id=site_id,
         quantity=Decimal("10"),
     )
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)

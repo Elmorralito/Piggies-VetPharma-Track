@@ -86,6 +86,13 @@ class CancelStockTransferRequest:
 class StockTransferWriter(Protocol):
     """Persist transfer lifecycle changes; caller commits the Unit of Work."""
 
+    def get(
+        self,
+        *,
+        tenant_id: UUID,
+        transfer_id: UUID,
+    ) -> StockTransferSnapshot: ...
+
     def initiate(
         self,
         *,

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from uuid import UUID
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -22,6 +23,19 @@ def build_sync_engine(settings: Settings) -> Engine:
 def build_session_factory(engine: Engine) -> sessionmaker[Session]:
     """Return a session factory bound to the given engine."""
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+def set_tenant_rls_context(session: Session, tenant_id: UUID) -> None:
+    """Bind the session to one tenant for PostgreSQL RLS (NFR-4.1).
+
+    Switches to ``piggies_app`` (NOBYPASSRLS) so policies apply even when the
+    login role is a superuser, then sets ``app.tenant_id`` for the transaction.
+    """
+    session.execute(text("SET LOCAL ROLE piggies_app"))
+    session.execute(
+        text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+        {"tenant_id": str(tenant_id)},
+    )
 
 
 def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:

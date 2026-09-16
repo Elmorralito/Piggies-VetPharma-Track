@@ -89,6 +89,23 @@ class SqlAlchemyInventoryCountWriter:
         """Bind the writer to a request-scoped SQLAlchemy session."""
         self._session = session
 
+    def get(
+        self,
+        *,
+        tenant_id: UUID,
+        count_id: UUID,
+    ) -> InventoryCountSnapshot:
+        """Load a count header without lines (for authZ / existence checks)."""
+        count = self._session.execute(
+            select(InventoryCount).where(
+                InventoryCount.tenant_id == tenant_id,
+                InventoryCount.id == count_id,
+            )
+        ).scalar_one_or_none()
+        if count is None:
+            raise CountNotFoundError(details={"count_id": str(count_id)})
+        return _snapshot(count=count, lines=[])
+
     def open(
         self,
         *,

@@ -80,7 +80,7 @@ class SqlAlchemyLedgerCorrector:
                 unit_cost=original.unit_cost,
                 currency=original.currency,
                 occurred_at=request.occurred_at,
-                actor_user_id=request.actor_user_id,
+                actor_user_id=request.actor_user_id or original.actor_user_id,
                 corrects_transaction_id=original.id,
                 vfd_id=original.vfd_id,
                 vfd_version=original.vfd_version,

@@ -28,6 +28,7 @@ from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line i
     ReceivePurchaseOrderLineHandler,
 )
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
+from piggies_vetpharma_track.domain.identity.roles import ROLE_DISPATCH
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
@@ -47,6 +48,7 @@ from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from support.http_headers import bearer_headers
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 @pytest.fixture
@@ -70,10 +72,18 @@ def api_client(db_engine: Engine, auth_settings: Settings) -> TestClient:
     app.dependency_overrides.clear()
 
 
-def _seed_user(engine: Engine, *, slug: str, email: str, password: str) -> uuid.UUID:
+def _seed_user(
+    engine: Engine,
+    *,
+    slug: str,
+    email: str,
+    password: str,
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    """Create tenant + user + inventory_manager role; return (tenant_id, user_id, role_id)."""
     hasher = Argon2PasswordHasher()
     tenant_id = uuid.uuid4()
     user_id = uuid.uuid4()
+    role_id = uuid.uuid4()
     with engine.begin() as conn:
         conn.execute(
             text("INSERT INTO tenant (id, name, slug, is_active) VALUES (:id, :n, :s, true)"),
@@ -93,7 +103,11 @@ def _seed_user(engine: Engine, *, slug: str, email: str, password: str) -> uuid.
                 "hash": hasher.hash(password),
             },
         )
-    return tenant_id
+        conn.execute(
+            text("INSERT INTO role (tenant_id, id, code, name) VALUES (:t, :id, :code, :name)"),
+            {"t": tenant_id, "id": role_id, "code": ROLE_DISPATCH, "name": ROLE_DISPATCH},
+        )
+    return tenant_id, user_id, role_id
 
 
 def _login(client: TestClient, *, slug: str, email: str, password: str) -> str:
@@ -109,6 +123,8 @@ def _seed_stock(
     engine: Engine,
     *,
     tenant_id: uuid.UUID,
+    user_id: uuid.UUID | None = None,
+    role_id: uuid.UUID | None = None,
     quantity: Decimal = Decimal("20"),
 ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID]:
     site_id, barn_id, pen_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
@@ -120,6 +136,16 @@ def _seed_stock(
             text("INSERT INTO site (tenant_id, id, code, name) VALUES (:t, :id, 'S', 'S')"),
             {"t": tenant_id, "id": site_id},
         )
+        if user_id is not None and role_id is not None:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO user_role (tenant_id, user_id, role_id, site_id)
+                    VALUES (:t, :u, :r, :s)
+                    """
+                ),
+                {"t": tenant_id, "u": user_id, "r": role_id, "s": site_id},
+            )
         conn.execute(
             text("INSERT INTO barn (tenant_id, id, site_id, code, name) VALUES (:t, :id, :s, 'B', 'B')"),
             {"t": tenant_id, "id": barn_id, "s": site_id},
@@ -185,8 +211,8 @@ def _seed_stock(
 
 def test_missing_idempotency_key_returns_422(api_client: TestClient, db_engine: Engine) -> None:
     slug, email, password = "idem-missing", "a@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
-    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id)
+    tenant_id, user_id, role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, user_id=user_id, role_id=role_id)
     token = _login(api_client, slug=slug, email=email, password=password)
     response = api_client.post(
         "/v1/stock/consume",
@@ -208,8 +234,8 @@ def test_consume_idempotent_replay_single_ledger_write(
     db_engine: Engine,
 ) -> None:
     slug, email, password = "idem-consume", "a@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
-    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id)
+    tenant_id, user_id, role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, user_id=user_id, role_id=role_id)
     token = _login(api_client, slug=slug, email=email, password=password)
     key = str(uuid.uuid4())
     body = {
@@ -252,8 +278,8 @@ def test_idempotency_key_payload_mismatch_returns_409(
     db_engine: Engine,
 ) -> None:
     slug, email, password = "idem-conflict", "a@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
-    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id)
+    tenant_id, user_id, role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, user_id=user_id, role_id=role_id)
     token = _login(api_client, slug=slug, email=email, password=password)
     key = str(uuid.uuid4())
     base = {
@@ -282,10 +308,12 @@ def test_transfer_complete_idempotent_replay_single_leg_pair(
     db_engine: Engine,
 ) -> None:
     slug, email, password = "idem-xfer", "a@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    tenant_id, user_id, role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
     source_bin, dest_bin, item_id, lot_id = _seed_stock(
         db_engine,
         tenant_id=tenant_id,
+        user_id=user_id,
+        role_id=role_id,
         quantity=Decimal("8"),
     )
     token = _login(api_client, slug=slug, email=email, password=password)
@@ -485,7 +513,7 @@ def test_receive_handler_outbox_and_single_write_on_retry(db_engine: Engine) -> 
 def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
     """Double-submit: two in-flight same-key requests must not both run the domain write."""
     slug, email, password = "idem-race", "race@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    tenant_id, _user_id, _role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
     source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id, quantity=Decimal("2"))
     factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
     key = "race-consume-1"
@@ -521,14 +549,14 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
             )
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
-                locations=SqlAlchemyLocationSiteResolver(session),
+                authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
             def execute() -> tuple[int, dict[str, object]]:
                 with call_lock:
                     calls["n"] += 1
-                result = handler.handle(tenant_id=tenant_id, command=command)
+                result = handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
                 return 200, {
                     "legs": [
                         {
@@ -575,7 +603,7 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
 def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) -> None:
     """NFR-3.3: mid-flight crash (rollback before idempotency commit) then same-key retry."""
     slug, email, password = "idem-chaos", "a@ex.test", "s3cret-password"
-    tenant_id = _seed_user(db_engine, slug=slug, email=email, password=password)
+    tenant_id, _user_id, _role_id = _seed_user(db_engine, slug=slug, email=email, password=password)
     source_bin, _dest, item_id, _lot = _seed_stock(db_engine, tenant_id=tenant_id)
     factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
     key = "chaos-consume-1"
@@ -598,10 +626,10 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
         )
-        handler.handle(tenant_id=tenant_id, command=command)
+        handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
         session.rollback()
     finally:
         session.close()
@@ -631,13 +659,13 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
             )
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
-                locations=SqlAlchemyLocationSiteResolver(session),
+                authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
             def execute() -> tuple[int, dict[str, object]]:
                 calls["n"] += 1
-                result = handler.handle(tenant_id=tenant_id, command=command)
+                result = handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
                 return 200, {
                     "legs": [
                         {
@@ -677,7 +705,9 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
 
 def test_http_evaluate_persists_failed_job_run_under_flush_uow(db_engine: Engine) -> None:
     """Flush-only UoW + gate re-raise must still durable-commit failed scheduled_job_run."""
-    tenant_id = _seed_user(db_engine, slug="eval-fail", email="eval-fail@ex.test", password="s3cret-password")
+    tenant_id, _user_id, _role_id = _seed_user(
+        db_engine, slug="eval-fail", email="eval-fail@ex.test", password="s3cret-password"
+    )
     factory = sessionmaker(bind=db_engine, autoflush=False, autocommit=False, expire_on_commit=False)
     started_at = datetime(2026, 9, 15, 12, 0, tzinfo=UTC)
 

@@ -9,7 +9,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application configuration. Secrets come from the environment only."""
+    """Application configuration. Secrets come from the environment only.
+
+    Rotate ``JWT_SECRET_KEY`` by updating the managed runtime secret and
+    restarting (or calling :func:`clear_settings_cache`) — no code change.
+    """
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -19,6 +23,7 @@ class Settings(BaseSettings):
 
     database_url: str = Field(
         default="postgresql+psycopg://piggies:piggies@localhost:5432/piggies",
+        description="Local-dev default only; production must inject DATABASE_URL.",
     )
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
@@ -49,3 +54,8 @@ def get_settings() -> Settings:
     mypy cannot see that, so construction is explicit via model_validate of env.
     """
     return Settings()  # type: ignore[call-arg]
+
+
+def clear_settings_cache() -> None:
+    """Drop the cached Settings so the next :func:`get_settings` reloads env (rotation)."""
+    get_settings.cache_clear()

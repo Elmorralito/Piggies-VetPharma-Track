@@ -7,6 +7,9 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
+from piggies_vetpharma_track.infrastructure.observability.logging_filter import (
+    install_secret_redacting_filter,
+)
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
     build_sync_engine,
@@ -38,6 +41,7 @@ def create_app(
     Tests may inject settings, engine, and session_factory to avoid process env.
     """
     resolved_settings = settings or get_settings()
+    install_secret_redacting_filter()
     resolved_engine = engine or build_sync_engine(resolved_settings)
     resolved_factory = session_factory or build_session_factory(resolved_engine)
 

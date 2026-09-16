@@ -76,6 +76,22 @@ class SqlAlchemyStockTransferWriter:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def get(
+        self,
+        *,
+        tenant_id: UUID,
+        transfer_id: UUID,
+    ) -> StockTransferSnapshot:
+        row = self._session.execute(
+            select(StockTransfer).where(
+                StockTransfer.tenant_id == tenant_id,
+                StockTransfer.id == transfer_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise TransferNotFoundError(details={"transfer_id": str(transfer_id)})
+        return _snapshot(row)
+
     def initiate(
         self,
         *,

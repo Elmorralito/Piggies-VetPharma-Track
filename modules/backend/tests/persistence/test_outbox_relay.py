@@ -33,6 +33,7 @@ from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlA
 from piggies_vetpharma_track.infrastructure.workers.outbox_relay import (
     run_outbox_relay_for_tenant,
 )
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -140,11 +141,11 @@ def test_outbox_written_in_same_transaction_as_consume(db_engine: Engine) -> Non
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -296,11 +297,11 @@ def test_ledger_write_survives_broker_outage(db_engine: Engine) -> None:
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,

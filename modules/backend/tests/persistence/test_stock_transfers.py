@@ -36,10 +36,14 @@ from piggies_vetpharma_track.domain.transfers import (
     STATUS_INITIATED,
     TransferStateConflictError,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    SqlAlchemyLocationSiteResolver,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
     SqlAlchemyStockTransferWriter,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -175,11 +179,12 @@ def _insert_lot_with_balance(
 
 def _handlers(session):  # type: ignore[no-untyped-def]
     writer = SqlAlchemyStockTransferWriter(session)
+    authorizer = PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session))
     uow = SqlAlchemyUnitOfWork(session)
     return (
-        InitiateStockTransferHandler(writer=writer, uow=uow),
-        CompleteStockTransferHandler(writer=writer, uow=uow),
-        CancelStockTransferHandler(writer=writer, uow=uow),
+        InitiateStockTransferHandler(writer=writer, authorizer=authorizer, uow=uow),
+        CompleteStockTransferHandler(writer=writer, authorizer=authorizer, uow=uow),
+        CancelStockTransferHandler(writer=writer, authorizer=authorizer, uow=uow),
     )
 
 
@@ -201,7 +206,7 @@ def test_complete_writes_exactly_two_paired_legs(db_engine: Engine) -> None:
     try:
         initiate, complete, _cancel = _handlers(session)
         initiated = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -217,7 +222,7 @@ def test_complete_writes_exactly_two_paired_legs(db_engine: Engine) -> None:
         assert initiated.legs.outbound_transaction_id is None
 
         completed = complete.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CompleteStockTransferCommand(
                 transfer_id=initiated.transfer_id,
                 completed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -284,7 +289,7 @@ def test_fault_after_outbound_leg_rolls_back(db_engine: Engine) -> None:
     try:
         initiate, _complete, _cancel = _handlers(session)
         initiated = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -330,11 +335,12 @@ def test_fault_after_outbound_leg_rolls_back(db_engine: Engine) -> None:
     try:
         handler = CompleteStockTransferHandler(
             writer=_FaultyWriter(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(RuntimeError, match="injected failure"):
             handler.handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=CompleteStockTransferCommand(
                     transfer_id=initiated.transfer_id,
                     completed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -391,7 +397,7 @@ def test_cancel_only_from_initiated_and_is_idempotent(db_engine: Engine) -> None
     try:
         initiate, complete, cancel = _handlers(session)
         initiated = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -404,14 +410,14 @@ def test_cancel_only_from_initiated_and_is_idempotent(db_engine: Engine) -> None
             ),
         )
         cancelled = cancel.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CancelStockTransferCommand(
                 transfer_id=initiated.transfer_id,
                 cancelled_at=datetime(2026, 9, 11, 10, 30, tzinfo=UTC),
             ),
         )
         replay = cancel.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CancelStockTransferCommand(
                 transfer_id=initiated.transfer_id,
                 cancelled_at=datetime(2026, 9, 11, 10, 45, tzinfo=UTC),
@@ -422,7 +428,7 @@ def test_cancel_only_from_initiated_and_is_idempotent(db_engine: Engine) -> None
         assert replay.times.cancelled_at == cancelled.times.cancelled_at
 
         other = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -435,7 +441,7 @@ def test_cancel_only_from_initiated_and_is_idempotent(db_engine: Engine) -> None
             ),
         )
         complete.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CompleteStockTransferCommand(
                 transfer_id=other.transfer_id,
                 completed_at=datetime(2026, 9, 11, 12, 30, tzinfo=UTC),
@@ -443,7 +449,7 @@ def test_cancel_only_from_initiated_and_is_idempotent(db_engine: Engine) -> None
         )
         with pytest.raises(TransferStateConflictError):
             cancel.handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=CancelStockTransferCommand(
                     transfer_id=other.transfer_id,
                     cancelled_at=datetime(2026, 9, 11, 13, 0, tzinfo=UTC),
@@ -471,7 +477,7 @@ def test_complete_is_idempotent(db_engine: Engine) -> None:
     try:
         initiate, complete, _cancel = _handlers(session)
         initiated = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -484,14 +490,14 @@ def test_complete_is_idempotent(db_engine: Engine) -> None:
             ),
         )
         first = complete.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CompleteStockTransferCommand(
                 transfer_id=initiated.transfer_id,
                 completed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
             ),
         )
         second = complete.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CompleteStockTransferCommand(
                 transfer_id=initiated.transfer_id,
                 completed_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
@@ -672,7 +678,7 @@ def test_concurrent_complete_never_creates_two_pairs(db_engine: Engine) -> None:
     try:
         initiate, _complete, _cancel = _handlers(session)
         initiated = initiate.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=InitiateStockTransferCommand(
                 route=TransferRoute(
                     item_id=item_id,
@@ -698,7 +704,7 @@ def test_concurrent_complete_never_creates_two_pairs(db_engine: Engine) -> None:
             _, complete, _ = _handlers(worker_session)
             barrier.wait(timeout=10)
             result = complete.handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=CompleteStockTransferCommand(
                     transfer_id=initiated.transfer_id,
                     completed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),

@@ -52,6 +52,7 @@ from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlA
 from piggies_vetpharma_track.infrastructure.workers.lot_expiry_scan import (
     run_lot_expiry_scan_for_tenant,
 )
+from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
 
 def _insert_tenant(engine: Engine) -> uuid.UUID:
@@ -242,11 +243,11 @@ def test_fefo_consume_spans_lots_and_updates_derived_stock(db_engine: Engine) ->
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         result = handler.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,
@@ -309,12 +310,12 @@ def test_fefo_rejects_insufficient_stock(db_engine: Engine) -> None:
     try:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(InsufficientStockError):
             handler.handle(
-                tenant_id=tenant_id,
+                context=auth_context_for(tenant_id=tenant_id),
                 command=ConsumeInventoryCommand(
                     item_id=item_id,
                     bin_id=bin_id,
@@ -529,13 +530,13 @@ def test_fefo_concurrent_consumers_cannot_over_allocate(db_engine: Engine) -> No
         try:
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
-                locations=SqlAlchemyLocationSiteResolver(session),
+                authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
                 uow=SqlAlchemyUnitOfWork(session),
             )
             barrier.wait(timeout=10)
             try:
                 handler.handle(
-                    tenant_id=tenant_id,
+                    context=auth_context_for(tenant_id=tenant_id),
                     command=ConsumeInventoryCommand(
                         item_id=item_id,
                         bin_id=bin_id,
@@ -591,10 +592,10 @@ def test_near_expiry_skips_zero_stock_and_records_failure(db_engine: Engine) -> 
     try:
         ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
-            locations=SqlAlchemyLocationSiteResolver(session),
+            authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=ConsumeInventoryCommand(
                 item_id=item_id,
                 bin_id=bin_id,

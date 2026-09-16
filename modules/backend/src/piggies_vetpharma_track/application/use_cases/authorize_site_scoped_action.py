@@ -14,6 +14,7 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_can_approve_at_site,
     assert_can_dispatch_at_site,
+    assert_can_write_ledger_at_site,
     assert_has_role_at_site,
 )
 
@@ -86,4 +87,17 @@ class AuthorizeSiteScopedActionHandler:
             user_id=context.user_id,
         )
         assert_can_dispatch_at_site(live_grants, site_id=site_id)
+        return site_id
+
+    def assert_ledger_write(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
+        """Reject cross-scope ledger writes with AuthorizationError (→ HTTP 403)."""
+        site_id = self._locations.resolve_site_id(
+            tenant_id=context.tenant_id,
+            location=command.location,
+        )
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_can_write_ledger_at_site(live_grants, site_id=site_id)
         return site_id

@@ -87,6 +87,14 @@ class AdjustInventoryCountLineResult:
 class InventoryCountWriter(Protocol):
     """Persist count lifecycle changes; caller commits the Unit of Work."""
 
+    def get(
+        self,
+        *,
+        tenant_id: UUID,
+        count_id: UUID,
+    ) -> InventoryCountSnapshot:
+        """Load a count header (lines optional / empty for authZ)."""
+
     def open(
         self,
         *,
