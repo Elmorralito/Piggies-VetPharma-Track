@@ -44,17 +44,22 @@ def test_api_routes_are_under_api_v1_prefix() -> None:
 def test_openapi_snapshot_matches_committed_contract() -> None:
     """Fail CI on unapproved breaking/request-response schema changes.
 
-    To intentionally update the contract after review:
-    ``UPDATE_OPENAPI_SNAPSHOT=1 uv run pytest modules/backend/tests/contracts/test_openapi_contract.py``
+    Compare parsed JSON (not raw text) so Prettier / indent differences do not
+    fail the gate. To intentionally update the contract after review::
+
+        UPDATE_OPENAPI_SNAPSHOT=1 poetry run pytest \\
+          modules/backend/tests/contracts/test_openapi_contract.py
     """
     schema = _build_openapi()
-    rendered = json.dumps(schema, indent=2, sort_keys=True) + "\n"
     if os.environ.get("UPDATE_OPENAPI_SNAPSHOT") == "1":
-        SNAPSHOT_PATH.write_text(rendered, encoding="utf-8")
+        SNAPSHOT_PATH.write_text(
+            json.dumps(schema, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     assert SNAPSHOT_PATH.is_file(), f"Missing OpenAPI snapshot at {SNAPSHOT_PATH}"
-    expected = SNAPSHOT_PATH.read_text(encoding="utf-8")
-    assert rendered == expected, (
+    expected = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+    assert schema == expected, (
         "OpenAPI schema drifted from the committed snapshot. "
-        "Review the diff; if the change is intentional, re-run with "
+        "Review the semantic diff; if the change is intentional, re-run with "
         "UPDATE_OPENAPI_SNAPSHOT=1 and commit the updated openapi.v1.json."
     )

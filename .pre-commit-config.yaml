@@ -17,7 +17,7 @@ repos:
       - id: prettier
         name: prettier (repo)
         types_or: [yaml, markdown, json, toml]
-        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$)'
+        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$)'
 
   - repo: https://github.com/koalaman/shellcheck-precommit
     rev: v0.11.0
