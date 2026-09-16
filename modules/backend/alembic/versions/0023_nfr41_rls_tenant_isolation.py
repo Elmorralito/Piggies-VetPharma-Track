@@ -127,6 +127,20 @@ def downgrade() -> None:
         op.execute(f'DROP POLICY IF EXISTS tenant_isolation ON "{table}"')
         op.execute(f'ALTER TABLE "{table}" NO FORCE ROW LEVEL SECURITY')
         op.execute(f'ALTER TABLE "{table}" DISABLE ROW LEVEL SECURITY')
+    # Undo upgrade grants (incl. default ACLs + schema USAGE) before DROP ROLE.
+    op.execute(
+        """
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM piggies_app
+        """
+    )
+    op.execute(
+        """
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public
+        REVOKE USAGE, SELECT ON SEQUENCES FROM piggies_app
+        """
+    )
     op.execute("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM piggies_app")
     op.execute("REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM piggies_app")
+    op.execute("REVOKE ALL ON SCHEMA public FROM piggies_app")
     op.execute("DROP ROLE IF EXISTS piggies_app")
