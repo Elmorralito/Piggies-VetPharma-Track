@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -46,6 +47,18 @@ from piggies_vetpharma_track.domain.transfers.errors import (
     TransferDomainError,
     TransferStateConflictError,
 )
+from piggies_vetpharma_track.infrastructure.observability.metric_names import (
+    METRIC_COMPLIANCE_HTTP,
+    METRIC_LOCK_CONSISTENCY_FAILURE,
+    METRIC_STALE_APPROVAL,
+)
+from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.observability.request_context import (
+    get_correlation_id,
+    get_idempotency_key,
+)
+
+_LOG = logging.getLogger("piggies_vetpharma_track.api.errors")
 
 
 class ErrorBody(BaseModel):
@@ -75,6 +88,29 @@ def _error_response(
     return JSONResponse(status_code=status_code, content=payload.model_dump())
 
 
+def _log_api_error(*, status_code: int, error_code: str, message: str) -> None:
+    """Emit structured, queryable error logs (NFR-7.1 / NFR-7.2)."""
+    _LOG.warning(
+        "api_error status_code=%s error_code=%s message=%s correlation_id=%s idempotency_key=%s",
+        status_code,
+        error_code,
+        message,
+        get_correlation_id(),
+        get_idempotency_key(),
+        extra={
+            "status_code": status_code,
+            "error_code": error_code,
+            "correlation_id": get_correlation_id(),
+            "idempotency_key": get_idempotency_key(),
+        },
+    )
+    if status_code in {403, 422}:
+        get_platform_metrics().increment(
+            name=METRIC_COMPLIANCE_HTTP,
+            labels={"status_code": str(status_code), "error_code": error_code},
+        )
+
+
 def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-many-locals
     """Map domain authentication and authorization errors to HTTP responses."""
 
@@ -83,22 +119,27 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: InvalidCredentialsError,
     ) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(TokenExpiredError)
     async def handle_token_expired(_request: Request, exc: TokenExpiredError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(InvalidTokenError)
     async def handle_invalid_token(_request: Request, exc: InvalidTokenError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(AuthenticationError)
     async def handle_authentication(_request: Request, exc: AuthenticationError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(LocationScopeError)
     async def handle_location_scope(_request: Request, exc: LocationScopeError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -108,6 +149,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(AuthorizationError)
     async def handle_authorization(_request: Request, exc: AuthorizationError) -> JSONResponse:
+        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=403,
             error_code=exc.error_code,
@@ -120,6 +162,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: VfdAuthorizationRequiredError,
     ) -> JSONResponse:
+        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=403,
             error_code=exc.error_code,
@@ -132,6 +175,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: VfdNotApplicableError,
     ) -> JSONResponse:
+        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=403,
             error_code=exc.error_code,
@@ -144,6 +188,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: DoseLimitExceededError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -156,6 +201,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: DoseUomMismatchError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -168,6 +214,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: AnimalGroupNotFoundError,
     ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=404,
             error_code=exc.error_code,
@@ -180,6 +227,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: VfdEvidenceNotFoundError,
     ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=404,
             error_code=exc.error_code,
@@ -192,6 +240,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: ComplianceDomainError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -204,6 +253,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: InsufficientStockError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -213,6 +263,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(LotDomainError)
     async def handle_lot_domain(_request: Request, exc: LotDomainError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -222,6 +273,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(LedgerDomainError)
     async def handle_ledger_domain(_request: Request, exc: LedgerDomainError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -234,6 +286,8 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: TransferStateConflictError,
     ) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
             error_code=exc.error_code,
@@ -243,6 +297,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(TransferDomainError)
     async def handle_transfer_domain(_request: Request, exc: TransferDomainError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -255,6 +310,8 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: CountStateConflictError,
     ) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
             error_code=exc.error_code,
@@ -264,6 +321,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(CountDomainError)
     async def handle_count_domain(_request: Request, exc: CountDomainError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -273,6 +331,9 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(StaleVersionError)
     async def handle_stale_version(_request: Request, exc: StaleVersionError) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_STALE_APPROVAL)
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
             error_code=exc.error_code,
@@ -285,6 +346,8 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: ReplenishmentStateConflictError,
     ) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
             error_code=exc.error_code,
@@ -297,6 +360,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: DispatchNotApprovedError,
     ) -> JSONResponse:
+        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=403,
             error_code=exc.error_code,
@@ -309,6 +373,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: ReplenishmentDomainError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -321,6 +386,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: IdempotencyKeyMissingError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,
@@ -333,6 +399,8 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: IdempotencyKeyConflictError,
     ) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
             error_code=exc.error_code,
@@ -345,6 +413,7 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _request: Request,
         exc: PlatformDomainError,
     ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
             error_code=exc.error_code,

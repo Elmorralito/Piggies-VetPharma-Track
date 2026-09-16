@@ -44,23 +44,48 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
+      - name: Set up Poetry environment
+        uses: ./.github/actions/setup-poetry
         with:
-          enable-cache: true
+          with-groups: dev
 
-      - name: Set up Python
-        run: uv python install
+      - name: Domain critical-path coverage gate (NFR-5.2)
+        env:
+          JWT_SECRET_KEY: test-jwt-secret-key-minimum-32-characters
+          COVERAGE_PROCESS_START: modules/backend/tests/domain/.coveragerc.critical
+        run: |
+          poetry run coverage erase
+          poetry run coverage run \
+            --rcfile=modules/backend/tests/domain/.coveragerc.critical \
+            -m pytest \
+            modules/backend/tests/domain/test_fefo.py \
+            modules/backend/tests/domain/test_vfd_compliance.py \
+            modules/backend/tests/domain/test_transfer_pairing_and_status.py \
+            modules/backend/tests/domain/test_replenishment.py \
+            -o addopts='--import-mode=importlib -raq' \
+            -q
+          poetry run coverage report \
+            --rcfile=modules/backend/tests/domain/.coveragerc.critical
 
-      - name: Install dependencies
-        run: uv sync --frozen --group dev
+      - name: OpenAPI contract gate (NFR-5.4)
+        env:
+          JWT_SECRET_KEY: test-jwt-secret-key-minimum-32-characters
+        run: |
+          poetry run pytest modules/backend/tests/contracts/test_openapi_contract.py -q
+
+      - name: Atomicity suite (NFR-5.3)
+        env:
+          DATABASE_URL: postgresql+asyncpg://piggies:piggies@localhost:5432/piggies_test
+          JWT_SECRET_KEY: test-jwt-secret-key-minimum-32-characters
+        run: |
+          poetry run pytest -m atomicity -q
 
       - name: Run pytest with coverage
         env:
           DATABASE_URL: postgresql+asyncpg://piggies:piggies@localhost:5432/piggies_test
           JWT_SECRET_KEY: test-jwt-secret-key-minimum-32-characters
         run: |
-          uv run pytest \
+          poetry run pytest \
             --cov=modules/backend/src/piggies_vetpharma_track \
             --cov-report=xml:coverage.xml \
             --cov-report=term-missing

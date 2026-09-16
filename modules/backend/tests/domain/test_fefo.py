@@ -64,3 +64,9 @@ def test_fefo_skips_zero_balance_lots() -> None:
     allocations = allocate_fefo(lots=[empty, usable], quantity_needed=Decimal("4"))
     assert len(allocations) == 1
     assert allocations[0].lot_id == usable.lot_id
+
+
+def test_fefo_rejects_non_positive_quantity_needed() -> None:
+    only = _lot(qty="3", expiry=date(2026, 2, 1), received_day=1)
+    with pytest.raises(ValueError):
+        allocate_fefo(lots=[only], quantity_needed=Decimal("0"))

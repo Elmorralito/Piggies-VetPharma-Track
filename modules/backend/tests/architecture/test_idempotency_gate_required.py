@@ -15,7 +15,7 @@ MUTATING_DECORATORS = frozenset({"post", "put", "patch", "delete"})
 # Endpoints that intentionally skip Idempotency-Key.
 ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     {
-        ("auth.py", "issue_token"),  # POST /v1/auth/token
+        ("auth.py", "issue_token"),  # POST /api/v1/auth/token
         ("authorization.py", "authorize_approval"),  # read-only probe
         ("authorization.py", "authorize_dispatch"),  # read-only probe
     }

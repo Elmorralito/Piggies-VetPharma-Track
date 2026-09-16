@@ -20,7 +20,7 @@ Name env *variables* only (e.g. DATABASE_URL) — never their values.
 
 ## Checks already run
 
-- [ ] `uv run pytest`
+- [ ] `poetry run pytest`
 - [ ] `pre-commit run --all-files` (or note not run)
 - [ ] `/bin/bash .github/scripts/supply_chain_check.sh` if deps changed
 

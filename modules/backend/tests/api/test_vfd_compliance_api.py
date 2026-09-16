@@ -44,7 +44,7 @@ def api_client(db_engine: Engine, auth_settings: Settings) -> TestClient:
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200, response.text
@@ -255,7 +255,7 @@ def test_consume_without_vfd_returns_403(api_client: TestClient, db_engine: Engi
         password=str(world["password"]),
     )
     response = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),
@@ -279,7 +279,7 @@ def test_consume_dose_overshoot_returns_422(api_client: TestClient, db_engine: E
     )
     headers = bearer_headers(token)
     ok = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
@@ -292,7 +292,7 @@ def test_consume_dose_overshoot_returns_422(api_client: TestClient, db_engine: E
     )
     assert ok.status_code == 200, ok.text
     excess = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
@@ -319,7 +319,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
     )
     headers = bearer_headers(token)
     consume = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(world["item_id"]),
@@ -333,7 +333,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
     assert consume.status_code == 200, consume.text
 
     withdrawal = api_client.get(
-        f"/v1/compliance/animal-groups/{world['group_id']}/withdrawal-clearance",
+        f"/api/v1/compliance/animal-groups/{world['group_id']}/withdrawal-clearance",
         headers=with_fresh_idempotency(headers),
         params={"item_id": str(world["item_id"]), "as_of": "2026-06-05T12:00:00Z"},
     )
@@ -342,7 +342,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
     assert withdrawal.headers.get("cache-control", "").lower() == "no-store"
 
     missing_group = api_client.get(
-        f"/v1/compliance/animal-groups/{uuid.uuid4()}/withdrawal-clearance",
+        f"/api/v1/compliance/animal-groups/{uuid.uuid4()}/withdrawal-clearance",
         headers=with_fresh_idempotency(headers),
         params={"item_id": str(world["item_id"])},
     )
@@ -350,7 +350,7 @@ def test_withdrawal_and_evidence_endpoints(api_client: TestClient, db_engine: En
     assert missing_group.json()["error"]["error_code"] == "ANIMAL_GROUP_NOT_FOUND"
 
     evidence = api_client.get(
-        f"/v1/compliance/vfds/{world['vfd_id']}/evidence",
+        f"/api/v1/compliance/vfds/{world['vfd_id']}/evidence",
         headers=with_fresh_idempotency(headers),
     )
     assert evidence.status_code == 200, evidence.text
@@ -372,7 +372,7 @@ def test_revoked_vfd_returns_403(api_client: TestClient, db_engine: Engine) -> N
         password=str(world["password"]),
     )
     response = api_client.post(
-        "/v1/stock/consume",
+        "/api/v1/stock/consume",
         headers=bearer_headers(token),
         json={
             "item_id": str(world["item_id"]),

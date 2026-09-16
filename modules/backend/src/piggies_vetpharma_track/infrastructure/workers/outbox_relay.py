@@ -16,6 +16,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.infrastructure.observability.metric_names import (
+    METRIC_OUTBOX_DELIVERY_FAILED,
+)
+from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
     OUTBOX_STATUS_PENDING,
     OUTBOX_STATUS_PUBLISHED,
@@ -83,6 +87,7 @@ def run_outbox_relay_for_tenant(
             if not ok:
                 event.last_error = "sink returned false"
                 failed += 1
+                get_platform_metrics().increment(name=METRIC_OUTBOX_DELIVERY_FAILED)
                 continue
             event.publish_status = OUTBOX_STATUS_PUBLISHED
             event.published_at = clock
@@ -91,6 +96,7 @@ def run_outbox_relay_for_tenant(
         except Exception as exc:  # noqa: BLE001 — relay must not crash the batch
             event.last_error = str(exc)[:2000]
             failed += 1
+            get_platform_metrics().increment(name=METRIC_OUTBOX_DELIVERY_FAILED)
     session.commit()
     return OutboxRelayOutcome(
         tenant_id=tenant_id,
@@ -141,5 +147,6 @@ def outbox_event_as_dict(event: OutboxEvent) -> dict[str, Any]:
         "aggregate_type": event.aggregate_type,
         "aggregate_id": str(event.aggregate_id),
         "correlation_id": str(event.correlation_id) if event.correlation_id else None,
+        "idempotency_key": event.idempotency_key,
         "payload": event.payload,
     }

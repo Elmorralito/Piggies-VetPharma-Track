@@ -170,7 +170,7 @@ def _seed_users_and_stock(
 
 def _login(client: TestClient, *, slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": slug, "email": email, "password": password},
     )
     assert response.status_code == 200, response.text
@@ -183,7 +183,7 @@ def test_stale_version_approve_returns_409(api_client: TestClient, db_engine: En
     headers = bearer_headers(token)
 
     policy = api_client.put(
-        "/v1/replenishment/policies",
+        "/api/v1/replenishment/policies",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
@@ -197,12 +197,12 @@ def test_stale_version_approve_returns_409(api_client: TestClient, db_engine: En
     assert policy.status_code == 200, policy.text
     assert Decimal(policy.json()["reorder_point"]) == Decimal("10")
 
-    evaluate = api_client.post("/v1/replenishment/evaluate", headers=with_fresh_idempotency(headers), json={})
+    evaluate = api_client.post("/api/v1/replenishment/evaluate", headers=with_fresh_idempotency(headers), json={})
     assert evaluate.status_code == 200, evaluate.text
     request_id = evaluate.json()["drafts_created"][0]["request_id"]
 
     stale = api_client.post(
-        f"/v1/replenishment/requests/{request_id}/approve",
+        f"/api/v1/replenishment/requests/{request_id}/approve",
         headers=with_fresh_idempotency(headers),
         json={
             "expected_version": 99,
@@ -213,7 +213,7 @@ def test_stale_version_approve_returns_409(api_client: TestClient, db_engine: En
     assert stale.json()["error"]["error_code"] == "STALE_VERSION"
 
     first = api_client.post(
-        f"/v1/replenishment/requests/{request_id}/approve",
+        f"/api/v1/replenishment/requests/{request_id}/approve",
         headers=with_fresh_idempotency(headers),
         json={
             "expected_version": 1,
@@ -238,7 +238,7 @@ def test_dispatch_draft_returns_403(api_client: TestClient, db_engine: Engine) -
 
     assert (
         api_client.put(
-            "/v1/replenishment/policies",
+            "/api/v1/replenishment/policies",
             headers=with_fresh_idempotency(headers),
             json={
                 "item_id": str(item_id),
@@ -251,12 +251,12 @@ def test_dispatch_draft_returns_403(api_client: TestClient, db_engine: Engine) -
         ).status_code
         == 200
     )
-    evaluate = api_client.post("/v1/replenishment/evaluate", headers=with_fresh_idempotency(headers), json={})
+    evaluate = api_client.post("/api/v1/replenishment/evaluate", headers=with_fresh_idempotency(headers), json={})
     assert evaluate.status_code == 200, evaluate.text
     request_id = evaluate.json()["drafts_created"][0]["request_id"]
 
     denied = api_client.post(
-        f"/v1/replenishment/requests/{request_id}/dispatch",
+        f"/api/v1/replenishment/requests/{request_id}/dispatch",
         headers=with_fresh_idempotency(headers),
         json={"dispatched_at": "2026-09-11T16:00:00Z"},
     )

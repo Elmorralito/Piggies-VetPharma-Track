@@ -202,7 +202,7 @@ def _seed_bin_item_stock(
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200
@@ -218,7 +218,7 @@ def _open_count_with_line(
     counted_qty: str,
 ) -> tuple[str, str]:
     opened = client.post(
-        "/v1/counts",
+        "/api/v1/counts",
         headers=with_fresh_idempotency(headers),
         json={
             "bin_id": str(bin_id),
@@ -229,7 +229,7 @@ def _open_count_with_line(
     count_id = opened.json()["count_id"]
 
     lined = client.put(
-        f"/v1/counts/{count_id}/lines",
+        f"/api/v1/counts/{count_id}/lines",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
@@ -273,7 +273,7 @@ def test_second_close_and_line_edit_return_409(
     )
 
     closed = api_client.post(
-        f"/v1/counts/{count_id}/close",
+        f"/api/v1/counts/{count_id}/close",
         headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T11:00:00Z"},
     )
@@ -283,7 +283,7 @@ def test_second_close_and_line_edit_return_409(
     assert closed.json()["lines"][0]["variance"] == "-2.000000"
 
     second_close = api_client.post(
-        f"/v1/counts/{count_id}/close",
+        f"/api/v1/counts/{count_id}/close",
         headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T12:00:00Z"},
     )
@@ -291,7 +291,7 @@ def test_second_close_and_line_edit_return_409(
     assert second_close.json()["error"]["error_code"] == "COUNT_STATE_CONFLICT"
 
     edit = api_client.put(
-        f"/v1/counts/{count_id}/lines",
+        f"/api/v1/counts/{count_id}/lines",
         headers=with_fresh_idempotency(headers),
         json={
             "item_id": str(item_id),
@@ -334,7 +334,7 @@ def test_zero_variance_adjustment_returns_422(
     )
 
     closed = api_client.post(
-        f"/v1/counts/{count_id}/close",
+        f"/api/v1/counts/{count_id}/close",
         headers=with_fresh_idempotency(headers),
         json={"closed_at": "2026-09-11T11:00:00Z"},
     )
@@ -348,7 +348,7 @@ def test_zero_variance_adjustment_returns_422(
         ).scalar_one()
 
     adjusted = api_client.post(
-        f"/v1/counts/{count_id}/lines/{line_id}/adjust",
+        f"/api/v1/counts/{count_id}/lines/{line_id}/adjust",
         headers=with_fresh_idempotency(headers),
         json={
             "reason_code": "NOOP",

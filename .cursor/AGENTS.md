@@ -8,17 +8,17 @@ Do not invent UI, carrier, or ML features for v1. Keep agent skills scoped to Py
 
 ## Stack
 
-- Python 3.14, uv workspace; isolated package `piggies-vetpharma-track-backend` at `modules/backend` (import `piggies_vetpharma_track`)
+- Python 3.14, Poetry project; isolated package `piggies-vetpharma-track-backend` at `modules/backend` (import `piggies_vetpharma_track`)
 - FastAPI presentation, application handlers, pure domain, SQLAlchemy/Alembic infrastructure
 - Stock is derived from an append-only `input_transaction` ledger
 
 ## Commands
 
-Use the repo uv env (`.venv`) as the default Python interpreter. Workspace setting: `.vscode/settings.json`. Prefer `uv run …` or `.venv/bin/python`.
+Use the repo Poetry env (`.venv`, `poetry.toml` in-project) as the default Python interpreter. Workspace setting: `.vscode/settings.json`. Prefer `poetry run …` or `.venv/bin/python`.
 
 ```bash
-uv sync --group dev
-uv run pytest
+poetry install --with dev
+poetry run pytest
 pre-commit run --all-files
 ```
 

@@ -10,14 +10,12 @@ dependencies = [
     "piggies-vetpharma-track-backend"
 ]
 
-[tool.uv]
-package = false
+# Root is a workspace shell, not an installable package. Backend is a local path dep.
+[tool.poetry]
+package-mode = false
 
-[tool.uv.workspace]
-members = ["modules/backend"]
-
-[tool.uv.sources]
-piggies-vetpharma-track-backend = { workspace = true }
+[tool.poetry.dependencies]
+piggies-vetpharma-track-backend = { path = "modules/backend", develop = true }
 
 # Tooling used by .pre-commit-config.yaml (and mirrored in `dev` for CI).
 [dependency-groups]
@@ -31,7 +29,13 @@ pre-commit = [
     "interrogate>=1.7.0",
 ]
 dev = [
-    { include-group = "pre-commit" },
+    "pre-commit>=4.6.2",
+    "ruff>=0.9",
+    "mypy>=1.14",
+    "types-python-dateutil>=2.9",
+    "types-pyyaml>=6.0.12",
+    "pylint>=3.2.6",
+    "interrogate>=1.7.0",
     "piggies-vetpharma-track-backend",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
@@ -58,6 +62,9 @@ pythonpath = ["modules/backend/src", "modules/backend/tests"]
 filterwarnings = [
     "ignore::DeprecationWarning",
     "ignore::FutureWarning",
+]
+markers = [
+    "atomicity: Testcontainers Postgres suite for locks/RLS/transactions/migrations (NFR-5.3)",
 ]
 
 [tool.coverage.report]

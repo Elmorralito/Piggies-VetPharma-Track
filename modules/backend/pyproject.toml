@@ -32,6 +32,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/piggies_vetpharma_track"]
-
-[tool.uv]
-package = true

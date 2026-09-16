@@ -62,6 +62,7 @@ class OutboxEvent(TimestampMixin, Base):
     aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
     aggregate_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     correlation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     publish_status: Mapped[str] = mapped_column(
         String(16),
@@ -113,6 +114,7 @@ class IdempotencyRecord(TimestampMixin, Base):
         server_default=text("gen_random_uuid()"),
     )
     idempotency_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    correlation_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     request_method: Mapped[str] = mapped_column(String(16), nullable=False)
     request_path: Mapped[str] = mapped_column(String(512), nullable=False)
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)

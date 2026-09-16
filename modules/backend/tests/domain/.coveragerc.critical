@@ -1,0 +1,19 @@
+# NFR-5.2 — scoped branch coverage for audit-critical domain packages.
+[run]
+branch = true
+parallel = false
+include =
+    */piggies_vetpharma_track/domain/lots/fefo.py
+    */piggies_vetpharma_track/domain/compliance/dose.py
+    */piggies_vetpharma_track/domain/transfers/*
+    */piggies_vetpharma_track/domain/replenishment/status.py
+
+[report]
+fail_under = 90
+show_missing = true
+skip_empty = true
+include =
+    */piggies_vetpharma_track/domain/lots/fefo.py
+    */piggies_vetpharma_track/domain/compliance/dose.py
+    */piggies_vetpharma_track/domain/transfers/*
+    */piggies_vetpharma_track/domain/replenishment/status.py

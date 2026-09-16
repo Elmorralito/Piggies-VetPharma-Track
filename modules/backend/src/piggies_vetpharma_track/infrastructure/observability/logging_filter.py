@@ -1,9 +1,14 @@
-"""Secret-safe logging helpers (NFR-4.4)."""
+"""Secret-safe logging helpers with correlation fields (NFR-4.4 / NFR-7.1 / NFR-7.2)."""
 
 from __future__ import annotations
 
 import logging
 import re
+
+from piggies_vetpharma_track.infrastructure.observability.request_context import (
+    get_correlation_id,
+    get_idempotency_key,
+)
 
 _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(jwt[_-]?secret[_-]?key\s*[=:]\s*)(\S+)", re.IGNORECASE),
@@ -41,6 +46,17 @@ class SecretRedactingFilter(logging.Filter):
         return True
 
 
+class CorrelationContextFilter(logging.Filter):
+    """Attach correlation / idempotency ids onto every log record (NFR-7.1)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not hasattr(record, "correlation_id"):
+            record.correlation_id = get_correlation_id()
+        if not hasattr(record, "idempotency_key"):
+            record.idempotency_key = get_idempotency_key()
+        return True
+
+
 def install_secret_redacting_filter(logger: logging.Logger | None = None) -> None:
     """Attach :class:`SecretRedactingFilter` to ``logger`` (root by default)."""
     target = logger if logger is not None else logging.getLogger()
@@ -48,3 +64,13 @@ def install_secret_redacting_filter(logger: logging.Logger | None = None) -> Non
         if isinstance(existing, SecretRedactingFilter):
             return
     target.addFilter(SecretRedactingFilter())
+
+
+def install_observability_logging_filters(logger: logging.Logger | None = None) -> None:
+    """Install secret redaction + correlation context filters once."""
+    target = logger if logger is not None else logging.getLogger()
+    install_secret_redacting_filter(target)
+    for existing in target.filters:
+        if isinstance(existing, CorrelationContextFilter):
+            return
+    target.addFilter(CorrelationContextFilter())

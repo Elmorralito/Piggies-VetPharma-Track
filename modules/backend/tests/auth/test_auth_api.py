@@ -131,7 +131,7 @@ def _seed_user(
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
     response = client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={"tenant_slug": tenant_slug, "email": email, "password": password},
     )
     assert response.status_code == 200
@@ -152,7 +152,7 @@ def test_token_and_me_round_trip(auth_client: TestClient, db_engine: Engine) -> 
         password="s3cret-password",
     )
 
-    me = auth_client.get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    me = auth_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert me.status_code == 200
     me_body = me.json()
     assert me_body["tenant_id"] == str(tenant_id)
@@ -172,7 +172,7 @@ def test_token_rejects_bad_password(auth_client: TestClient, db_engine: Engine) 
         password="s3cret-password",
     )
     response = auth_client.post(
-        "/v1/auth/token",
+        "/api/v1/auth/token",
         json={
             "tenant_slug": "north-barn",
             "email": "lead@example.com",
@@ -184,14 +184,14 @@ def test_token_rejects_bad_password(auth_client: TestClient, db_engine: Engine) 
 
 
 def test_me_rejects_missing_bearer(auth_client: TestClient) -> None:
-    response = auth_client.get("/v1/auth/me")
+    response = auth_client.get("/api/v1/auth/me")
     assert response.status_code == 401
     assert response.json()["error"]["error_code"] == "INVALID_TOKEN"
 
 
 def test_me_rejects_garbage_token(auth_client: TestClient) -> None:
     response = auth_client.get(
-        "/v1/auth/me",
+        "/api/v1/auth/me",
         headers={"Authorization": "Bearer not-a-jwt"},
     )
     assert response.status_code == 401
@@ -235,7 +235,7 @@ def test_approval_allows_in_scope_and_rejects_cross_site(
     )
 
     denied = auth_client.post(
-        "/v1/authorization/approval",
+        "/api/v1/authorization/approval",
         headers={"Authorization": f"Bearer {token}"},
         json={"site_id": str(other_site)},
     )
@@ -243,7 +243,7 @@ def test_approval_allows_in_scope_and_rejects_cross_site(
     assert denied.json()["error"]["error_code"] == "FORBIDDEN"
 
     allowed = auth_client.post(
-        "/v1/authorization/approval",
+        "/api/v1/authorization/approval",
         headers={"Authorization": f"Bearer {token}"},
         json={"site_id": str(granted_site)},
     )
@@ -286,14 +286,14 @@ def test_dispatch_rejects_cross_site_with_403(
         password="s3cret-password",
     )
     denied = auth_client.post(
-        "/v1/authorization/dispatch",
+        "/api/v1/authorization/dispatch",
         headers={"Authorization": f"Bearer {token}"},
         json={"site_id": str(other_site)},
     )
     assert denied.status_code == 403
 
     allowed = auth_client.post(
-        "/v1/authorization/dispatch",
+        "/api/v1/authorization/dispatch",
         headers={"Authorization": f"Bearer {token}"},
         json={"site_id": str(granted_site)},
     )
@@ -319,7 +319,7 @@ def test_authorization_uses_live_grants_not_stale_jwt_claims(
     )
     assert (
         auth_client.post(
-            "/v1/authorization/approval",
+            "/api/v1/authorization/approval",
             headers={"Authorization": f"Bearer {token}"},
             json={"site_id": str(site_id)},
         ).status_code
@@ -333,7 +333,7 @@ def test_authorization_uses_live_grants_not_stale_jwt_claims(
         )
 
     revoked = auth_client.post(
-        "/v1/authorization/approval",
+        "/api/v1/authorization/approval",
         headers={"Authorization": f"Bearer {token}"},
         json={"site_id": str(site_id)},
     )
@@ -387,7 +387,7 @@ def test_approval_via_barn_resolves_to_site_and_blocks_leakage(
         password="s3cret-password",
     )
     leak = auth_client.post(
-        "/v1/authorization/approval",
+        "/api/v1/authorization/approval",
         headers={"Authorization": f"Bearer {token}"},
         json={"barn_id": str(barn_b)},
     )
@@ -411,7 +411,7 @@ def test_approval_via_barn_resolves_to_site_and_blocks_leakage(
             },
         )
     ok = auth_client.post(
-        "/v1/authorization/approval",
+        "/api/v1/authorization/approval",
         headers={"Authorization": f"Bearer {token}"},
         json={"barn_id": str(barn_a)},
     )
@@ -455,7 +455,7 @@ def test_assign_site_role_grant_requires_manager_at_site(
         password="s3cret-password",
     )
     created = auth_client.post(
-        "/v1/authorization/site-role-grants",
+        "/api/v1/authorization/site-role-grants",
         headers=bearer_headers(token),
         json={
             "user_id": str(other_user),

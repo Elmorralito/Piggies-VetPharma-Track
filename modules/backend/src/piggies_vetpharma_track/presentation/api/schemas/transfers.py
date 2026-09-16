@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class InitiateStockTransferRequestBody(BaseModel):
-    """POST /v1/transfers body."""
+    """POST /api/v1/transfers body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -24,7 +24,7 @@ class InitiateStockTransferRequestBody(BaseModel):
 
 
 class CompleteStockTransferRequestBody(BaseModel):
-    """POST /v1/transfers/{id}/complete body."""
+    """POST /api/v1/transfers/{id}/complete body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -32,7 +32,7 @@ class CompleteStockTransferRequestBody(BaseModel):
 
 
 class CancelStockTransferRequestBody(BaseModel):
-    """POST /v1/transfers/{id}/cancel body."""
+    """POST /api/v1/transfers/{id}/cancel body."""
 
     model_config = ConfigDict(extra="forbid")
 
