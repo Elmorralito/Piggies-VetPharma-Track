@@ -73,17 +73,17 @@ M2 work may begin against reviewed M1 contracts, but an issue must state which M
 - Evidence-reconstruction tests answer historical VFD and withdrawal questions from stored facts alone.
 - Performance tests enforce the targets recorded in the backlog.
 
-## Decisions Required Before Implementation
+## Decisions Recorded (DEC-1…DEC-7 / #87)
 
-These are explicit discovery issues, not assumptions:
+Canonical rulings live in [context.md](context.md#business-policy-rulings-dec-1dec-7--87). Summary:
 
-- Whether overlapping VFDs for the same group and product are prohibited or explicitly selected. **v1 default (DEC-1):** explicit `vfd_id` required; no auto-pick.
-- Whether dose limits apply to a stable group or individual animals when membership changes. **v1 default (DEC-2):** stable `vfd.animal_group_id`; animal-level attribution out of v1.
-- Whether exactly reaching `dose_limit` is permitted. **v1 default (DEC-3):** exact equality is legal (`>` rejects).
-- Whether over-receipt is blocked or recorded as an exception.
-- Whether unsolicited/off-PO receipts are allowed and how their cost is established.
-- Whether feed bins may contain more than one product at a time.
-- Whether VFD changes create immutable versions or tracked amendments; versioning is recommended. **v1 default (DEC-7):** immutable versions + `revoked_at`.
+- **DEC-1:** Explicit `vfd_id` required; no auto-pick on overlap. Unblocks FR-8.1/FR-8.2 / ER-3.
+- **DEC-2:** Stable `vfd.animal_group_id` dose scope; animal-level attribution out of v1.
+- **DEC-3:** Exact `dose_limit` is legal (`>` rejects). Encoded in FR-8.2.
+- **DEC-4:** Allow over-receipt as explicit `OVER_RECEIVED` exception; never clamp; do not hard-block in v1. Unblocks FR-3.2/FR-3.3.
+- **DEC-5:** Off-PO / unsolicited receipts disallowed; receipt ledger rows require PO receipt link; no direct receipt API.
+- **DEC-6:** Multi-product bins allowed; FR-4.4 `bin_contents` is multi-item (no single-product redesign).
+- **DEC-7:** Immutable VFD versions + `revoked_at`; never rewrite validity/dose fields in place.
 
 ## V1 Non-Goals
 

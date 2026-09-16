@@ -21,7 +21,7 @@ from testcontainers.community.postgres import PostgresContainer
 
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.procurement import (
-    LINE_STATUS_FULLY_RECEIVED,
+    LINE_STATUS_OVER_RECEIVED,
     LINE_STATUS_PARTIALLY_RECEIVED,
     PO_STATUS_FULLY_RECEIVED,
     PO_STATUS_PARTIALLY_RECEIVED,
@@ -429,7 +429,7 @@ def test_over_receipt_persists_without_clamp(db_engine: Engine) -> None:
             qty_ordered=Decimal("100.000000"),
             qty_received=qty_received,
         )
-        == LINE_STATUS_FULLY_RECEIVED
+        == LINE_STATUS_OVER_RECEIVED
     )
     assert (
         derive_po_header_status(

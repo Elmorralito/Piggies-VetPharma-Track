@@ -3,6 +3,7 @@
 from piggies_vetpharma_track.domain.procurement.purchase_order import (
     LINE_STATUS_CANCELLED,
     LINE_STATUS_FULLY_RECEIVED,
+    LINE_STATUS_OVER_RECEIVED,
     LINE_STATUS_PARTIALLY_RECEIVED,
     LINE_STATUS_UNRECEIVED,
     PO_HEADER_STATUSES,
@@ -22,6 +23,7 @@ from piggies_vetpharma_track.domain.procurement.purchase_order import (
 __all__ = [
     "LINE_STATUS_CANCELLED",
     "LINE_STATUS_FULLY_RECEIVED",
+    "LINE_STATUS_OVER_RECEIVED",
     "LINE_STATUS_PARTIALLY_RECEIVED",
     "LINE_STATUS_UNRECEIVED",
     "PO_HEADER_STATUSES",

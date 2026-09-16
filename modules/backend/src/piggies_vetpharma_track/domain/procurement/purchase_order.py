@@ -2,8 +2,8 @@
 
 Header status is computed from ``confirmed_at`` and per-line received quantities.
 The physical model must not store a writable ``status`` column that can drift
-from receipt facts (FR-3.1). Over-receipt is detected explicitly and never
-silently clamped (DEC-4 remains open for block-vs-exception policy).
+from receipt facts (FR-3.1). Over-receipt is never silently clamped; v1 allows
+it as an explicit ``OVER_RECEIVED`` exception (DEC-4 / #61).
 """
 
 from __future__ import annotations
@@ -30,13 +30,23 @@ PO_HEADER_STATUSES: frozenset[str] = frozenset(
 LINE_STATUS_UNRECEIVED = "UNRECEIVED"
 LINE_STATUS_PARTIALLY_RECEIVED = "PARTIALLY_RECEIVED"
 LINE_STATUS_FULLY_RECEIVED = "FULLY_RECEIVED"
+LINE_STATUS_OVER_RECEIVED = "OVER_RECEIVED"
 LINE_STATUS_CANCELLED = "CANCELLED"
+
+# Line statuses that count as "complete" for header FULLY_RECEIVED progress.
+_LINE_COMPLETE_STATUSES: frozenset[str] = frozenset(
+    {
+        LINE_STATUS_FULLY_RECEIVED,
+        LINE_STATUS_OVER_RECEIVED,
+    }
+)
 
 PO_LINE_RECEIVING_STATUSES: frozenset[str] = frozenset(
     {
         LINE_STATUS_UNRECEIVED,
         LINE_STATUS_PARTIALLY_RECEIVED,
         LINE_STATUS_FULLY_RECEIVED,
+        LINE_STATUS_OVER_RECEIVED,
         LINE_STATUS_CANCELLED,
     }
 )
@@ -86,7 +96,11 @@ def derive_line_receiving_status(
     qty_received: Decimal,
     cancelled_at: datetime | None = None,
 ) -> str:
-    """Derive line receiving status from ordered vs received facts."""
+    """Derive line receiving status from ordered vs received facts.
+
+    DEC-4: ``qty_received > qty_ordered`` yields ``OVER_RECEIVED`` (explicit
+    exception), not a silent clamp or hard block.
+    """
     if cancelled_at is not None:
         return LINE_STATUS_CANCELLED
     if qty_ordered <= 0:
@@ -97,6 +111,8 @@ def derive_line_receiving_status(
         return LINE_STATUS_UNRECEIVED
     if qty_received < qty_ordered:
         return LINE_STATUS_PARTIALLY_RECEIVED
+    if qty_received > qty_ordered:
+        return LINE_STATUS_OVER_RECEIVED
     return LINE_STATUS_FULLY_RECEIVED
 
 
@@ -108,8 +124,9 @@ def derive_po_header_status(
     """Derive header status from ``confirmed_at`` and open-line receipt totals.
 
     Cancelled lines are ignored for receiving progress. Over-received open lines
-    count as fully received; excess quantity remains visible via
-    ``is_over_received`` / ``over_receipt_quantity`` (DEC-4).
+    count as complete for header progress; excess remains visible via line
+    status ``OVER_RECEIVED`` and ``is_over_received`` / ``over_receipt_quantity``
+    (DEC-4).
     """
     if confirmed_at is None:
         return PO_STATUS_DRAFT
@@ -126,8 +143,8 @@ def derive_po_header_status(
         )
         for line in open_lines
     )
-    if all(status == LINE_STATUS_FULLY_RECEIVED for status in statuses):
+    if all(status in _LINE_COMPLETE_STATUSES for status in statuses):
         return PO_STATUS_FULLY_RECEIVED
-    if any(status in (LINE_STATUS_PARTIALLY_RECEIVED, LINE_STATUS_FULLY_RECEIVED) for status in statuses):
+    if any(status in (LINE_STATUS_PARTIALLY_RECEIVED, *_LINE_COMPLETE_STATUSES) for status in statuses):
         return PO_STATUS_PARTIALLY_RECEIVED
     return PO_STATUS_CONFIRMED
