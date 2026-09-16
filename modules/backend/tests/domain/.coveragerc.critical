@@ -2,11 +2,11 @@
 [run]
 branch = true
 parallel = false
-include =
-    */piggies_vetpharma_track/domain/lots/fefo.py
-    */piggies_vetpharma_track/domain/compliance/dose.py
-    */piggies_vetpharma_track/domain/transfers/*
-    */piggies_vetpharma_track/domain/replenishment/status.py
+source =
+    modules/backend/src/piggies_vetpharma_track
+omit =
+    */tests/*
+    */alembic/*
 
 [report]
 fail_under = 90
