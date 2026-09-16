@@ -755,4 +755,4 @@ def test_http_evaluate_persists_failed_job_run_under_flush_uow(db_engine: Engine
             {"t": tenant_id},
         ).one()
     assert row.status == "failed"
-    assert "evaluate exploded" in row.error_message
+    assert row.error_message == "RuntimeError: evaluation failed"
