@@ -26,6 +26,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.reliability impor
     OutboxEvent,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 # Delivery sink: return True on confirmed delivery, False/raise on failure.
 OutboxSink = Callable[[OutboxEvent], bool]
@@ -75,6 +76,7 @@ def run_outbox_relay_for_tenant(
     now: datetime | None = None,
 ) -> OutboxRelayOutcome:
     """Claim pending outbox rows for one tenant and attempt delivery."""
+    set_tenant_rls_context(session, tenant_id)
     clock = now or datetime.now(tz=UTC)
     claimed = _claim_pending(session, tenant_id=tenant_id, limit=batch_size)
     published = 0

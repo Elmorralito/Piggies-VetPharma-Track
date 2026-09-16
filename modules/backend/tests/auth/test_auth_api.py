@@ -447,6 +447,20 @@ def test_assign_site_role_grant_requires_manager_at_site(
                 "password_hash": "!",
             },
         )
+        conn.execute(
+            text(
+                """
+                INSERT INTO role (tenant_id, id, code, name)
+                VALUES (:tenant_id, :id, :code, :name)
+                """
+            ),
+            {
+                "tenant_id": tenant_id,
+                "id": uuid.uuid4(),
+                "code": ROLE_APPROVER,
+                "name": ROLE_APPROVER,
+            },
+        )
 
     token = _login(
         auth_client,

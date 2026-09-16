@@ -109,7 +109,7 @@ def upsert_inventory_count_line(
 
     def execute() -> tuple[int, InventoryCountResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=UpsertInventoryCountLineCommand(
                 count_id=count_id,
                 item_id=body.item_id,
@@ -135,7 +135,7 @@ def close_inventory_count(
 
     def execute() -> tuple[int, InventoryCountResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=CloseInventoryCountCommand(
                 count_id=count_id,
                 closed_at=body.closed_at,

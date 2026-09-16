@@ -99,7 +99,12 @@ def test_required_latency_indexes_exist(db_engine: Engine) -> None:
                 text(
                     """
                     SELECT indexname FROM pg_indexes
-                    WHERE tablename IN ('input_transaction', 'inventory_lot')
+                    WHERE tablename IN (
+                        'input_transaction',
+                        'inventory_lot',
+                        'outbox_event',
+                        'stock_transfer'
+                    )
                     """
                 )
             )
@@ -107,6 +112,9 @@ def test_required_latency_indexes_exist(db_engine: Engine) -> None:
     assert "ix_input_txn_tenant_item_bin_occurred_at" in rows
     assert "ix_input_txn_tenant_id_lot_id" in rows
     assert "ix_inventory_lot_tenant_item_bin_fefo" in rows
+    assert "uq_input_txn_tenant_id_corrects_transaction_id" in rows
+    assert "ix_outbox_event_pending_claim" in rows
+    assert "uq_stock_transfer_tenant_lot_initiated" in rows
     assert "ix_input_txn_tenant_id_item_id_bin_id" not in rows
 
 

@@ -113,6 +113,14 @@ class StockTransfer(TimestampMixin, Base):
         Index("ix_stock_transfer_tenant_id_status", "tenant_id", "status"),
         Index("ix_stock_transfer_tenant_id_lot_id", "tenant_id", "lot_id"),
         Index(
+            "uq_stock_transfer_tenant_lot_initiated",
+            "tenant_id",
+            "lot_id",
+            unique=True,
+            postgresql_where=text("status = 'initiated'"),
+            sqlite_where=text("status = 'initiated'"),
+        ),
+        Index(
             "ix_stock_transfer_tenant_id_source_bin_id",
             "tenant_id",
             "source_bin_id",

@@ -100,7 +100,7 @@ def upsert_stock_policy(
 
     def execute() -> tuple[int, StockPolicyResponse]:
         result = handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=UpsertStockPolicyCommand(
                 item_id=body.item_id,
                 bin_id=body.bin_id,
@@ -227,6 +227,7 @@ def evaluate_reorder_policies(
     def execute() -> tuple[int, EvaluateReorderPoliciesResponse]:
         result = handler.handle(
             tenant_id=context.tenant_id,
+            context=context,
             command=EvaluateReorderPoliciesCommand(
                 started_at=body.started_at or datetime.now(tz=UTC),
             ),

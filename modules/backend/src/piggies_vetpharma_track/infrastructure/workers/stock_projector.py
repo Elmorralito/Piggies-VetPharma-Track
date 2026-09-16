@@ -30,6 +30,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.reporting import 
     ReadModelStockOnHand,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 STOCK_PROJECTOR_NAME = "stock_on_hand"
 
@@ -146,6 +147,7 @@ def run_stock_projector_for_tenant(  # pylint: disable=too-many-locals
     Multi-replica safety (NFR-6.1): a transaction-scoped advisory lock serializes
     projectors per tenant; event claims use ``FOR UPDATE SKIP LOCKED``.
     """
+    set_tenant_rls_context(session, tenant_id)
     clock = now or datetime.now(tz=UTC)
     recorder = metrics or get_platform_metrics()
 

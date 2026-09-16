@@ -20,6 +20,7 @@ from piggies_vetpharma_track.domain.compliance.errors import (
 )
 from piggies_vetpharma_track.domain.counts.errors import (
     CountDomainError,
+    CountNotFoundError,
     CountStateConflictError,
 )
 from piggies_vetpharma_track.domain.identity.errors import (
@@ -37,14 +38,20 @@ from piggies_vetpharma_track.domain.platform import (
     IdempotencyKeyMissingError,
     PlatformDomainError,
 )
+from piggies_vetpharma_track.domain.procurement.errors import (
+    ProcurementDomainError,
+    PurchaseOrderLineNotFoundError,
+)
 from piggies_vetpharma_track.domain.replenishment.errors import (
     DispatchNotApprovedError,
     ReplenishmentDomainError,
+    ReplenishmentNotFoundError,
     ReplenishmentStateConflictError,
     StaleVersionError,
 )
 from piggies_vetpharma_track.domain.transfers.errors import (
     TransferDomainError,
+    TransferNotFoundError,
     TransferStateConflictError,
 )
 from piggies_vetpharma_track.infrastructure.observability.metric_names import (
@@ -56,6 +63,9 @@ from piggies_vetpharma_track.infrastructure.observability.metrics import get_pla
 from piggies_vetpharma_track.infrastructure.observability.request_context import (
     get_correlation_id,
     get_idempotency_key,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corrector import (
+    LedgerTransactionNotFoundError,
 )
 
 _LOG = logging.getLogger("piggies_vetpharma_track.api.errors")
@@ -281,6 +291,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             details=exc.details,
         )
 
+    @app.exception_handler(TransferNotFoundError)
+    async def handle_transfer_not_found(
+        _request: Request,
+        exc: TransferNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
     @app.exception_handler(TransferStateConflictError)
     async def handle_transfer_state_conflict(
         _request: Request,
@@ -305,6 +328,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             details=exc.details,
         )
 
+    @app.exception_handler(CountNotFoundError)
+    async def handle_count_not_found(
+        _request: Request,
+        exc: CountNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
     @app.exception_handler(CountStateConflictError)
     async def handle_count_state_conflict(
         _request: Request,
@@ -324,6 +360,58 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PurchaseOrderLineNotFoundError)
+    async def handle_po_line_not_found(
+        _request: Request,
+        exc: PurchaseOrderLineNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ProcurementDomainError)
+    async def handle_procurement_domain(
+        _request: Request,
+        exc: ProcurementDomainError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(LedgerTransactionNotFoundError)
+    async def handle_ledger_transaction_not_found(
+        _request: Request,
+        exc: LedgerTransactionNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReplenishmentNotFoundError)
+    async def handle_replenishment_not_found(
+        _request: Request,
+        exc: ReplenishmentNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
@@ -419,4 +507,15 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
+        )
+
+    @app.exception_handler(ValueError)
+    async def handle_value_error(_request: Request, exc: ValueError) -> JSONResponse:
+        message = str(exc) or "Invalid request"
+        _log_api_error(status_code=422, error_code="VALIDATION_ERROR", message=message)
+        return _error_response(
+            status_code=422,
+            error_code="VALIDATION_ERROR",
+            message=message,
+            details={},
         )

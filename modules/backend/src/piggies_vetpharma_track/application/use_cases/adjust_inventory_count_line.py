@@ -61,6 +61,11 @@ class AdjustInventoryCountLineHandler:
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id)),
         )
+        self._authorizer.assert_user_can_approve(
+            tenant_id=context.tenant_id,
+            user_id=command.approved_by_user_id,
+            command=AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id)),
+        )
         try:
             result = self._writer.adjust_line(
                 tenant_id=context.tenant_id,

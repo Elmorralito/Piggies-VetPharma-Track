@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Ten
 from piggies_vetpharma_track.infrastructure.persistence.repositories.vfd_expiry_scanner import (
     SqlAlchemyVfdExpiryScanner,
 )
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.infrastructure.workers.scan_metrics import record_scheduled_scan_metrics
 
@@ -42,6 +43,7 @@ def run_vfd_expiry_scan_for_tenant(
     started_at: datetime | None = None,
 ) -> TenantScanOutcome:
     """Run one tenant VFD expiry scan using the request-scoped session."""
+    set_tenant_rls_context(session, tenant_id)
     handler = ScanVfdsExpiringSoonHandler(
         scanner=SqlAlchemyVfdExpiryScanner(session),
         uow=SqlAlchemyUnitOfWork(session),

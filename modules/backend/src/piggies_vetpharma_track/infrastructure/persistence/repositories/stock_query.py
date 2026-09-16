@@ -95,10 +95,8 @@ class SqlAlchemyStockQuery:
             stmt = stmt.where(InputTransaction.item_id > cursor_item_id)
 
         stmt = stmt.order_by(InputTransaction.item_id.asc())
-        paginate = limit is not None or cursor is not None
         page_limit = DEFAULT_PAGE_LIMIT if limit is None else max(1, min(limit, MAX_PAGE_LIMIT))
-        if paginate:
-            stmt = stmt.limit(page_limit + 1)
+        stmt = stmt.limit(page_limit + 1)
 
         lines: list[BinContentLine] = []
         for item_id, total, uom in self._session.execute(stmt).all():
@@ -112,11 +110,10 @@ class SqlAlchemyStockQuery:
             )
         duration_ms = (time.perf_counter() - started) * 1000.0
         next_cursor = None
-        if paginate:
-            has_more = len(lines) > page_limit
-            lines = lines[:page_limit]
-            if has_more and lines:
-                next_cursor = encode_cursor({"item_id": str(lines[-1].item_id)})
+        has_more = len(lines) > page_limit
+        lines = lines[:page_limit]
+        if has_more and lines:
+            next_cursor = encode_cursor({"item_id": str(lines[-1].item_id)})
         return BinContentResult(
             lines=tuple(lines),
             duration_ms=duration_ms,

@@ -32,6 +32,7 @@ from piggies_vetpharma_track.domain.transfers import (
     STATUS_INITIATED,
     TransferLegFact,
     TransferNotFoundError,
+    TransferStateConflictError,
     assert_can_cancel,
     assert_can_complete,
     assert_distinct_bins,
@@ -135,6 +136,24 @@ class SqlAlchemyStockTransferWriter:
                     "lot_id": str(route.lot_id),
                     "source_bin_id": str(route.source_bin_id),
                     "lot_bin_id": str(lot.bin_id),
+                },
+            )
+
+        # Lot row lock above + partial unique index on initiated (tenant, lot)
+        # serialize concurrent reservations for the same lot.
+        existing_initiated = self._session.execute(
+            select(StockTransfer.id).where(
+                StockTransfer.tenant_id == tenant_id,
+                StockTransfer.lot_id == route.lot_id,
+                StockTransfer.status == STATUS_INITIATED,
+            )
+        ).scalar_one_or_none()
+        if existing_initiated is not None:
+            raise TransferStateConflictError(
+                message="An initiated transfer already exists for this lot",
+                details={
+                    "lot_id": str(route.lot_id),
+                    "transfer_id": str(existing_initiated),
                 },
             )
 

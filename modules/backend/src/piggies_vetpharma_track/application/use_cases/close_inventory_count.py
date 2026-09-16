@@ -11,7 +11,13 @@ from piggies_vetpharma_track.application.ports.inventory_count import (
     InventoryCountSnapshot,
     InventoryCountWriter,
 )
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,21 +30,36 @@ class CloseInventoryCountCommand:
 
 
 class CloseInventoryCountHandler:
-    """Orchestrate close inside one Unit of Work."""
+    """Authorize at the count's site, then close inside one Unit of Work."""
 
-    def __init__(self, *, writer: InventoryCountWriter, uow: UnitOfWork) -> None:
+    def __init__(
+        self,
+        *,
+        writer: InventoryCountWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
         self._uow = uow
 
     def handle(
         self,
         *,
-        tenant_id: UUID,
+        context: AuthContext,
         command: CloseInventoryCountCommand,
     ) -> InventoryCountSnapshot:
+        current = self._writer.get(
+            tenant_id=context.tenant_id,
+            count_id=command.count_id,
+        )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id)),
+        )
         try:
             result = self._writer.close(
-                tenant_id=tenant_id,
+                tenant_id=context.tenant_id,
                 request=CloseInventoryCountRequest(
                     count_id=command.count_id,
                     closed_at=command.closed_at,

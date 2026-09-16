@@ -25,6 +25,9 @@ from piggies_vetpharma_track.application.use_cases.complete_stock_transfer impor
     CompleteStockTransferHandler,
 )
 from piggies_vetpharma_track.application.use_cases.consume_inventory import ConsumeInventoryHandler
+from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
+    CorrectLedgerEntryHandler,
+)
 from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
     DispatchReplenishmentRequestHandler,
 )
@@ -40,6 +43,9 @@ from piggies_vetpharma_track.application.use_cases.open_inventory_count import O
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceHandler,
+)
+from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
+    ReceivePurchaseOrderLineHandler,
 )
 from piggies_vetpharma_track.application.use_cases.reconstruct_vfd_evidence import (
     ReconstructVfdEvidenceHandler,
@@ -66,8 +72,14 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_c
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
     SqlAlchemyInventoryCountWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corrector import (
+    SqlAlchemyLedgerCorrector,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
+    SqlAlchemyPurchaseOrderLineReceiver,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
@@ -86,6 +98,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
     SqlAlchemyStockTransferWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.transaction_bin_lookup import (
+    SqlAlchemyTransactionBinLookup,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
@@ -263,6 +278,30 @@ def get_consume_inventory_handler(
     )
 
 
+def get_receive_purchase_order_line_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ReceivePurchaseOrderLineHandler:
+    """Compose PO-line receive with site authZ + SQLAlchemy receiver + UoW."""
+    return ReceivePurchaseOrderLineHandler(
+        receiver=SqlAlchemyPurchaseOrderLineReceiver(session),
+        locations=SqlAlchemyLocationSiteResolver(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_correct_ledger_entry_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CorrectLedgerEntryHandler:
+    """Compose linked ledger correction with site authZ + SQLAlchemy corrector + UoW."""
+    return CorrectLedgerEntryHandler(
+        corrector=SqlAlchemyLedgerCorrector(session),
+        authorizer=_authorizer(session),
+        txn_bins=SqlAlchemyTransactionBinLookup(session),
+        uow=_http_uow(session),
+    )
+
+
 def get_query_withdrawal_clearance_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> QueryWithdrawalClearanceHandler:
@@ -324,9 +363,10 @@ def get_open_inventory_count_handler(
 def get_upsert_inventory_count_line_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> UpsertInventoryCountLineHandler:
-    """Compose upsert count line with SQLAlchemy writer + UoW."""
+    """Compose upsert count line with site authZ + SQLAlchemy writer + UoW."""
     return UpsertInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
@@ -334,9 +374,10 @@ def get_upsert_inventory_count_line_handler(
 def get_close_inventory_count_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CloseInventoryCountHandler:
-    """Compose close inventory count with SQLAlchemy writer + UoW."""
+    """Compose close inventory count with site authZ + SQLAlchemy writer + UoW."""
     return CloseInventoryCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
@@ -355,9 +396,10 @@ def get_adjust_inventory_count_line_handler(
 def get_upsert_stock_policy_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> UpsertStockPolicyHandler:
-    """Compose stock-policy upsert with SQLAlchemy writer + UoW."""
+    """Compose stock-policy upsert with site authZ + SQLAlchemy writer + UoW."""
     return UpsertStockPolicyHandler(
         writer=SqlAlchemyStockPolicyWriter(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
@@ -413,8 +455,9 @@ def get_dispatch_replenishment_request_handler(
 def get_evaluate_reorder_policies_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> EvaluateReorderPoliciesHandler:
-    """Compose reorder evaluation with SQLAlchemy evaluator + UoW."""
+    """Compose reorder evaluation with site authZ + SQLAlchemy evaluator + UoW."""
     return EvaluateReorderPoliciesHandler(
         evaluator=SqlAlchemyReorderPolicyEvaluator(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )

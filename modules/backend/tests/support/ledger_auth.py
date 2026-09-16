@@ -27,6 +27,36 @@ class PresenceLedgerAuthorizer:
             location=command.location,
         )
 
+    def assert_approval(
+        self,
+        context: AuthContext,
+        command: AuthorizeSiteActionCommand,
+    ) -> UUID:
+        return self.assert_ledger_write(context, command)
+
+    def assert_any_site_ledger_write(self, context: AuthContext) -> None:
+        """No-op for persistence suites (role checks covered elsewhere)."""
+        _ = context
+
+    def assert_user_can_approve(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        command: AuthorizeSiteActionCommand,
+    ) -> UUID:
+        _ = user_id
+        return self.assert_ledger_write(
+            AuthContext(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                email="approver@example.com",
+                role_codes=(),
+                site_role_grants=(),
+            ),
+            command,
+        )
+
 
 def auth_context_for(*, tenant_id: UUID, user_id: UUID | None = None) -> AuthContext:
     """Minimal AuthContext for persistence handlers that now require context."""

@@ -18,6 +18,7 @@ from piggies_vetpharma_track.domain.ledger import (
     assert_signed_quantity_for_movement,
 )
 from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
+from piggies_vetpharma_track.infrastructure.persistence.lot_locks import lock_inventory_lots_fefo
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 
 
@@ -65,6 +66,18 @@ class SqlAlchemyLedgerCorrector:
             movement_type=MOVEMENT_TYPE_ADJUSTMENT,
             quantity=offset_quantity,
         )
+
+        if original.lot_id is not None:
+            locked = lock_inventory_lots_fefo(
+                self._session,
+                tenant_id=tenant_id,
+                lot_ids=[original.lot_id],
+            )
+            if not locked:
+                raise LedgerDomainError(
+                    message="Correction target lot not found",
+                    details={"lot_id": str(original.lot_id)},
+                )
 
         correction_id = uuid.uuid4()
         self._session.add(

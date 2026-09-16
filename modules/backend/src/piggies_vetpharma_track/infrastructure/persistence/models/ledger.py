@@ -196,6 +196,13 @@ class InputTransaction(TimestampMixin, Base):
             postgresql_where=text("source_count_line_id IS NOT NULL"),
         ),
         Index(
+            "uq_input_txn_tenant_id_corrects_transaction_id",
+            "tenant_id",
+            "corrects_transaction_id",
+            unique=True,
+            postgresql_where=text("corrects_transaction_id IS NOT NULL"),
+        ),
+        Index(
             "ix_input_txn_tenant_id_vfd_id",
             "tenant_id",
             "vfd_id",

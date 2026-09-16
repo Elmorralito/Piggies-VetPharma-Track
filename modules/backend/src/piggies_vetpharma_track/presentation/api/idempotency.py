@@ -25,6 +25,7 @@ from piggies_vetpharma_track.domain.platform import (
 from piggies_vetpharma_track.infrastructure.persistence.repositories.idempotency import (
     SqlAlchemyIdempotencyStore,
 )
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
@@ -99,6 +100,7 @@ class IdempotencyGate:
             if not SqlAlchemyIdempotencyStore.is_key_conflict(exc):
                 raise
             self._session.rollback()
+            set_tenant_rls_context(self._session, self._tenant_id)
             winner = self._store.find(tenant_id=self._tenant_id, idempotency_key=self._key)
             if winner is None:
                 raise

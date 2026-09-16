@@ -49,6 +49,14 @@ class OutboxEvent(TimestampMixin, Base):
         CheckConstraint("attempt_count >= 0", name="outbox_event_attempt_count_nonneg"),
         UniqueConstraint("tenant_id", "id", name="uq_outbox_event_tenant_id"),
         Index("ix_outbox_event_tenant_id_publish_status", "tenant_id", "publish_status"),
+        Index(
+            "ix_outbox_event_pending_claim",
+            "tenant_id",
+            "created_at",
+            "id",
+            postgresql_where=text("publish_status = 'pending'"),
+            sqlite_where=text("publish_status = 'pending'"),
+        ),
         Index("ix_outbox_event_tenant_id_aggregate", "tenant_id", "aggregate_type", "aggregate_id"),
     )
 

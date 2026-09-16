@@ -206,8 +206,8 @@ def _handlers(
     authorizer = PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session))
     return (
         OpenInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
-        UpsertInventoryCountLineHandler(writer=writer, uow=uow),
-        CloseInventoryCountHandler(writer=writer, uow=uow),
+        UpsertInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
+        CloseInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
         AdjustInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
         factory,
     )
@@ -238,7 +238,7 @@ def test_open_upsert_close_snapshots_expected_and_derives_variance(db_engine: En
     assert opened.lines == ()
 
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -251,7 +251,7 @@ def test_open_upsert_close_snapshots_expected_and_derives_variance(db_engine: En
     assert with_line.lines[0].variance is None
 
     closed = close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -297,7 +297,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
         ),
     )
     upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -306,7 +306,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -315,7 +315,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
 
     with pytest.raises(CountStateConflictError):
         close_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=CloseInventoryCountCommand(
                 count_id=opened.count_id,
                 closed_at=datetime(2026, 9, 11, 12, 0, tzinfo=UTC),
@@ -324,7 +324,7 @@ def test_second_close_and_line_edit_after_close_conflict(db_engine: Engine) -> N
 
     with pytest.raises(CountStateConflictError):
         upsert_h.handle(
-            tenant_id=tenant_id,
+            context=auth_context_for(tenant_id=tenant_id),
             command=UpsertInventoryCountLineCommand(
                 count_id=opened.count_id,
                 item_id=item_id,
@@ -359,7 +359,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -368,7 +368,7 @@ def test_zero_variance_adjustment_writes_no_ledger_row(db_engine: Engine) -> Non
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -427,7 +427,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -436,7 +436,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
@@ -462,7 +462,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
         text(
             """
             SELECT movement_type, quantity, reason_code, approved_by_user_id,
-                   actor_user_id, source_count_line_id, corrects_transaction_id
+                   actor_user_id, source_count_line_id, corrects_transaction_id, lot_id
             FROM input_transaction
             WHERE tenant_id = :tenant_id AND id = :id
             """
@@ -476,6 +476,7 @@ def test_adjustment_persists_audit_fields_and_is_idempotent_per_line(db_engine: 
     assert row.actor_user_id == actor_id
     assert row.source_count_line_id == with_line.lines[0].line_id
     assert row.corrects_transaction_id == seed_txn
+    assert row.lot_id is not None
 
     with pytest.raises(CountLineAlreadyAdjustedError):
         adjust_h.handle(
@@ -513,7 +514,7 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
         ),
     )
     with_line = upsert_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=UpsertInventoryCountLineCommand(
             count_id=opened.count_id,
             item_id=item_id,
@@ -522,7 +523,7 @@ def test_closed_count_and_expected_qty_are_structurally_immutable(db_engine: Eng
         ),
     )
     close_h.handle(
-        tenant_id=tenant_id,
+        context=auth_context_for(tenant_id=tenant_id),
         command=CloseInventoryCountCommand(
             count_id=opened.count_id,
             closed_at=datetime(2026, 9, 11, 11, 0, tzinfo=UTC),
