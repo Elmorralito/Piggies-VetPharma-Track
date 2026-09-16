@@ -31,7 +31,10 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     TokenExpiredError,
 )
-from piggies_vetpharma_track.domain.ledger.errors import LedgerDomainError
+from piggies_vetpharma_track.domain.ledger.errors import (
+    LedgerAlreadyCorrectedError,
+    LedgerDomainError,
+)
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError, LotDomainError
 from piggies_vetpharma_track.domain.platform import (
     IdempotencyKeyConflictError,
@@ -276,6 +279,20 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=422,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(LedgerAlreadyCorrectedError)
+    async def handle_ledger_already_corrected(
+        _request: Request,
+        exc: LedgerAlreadyCorrectedError,
+    ) -> JSONResponse:
+        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

@@ -31,6 +31,7 @@ from piggies_vetpharma_track.application.use_cases.scan_lots_nearing_expiry impo
     ScanLotsNearingExpiryHandler,
 )
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
+from piggies_vetpharma_track.domain.ledger import LedgerAlreadyCorrectedError
 from piggies_vetpharma_track.domain.lots import InsufficientStockError
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
@@ -501,6 +502,45 @@ def test_linked_correction_reverses_stock(db_engine: Engine) -> None:
         assert row.movement_type == "adjustment"
         assert row.quantity == Decimal("-10")
         assert row.corrects_transaction_id == original_id
+    finally:
+        session.close()
+
+
+def test_second_full_reverse_is_domain_conflict(db_engine: Engine) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    _insert_lot_with_balance(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        lot_code="L1",
+        quantity=Decimal("10"),
+        received_at=datetime(2026, 1, 1, tzinfo=UTC),
+        expiry_date=date(2026, 6, 1),
+    )
+    with db_engine.connect() as conn:
+        original_id = conn.execute(
+            text("SELECT id FROM input_transaction WHERE tenant_id = :tenant_id AND movement_type = 'transfer_in'"),
+            {"tenant_id": tenant_id},
+        ).scalar_one()
+
+    SessionLocal = sessionmaker(bind=db_engine)
+    session: Session = SessionLocal()
+    handler = CorrectLedgerEntryHandler(
+        corrector=SqlAlchemyLedgerCorrector(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+    command = CorrectLedgerEntryCommand(
+        original_transaction_id=original_id,
+        occurred_at=datetime(2026, 9, 11, tzinfo=UTC),
+    )
+    try:
+        handler.handle(tenant_id=tenant_id, command=command)
+        with pytest.raises(LedgerAlreadyCorrectedError) as raised:
+            handler.handle(tenant_id=tenant_id, command=command)
+        assert raised.value.error_code == "LEDGER_ALREADY_CORRECTED"
     finally:
         session.close()
 
