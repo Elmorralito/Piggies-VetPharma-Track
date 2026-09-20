@@ -28,17 +28,64 @@ from piggies_vetpharma_track.application.use_cases.consume_inventory import Cons
 from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
     CorrectLedgerEntryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.create_inventory_item import (
+    CreateInventoryItemHandler,
+)
+from piggies_vetpharma_track.application.use_cases.deactivate_inventory_item import (
+    DeactivateInventoryItemHandler,
+)
 from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
     DispatchReplenishmentRequestHandler,
 )
 from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies import (
     EvaluateReorderPoliciesHandler,
 )
+from piggies_vetpharma_track.application.use_cases.get_inventory_item import GetInventoryItemHandler
 from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer import (
     InitiateStockTransferHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
+from piggies_vetpharma_track.application.use_cases.list_collection_reads import (
+    GetCountHandler,
+    GetReplenishmentRequestHandler,
+    GetTransferHandler,
+    ListCountsHandler,
+    ListReplenishmentRequestsHandler,
+    ListStockPoliciesHandler,
+    ListTransfersHandler,
+)
 from piggies_vetpharma_track.application.use_cases.list_inventory_items import ListInventoryItemsHandler
+from piggies_vetpharma_track.application.use_cases.manage_compliance import (
+    CreateAnimalGroupHandler,
+    IssueVfdHandler,
+    ListAnimalGroupsHandler,
+    ListVfdsHandler,
+    RevokeVfdHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_feed_mill import (
+    CreateFeedBatchHandler,
+    CreateRationHandler,
+    GetRationHandler,
+    ListFeedBatchesHandler,
+    ListRationsHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_locations import (
+    CreateBarnHandler,
+    CreateBinHandler,
+    CreatePenHandler,
+    CreateSiteHandler,
+    DeactivateLocationHandler,
+    GetLocationTreeHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_procurement import (
+    CancelPurchaseOrderLineHandler,
+    ConfirmPurchaseOrderHandler,
+    CreatePurchaseOrderHandler,
+    CreateSupplierHandler,
+    GetPurchaseOrderHandler,
+    ListPurchaseOrdersHandler,
+    ListSuppliersHandler,
+)
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
@@ -66,6 +113,12 @@ from piggies_vetpharma_track.infrastructure.observability.metrics import get_pla
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogQuery,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.compliance import (
+    SqlAlchemyComplianceRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
+    SqlAlchemyFeedMillRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
@@ -77,6 +130,13 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corr
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_tree import (
+    SqlAlchemyLocationTreeQuery,
+    SqlAlchemyLocationWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement import (
+    SqlAlchemyProcurementRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
@@ -265,6 +325,67 @@ def get_list_inventory_items_handler(
 ) -> ListInventoryItemsHandler:
     """Compose cursor-paginated catalog listing."""
     return ListInventoryItemsHandler(catalog=SqlAlchemyCatalogQuery(session))
+
+
+def get_location_tree_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetLocationTreeHandler:
+    """Compose nested location tree listing."""
+    return GetLocationTreeHandler(query=SqlAlchemyLocationTreeQuery(session))
+
+
+def get_create_site_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateSiteHandler:
+    """Compose site creation (authenticated bootstrap; flush-only UoW)."""
+    return CreateSiteHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_create_barn_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateBarnHandler:
+    """Compose barn creation with site authZ + flush-only UoW."""
+    return CreateBarnHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_create_pen_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreatePenHandler:
+    """Compose pen creation with site authZ + flush-only UoW."""
+    return CreatePenHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_create_bin_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateBinHandler:
+    """Compose bin creation with site authZ + flush-only UoW."""
+    return CreateBinHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_deactivate_location_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeactivateLocationHandler:
+    """Compose location soft-deactivate with site authZ + flush-only UoW."""
+    return DeactivateLocationHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
 
 
 def get_consume_inventory_handler(
@@ -461,3 +582,236 @@ def get_evaluate_reorder_policies_handler(
         authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
+
+
+def get_get_inventory_item_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetInventoryItemHandler:
+    """Compose single-item catalog get."""
+    return GetInventoryItemHandler(catalog=SqlAlchemyCatalogQuery(session))
+
+
+def get_create_inventory_item_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateInventoryItemHandler:
+    """Compose catalog create with any-site ledger write + flush-only UoW."""
+    return CreateInventoryItemHandler(
+        writer=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_deactivate_inventory_item_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeactivateInventoryItemHandler:
+    """Compose catalog soft-deactivate with any-site ledger write + flush-only UoW."""
+    return DeactivateInventoryItemHandler(
+        writer=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_suppliers_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListSuppliersHandler:
+    """Compose paginated supplier listing."""
+    return ListSuppliersHandler(repo=SqlAlchemyProcurementRepository(session))
+
+
+def get_create_supplier_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateSupplierHandler:
+    """Compose supplier create with any-site ledger write + flush-only UoW."""
+    return CreateSupplierHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_purchase_orders_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListPurchaseOrdersHandler:
+    """Compose paginated purchase-order listing."""
+    return ListPurchaseOrdersHandler(repo=SqlAlchemyProcurementRepository(session))
+
+
+def get_get_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetPurchaseOrderHandler:
+    """Compose purchase-order detail get."""
+    return GetPurchaseOrderHandler(repo=SqlAlchemyProcurementRepository(session))
+
+
+def get_create_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreatePurchaseOrderHandler:
+    """Compose purchase-order create with site authZ + flush-only UoW."""
+    return CreatePurchaseOrderHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_confirm_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ConfirmPurchaseOrderHandler:
+    """Compose purchase-order confirm with site authZ + flush-only UoW."""
+    return ConfirmPurchaseOrderHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_cancel_purchase_order_line_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CancelPurchaseOrderLineHandler:
+    """Compose PO-line cancel with site authZ + flush-only UoW."""
+    return CancelPurchaseOrderLineHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_animal_groups_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListAnimalGroupsHandler:
+    """Compose animal-group listing by site."""
+    return ListAnimalGroupsHandler(repo=SqlAlchemyComplianceRepository(session))
+
+
+def get_create_animal_group_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateAnimalGroupHandler:
+    """Compose animal-group create with VFD-manage authZ + flush-only UoW."""
+    return CreateAnimalGroupHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_vfds_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListVfdsHandler:
+    """Compose VFD listing by animal group or site."""
+    return ListVfdsHandler(repo=SqlAlchemyComplianceRepository(session))
+
+
+def get_issue_vfd_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> IssueVfdHandler:
+    """Compose VFD issue with VFD-manage authZ + flush-only UoW."""
+    return IssueVfdHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_revoke_vfd_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> RevokeVfdHandler:
+    """Compose VFD revoke with VFD-manage authZ + flush-only UoW."""
+    return RevokeVfdHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_rations_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListRationsHandler:
+    """Compose paginated ration listing."""
+    return ListRationsHandler(repo=SqlAlchemyFeedMillRepository(session))
+
+
+def get_get_ration_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetRationHandler:
+    """Compose ration detail get."""
+    return GetRationHandler(repo=SqlAlchemyFeedMillRepository(session))
+
+
+def get_create_ration_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateRationHandler:
+    """Compose ration create with any-site ledger write + flush-only UoW."""
+    return CreateRationHandler(
+        repo=SqlAlchemyFeedMillRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_feed_batches_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListFeedBatchesHandler:
+    """Compose paginated feed-batch listing."""
+    return ListFeedBatchesHandler(repo=SqlAlchemyFeedMillRepository(session))
+
+
+def get_create_feed_batch_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateFeedBatchHandler:
+    """Compose feed-batch create with any-site ledger write + flush-only UoW."""
+    return CreateFeedBatchHandler(
+        repo=SqlAlchemyFeedMillRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_transfers_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListTransfersHandler:
+    """Compose paginated transfer listing."""
+    return ListTransfersHandler(writer=SqlAlchemyStockTransferWriter(session))
+
+
+def get_get_transfer_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetTransferHandler:
+    """Compose single transfer get."""
+    return GetTransferHandler(writer=SqlAlchemyStockTransferWriter(session))
+
+
+def get_list_counts_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListCountsHandler:
+    """Compose paginated inventory-count listing."""
+    return ListCountsHandler(writer=SqlAlchemyInventoryCountWriter(session))
+
+
+def get_get_count_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetCountHandler:
+    """Compose single inventory-count get."""
+    return GetCountHandler(writer=SqlAlchemyInventoryCountWriter(session))
+
+
+def get_list_replenishment_requests_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListReplenishmentRequestsHandler:
+    """Compose paginated replenishment-request listing."""
+    return ListReplenishmentRequestsHandler(writer=SqlAlchemyReplenishmentRequestWriter(session))
+
+
+def get_get_replenishment_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetReplenishmentRequestHandler:
+    """Compose single replenishment-request get."""
+    return GetReplenishmentRequestHandler(writer=SqlAlchemyReplenishmentRequestWriter(session))
+
+
+def get_list_stock_policies_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListStockPoliciesHandler:
+    """Compose stock-policy listing."""
+    return ListStockPoliciesHandler(writer=SqlAlchemyStockPolicyWriter(session))

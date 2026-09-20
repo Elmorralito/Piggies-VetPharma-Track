@@ -8,6 +8,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+
 
 @dataclass(frozen=True, slots=True)
 class TransferQuantity:
@@ -92,6 +94,15 @@ class StockTransferWriter(Protocol):
         tenant_id: UUID,
         transfer_id: UUID,
     ) -> StockTransferSnapshot: ...
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[StockTransferSnapshot]:
+        """Return one page of transfers ordered by (initiated_at, id)."""
 
     def initiate(
         self,

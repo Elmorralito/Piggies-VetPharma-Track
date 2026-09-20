@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.stock_transfer import (
     CancelStockTransferRequest,
     CompleteStockTransferRequest,
@@ -26,6 +28,12 @@ from piggies_vetpharma_track.domain.ledger import (
     assert_signed_quantity_for_movement,
 )
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError
+from piggies_vetpharma_track.domain.platform.cursor import (
+    CursorDecodeError,
+    decode_cursor,
+    encode_cursor,
+)
+from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.transfers import (
     STATUS_CANCELLED,
     STATUS_COMPLETED,
@@ -92,6 +100,51 @@ class SqlAlchemyStockTransferWriter:
         if row is None:
             raise TransferNotFoundError(details={"transfer_id": str(transfer_id)})
         return _snapshot(row)
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[StockTransferSnapshot]:
+        limit = page.clamped_limit()
+        statement = select(StockTransfer).where(StockTransfer.tenant_id == tenant_id)
+        if status is not None:
+            statement = statement.where(StockTransfer.status == status)
+        if page.cursor is not None:
+            try:
+                parts = decode_cursor(page.cursor)
+                cursor_at = datetime.fromisoformat(parts["initiated_at"])
+                cursor_id = UUID(parts["id"])
+            except (CursorDecodeError, KeyError, ValueError) as exc:
+                raise InvalidCursorError("invalid list cursor") from exc
+            statement = statement.where(
+                or_(
+                    StockTransfer.initiated_at > cursor_at,
+                    and_(
+                        StockTransfer.initiated_at == cursor_at,
+                        StockTransfer.id > cursor_id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            StockTransfer.initiated_at.asc(),
+            StockTransfer.id.asc(),
+        ).limit(limit + 1)
+        rows = list(self._session.execute(statement).scalars().all())
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        next_cursor = None
+        if has_more and page_rows:
+            last = page_rows[-1]
+            next_cursor = encode_cursor(
+                {
+                    "initiated_at": last.initiated_at.isoformat(),
+                    "id": str(last.id),
+                }
+            )
+        return PageResult(items=tuple(_snapshot(row) for row in page_rows), next_cursor=next_cursor)
 
     def initiate(
         self,

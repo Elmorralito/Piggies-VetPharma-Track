@@ -67,6 +67,61 @@
         "title": "AdjustInventoryCountLineResponse",
         "type": "object"
       },
+      "AnimalGroupListResponse": {
+        "additionalProperties": false,
+        "description": "class AnimalGroupListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AnimalGroupResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AnimalGroupListResponse",
+        "type": "object"
+      },
+      "AnimalGroupResponse": {
+        "additionalProperties": false,
+        "description": "class AnimalGroupResponse.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "site_id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "AnimalGroupResponse",
+        "type": "object"
+      },
       "AssignSiteRoleGrantRequest": {
         "description": "Admin assignment of a role at a farm/site.",
         "properties": {
@@ -136,6 +191,44 @@
           "site_role_grants"
         ],
         "title": "AuthContextResponse",
+        "type": "object"
+      },
+      "BarnResponse": {
+        "additionalProperties": false,
+        "description": "Barn node with optional nested pens.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pens": {
+            "items": {
+              "$ref": "#/components/schemas/PenResponse"
+            },
+            "title": "Pens",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "BarnResponse",
         "type": "object"
       },
       "BinContentLineResponse": {
@@ -241,6 +334,78 @@
         "title": "BinContentsResponse",
         "type": "object"
       },
+      "BinResponse": {
+        "additionalProperties": false,
+        "description": "Bin node in tree / write responses.",
+        "properties": {
+          "capacity_quantity": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Quantity"
+          },
+          "capacity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Uom"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "capacity_quantity",
+          "capacity_uom",
+          "is_active"
+        ],
+        "title": "BinResponse",
+        "type": "object"
+      },
+      "CancelPurchaseOrderLineRequestBody": {
+        "additionalProperties": false,
+        "description": "class CancelPurchaseOrderLineRequestBody.",
+        "properties": {
+          "cancelled_at": {
+            "format": "date-time",
+            "title": "Cancelled At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cancelled_at"
+        ],
+        "title": "CancelPurchaseOrderLineRequestBody",
+        "type": "object"
+      },
       "CancelStockTransferRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/transfers/{id}/cancel body.",
@@ -287,6 +452,22 @@
           "completed_at"
         ],
         "title": "CompleteStockTransferRequestBody",
+        "type": "object"
+      },
+      "ConfirmPurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "description": "class ConfirmPurchaseOrderRequestBody.",
+        "properties": {
+          "confirmed_at": {
+            "format": "date-time",
+            "title": "Confirmed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmed_at"
+        ],
+        "title": "ConfirmPurchaseOrderRequestBody",
         "type": "object"
       },
       "ConsumeInventoryLegResponse": {
@@ -549,6 +730,477 @@
         "title": "CountLineResponse",
         "type": "object"
       },
+      "CreateAnimalGroupRequestBody": {
+        "additionalProperties": false,
+        "description": "class CreateAnimalGroupRequestBody.",
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "code",
+          "name"
+        ],
+        "title": "CreateAnimalGroupRequestBody",
+        "type": "object"
+      },
+      "CreateBarnRequest": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/locations/barns body.",
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "code",
+          "name"
+        ],
+        "title": "CreateBarnRequest",
+        "type": "object"
+      },
+      "CreateBinRequest": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/locations/bins body.",
+        "properties": {
+          "capacity_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Quantity"
+          },
+          "capacity_uom": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Uom"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "pen_id": {
+            "format": "uuid",
+            "title": "Pen Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pen_id",
+          "code",
+          "name"
+        ],
+        "title": "CreateBinRequest",
+        "type": "object"
+      },
+      "CreateFeedBatchRequestBody": {
+        "additionalProperties": false,
+        "description": "class CreateFeedBatchRequestBody.",
+        "properties": {
+          "lot_code": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Lot Code",
+            "type": "string"
+          },
+          "produced_at": {
+            "format": "date-time",
+            "title": "Produced At",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "ration_id": {
+            "format": "uuid",
+            "title": "Ration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ration_id",
+          "lot_code",
+          "quantity",
+          "quantity_uom",
+          "produced_at"
+        ],
+        "title": "CreateFeedBatchRequestBody",
+        "type": "object"
+      },
+      "CreateInventoryItemRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/items body.",
+        "properties": {
+          "base_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "item_class": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Class",
+            "type": "string"
+          },
+          "medical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MedicalProductAttributesBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "item_class",
+          "base_uom"
+        ],
+        "title": "CreateInventoryItemRequestBody",
+        "type": "object"
+      },
+      "CreatePenRequest": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/locations/pens body.",
+        "properties": {
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "barn_id",
+          "code",
+          "name"
+        ],
+        "title": "CreatePenRequest",
+        "type": "object"
+      },
+      "CreatePurchaseOrderLineBody": {
+        "additionalProperties": false,
+        "description": "class CreatePurchaseOrderLineBody.",
+        "properties": {
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_number": {
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "qty_ordered": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Qty Ordered"
+          },
+          "qty_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Qty Uom",
+            "type": "string"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "item_id",
+          "line_number",
+          "qty_ordered",
+          "qty_uom",
+          "unit_cost",
+          "currency"
+        ],
+        "title": "CreatePurchaseOrderLineBody",
+        "type": "object"
+      },
+      "CreatePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "description": "class CreatePurchaseOrderRequestBody.",
+        "properties": {
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CreatePurchaseOrderLineBody"
+            },
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "po_number": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Po Number",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id",
+          "destination_site_id",
+          "po_number",
+          "lines"
+        ],
+        "title": "CreatePurchaseOrderRequestBody",
+        "type": "object"
+      },
+      "CreateRationLineBody": {
+        "additionalProperties": false,
+        "description": "class CreateRationLineBody.",
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "pct_inclusion": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Pct Inclusion"
+          }
+        },
+        "required": [
+          "item_id",
+          "pct_inclusion"
+        ],
+        "title": "CreateRationLineBody",
+        "type": "object"
+      },
+      "CreateRationRequestBody": {
+        "additionalProperties": false,
+        "description": "class CreateRationRequestBody.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CreateRationLineBody"
+            },
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "target_stage": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Target Stage",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "target_stage",
+          "lines"
+        ],
+        "title": "CreateRationRequestBody",
+        "type": "object"
+      },
+      "CreateSiteRequest": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/locations/sites body.",
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "default": "UTC",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateSiteRequest",
+        "type": "object"
+      },
+      "CreateSupplierRequestBody": {
+        "additionalProperties": false,
+        "description": "class CreateSupplierRequestBody.",
+        "properties": {
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateSupplierRequestBody",
+        "type": "object"
+      },
       "DecideReplenishmentRequestBody": {
         "additionalProperties": false,
         "description": "Approve or reject body carrying the optimistic-lock version.",
@@ -724,6 +1376,86 @@
         "title": "EvaluateReorderPoliciesResponse",
         "type": "object"
       },
+      "FeedBatchListResponse": {
+        "additionalProperties": false,
+        "description": "class FeedBatchListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedBatchResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "FeedBatchListResponse",
+        "type": "object"
+      },
+      "FeedBatchResponse": {
+        "additionalProperties": false,
+        "description": "class FeedBatchResponse.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lot_code": {
+            "title": "Lot Code",
+            "type": "string"
+          },
+          "produced_at": {
+            "format": "date-time",
+            "title": "Produced At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "ration_id": {
+            "format": "uuid",
+            "title": "Ration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ration_id",
+          "lot_code",
+          "quantity",
+          "quantity_uom",
+          "produced_at"
+        ],
+        "title": "FeedBatchResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -797,6 +1529,41 @@
         "title": "InitiateStockTransferRequestBody",
         "type": "object"
       },
+      "InventoryCountListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryCountResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "InventoryCountListResponse",
+        "type": "object"
+      },
       "InventoryCountResponse": {
         "additionalProperties": false,
         "description": "Count snapshot returned by open/upsert/close.",
@@ -849,6 +1616,60 @@
           "lines"
         ],
         "title": "InventoryCountResponse",
+        "type": "object"
+      },
+      "InventoryItemDetailResponse": {
+        "properties": {
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "is_feed_ingredient": {
+            "default": false,
+            "title": "Is Feed Ingredient",
+            "type": "boolean"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "medical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MedicalProductAttributesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "item_class",
+          "base_uom",
+          "is_active"
+        ],
+        "title": "InventoryItemDetailResponse",
         "type": "object"
       },
       "InventoryItemListResponse": {
@@ -924,6 +1745,68 @@
         "title": "InventoryItemResponse",
         "type": "object"
       },
+      "IssueVfdRequestBody": {
+        "additionalProperties": false,
+        "description": "class IssueVfdRequestBody.",
+        "properties": {
+          "animal_group_id": {
+            "format": "uuid",
+            "title": "Animal Group Id",
+            "type": "string"
+          },
+          "authorization_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Authorization Code",
+            "type": "string"
+          },
+          "dose_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Dose Limit"
+          },
+          "dose_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Dose Uom",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "format": "date-time",
+            "title": "Valid To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_code",
+          "item_id",
+          "animal_group_id",
+          "dose_limit",
+          "dose_uom",
+          "valid_from",
+          "valid_to"
+        ],
+        "title": "IssueVfdRequestBody",
+        "type": "object"
+      },
       "LocationScopeRequest": {
         "description": "Exactly one location identifier; deeper nodes resolve to their site.",
         "properties": {
@@ -979,6 +1862,24 @@
         "title": "LocationScopeRequest",
         "type": "object"
       },
+      "LocationTreeResponse": {
+        "additionalProperties": false,
+        "description": "GET /api/v1/locations/tree response.",
+        "properties": {
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteResponse"
+            },
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "title": "LocationTreeResponse",
+        "type": "object"
+      },
       "LoginRequest": {
         "description": "Owned credential login \u2014 tenant slug scopes the email uniqueness domain.",
         "properties": {
@@ -1010,6 +1911,80 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MedicalProductAttributesBody": {
+        "additionalProperties": false,
+        "description": "Medical subtype fields for create.",
+        "properties": {
+          "controlled_schedule": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controlled Schedule"
+          },
+          "requires_vfd": {
+            "title": "Requires Vfd",
+            "type": "boolean"
+          },
+          "storage_condition": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Storage Condition",
+            "type": "string"
+          },
+          "withdrawal_days": {
+            "minimum": 0.0,
+            "title": "Withdrawal Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requires_vfd",
+          "withdrawal_days",
+          "storage_condition"
+        ],
+        "title": "MedicalProductAttributesBody",
+        "type": "object"
+      },
+      "MedicalProductAttributesResponse": {
+        "properties": {
+          "controlled_schedule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Controlled Schedule"
+          },
+          "requires_vfd": {
+            "title": "Requires Vfd",
+            "type": "boolean"
+          },
+          "storage_condition": {
+            "title": "Storage Condition",
+            "type": "string"
+          },
+          "withdrawal_days": {
+            "title": "Withdrawal Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requires_vfd",
+          "withdrawal_days",
+          "storage_condition"
+        ],
+        "title": "MedicalProductAttributesResponse",
+        "type": "object"
+      },
       "OpenInventoryCountRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/counts body.",
@@ -1030,6 +2005,397 @@
           "opened_at"
         ],
         "title": "OpenInventoryCountRequestBody",
+        "type": "object"
+      },
+      "PenResponse": {
+        "additionalProperties": false,
+        "description": "Pen node with optional nested bins.",
+        "properties": {
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/BinResponse"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "PenResponse",
+        "type": "object"
+      },
+      "PurchaseOrderDetailResponse": {
+        "additionalProperties": false,
+        "description": "class PurchaseOrderDetailResponse.",
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "po_number": {
+            "title": "Po Number",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "supplier_id",
+          "destination_site_id",
+          "po_number",
+          "confirmed_at",
+          "status",
+          "lines"
+        ],
+        "title": "PurchaseOrderDetailResponse",
+        "type": "object"
+      },
+      "PurchaseOrderLineResponse": {
+        "additionalProperties": false,
+        "description": "class PurchaseOrderLineResponse.",
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "line_status": {
+            "title": "Line Status",
+            "type": "string"
+          },
+          "qty_ordered": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Qty Ordered",
+            "type": "string"
+          },
+          "qty_received": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Qty Received",
+            "type": "string"
+          },
+          "qty_uom": {
+            "title": "Qty Uom",
+            "type": "string"
+          },
+          "unit_cost": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Unit Cost",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "line_number",
+          "item_id",
+          "qty_ordered",
+          "qty_uom",
+          "unit_cost",
+          "currency",
+          "qty_received",
+          "line_status",
+          "cancelled_at"
+        ],
+        "title": "PurchaseOrderLineResponse",
+        "type": "object"
+      },
+      "PurchaseOrderListResponse": {
+        "additionalProperties": false,
+        "description": "class PurchaseOrderListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderSummaryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "PurchaseOrderListResponse",
+        "type": "object"
+      },
+      "PurchaseOrderSummaryResponse": {
+        "additionalProperties": false,
+        "description": "class PurchaseOrderSummaryResponse.",
+        "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "po_number": {
+            "title": "Po Number",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "supplier_id",
+          "destination_site_id",
+          "po_number",
+          "confirmed_at",
+          "status"
+        ],
+        "title": "PurchaseOrderSummaryResponse",
+        "type": "object"
+      },
+      "RationDetailResponse": {
+        "additionalProperties": false,
+        "description": "class RationDetailResponse.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RationLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target_stage": {
+            "title": "Target Stage",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "target_stage",
+          "lines"
+        ],
+        "title": "RationDetailResponse",
+        "type": "object"
+      },
+      "RationLineResponse": {
+        "additionalProperties": false,
+        "description": "class RationLineResponse.",
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "pct_inclusion": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Pct Inclusion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "item_id",
+          "pct_inclusion"
+        ],
+        "title": "RationLineResponse",
+        "type": "object"
+      },
+      "RationListResponse": {
+        "additionalProperties": false,
+        "description": "class RationListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RationSummaryResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "RationListResponse",
+        "type": "object"
+      },
+      "RationSummaryResponse": {
+        "additionalProperties": false,
+        "description": "class RationSummaryResponse.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target_stage": {
+            "title": "Target Stage",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "target_stage"
+        ],
+        "title": "RationSummaryResponse",
         "type": "object"
       },
       "ReceivePurchaseOrderLineRequestBody": {
@@ -1149,6 +2515,41 @@
         "title": "ReceivePurchaseOrderLineResponse",
         "type": "object"
       },
+      "ReplenishmentRequestListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReplenishmentRequestResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "ReplenishmentRequestListResponse",
+        "type": "object"
+      },
       "ReplenishmentRequestResponse": {
         "additionalProperties": false,
         "description": "Replenishment request snapshot returned after a write.",
@@ -1256,6 +2657,22 @@
         "title": "ReplenishmentRequestResponse",
         "type": "object"
       },
+      "RevokeVfdRequestBody": {
+        "additionalProperties": false,
+        "description": "class RevokeVfdRequestBody.",
+        "properties": {
+          "revoked_at": {
+            "format": "date-time",
+            "title": "Revoked At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revoked_at"
+        ],
+        "title": "RevokeVfdRequestBody",
+        "type": "object"
+      },
       "SiteAuthorizationResponse": {
         "description": "Resolved site after a successful authorization gate.",
         "properties": {
@@ -1269,6 +2686,49 @@
           "site_id"
         ],
         "title": "SiteAuthorizationResponse",
+        "type": "object"
+      },
+      "SiteResponse": {
+        "additionalProperties": false,
+        "description": "Site node with optional nested barns.",
+        "properties": {
+          "barns": {
+            "items": {
+              "$ref": "#/components/schemas/BarnResponse"
+            },
+            "title": "Barns",
+            "type": "array"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "timezone",
+          "is_active"
+        ],
+        "title": "SiteResponse",
         "type": "object"
       },
       "SiteRoleGrantResponse": {
@@ -1358,6 +2818,23 @@
         "title": "StockOnHandResponse",
         "type": "object"
       },
+      "StockPolicyListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockPolicyResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "StockPolicyListResponse",
+        "type": "object"
+      },
       "StockPolicyResponse": {
         "additionalProperties": false,
         "description": "Policy inputs plus the derived reorder point (never stored).",
@@ -1418,6 +2895,41 @@
           "reorder_point"
         ],
         "title": "StockPolicyResponse",
+        "type": "object"
+      },
+      "StockTransferListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StockTransferResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "StockTransferListResponse",
         "type": "object"
       },
       "StockTransferResponse": {
@@ -1532,6 +3044,73 @@
           "cancelled_at"
         ],
         "title": "StockTransferResponse",
+        "type": "object"
+      },
+      "SupplierListResponse": {
+        "additionalProperties": false,
+        "description": "class SupplierListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "SupplierListResponse",
+        "type": "object"
+      },
+      "SupplierResponse": {
+        "additionalProperties": false,
+        "description": "class SupplierResponse.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "SupplierResponse",
         "type": "object"
       },
       "TokenResponse": {
@@ -1883,6 +3462,111 @@
         "title": "VfdEvidenceResponse",
         "type": "object"
       },
+      "VfdListResponse": {
+        "additionalProperties": false,
+        "description": "class VfdListResponse.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VfdResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "VfdListResponse",
+        "type": "object"
+      },
+      "VfdResponse": {
+        "additionalProperties": false,
+        "description": "class VfdResponse.",
+        "properties": {
+          "animal_group_id": {
+            "format": "uuid",
+            "title": "Animal Group Id",
+            "type": "string"
+          },
+          "authorization_code": {
+            "title": "Authorization Code",
+            "type": "string"
+          },
+          "dose_limit": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Dose Limit",
+            "type": "string"
+          },
+          "dose_uom": {
+            "title": "Dose Uom",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issued_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued By User Id"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "valid_from": {
+            "format": "date-time",
+            "title": "Valid From",
+            "type": "string"
+          },
+          "valid_to": {
+            "format": "date-time",
+            "title": "Valid To",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "authorization_code",
+          "version",
+          "item_id",
+          "animal_group_id",
+          "dose_limit",
+          "dose_uom",
+          "valid_from",
+          "valid_to",
+          "revoked_at",
+          "issued_by_user_id"
+        ],
+        "title": "VfdResponse",
+        "type": "object"
+      },
       "WithdrawalClearanceResponse": {
         "description": "Live withdrawal clearance for an animal group and product (FR-8.3).",
         "properties": {
@@ -2171,6 +3855,98 @@
         ]
       }
     },
+    "/api/v1/compliance/animal-groups": {
+      "get": {
+        "operationId": "list_animal_groups_api_v1_compliance_animal_groups_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimalGroupListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Animal Groups",
+        "tags": [
+          "compliance"
+        ]
+      },
+      "post": {
+        "operationId": "create_animal_group_api_v1_compliance_animal_groups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAnimalGroupRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimalGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Animal Group",
+        "tags": [
+          "compliance"
+        ]
+      }
+    },
     "/api/v1/compliance/animal-groups/{animal_group_id}/withdrawal-clearance": {
       "get": {
         "description": "Compute live withdrawal clearance from treatment (consumption) facts.\n\nNever cached (NFR-6.2): clearance must reflect the latest ledger treatments.",
@@ -2247,6 +4023,122 @@
         ]
       }
     },
+    "/api/v1/compliance/vfds": {
+      "get": {
+        "operationId": "list_vfds_api_v1_compliance_vfds_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "animal_group_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Animal Group Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VfdListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Vfds",
+        "tags": [
+          "compliance"
+        ]
+      },
+      "post": {
+        "operationId": "issue_vfd_api_v1_compliance_vfds_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueVfdRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VfdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Issue Vfd",
+        "tags": [
+          "compliance"
+        ]
+      }
+    },
     "/api/v1/compliance/vfds/{vfd_id}/evidence": {
       "get": {
         "description": "Reconstruct historical VFD authorization evidence from stored facts.",
@@ -2313,7 +4205,145 @@
         ]
       }
     },
+    "/api/v1/compliance/vfds/{vfd_id}/revoke": {
+      "post": {
+        "operationId": "revoke_vfd_api_v1_compliance_vfds__vfd_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vfd_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vfd Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeVfdRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VfdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Vfd",
+        "tags": [
+          "compliance"
+        ]
+      }
+    },
     "/api/v1/counts": {
+      "get": {
+        "operationId": "list_counts_api_v1_counts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryCountListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Counts",
+        "tags": [
+          "counts"
+        ]
+      },
       "post": {
         "description": "Open a physical count at a bin (no expected_qty yet).",
         "operationId": "open_inventory_count_api_v1_counts_post",
@@ -2355,6 +4385,54 @@
           }
         ],
         "summary": "Open Inventory Count",
+        "tags": [
+          "counts"
+        ]
+      }
+    },
+    "/api/v1/counts/{count_id}": {
+      "get": {
+        "operationId": "get_count_api_v1_counts__count_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "count_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Count Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Count",
         "tags": [
           "counts"
         ]
@@ -2547,6 +4625,279 @@
         ]
       }
     },
+    "/api/v1/feed-mill/batches": {
+      "get": {
+        "description": "function list_feed_batches.",
+        "operationId": "list_feed_batches_api_v1_feed_mill_batches_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedBatchListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Feed Batches",
+        "tags": [
+          "feed-mill"
+        ]
+      },
+      "post": {
+        "description": "function create_feed_batch.",
+        "operationId": "create_feed_batch_api_v1_feed_mill_batches_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFeedBatchRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Feed Batch",
+        "tags": [
+          "feed-mill"
+        ]
+      }
+    },
+    "/api/v1/feed-mill/rations": {
+      "get": {
+        "description": "function list_rations.",
+        "operationId": "list_rations_api_v1_feed_mill_rations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Rations",
+        "tags": [
+          "feed-mill"
+        ]
+      },
+      "post": {
+        "description": "function create_ration.",
+        "operationId": "create_ration_api_v1_feed_mill_rations_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRationRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RationDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Ration",
+        "tags": [
+          "feed-mill"
+        ]
+      }
+    },
+    "/api/v1/feed-mill/rations/{ration_id}": {
+      "get": {
+        "description": "function get_ration.",
+        "operationId": "get_ration_api_v1_feed_mill_rations__ration_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ration_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RationDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Ration",
+        "tags": [
+          "feed-mill"
+        ]
+      }
+    },
     "/api/v1/items": {
       "get": {
         "description": "List catalog items with opaque cursor pagination and stable (code, id) order.",
@@ -2622,6 +4973,149 @@
         "tags": [
           "catalog"
         ]
+      },
+      "post": {
+        "description": "Create a catalog item (inventory_manager at any site).",
+        "operationId": "create_inventory_item_api_v1_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInventoryItemRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Inventory Item",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/items/{item_id}": {
+      "get": {
+        "description": "Return one catalog item with subtype fields.",
+        "operationId": "get_inventory_item_api_v1_items__item_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Inventory Item",
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/items/{item_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a catalog item.",
+        "operationId": "deactivate_inventory_item_api_v1_items__item_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Inventory Item",
+        "tags": [
+          "catalog"
+        ]
       }
     },
     "/api/v1/ledger/corrections": {
@@ -2671,6 +5165,723 @@
         ]
       }
     },
+    "/api/v1/locations/barns": {
+      "post": {
+        "description": "Create a barn under a site (inventory_manager at that site).",
+        "operationId": "create_barn_api_v1_locations_barns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBarnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Barn",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/barns/{barn_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a barn.",
+        "operationId": "deactivate_barn_api_v1_locations_barns__barn_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Barn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Barn",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/bins": {
+      "post": {
+        "description": "Create a bin under a pen (inventory_manager at owning site).",
+        "operationId": "create_bin_api_v1_locations_bins_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Bin",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/bins/{bin_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a bin.",
+        "operationId": "deactivate_bin_api_v1_locations_bins__bin_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Bin",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/pens": {
+      "post": {
+        "description": "Create a pen under a barn (inventory_manager at owning site).",
+        "operationId": "create_pen_api_v1_locations_pens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Pen",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/pens/{pen_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a pen.",
+        "operationId": "deactivate_pen_api_v1_locations_pens__pen_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pen_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Pen",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/sites": {
+      "post": {
+        "description": "Create a site (authenticated; bootstraps the location tree).",
+        "operationId": "create_site_api_v1_locations_sites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSiteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Site",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/sites/{site_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a site.",
+        "operationId": "deactivate_site_api_v1_locations_sites__site_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Site",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/tree": {
+      "get": {
+        "description": "Return the nested site \u2192 barn \u2192 pen \u2192 bin tree for the tenant.",
+        "operationId": "get_location_tree_api_v1_locations_tree_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocationTreeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Location Tree",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders": {
+      "get": {
+        "operationId": "list_purchase_orders_api_v1_procurement_purchase_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Purchase Orders",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "operationId": "create_purchase_order_api_v1_procurement_purchase_orders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}": {
+      "get": {
+        "operationId": "get_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/confirm": {
+      "post": {
+        "operationId": "confirm_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Confirm Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/lines/{line_id}/cancel": {
+      "post": {
+        "operationId": "cancel_purchase_order_line_api_v1_procurement_purchase_orders__purchase_order_id__lines__line_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPurchaseOrderLineRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Purchase Order Line",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/receive-line": {
       "post": {
         "description": "Receive a PO line into a lot + ledger entry (site-scoped ledger write).",
@@ -2713,6 +5924,116 @@
           }
         ],
         "summary": "Receive Purchase Order Line",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/suppliers": {
+      "get": {
+        "operationId": "list_suppliers_api_v1_procurement_suppliers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Suppliers",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "operationId": "create_supplier_api_v1_procurement_suppliers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Supplier",
         "tags": [
           "procurement"
         ]
@@ -2766,6 +6087,76 @@
       }
     },
     "/api/v1/replenishment/policies": {
+      "get": {
+        "operationId": "list_stock_policies_api_v1_replenishment_policies_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bin Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockPolicyListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Stock Policies",
+        "tags": [
+          "replenishment"
+        ]
+      },
       "put": {
         "description": "Create or replace stock-policy inputs; response includes derived reorder point.",
         "operationId": "upsert_stock_policy_api_v1_replenishment_policies_put",
@@ -2807,6 +6198,136 @@
           }
         ],
         "summary": "Upsert Stock Policy",
+        "tags": [
+          "replenishment"
+        ]
+      }
+    },
+    "/api/v1/replenishment/requests": {
+      "get": {
+        "operationId": "list_replenishment_requests_api_v1_replenishment_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Replenishment Requests",
+        "tags": [
+          "replenishment"
+        ]
+      }
+    },
+    "/api/v1/replenishment/requests/{request_id}": {
+      "get": {
+        "operationId": "get_replenishment_request_api_v1_replenishment_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Replenishment Request",
         "tags": [
           "replenishment"
         ]
@@ -3207,6 +6728,86 @@
       }
     },
     "/api/v1/transfers": {
+      "get": {
+        "operationId": "list_transfers_api_v1_transfers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Transfers",
+        "tags": [
+          "transfers"
+        ]
+      },
       "post": {
         "description": "Open an initiated transfer header (no ledger legs yet).",
         "operationId": "initiate_stock_transfer_api_v1_transfers_post",
@@ -3248,6 +6849,54 @@
           }
         ],
         "summary": "Initiate Stock Transfer",
+        "tags": [
+          "transfers"
+        ]
+      }
+    },
+    "/api/v1/transfers/{transfer_id}": {
+      "get": {
+        "operationId": "get_transfer_api_v1_transfers__transfer_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Transfer",
         "tags": [
           "transfers"
         ]

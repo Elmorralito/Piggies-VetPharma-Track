@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.inventory_count import InventoryCountSnapshot
@@ -16,6 +16,12 @@ from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line i
 from piggies_vetpharma_track.application.use_cases.close_inventory_count import (
     CloseInventoryCountCommand,
     CloseInventoryCountHandler,
+)
+from piggies_vetpharma_track.application.use_cases.list_collection_reads import (
+    GetCountCommand,
+    GetCountHandler,
+    ListCountsCommand,
+    ListCountsHandler,
 )
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import (
     OpenInventoryCountCommand,
@@ -30,7 +36,9 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_adjust_inventory_count_line_handler,
     get_auth_context,
     get_close_inventory_count_handler,
+    get_get_count_handler,
     get_idempotency_gate,
+    get_list_counts_handler,
     get_open_inventory_count_handler,
     get_upsert_inventory_count_line_handler,
 )
@@ -40,6 +48,7 @@ from piggies_vetpharma_track.presentation.api.schemas.counts import (
     AdjustInventoryCountLineResponse,
     CloseInventoryCountRequestBody,
     CountLineResponse,
+    InventoryCountListResponse,
     InventoryCountResponse,
     OpenInventoryCountRequestBody,
     UpsertInventoryCountLineRequestBody,
@@ -68,6 +77,38 @@ def _to_count_response(snapshot: InventoryCountSnapshot) -> InventoryCountRespon
             for line in snapshot.lines
         ],
     )
+
+
+@router.get("", response_model=InventoryCountListResponse)
+def list_counts(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListCountsHandler, Depends(get_list_counts_handler)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+) -> InventoryCountListResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListCountsCommand(limit=limit, cursor=cursor, status=status_filter),
+    )
+    return InventoryCountListResponse(
+        items=[_to_count_response(item) for item in result.items],
+        next_cursor=result.next_cursor,
+        limit=limit,
+    )
+
+
+@router.get("/{count_id}", response_model=InventoryCountResponse)
+def get_count(
+    count_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[GetCountHandler, Depends(get_get_count_handler)],
+) -> InventoryCountResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=GetCountCommand(count_id=count_id),
+    )
+    return _to_count_response(result)
 
 
 @router.post("", response_model=InventoryCountResponse, status_code=status.HTTP_201_CREATED)

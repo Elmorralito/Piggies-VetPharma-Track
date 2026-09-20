@@ -16,6 +16,7 @@ from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
     ROLE_LEDGER_WRITER,
+    ROLE_VETERINARIAN,
 )
 
 
@@ -63,3 +64,8 @@ def assert_can_dispatch_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUI
 def assert_can_write_ledger_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID) -> None:
     """Gate consume / transfer / count ledger writes at a farm/site (NFR-4.3)."""
     assert_has_role_at_site(grants, role_code=ROLE_LEDGER_WRITER, site_id=site_id)
+
+
+def assert_can_manage_vfd_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID) -> None:
+    """Gate VFD issue / revoke at a farm/site (veterinarian grant required)."""
+    assert_has_role_at_site(grants, role_code=ROLE_VETERINARIAN, site_id=site_id)

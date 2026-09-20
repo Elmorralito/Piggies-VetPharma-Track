@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --ground: #d9e0d8;
+  --ground-deep: #c5cfc3;
+  --ink: #14201c;
+  --ink-muted: #3d4f48;
+  --surface: #eef2ed;
+  --surface-raised: #f7f9f6;
+  --teal: #1f6a62;
+  --teal-deep: #164f49;
+  --teal-soft: #d5e8e5;
+  --block: #a33b2a;
+  --block-soft: #f3ddd8;
+  --warn: #c3922e;
+  --warn-soft: #f5ebcf;
+  --line: #b7c2b5;
+  --focus: #1f6a62;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-ground-deep: var(--ground-deep);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-teal: var(--teal);
+  --color-teal-deep: var(--teal-deep);
+  --color-teal-soft: var(--teal-soft);
+  --color-block: var(--block);
+  --color-block-soft: var(--block-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-line: var(--line);
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse 80% 50% at 0% 0%, #c8d4c6 0%, transparent 55%),
+    linear-gradient(160deg, var(--ground) 0%, var(--ground-deep) 100%);
+  color: var(--ink);
+  font-family: var(--font-ui), "Segoe UI", sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.code {
+  font-family: var(--font-code), ui-monospace, monospace;
+  letter-spacing: 0.02em;
+}

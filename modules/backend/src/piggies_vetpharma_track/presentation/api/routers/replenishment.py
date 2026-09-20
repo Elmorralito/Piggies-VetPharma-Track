@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.replenishment_request import (
@@ -25,6 +25,14 @@ from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies imp
     EvaluateReorderPoliciesCommand,
     EvaluateReorderPoliciesHandler,
 )
+from piggies_vetpharma_track.application.use_cases.list_collection_reads import (
+    GetReplenishmentRequestCommand,
+    GetReplenishmentRequestHandler,
+    ListReplenishmentRequestsCommand,
+    ListReplenishmentRequestsHandler,
+    ListStockPoliciesCommand,
+    ListStockPoliciesHandler,
+)
 from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
     RejectReplenishmentRequestCommand,
     RejectReplenishmentRequestHandler,
@@ -39,7 +47,10 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_dispatch_replenishment_request_handler,
     get_evaluate_reorder_policies_handler,
+    get_get_replenishment_request_handler,
     get_idempotency_gate,
+    get_list_replenishment_requests_handler,
+    get_list_stock_policies_handler,
     get_reject_replenishment_request_handler,
     get_upsert_stock_policy_handler,
 )
@@ -50,7 +61,9 @@ from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
     DraftRequestEventResponse,
     EvaluateReorderPoliciesRequestBody,
     EvaluateReorderPoliciesResponse,
+    ReplenishmentRequestListResponse,
     ReplenishmentRequestResponse,
+    StockPolicyListResponse,
     StockPolicyResponse,
     UpsertStockPolicyRequestBody,
 )
@@ -87,6 +100,52 @@ def _to_request_response(snapshot: ReplenishmentRequestSnapshot) -> Replenishmen
         dispatched_at=snapshot.dispatched_at,
         dispatched_by_user_id=snapshot.dispatched_by_user_id,
     )
+
+
+@router.get("/policies", response_model=StockPolicyListResponse)
+def list_stock_policies(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListStockPoliciesHandler, Depends(get_list_stock_policies_handler)],
+    bin_id: Annotated[UUID | None, Query()] = None,
+    item_id: Annotated[UUID | None, Query()] = None,
+) -> StockPolicyListResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListStockPoliciesCommand(bin_id=bin_id, item_id=item_id),
+    )
+    return StockPolicyListResponse(items=[_to_policy_response(item) for item in result])
+
+
+@router.get("/requests", response_model=ReplenishmentRequestListResponse)
+def list_replenishment_requests(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListReplenishmentRequestsHandler, Depends(get_list_replenishment_requests_handler)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+) -> ReplenishmentRequestListResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListReplenishmentRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
+    )
+    return ReplenishmentRequestListResponse(
+        items=[_to_request_response(item) for item in result.items],
+        next_cursor=result.next_cursor,
+        limit=limit,
+    )
+
+
+@router.get("/requests/{request_id}", response_model=ReplenishmentRequestResponse)
+def get_replenishment_request(
+    request_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[GetReplenishmentRequestHandler, Depends(get_get_replenishment_request_handler)],
+) -> ReplenishmentRequestResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=GetReplenishmentRequestCommand(request_id=request_id),
+    )
+    return _to_request_response(result)
 
 
 @router.put("/policies", response_model=StockPolicyResponse)

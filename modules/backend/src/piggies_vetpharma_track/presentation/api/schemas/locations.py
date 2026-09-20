@@ -1,0 +1,108 @@
+"""HTTP schemas for location hierarchy (FR-1.3)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class CreateSiteRequest(BaseModel):
+    """POST /api/v1/locations/sites body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+
+
+class CreateBarnRequest(BaseModel):
+    """POST /api/v1/locations/barns body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: UUID
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+
+
+class CreatePenRequest(BaseModel):
+    """POST /api/v1/locations/pens body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    barn_id: UUID
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+
+
+class CreateBinRequest(BaseModel):
+    """POST /api/v1/locations/bins body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pen_id: UUID
+    code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+    capacity_quantity: Decimal | None = None
+    capacity_uom: str | None = Field(default=None, max_length=32)
+
+
+class BinResponse(BaseModel):
+    """Bin node in tree / write responses."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    name: str
+    capacity_quantity: Decimal | None
+    capacity_uom: str | None
+    is_active: bool
+
+
+class PenResponse(BaseModel):
+    """Pen node with optional nested bins."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    name: str
+    is_active: bool
+    bins: list[BinResponse] = Field(default_factory=list)
+
+
+class BarnResponse(BaseModel):
+    """Barn node with optional nested pens."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    name: str
+    is_active: bool
+    pens: list[PenResponse] = Field(default_factory=list)
+
+
+class SiteResponse(BaseModel):
+    """Site node with optional nested barns."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    name: str
+    timezone: str
+    is_active: bool
+    barns: list[BarnResponse] = Field(default_factory=list)
+
+
+class LocationTreeResponse(BaseModel):
+    """GET /api/v1/locations/tree response."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sites: list[SiteResponse]

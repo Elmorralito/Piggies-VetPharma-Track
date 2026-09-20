@@ -220,3 +220,12 @@ __marimo__/
 # Local pylint / sitecustomize scratch dirs (never commit)
 .tmp_pylint/
 .tmp_sitecustomize/
+
+# Frontend
+modules/frontend/node_modules/
+modules/frontend/.next/
+modules/frontend/.env.local
+modules/frontend/test-results/
+modules/frontend/playwright-report/
+modules/frontend/test-results/
+modules/frontend/playwright-report/

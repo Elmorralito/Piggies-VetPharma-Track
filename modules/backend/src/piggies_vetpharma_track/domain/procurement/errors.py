@@ -62,3 +62,48 @@ class ActualCostRequiredError(ProcurementDomainError):
         message: str = "Actual unit_cost and currency must be provided at receipt time",
     ) -> None:
         super().__init__(message)
+
+
+class SupplierNotFoundError(ProcurementDomainError):
+    error_code = "SUPPLIER_NOT_FOUND"
+
+    def __init__(self, message: str = "Supplier not found in tenant") -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderNotFoundError(ProcurementDomainError):
+    error_code = "PURCHASE_ORDER_NOT_FOUND"
+
+    def __init__(self, message: str = "Purchase order not found in tenant") -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderAlreadyConfirmedError(ProcurementDomainError):
+    error_code = "PO_ALREADY_CONFIRMED"
+
+    def __init__(self, message: str = "Purchase order is already confirmed") -> None:
+        super().__init__(message)
+
+
+class DuplicateSupplierCodeError(ProcurementDomainError):
+    error_code = "DUPLICATE_SUPPLIER_CODE"
+
+    def __init__(
+        self,
+        message: str = "Supplier code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicatePoNumberError(ProcurementDomainError):
+    error_code = "DUPLICATE_PO_NUMBER"
+
+    def __init__(
+        self,
+        message: str = "Purchase order number already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
