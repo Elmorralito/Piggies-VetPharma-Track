@@ -8,12 +8,19 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.replenishment_request import (
     ApproveReplenishmentRequestRequest,
     DispatchReplenishmentRequestRequest,
     RejectReplenishmentRequestRequest,
     ReplenishmentRequestSnapshot,
 )
+from piggies_vetpharma_track.domain.platform.cursor import (
+    CursorDecodeError,
+    decode_cursor,
+    encode_cursor,
+)
+from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.replenishment import (
     STATUS_APPROVED,
     STATUS_DISPATCHED,
@@ -48,6 +55,45 @@ class SqlAlchemyReplenishmentRequestWriter:
     ) -> ReplenishmentRequestSnapshot:
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request_id)
         return self._to_snapshot(row, policy)
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[ReplenishmentRequestSnapshot]:
+        limit = page.clamped_limit()
+        statement = (
+            select(ReplenishmentRequest, StockPolicy)
+            .join(
+                StockPolicy,
+                (StockPolicy.tenant_id == ReplenishmentRequest.tenant_id)
+                & (StockPolicy.id == ReplenishmentRequest.stock_policy_id),
+            )
+            .where(ReplenishmentRequest.tenant_id == tenant_id)
+        )
+        if status is not None:
+            statement = statement.where(ReplenishmentRequest.status == status)
+        if page.cursor is not None:
+            try:
+                parts = decode_cursor(page.cursor)
+                cursor_id = UUID(parts["id"])
+            except (CursorDecodeError, KeyError, ValueError) as exc:
+                raise InvalidCursorError("invalid list cursor") from exc
+            statement = statement.where(ReplenishmentRequest.id > cursor_id)
+        statement = statement.order_by(ReplenishmentRequest.id.asc()).limit(limit + 1)
+        rows = list(self._session.execute(statement).all())
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        next_cursor = None
+        if has_more and page_rows:
+            last_req, _ = page_rows[-1]
+            next_cursor = encode_cursor({"id": str(last_req.id)})
+        return PageResult(
+            items=tuple(self._to_snapshot(req, policy) for req, policy in page_rows),
+            next_cursor=next_cursor,
+        )
 
     def approve(
         self,

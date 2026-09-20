@@ -46,3 +46,12 @@ class StockPolicyWriter(Protocol):
         request: UpsertStockPolicyRequest,
     ) -> StockPolicySnapshot:
         """Insert or update policy inputs for ``(item_id, bin_id)``."""
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        bin_id: UUID | None = None,
+        item_id: UUID | None = None,
+    ) -> tuple[StockPolicySnapshot, ...]:
+        """List policies optionally filtered by bin and/or item."""

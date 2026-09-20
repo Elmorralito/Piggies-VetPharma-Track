@@ -94,6 +94,22 @@ class SqlAlchemyStockPolicyWriter:
         )
         return self._to_snapshot(policy)
 
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        bin_id: UUID | None = None,
+        item_id: UUID | None = None,
+    ) -> tuple[StockPolicySnapshot, ...]:
+        statement = select(StockPolicy).where(StockPolicy.tenant_id == tenant_id)
+        if bin_id is not None:
+            statement = statement.where(StockPolicy.bin_id == bin_id)
+        if item_id is not None:
+            statement = statement.where(StockPolicy.item_id == item_id)
+        statement = statement.order_by(StockPolicy.id.asc())
+        rows = self._session.execute(statement).scalars().all()
+        return tuple(self._to_snapshot(row) for row in rows)
+
     def _require_item(self, *, tenant_id: UUID, item_id: UUID) -> None:
         exists = self._session.execute(
             select(InventoryItem.id).where(

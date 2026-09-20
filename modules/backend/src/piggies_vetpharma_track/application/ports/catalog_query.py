@@ -1,4 +1,6 @@
-"""Port for inventory catalog list queries (FR-2.4 / FR-9.3)."""
+"""Port for inventory catalog reads and writes (FR-2.1–2.4 / FR-9.3)."""
+
+# pylint: disable=too-many-instance-attributes
 
 from __future__ import annotations
 
@@ -21,6 +23,42 @@ class InventoryItemSummary:
     is_active: bool
 
 
+@dataclass(frozen=True, slots=True)
+class MedicalProductAttributes:
+    """Regulated medical subtype fields."""
+
+    requires_vfd: bool
+    withdrawal_days: int
+    storage_condition: str
+    controlled_schedule: str | None = None
+
+
+# pylint: disable-next=too-many-instance-attributes
+@dataclass(frozen=True, slots=True)
+class InventoryItemDetail:
+    """Catalog item with optional medical / feed subtype payload."""
+
+    id: UUID
+    code: str
+    name: str
+    item_class: str
+    base_uom: str
+    is_active: bool
+    medical: MedicalProductAttributes | None = None
+    is_feed_ingredient: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CreateInventoryItemRequest:
+    """Create a catalog item and class-specific subtype row when required."""
+
+    code: str
+    name: str
+    item_class: str
+    base_uom: str
+    medical: MedicalProductAttributes | None = None
+
+
 class CatalogQuery(Protocol):
     """Tenant-scoped catalog reads with opaque cursor pagination."""
 
@@ -32,3 +70,31 @@ class CatalogQuery(Protocol):
         include_inactive: bool = False,
     ) -> PageResult[InventoryItemSummary]:
         """Return one page of items ordered by (code, id)."""
+
+    def get_item(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+    ) -> InventoryItemDetail:
+        """Load one item with subtype fields; raise when missing."""
+
+
+class CatalogWriter(Protocol):
+    """Persist catalog creates and soft-deactivation; caller commits UoW."""
+
+    def create_item(
+        self,
+        *,
+        tenant_id: UUID,
+        request: CreateInventoryItemRequest,
+    ) -> InventoryItemDetail:
+        """Insert inventory_item (+ subtype) and return the detail view."""
+
+    def deactivate_item(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+    ) -> InventoryItemDetail:
+        """Soft-deactivate an item; raise when missing."""

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.inventory_count import (
@@ -19,6 +20,7 @@ from piggies_vetpharma_track.application.ports.inventory_count import (
     OpenInventoryCountRequest,
     UpsertInventoryCountLineRequest,
 )
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.domain.counts import (
     STATUS_CLOSED,
     STATUS_OPEN,
@@ -36,6 +38,12 @@ from piggies_vetpharma_track.domain.ledger import (
 )
 from piggies_vetpharma_track.domain.lots.errors import InsufficientStockError
 from piggies_vetpharma_track.domain.lots.fefo import LotAvailability, allocate_fefo
+from piggies_vetpharma_track.domain.platform.cursor import (
+    CursorDecodeError,
+    decode_cursor,
+    encode_cursor,
+)
+from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.infrastructure.persistence.lot_locks import (
     lock_inventory_lots_fefo,
     lot_ledger_balances,
@@ -74,7 +82,7 @@ def _line_snapshot(
 
 def _snapshot(
     count: InventoryCount,
-    lines: list[InventoryCountLine],
+    lines: Sequence[InventoryCountLine],
     *,
     adjustment_by_line: dict[UUID, UUID] | None = None,
 ) -> InventoryCountSnapshot:
@@ -103,7 +111,7 @@ class SqlAlchemyInventoryCountWriter:
         tenant_id: UUID,
         count_id: UUID,
     ) -> InventoryCountSnapshot:
-        """Load a count header without lines (for authZ / existence checks)."""
+        """Load a count header with lines for detail reads and authZ checks."""
         count = self._session.execute(
             select(InventoryCount).where(
                 InventoryCount.tenant_id == tenant_id,
@@ -112,7 +120,55 @@ class SqlAlchemyInventoryCountWriter:
         ).scalar_one_or_none()
         if count is None:
             raise CountNotFoundError(details={"count_id": str(count_id)})
-        return _snapshot(count=count, lines=[])
+        lines = self._load_lines(tenant_id=tenant_id, count_id=count.id)
+        return _snapshot(
+            count=count,
+            lines=lines,
+            adjustment_by_line=self._adjustment_ids(tenant_id, lines),
+        )
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[InventoryCountSnapshot]:
+        limit = page.clamped_limit()
+        statement = select(InventoryCount).where(InventoryCount.tenant_id == tenant_id)
+        if status is not None:
+            statement = statement.where(InventoryCount.status == status)
+        if page.cursor is not None:
+            try:
+                parts = decode_cursor(page.cursor)
+                cursor_at = datetime.fromisoformat(parts["opened_at"])
+                cursor_id = UUID(parts["id"])
+            except (CursorDecodeError, KeyError, ValueError) as exc:
+                raise InvalidCursorError("invalid list cursor") from exc
+            statement = statement.where(
+                or_(
+                    InventoryCount.opened_at > cursor_at,
+                    and_(
+                        InventoryCount.opened_at == cursor_at,
+                        InventoryCount.id > cursor_id,
+                    ),
+                )
+            )
+        statement = statement.order_by(
+            InventoryCount.opened_at.asc(),
+            InventoryCount.id.asc(),
+        ).limit(limit + 1)
+        rows = list(self._session.execute(statement).scalars().all())
+        has_more = len(rows) > limit
+        page_rows = rows[:limit]
+        next_cursor = None
+        if has_more and page_rows:
+            last = page_rows[-1]
+            next_cursor = encode_cursor({"opened_at": last.opened_at.isoformat(), "id": str(last.id)})
+        return PageResult(
+            items=tuple(_snapshot(count=row, lines=[]) for row in page_rows),
+            next_cursor=next_cursor,
+        )
 
     def open(
         self,
@@ -227,7 +283,7 @@ class SqlAlchemyInventoryCountWriter:
         )
         return _snapshot(count, lines, adjustment_by_line=self._adjustment_ids(tenant_id, lines))
 
-    def adjust_line(
+    def adjust_line(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
@@ -289,7 +345,9 @@ class SqlAlchemyInventoryCountWriter:
         )
 
         txn_ids: list[UUID] = []
-        for index, (lot_id, qty) in enumerate(allocations):
+        for index, allocation in enumerate(allocations):
+            lot_id: UUID = allocation[0]
+            qty: Decimal = allocation[1]
             txn_id = uuid.uuid4()
             txn_ids.append(txn_id)
             self._session.add(
@@ -359,7 +417,7 @@ class SqlAlchemyInventoryCountWriter:
         tenant_id: UUID,
         count_id: UUID,
         for_update: bool = False,
-    ) -> list[InventoryCountLine]:
+    ) -> Sequence[InventoryCountLine]:
         """Return count lines ordered by item, optionally locked for update."""
         stmt = (
             select(InventoryCountLine)
@@ -380,9 +438,9 @@ class SqlAlchemyInventoryCountWriter:
         item_id: UUID,
         bin_id: UUID,
         variance: Decimal,
-    ) -> list[tuple[UUID, Decimal]]:
+    ) -> Sequence[tuple[UUID, Decimal]]:
         """Allocate signed variance across FEFO lots; never leave lot_id null."""
-        locked: list[InventoryLot] = lock_inventory_lots_fefo(
+        locked: Sequence[InventoryLot] = lock_inventory_lots_fefo(
             self._session,
             tenant_id=tenant_id,
             item_id=item_id,
@@ -452,7 +510,7 @@ class SqlAlchemyInventoryCountWriter:
         self,
         *,
         tenant_id: UUID,
-        item_ids: list[UUID],
+        item_ids: Sequence[UUID],
         bin_id: UUID,
         as_of: datetime,
     ) -> dict[UUID, Decimal]:
@@ -477,7 +535,7 @@ class SqlAlchemyInventoryCountWriter:
     def _adjustment_ids(
         self,
         tenant_id: UUID,
-        lines: list[InventoryCountLine],
+        lines: Sequence[InventoryCountLine],
     ) -> dict[UUID, UUID]:
         """Map count line ids to any posted adjustment transaction ids."""
         if not lines:

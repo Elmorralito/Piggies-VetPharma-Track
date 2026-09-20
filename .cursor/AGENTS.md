@@ -1,25 +1,27 @@
 # piggies_vetpharma_track
 
-Standalone veterinary and farm-supply inventory backend (FastAPI, hexagonal layout, PostgreSQL).
+Standalone veterinary and farm-supply inventory (FastAPI backend + Next.js workbench).
 
 Canonical product language: [`docs/context.md`](../docs/context.md). Delivery: [`docs/strategy.md`](../docs/strategy.md).
 
-Do not invent UI, carrier, or ML features for v1. Keep agent skills scoped to Python, Postgres, and inventory invariants.
+Do not invent carrier integrations or ML forecasting for v1. UI lives in `modules/frontend` and must not store JWTs in `localStorage`, auto-pick VFDs, or auto-approve replenishment.
 
 ## Stack
 
-- Python 3.14, Poetry project; isolated package `piggies-vetpharma-track-backend` at `modules/backend` (import `piggies_vetpharma_track`)
+- Python 3.14, Poetry workspace; package `piggies-vetpharma-track-backend` at `modules/backend` (import `piggies_vetpharma_track`)
 - FastAPI presentation, application handlers, pure domain, SQLAlchemy/Alembic infrastructure
+- Next.js App Router frontend at `modules/frontend` with httpOnly BFF session cookie
 - Stock is derived from an append-only `input_transaction` ledger
 
 ## Commands
 
-Use the repo Poetry env (`.venv`, `poetry.toml` in-project) as the default Python interpreter. Workspace setting: `.vscode/settings.json`. Prefer `poetry run …` or `.venv/bin/python`.
+Use the repo Poetry env (`.venv`, `poetry.toml` in-project) as the default Python interpreter. Prefer `poetry run …` or `.venv/bin/python`.
 
 ```bash
 poetry install --with dev
 poetry run pytest
 pre-commit run --all-files
+cd modules/frontend && npm install && npm run lint && npm run typecheck
 ```
 
 ## Skills

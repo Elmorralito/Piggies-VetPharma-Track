@@ -55,3 +55,35 @@ class VfdEvidenceNotFoundError(ComplianceDomainError):
     """No ledger evidence for the requested VFD consumption (NFR-4.2 → 404)."""
 
     error_code = "VFD_EVIDENCE_NOT_FOUND"
+
+
+class VfdNotFoundError(ComplianceDomainError):
+    """VFD row missing for the tenant (→ 404)."""
+
+    error_code = "VFD_NOT_FOUND"
+
+    def __init__(self, message: str = "VFD not found in tenant") -> None:
+        super().__init__(message)
+
+
+class VfdAlreadyRevokedError(ComplianceDomainError):
+    """Revoke attempted on a VFD that already has revoked_at (→ 409)."""
+
+    error_code = "VFD_ALREADY_REVOKED"
+
+    def __init__(self, message: str = "VFD is already revoked") -> None:
+        super().__init__(message)
+
+
+class DuplicateAnimalGroupCodeError(ComplianceDomainError):
+    """Animal group code already used at the site (→ 409)."""
+
+    error_code = "DUPLICATE_ANIMAL_GROUP_CODE"
+
+    def __init__(
+        self,
+        message: str = "Animal group code already exists at site",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

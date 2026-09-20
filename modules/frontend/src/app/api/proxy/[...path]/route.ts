@@ -1,0 +1,78 @@
+import { NextResponse } from "next/server";
+
+import { backendFetch } from "@/lib/backend";
+import { ApiClientError } from "@/lib/errors";
+import { readSessionToken } from "@/lib/session";
+
+type RouteContext = { params: Promise<{ path: string[] }> };
+
+async function proxy(request: Request, context: RouteContext) {
+  const token = await readSessionToken();
+  if (!token) {
+    return NextResponse.json(
+      {
+        error: {
+          error_code: "UNAUTHORIZED",
+          message: "Sign in required",
+        },
+      },
+      { status: 401 },
+    );
+  }
+
+  const { path } = await context.params;
+  const upstreamPath = `/api/v1/${path.join("/")}`;
+  const incoming = new URL(request.url);
+  const searchParams: Record<string, string> = {};
+  incoming.searchParams.forEach((value, key) => {
+    searchParams[key] = value;
+  });
+
+  let body: unknown;
+  const method = request.method.toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    const text = await request.text();
+    body = text ? JSON.parse(text) : undefined;
+  }
+
+  const idempotencyKey = request.headers.get("Idempotency-Key") ?? undefined;
+
+  try {
+    const data = await backendFetch<unknown>(upstreamPath, {
+      method,
+      body,
+      searchParams,
+      idempotencyKey,
+      token,
+    });
+    return NextResponse.json(data ?? {});
+  } catch (err) {
+    if (err instanceof ApiClientError) {
+      return NextResponse.json(
+        {
+          error: {
+            error_code: err.errorCode,
+            message: err.message,
+            details: err.details,
+          },
+        },
+        { status: err.status },
+      );
+    }
+    return NextResponse.json(
+      {
+        error: {
+          error_code: "PROXY_ERROR",
+          message: "Upstream request failed",
+        },
+      },
+      { status: 502 },
+    );
+  }
+}
+
+export const GET = proxy;
+export const POST = proxy;
+export const PUT = proxy;
+export const PATCH = proxy;
+export const DELETE = proxy;

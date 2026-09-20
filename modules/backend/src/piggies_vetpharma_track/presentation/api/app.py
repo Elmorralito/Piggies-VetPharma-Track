@@ -25,8 +25,10 @@ from piggies_vetpharma_track.presentation.api.routers.authorization import (
 from piggies_vetpharma_track.presentation.api.routers.catalog import router as catalog_router
 from piggies_vetpharma_track.presentation.api.routers.compliance import router as compliance_router
 from piggies_vetpharma_track.presentation.api.routers.counts import router as counts_router
+from piggies_vetpharma_track.presentation.api.routers.feed_mill import router as feed_mill_router
 from piggies_vetpharma_track.presentation.api.routers.health import router as health_router
 from piggies_vetpharma_track.presentation.api.routers.ledger import router as ledger_router
+from piggies_vetpharma_track.presentation.api.routers.locations import router as locations_router
 from piggies_vetpharma_track.presentation.api.routers.procurement import (
     router as procurement_router,
 )
@@ -73,8 +75,10 @@ def create_app(
     api.include_router(auth_router)
     api.include_router(authorization_router)
     api.include_router(catalog_router)
+    api.include_router(locations_router)
     api.include_router(stock_router)
     api.include_router(compliance_router)
+    api.include_router(feed_mill_router)
     api.include_router(transfers_router)
     api.include_router(counts_router)
     api.include_router(replenishment_router)

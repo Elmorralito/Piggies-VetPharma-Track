@@ -7,6 +7,7 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Python                         | 3.14 (`.python-version`)                                       |
 | Package manager                | [Poetry](https://python-poetry.org/) (`poetry.lock` committed) |
 | Application package            | `modules/backend` (`piggies-vetpharma-track-backend`)          |
+| Frontend                       | `modules/frontend` (Next.js; Node 22)                          |
 | PostgreSQL (unittests service) | `postgres:16-alpine` (`piggies` / `piggies` / `piggies_test`)  |
 
 **Related:** [`.pre-commit-config.yaml`](../.pre-commit-config.yaml) · [`docs/strategy.md`](../docs/strategy.md)
@@ -23,12 +24,13 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)    | Filesystem CVE + misconfig SARIF                                     |
 | Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                        | ShellCheck security codes + Semgrep                                  |
 | Branch sync with main | `branch-sync.yml`        | All PRs                                           | Fail if head is behind `origin/main`                                 |
+| Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`         | ESLint, tsc, Next build, Playwright smoke                            |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
 
 **Not skippable via label:** Bash Security, Supply Chain, Branch sync.
 
-**Skippable:** `skip-quality` on a PR skips Code Quality Control and Unittests Python.
+**Skippable:** `skip-quality` on a PR skips Code Quality Control, Unittests Python, and Frontend Quality.
 
 ## Local
 

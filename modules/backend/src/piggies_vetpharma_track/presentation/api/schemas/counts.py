@@ -82,3 +82,11 @@ class AdjustInventoryCountLineResponse(BaseModel):
     count: InventoryCountResponse
     transaction_id: UUID
     variance: Decimal
+
+
+class InventoryCountListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[InventoryCountResponse]
+    next_cursor: str | None = None
+    limit: int = Field(ge=1, le=200)

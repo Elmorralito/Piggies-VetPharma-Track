@@ -14,11 +14,12 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_can_approve_at_site,
     assert_can_dispatch_at_site,
+    assert_can_manage_vfd_at_site,
     assert_can_write_ledger_at_site,
     assert_has_role_at_site,
 )
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER
+from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER, ROLE_VETERINARIAN
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,6 +105,19 @@ class AuthorizeSiteScopedActionHandler:
         assert_can_write_ledger_at_site(live_grants, site_id=site_id)
         return site_id
 
+    def assert_vfd_manage(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
+        """Reject cross-scope VFD issue/revoke with AuthorizationError (→ HTTP 403)."""
+        site_id = self._locations.resolve_site_id(
+            tenant_id=context.tenant_id,
+            location=command.location,
+        )
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_can_manage_vfd_at_site(live_grants, site_id=site_id)
+        return site_id
+
     def assert_any_site_ledger_write(self, context: AuthContext) -> None:
         """Require inventory_manager at any site (tenant-wide job triggers)."""
         live_grants = self._grants.list_for_user(
@@ -115,6 +129,19 @@ class AuthorizeSiteScopedActionHandler:
         raise AuthorizationError(
             message="Role is not authorized for tenant-wide ledger operations",
             details={"role_code": ROLE_LEDGER_WRITER},
+        )
+
+    def assert_any_site_vfd_manage(self, context: AuthContext) -> None:
+        """Require veterinarian at any site (tenant-scoped VFD listing helpers)."""
+        live_grants = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        if any(grant.role_code == ROLE_VETERINARIAN for grant in live_grants):
+            return
+        raise AuthorizationError(
+            message="Role is not authorized for VFD operations",
+            details={"role_code": ROLE_VETERINARIAN},
         )
 
     def assert_user_can_approve(

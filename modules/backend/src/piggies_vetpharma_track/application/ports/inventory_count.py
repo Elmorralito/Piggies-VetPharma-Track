@@ -8,6 +8,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+
 
 @dataclass(frozen=True, slots=True)
 class CountLineSnapshot:
@@ -94,6 +96,15 @@ class InventoryCountWriter(Protocol):
         count_id: UUID,
     ) -> InventoryCountSnapshot:
         """Load a count header (lines optional / empty for authZ)."""
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[InventoryCountSnapshot]:
+        """Return one page of counts ordered by (opened_at, id)."""
 
     def open(
         self,

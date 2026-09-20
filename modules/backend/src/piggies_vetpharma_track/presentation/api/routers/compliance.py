@@ -1,4 +1,4 @@
-"""Compliance HTTP routes (FR-8.3 / NFR-4.2)."""
+"""Compliance HTTP routes (FR-8.x / NFR-4.2)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,22 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.responses import JSONResponse
 
+from piggies_vetpharma_track.application.ports.compliance import VfdSnapshotView
+from piggies_vetpharma_track.application.use_cases.manage_compliance import (
+    CreateAnimalGroupCommand,
+    CreateAnimalGroupHandler,
+    IssueVfdCommand,
+    IssueVfdHandler,
+    ListAnimalGroupsCommand,
+    ListAnimalGroupsHandler,
+    ListVfdsCommand,
+    ListVfdsHandler,
+    RevokeVfdCommand,
+    RevokeVfdHandler,
+)
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceCommand,
     QueryWithdrawalClearanceHandler,
@@ -19,16 +33,162 @@ from piggies_vetpharma_track.application.use_cases.reconstruct_vfd_evidence impo
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
+    get_create_animal_group_handler,
+    get_idempotency_gate,
+    get_issue_vfd_handler,
+    get_list_animal_groups_handler,
+    get_list_vfds_handler,
     get_query_withdrawal_clearance_handler,
     get_reconstruct_vfd_evidence_handler,
+    get_revoke_vfd_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.compliance import (
     VfdEvidenceLegResponse,
     VfdEvidenceResponse,
     WithdrawalClearanceResponse,
 )
+from piggies_vetpharma_track.presentation.api.schemas.compliance_ops import (
+    AnimalGroupListResponse,
+    AnimalGroupResponse,
+    CreateAnimalGroupRequestBody,
+    IssueVfdRequestBody,
+    RevokeVfdRequestBody,
+    VfdListResponse,
+    VfdResponse,
+)
 
 router = APIRouter(prefix="/v1/compliance", tags=["compliance"])
+
+
+def _vfd_response(row: VfdSnapshotView) -> VfdResponse:
+    return VfdResponse(
+        id=row.id,
+        authorization_code=row.authorization_code,
+        version=row.version,
+        item_id=row.item_id,
+        animal_group_id=row.animal_group_id,
+        dose_limit=row.dose_limit,
+        dose_uom=row.dose_uom,
+        valid_from=row.valid_from,
+        valid_to=row.valid_to,
+        revoked_at=row.revoked_at,
+        issued_by_user_id=row.issued_by_user_id,
+    )
+
+
+@router.get("/animal-groups", response_model=AnimalGroupListResponse)
+def list_animal_groups(
+    site_id: Annotated[UUID, Query()],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListAnimalGroupsHandler, Depends(get_list_animal_groups_handler)],
+) -> AnimalGroupListResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListAnimalGroupsCommand(site_id=site_id),
+    )
+    return AnimalGroupListResponse(
+        items=[
+            AnimalGroupResponse(
+                id=item.id,
+                site_id=item.site_id,
+                code=item.code,
+                name=item.name,
+                is_active=item.is_active,
+            )
+            for item in result
+        ],
+    )
+
+
+@router.post(
+    "/animal-groups",
+    response_model=AnimalGroupResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_animal_group(
+    body: CreateAnimalGroupRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[CreateAnimalGroupHandler, Depends(get_create_animal_group_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> AnimalGroupResponse | JSONResponse:
+    def execute() -> tuple[int, AnimalGroupResponse]:
+        result = handler.handle(
+            context=context,
+            command=CreateAnimalGroupCommand(
+                site_id=body.site_id,
+                code=body.code,
+                name=body.name,
+            ),
+        )
+        return status.HTTP_201_CREATED, AnimalGroupResponse(
+            id=result.id,
+            site_id=result.site_id,
+            code=result.code,
+            name=result.name,
+            is_active=result.is_active,
+        )
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.get("/vfds", response_model=VfdListResponse)
+def list_vfds(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListVfdsHandler, Depends(get_list_vfds_handler)],
+    animal_group_id: Annotated[UUID | None, Query()] = None,
+    site_id: Annotated[UUID | None, Query()] = None,
+) -> VfdListResponse:
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListVfdsCommand(animal_group_id=animal_group_id, site_id=site_id),
+    )
+    return VfdListResponse(items=[_vfd_response(item) for item in result])
+
+
+@router.post("/vfds", response_model=VfdResponse, status_code=status.HTTP_201_CREATED)
+def issue_vfd(
+    body: IssueVfdRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[IssueVfdHandler, Depends(get_issue_vfd_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> VfdResponse | JSONResponse:
+    def execute() -> tuple[int, VfdResponse]:
+        result = handler.handle(
+            context=context,
+            command=IssueVfdCommand(
+                authorization_code=body.authorization_code,
+                item_id=body.item_id,
+                animal_group_id=body.animal_group_id,
+                dose_limit=body.dose_limit,
+                dose_uom=body.dose_uom,
+                valid_from=body.valid_from,
+                valid_to=body.valid_to,
+            ),
+        )
+        return status.HTTP_201_CREATED, _vfd_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.post("/vfds/{vfd_id}/revoke", response_model=VfdResponse)
+def revoke_vfd(
+    vfd_id: UUID,
+    body: RevokeVfdRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[RevokeVfdHandler, Depends(get_revoke_vfd_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> VfdResponse | JSONResponse:
+    payload = {**body.model_dump(mode="json"), "vfd_id": str(vfd_id)}
+
+    def execute() -> tuple[int, VfdResponse]:
+        result = handler.handle(
+            context=context,
+            command=RevokeVfdCommand(vfd_id=vfd_id, revoked_at=body.revoked_at),
+        )
+        return status.HTTP_200_OK, _vfd_response(result)
+
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.get(

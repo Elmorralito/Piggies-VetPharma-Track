@@ -8,6 +8,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+
 
 @dataclass(frozen=True, slots=True)
 class ReplenishmentRequestSnapshot:  # pylint: disable=too-many-instance-attributes
@@ -66,6 +68,15 @@ class ReplenishmentRequestWriter(Protocol):
         request_id: UUID,
     ) -> ReplenishmentRequestSnapshot:
         """Load a request or raise when missing."""
+
+    def list(
+        self,
+        *,
+        tenant_id: UUID,
+        page: PageRequest,
+        status: str | None = None,
+    ) -> PageResult[ReplenishmentRequestSnapshot]:
+        """Return one page of requests ordered by (id)."""
 
     def approve(
         self,

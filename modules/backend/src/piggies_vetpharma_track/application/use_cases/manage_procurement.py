@@ -1,0 +1,295 @@
+"""Supplier and purchase-order list/write use cases (FR-3.1 / FR-3.3)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+from piggies_vetpharma_track.application.ports.procurement import (
+    CreatePurchaseOrderRequest,
+    CreateSupplierRequest,
+    ProcurementRepository,
+    PurchaseOrderDetail,
+    PurchaseOrderLineInput,
+    PurchaseOrderSummary,
+    SupplierSnapshot,
+)
+from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+
+
+@dataclass(frozen=True, slots=True)
+class ListSuppliersCommand:
+    """class ListSuppliersCommand."""
+
+    limit: int = 50
+    cursor: str | None = None
+
+
+class ListSuppliersHandler:
+    """class ListSuppliersHandler."""
+
+    def __init__(self, *, repo: ProcurementRepository) -> None:
+        self._repo = repo
+
+    def handle(self, *, tenant_id: UUID, command: ListSuppliersCommand) -> PageResult[SupplierSnapshot]:
+        """function handle."""
+        return self._repo.list_suppliers(
+            tenant_id=tenant_id,
+            page=PageRequest(limit=command.limit, cursor=command.cursor),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CreateSupplierCommand:
+    """class CreateSupplierCommand."""
+
+    code: str
+    name: str
+
+
+class CreateSupplierHandler:
+    """class CreateSupplierHandler."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: CreateSupplierCommand) -> SupplierSnapshot:
+        """function handle."""
+        self._authorizer.assert_any_site_ledger_write(context)
+        try:
+            result = self._repo.create_supplier(
+                tenant_id=context.tenant_id,
+                request=CreateSupplierRequest(code=command.code, name=command.name),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ListPurchaseOrdersCommand:
+    """class ListPurchaseOrdersCommand."""
+
+    limit: int = 50
+    cursor: str | None = None
+
+
+class ListPurchaseOrdersHandler:
+    """class ListPurchaseOrdersHandler."""
+
+    def __init__(self, *, repo: ProcurementRepository) -> None:
+        self._repo = repo
+
+    def handle(self, *, tenant_id: UUID, command: ListPurchaseOrdersCommand) -> PageResult[PurchaseOrderSummary]:
+        """function handle."""
+        return self._repo.list_purchase_orders(
+            tenant_id=tenant_id,
+            page=PageRequest(limit=command.limit, cursor=command.cursor),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class GetPurchaseOrderCommand:
+    """class GetPurchaseOrderCommand."""
+
+    purchase_order_id: UUID
+
+
+class GetPurchaseOrderHandler:
+    """class GetPurchaseOrderHandler."""
+
+    def __init__(self, *, repo: ProcurementRepository) -> None:
+        self._repo = repo
+
+    def handle(self, *, tenant_id: UUID, command: GetPurchaseOrderCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        return self._repo.get_purchase_order(
+            tenant_id=tenant_id,
+            purchase_order_id=command.purchase_order_id,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class CreatePurchaseOrderLineCommand:
+    """class CreatePurchaseOrderLineCommand."""
+
+    item_id: UUID
+    line_number: int
+    qty_ordered: Decimal
+    qty_uom: str
+    unit_cost: Decimal
+    currency: str
+
+
+@dataclass(frozen=True, slots=True)
+class CreatePurchaseOrderCommand:
+    """class CreatePurchaseOrderCommand."""
+
+    supplier_id: UUID
+    destination_site_id: UUID
+    po_number: str
+    lines: tuple[CreatePurchaseOrderLineCommand, ...]
+
+
+class CreatePurchaseOrderHandler:
+    """class CreatePurchaseOrderHandler."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: CreatePurchaseOrderCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(site_id=command.destination_site_id),
+            ),
+        )
+        try:
+            result = self._repo.create_purchase_order(
+                tenant_id=context.tenant_id,
+                request=CreatePurchaseOrderRequest(
+                    supplier_id=command.supplier_id,
+                    destination_site_id=command.destination_site_id,
+                    po_number=command.po_number,
+                    lines=tuple(
+                        PurchaseOrderLineInput(
+                            item_id=line.item_id,
+                            line_number=line.line_number,
+                            qty_ordered=line.qty_ordered,
+                            qty_uom=line.qty_uom,
+                            unit_cost=line.unit_cost,
+                            currency=line.currency,
+                        )
+                        for line in command.lines
+                    ),
+                ),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class ConfirmPurchaseOrderCommand:
+    """class ConfirmPurchaseOrderCommand."""
+
+    purchase_order_id: UUID
+    confirmed_at: datetime
+
+
+class ConfirmPurchaseOrderHandler:
+    """class ConfirmPurchaseOrderHandler."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: ConfirmPurchaseOrderCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        existing = self._repo.get_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=command.purchase_order_id,
+        )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(site_id=existing.destination_site_id),
+            ),
+        )
+        try:
+            result = self._repo.confirm_purchase_order(
+                tenant_id=context.tenant_id,
+                purchase_order_id=command.purchase_order_id,
+                confirmed_at=command.confirmed_at,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class CancelPurchaseOrderLineCommand:
+    """class CancelPurchaseOrderLineCommand."""
+
+    purchase_order_id: UUID
+    line_id: UUID
+    cancelled_at: datetime
+
+
+class CancelPurchaseOrderLineHandler:
+    """class CancelPurchaseOrderLineHandler."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: CancelPurchaseOrderLineCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        existing = self._repo.get_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=command.purchase_order_id,
+        )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(site_id=existing.destination_site_id),
+            ),
+        )
+        try:
+            result = self._repo.cancel_purchase_order_line(
+                tenant_id=context.tenant_id,
+                purchase_order_id=command.purchase_order_id,
+                line_id=command.line_id,
+                cancelled_at=command.cancelled_at,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result

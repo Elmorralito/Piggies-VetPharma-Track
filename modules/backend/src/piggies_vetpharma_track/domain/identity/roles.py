@@ -11,5 +11,10 @@ ROLE_DISPATCH = "inventory_manager"
 # Alias: ledger mutators (consume, transfer, count adjust) use dispatch scope.
 ROLE_LEDGER_WRITER = ROLE_DISPATCH
 
+# Veterinarian / compliance actor: issue, amend, and revoke VFDs within a site.
+ROLE_VETERINARIAN = "veterinarian"
+
 # Codes that may be assigned via site-role grants (no arbitrary role inserts).
-KNOWN_ROLE_CODES: frozenset[str] = frozenset({ROLE_APPROVER, ROLE_DISPATCH})
+KNOWN_ROLE_CODES: frozenset[str] = frozenset(
+    {ROLE_APPROVER, ROLE_DISPATCH, ROLE_VETERINARIAN},
+)

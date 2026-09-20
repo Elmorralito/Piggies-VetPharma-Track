@@ -57,3 +57,11 @@ class StockTransferResponse(BaseModel):
     initiated_at: datetime
     completed_at: datetime | None
     cancelled_at: datetime | None
+
+
+class StockTransferListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[StockTransferResponse]
+    next_cursor: str | None = None
+    limit: int = Field(ge=1, le=200)

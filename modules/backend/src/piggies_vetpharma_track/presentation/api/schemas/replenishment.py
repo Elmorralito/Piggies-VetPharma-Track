@@ -104,3 +104,17 @@ class EvaluateReorderPoliciesResponse(BaseModel):
     policies_evaluated: int
     drafts_skipped_duplicate: int
     drafts_created: list[DraftRequestEventResponse]
+
+
+class ReplenishmentRequestListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[ReplenishmentRequestResponse]
+    next_cursor: str | None = None
+    limit: int = Field(ge=1, le=200)
+
+
+class StockPolicyListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[StockPolicyResponse]
