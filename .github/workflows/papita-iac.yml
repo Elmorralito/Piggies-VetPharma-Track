@@ -38,5 +38,5 @@ jobs:
       env_name: lab
       working_directory: infra
       command: ${{ github.event.inputs.command || 'plan' }}
-      use_fixture: ${{ github.event.inputs.use_fixture == true || github.event_name != 'workflow_dispatch' }}
+      use_fixture: ${{ github.event.inputs.use_fixture == 'true' || github.event_name != 'workflow_dispatch' }}
     secrets: inherit
