@@ -1,0 +1,42 @@
+# Copy into a client repo as `.github/workflows/papita-iac.yml`.
+# Phase 1: validate + plan only (no apply). Fixture mode runs on ubuntu-latest.
+
+name: papita-iac
+
+on:
+  pull_request:
+    paths:
+      - ".papita/**"
+      - "infra/**"
+      - "deploy/lab/**"
+  push:
+    branches: [main, master]
+    paths:
+      - ".papita/**"
+      - "infra/**"
+      - "deploy/lab/**"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: validate | plan
+        type: choice
+        options: [validate, plan]
+        default: plan
+      use_fixture:
+        description: Use checked-in spoke_contract fixture (no MinIO)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  iac:
+    uses: Elmorralito/papita-terraform-proxmox-lab/.github/workflows/reusable-iac.yml@main
+    with:
+      client_id: piggies-vetpharma-track
+      env_name: lab
+      working_directory: infra
+      command: ${{ github.event.inputs.command || 'plan' }}
+      use_fixture: ${{ github.event.inputs.use_fixture == true || github.event_name != 'workflow_dispatch' }}
+    secrets: inherit
