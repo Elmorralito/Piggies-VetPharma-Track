@@ -221,24 +221,6 @@ __marimo__/
 .tmp_pylint/
 .tmp_sitecustomize/
 
-# Terraform (Papita spoke)
-**/.terraform/
-**/.terraform.lock.hcl.bak
-*.tfstate
-*.tfstate.*
-*.tfplan
-tfplan
-crash.log
-crash.*.log
-infra/backend.hcl
-override.tf
-override.tf.json
-*_override.tf
-*_override.tf.json
-
-# Lab deploy secrets
-deploy/lab/.env
-
 # Frontend
 modules/frontend/node_modules/
 modules/frontend/.next/
