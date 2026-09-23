@@ -13,6 +13,7 @@ spec:
   values_files:
     - deploy/helm/piggies-vetpharma/values.yaml
     - deploy/helm/piggies-vetpharma/values.lab.yaml
+  # Hub strips unresolved {{ image_tag }} placeholders at lint time.
   set:
     backend.image.tag: "{{ image_tag }}"
     frontend.image.tag: "{{ image_tag }}"
