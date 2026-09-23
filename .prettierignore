@@ -1,3 +1,4 @@
 uv.lock
 coverage.xml
 *.svg
+deploy/helm/**/templates/

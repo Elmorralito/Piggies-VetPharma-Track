@@ -1,0 +1,36 @@
+nameOverride: ""
+fullnameOverride: piggies-vetpharma
+
+backend:
+  image:
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 8000
+  resources: {}
+  # DATABASE_URL and JWT_* come from existing Secret (misc-core Postgres).
+  existingSecret: piggies-vetpharma-app
+  env: {}
+
+frontend:
+  image:
+    repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  port: 3000
+  resources: {}
+  # Browser → Next BFF; BFF → backend in-cluster Service
+  apiOrigin: http://piggies-vetpharma-backend:8000
+
+ingress:
+  enabled: true
+  className: nginx
+  host: piggies.lab.papita
+  annotations: {}
+  tls: []
+
+# Postgres is misc-core LXC (172.16.20.10) — not deployed by this chart.
+postgres:
+  hostHint: 172.16.20.10

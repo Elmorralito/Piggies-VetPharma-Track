@@ -1,0 +1,14 @@
+# Lab overlay — image tags overridden by hub deploy (image_tag input).
+backend:
+  replicas: 1
+  image:
+    pullPolicy: Always
+
+frontend:
+  replicas: 1
+  image:
+    pullPolicy: Always
+
+ingress:
+  enabled: true
+  host: piggies.lab.papita

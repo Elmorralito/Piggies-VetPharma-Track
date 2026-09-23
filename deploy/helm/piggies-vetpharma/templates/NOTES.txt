@@ -1,0 +1,10 @@
+1. Ensure namespace Secret exists (misc-core Postgres at 172.16.20.10):
+
+   kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.backend.existingSecret }} \
+     --from-literal=DATABASE_URL='postgresql+psycopg://USER:PASS@172.16.20.10:5432/piggies' \
+     --from-literal=JWT_SECRET_KEY='...' \
+     --from-literal=JWT_ISSUER='piggies-vetpharma-track'
+
+2. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+
+3. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.
