@@ -25,6 +25,8 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                        | ShellCheck security codes + Semgrep                                  |
 | Branch sync with main | `branch-sync.yml`        | All PRs                                           | Fail if head is behind `origin/main`                                 |
 | Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`         | ESLint, tsc, Next build, Playwright smoke                            |
+| Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**` | Hub `reusable-helm` lint/template (no cluster)                       |
+| Papita Helm deploy    | `papita-helm-deploy.yml` | **Manual** `workflow_dispatch` only               | `repository_dispatch` → hub upgrade (Environment `papita-lab-helm`)  |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
 

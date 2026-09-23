@@ -1,0 +1,32 @@
+# Fixture lint/template via hub reusable-helm (no kubeconfig in this repo).
+
+name: papita-helm
+
+on:
+  pull_request:
+    paths:
+      - ".papita/helm.yaml"
+      - "deploy/helm/**"
+  push:
+    branches: [main, master]
+    paths:
+      - ".papita/helm.yaml"
+      - "deploy/helm/**"
+  workflow_dispatch:
+    inputs:
+      command:
+        description: lint | template
+        type: choice
+        options: [lint, template]
+        default: lint
+
+permissions:
+  contents: read
+
+jobs:
+  helm:
+    uses: Elmorralito/papita-terraform-proxmox-lab/.github/workflows/reusable-helm.yml@main
+    with:
+      client_id: piggies-vetpharma-track
+      command: ${{ github.event.inputs.command || 'lint' }}
+      use_fixture: true
