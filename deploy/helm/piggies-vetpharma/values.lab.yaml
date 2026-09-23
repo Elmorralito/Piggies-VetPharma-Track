@@ -1,4 +1,8 @@
 # Lab overlay — image tags overridden by hub deploy (image_tag input).
+# Prefer image_tag=0.1.0 (GHCR semver). Private packages need Secret ghcr-pull.
+imagePullSecrets:
+  - name: ghcr-pull
+
 backend:
   replicas: 1
   image:

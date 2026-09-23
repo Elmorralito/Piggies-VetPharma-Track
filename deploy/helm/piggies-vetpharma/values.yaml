@@ -1,10 +1,14 @@
 nameOverride: ""
 fullnameOverride: piggies-vetpharma
 
+# Must match docker-metadata semver tags from docker-release.yml (v0.1.0 → 0.1.0).
+# Private GHCR packages need a docker-registry Secret (see README).
+imagePullSecrets: []
+
 backend:
   image:
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
-    tag: latest
+    tag: "0.1.0"
     pullPolicy: IfNotPresent
   replicas: 1
   port: 8000
@@ -16,7 +20,7 @@ backend:
 frontend:
   image:
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
-    tag: latest
+    tag: "0.1.0"
     pullPolicy: IfNotPresent
   replicas: 1
   port: 3000
