@@ -42,10 +42,12 @@ jobs:
           set -euo pipefail
           client_id="${VAR_CLIENT_ID:-piggies-vetpharma-track}"
           ref="${INPUT_REF:-${{ github.sha }}}"
-          echo "client_id=$client_id" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          echo "image_tag=$INPUT_TAG" >> "$GITHUB_OUTPUT"
-          echo "hub_event=$INPUT_EVENT" >> "$GITHUB_OUTPUT"
+          {
+            echo "client_id=$client_id"
+            echo "ref=$ref"
+            echo "image_tag=$INPUT_TAG"
+            echo "hub_event=$INPUT_EVENT"
+          } >> "$GITHUB_OUTPUT"
 
       - name: repository_dispatch → hub
         env:
