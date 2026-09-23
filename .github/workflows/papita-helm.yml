@@ -30,3 +30,4 @@ jobs:
       client_id: piggies-vetpharma-track
       command: ${{ github.event.inputs.command || 'lint' }}
       use_fixture: true
+    secrets: inherit

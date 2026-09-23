@@ -5,6 +5,10 @@
      --from-literal=JWT_SECRET_KEY='...' \
      --from-literal=JWT_ISSUER='piggies-vetpharma-track'
 
-2. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+2. Private GHCR: Secret ghcr-pull (docker-registry) if imagePullSecrets is set.
 
-3. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.
+3. Images: tag {{ .Values.backend.image.tag }} (semver without required leading v).
+
+4. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+
+5. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.

@@ -15,7 +15,7 @@ on:
         required: false
         default: ""
       image_tag:
-        description: GHCR image tag (e.g. v0.1.0)
+        description: GHCR image tag (prefer 0.1.0; leading v is stripped)
         type: string
         required: true
       hub_event:
@@ -42,12 +42,20 @@ jobs:
           set -euo pipefail
           client_id="${VAR_CLIENT_ID:-piggies-vetpharma-track}"
           ref="${INPUT_REF:-${{ github.sha }}}"
+          # docker-metadata semver tags are without "v" (0.1.0). Accept v0.1.0 too.
+          raw_tag="${INPUT_TAG}"
+          image_tag="${raw_tag#v}"
+          if [[ -z "$image_tag" ]]; then
+            echo "::error::image_tag is empty"
+            exit 1
+          fi
           {
             echo "client_id=$client_id"
             echo "ref=$ref"
-            echo "image_tag=$INPUT_TAG"
+            echo "image_tag=$image_tag"
             echo "hub_event=$INPUT_EVENT"
           } >> "$GITHUB_OUTPUT"
+          echo "Normalized image_tag: ${raw_tag} -> ${image_tag}"
 
       - name: repository_dispatch → hub
         env:
