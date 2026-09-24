@@ -4,8 +4,9 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { WorkbenchShell } from "@/components/WorkbenchShell";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
-import type { AuthContext, LocationTree, SiteNode } from "@/lib/types";
+import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
 const BIN_KEY = "vp_selected_bin";
 
@@ -13,6 +14,10 @@ type BinContextValue = {
   selectedBinId: string | null;
   sites: SiteNode[];
   auth: AuthContext;
+  settings: TenantSettings;
+  selectBin: (binId: string) => void;
+  refreshSettings: () => Promise<void>;
+  refreshSites: () => Promise<SiteNode[]>;
 };
 
 export const SelectedBinContext = createContext<BinContextValue>({
@@ -25,6 +30,20 @@ export const SelectedBinContext = createContext<BinContextValue>({
     role_codes: [],
     site_role_grants: [],
   },
+  settings: {
+    pen_bin_hierarchy_enabled: false,
+    compliance_module_enabled: true,
+    replenishment_module_enabled: true,
+    transfers_module_enabled: true,
+    ledger_module_enabled: true,
+    feed_mill_module_enabled: true,
+    count_variance_tolerance: "0",
+    count_approver_threshold: null,
+    count_stale_days: 7,
+  },
+  selectBin: () => undefined,
+  refreshSettings: async () => undefined,
+  refreshSites: async () => [],
 });
 
 export function useSelectedBin() {
@@ -32,12 +51,52 @@ export function useSelectedBin() {
 }
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
+  const t = useMessages();
   const [auth, setAuth] = useState<AuthContext | null>(null);
   const [sites, setSites] = useState<SiteNode[]>([]);
+  const [settings, setSettings] = useState<TenantSettings>({
+    pen_bin_hierarchy_enabled: false,
+    compliance_module_enabled: true,
+    replenishment_module_enabled: true,
+    transfers_module_enabled: true,
+    ledger_module_enabled: true,
+    feed_mill_module_enabled: true,
+    count_variance_tolerance: "0",
+    count_approver_threshold: null,
+    count_stale_days: 7,
+  });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
+
+  async function refreshSettings() {
+    const body = await apiFetch<TenantSettings>("tenant/settings");
+    setSettings(body);
+  }
+
+  async function refreshSites(): Promise<SiteNode[]> {
+    const tree = await apiFetch<LocationTree>("locations/tree");
+    const next = tree.sites ?? [];
+    setSites(next);
+    setSelectedBinId((current) => {
+      if (!current) return current;
+      const active = next.some((site) =>
+        site.is_active &&
+        site.barns.some(
+          (barn) =>
+            barn.is_active &&
+            barn.pens.some(
+              (pen) => pen.is_active && pen.bins.some((bin) => bin.is_active && bin.id === current),
+            ),
+        ),
+      );
+      if (active) return current;
+      window.sessionStorage.removeItem(BIN_KEY);
+      return null;
+    });
+    return next;
+  }
 
   useEffect(() => {
     const saved = window.sessionStorage.getItem(BIN_KEY);
@@ -54,8 +113,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         setAuth(authBody);
 
         try {
-          const tree = await apiFetch<LocationTree>("locations/tree");
+          const [tree, tenantSettings] = await Promise.all([
+            apiFetch<LocationTree>("locations/tree"),
+            apiFetch<TenantSettings>("tenant/settings"),
+          ]);
           setSites(tree.sites ?? []);
+          setSettings(tenantSettings);
         } catch {
           setSites([]);
         }
@@ -81,7 +144,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   if (!auth) {
     return (
       <div className="min-h-screen grid place-items-center text-ink-muted">
-        Loading workbench…
+        {t.loadingWorkbench}
       </div>
     );
   }
@@ -90,10 +153,22 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <WorkbenchShell
       auth={auth}
       sites={sites}
+      settings={settings}
       selectedBinId={selectedBinId}
       onSelectBin={onSelectBin}
+      refreshSites={refreshSites}
     >
-      <SelectedBinContext.Provider value={{ selectedBinId, sites, auth }}>
+      <SelectedBinContext.Provider
+        value={{
+          selectedBinId,
+          sites,
+          auth,
+          settings,
+          selectBin: onSelectBin,
+          refreshSettings,
+          refreshSites,
+        }}
+      >
         {children}
       </SelectedBinContext.Provider>
     </WorkbenchShell>

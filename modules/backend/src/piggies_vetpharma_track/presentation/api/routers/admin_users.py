@@ -1,0 +1,105 @@
+"""Tenant-admin user directory HTTP routes."""
+
+from __future__ import annotations
+
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
+
+from piggies_vetpharma_track.application.ports.tenant_user_repository import TenantUserRecord
+from piggies_vetpharma_track.application.use_cases.manage_tenant_users import (
+    CreateTenantUserCommand,
+    CreateTenantUserHandler,
+    ListTenantUsersCommand,
+    ListTenantUsersHandler,
+    UpdateTenantUserCommand,
+    UpdateTenantUserHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.deps import (
+    get_auth_context,
+    get_create_tenant_user_handler,
+    get_idempotency_gate,
+    get_list_tenant_users_handler,
+    get_update_tenant_user_handler,
+)
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
+from piggies_vetpharma_track.presentation.api.schemas.admin_users import (
+    CreateTenantUserRequestBody,
+    TenantUserListResponse,
+    TenantUserResponse,
+    UpdateTenantUserRequestBody,
+)
+from piggies_vetpharma_track.presentation.api.schemas.auth import SiteRoleGrantResponse
+
+router = APIRouter(prefix="/v1/admin/users", tags=["admin-users"])
+
+
+def _to_response(record: TenantUserRecord) -> TenantUserResponse:
+    return TenantUserResponse(
+        id=record.id,
+        email=record.email,
+        display_name=record.display_name,
+        site_role_grants=[
+            SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id) for grant in record.site_role_grants
+        ],
+    )
+
+
+@router.get("", response_model=TenantUserListResponse, status_code=status.HTTP_200_OK)
+def list_tenant_users(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListTenantUsersHandler, Depends(get_list_tenant_users_handler)],
+) -> TenantUserListResponse:
+    """List users in the caller's tenant (tenant_admin only)."""
+    items = handler.handle(context, ListTenantUsersCommand())
+    return TenantUserListResponse(items=[_to_response(item) for item in items])
+
+
+@router.post("", response_model=TenantUserResponse, status_code=status.HTTP_201_CREATED)
+def create_tenant_user(
+    body: CreateTenantUserRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[CreateTenantUserHandler, Depends(get_create_tenant_user_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> TenantUserResponse | JSONResponse:
+    """Create a user in the caller's tenant (tenant_admin only)."""
+
+    def execute() -> tuple[int, TenantUserResponse]:
+        record = handler.handle(
+            context,
+            CreateTenantUserCommand(
+                email=body.email,
+                display_name=body.display_name,
+                password=body.password,
+            ),
+        )
+        return status.HTTP_201_CREATED, _to_response(record)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.patch("/{user_id}", response_model=TenantUserResponse, status_code=status.HTTP_200_OK)
+def update_tenant_user(
+    user_id: UUID,
+    body: UpdateTenantUserRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateTenantUserHandler, Depends(get_update_tenant_user_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> TenantUserResponse | JSONResponse:
+    """Update display name and/or password (tenant_admin only)."""
+
+    def execute() -> tuple[int, TenantUserResponse]:
+        record = handler.handle(
+            context,
+            UpdateTenantUserCommand(
+                user_id=user_id,
+                display_name=body.display_name,
+                password=body.password,
+            ),
+        )
+        return status.HTTP_200_OK, _to_response(record)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)

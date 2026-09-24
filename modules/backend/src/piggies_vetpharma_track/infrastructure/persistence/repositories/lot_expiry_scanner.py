@@ -44,6 +44,7 @@ class SqlAlchemyLotExpiryScanner:
         tenant_id: UUID,
         request: ScanLotsNearingExpiryRequest,
     ) -> ScanLotsNearingExpiryResult:
+        """function scan."""
         horizon = request.as_of + timedelta(days=request.within_days)
         on_hand = (
             select(

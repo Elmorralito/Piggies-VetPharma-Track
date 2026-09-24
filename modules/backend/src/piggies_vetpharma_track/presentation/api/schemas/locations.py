@@ -7,15 +7,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
+
 
 class CreateSiteRequest(BaseModel):
     """POST /api/v1/locations/sites body."""
 
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
 
 
 class CreateBarnRequest(BaseModel):
@@ -24,7 +27,7 @@ class CreateBarnRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     site_id: UUID
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
 
 
@@ -34,7 +37,7 @@ class CreatePenRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     barn_id: UUID
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
 
 
@@ -44,7 +47,7 @@ class CreateBinRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     pen_id: UUID
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = Field(default=None, max_length=32)
@@ -96,6 +99,7 @@ class SiteResponse(BaseModel):
     code: str
     name: str
     timezone: str
+    country_code: str | None = None
     is_active: bool
     barns: list[BarnResponse] = Field(default_factory=list)
 

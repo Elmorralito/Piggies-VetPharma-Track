@@ -1,0 +1,88 @@
+"""SQLAlchemy adapter for tenant settings."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy.orm import Session
+
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettings
+from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+
+
+class SqlAlchemyTenantSettingsRepository:
+    """Read/write ``tenant`` feature columns under RLS."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def _load(self, *, tenant_id: UUID) -> Tenant:
+        row = self._session.get(Tenant, tenant_id)
+        if row is None:
+            raise AuthorizationError(
+                message="Tenant not found",
+                details={"tenant_id": str(tenant_id)},
+            )
+        return row
+
+    def _to_settings(self, row: Tenant) -> TenantSettings:
+        return TenantSettings(
+            tenant_id=row.id,
+            pen_bin_hierarchy_enabled=bool(row.pen_bin_hierarchy_enabled),
+            compliance_module_enabled=bool(row.compliance_module_enabled),
+            replenishment_module_enabled=bool(row.replenishment_module_enabled),
+            transfers_module_enabled=bool(row.transfers_module_enabled),
+            ledger_module_enabled=bool(row.ledger_module_enabled),
+            feed_mill_module_enabled=bool(row.feed_mill_module_enabled),
+            count_variance_tolerance=Decimal(str(row.count_variance_tolerance)),
+            count_approver_threshold=(
+                Decimal(str(row.count_approver_threshold)) if row.count_approver_threshold is not None else None
+            ),
+            count_stale_days=int(row.count_stale_days),
+        )
+
+    def get(self, *, tenant_id: UUID) -> TenantSettings:
+        """function get."""
+        return self._to_settings(self._load(tenant_id=tenant_id))
+
+    def update(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        tenant_id: UUID,
+        pen_bin_hierarchy_enabled: bool | None = None,
+        compliance_module_enabled: bool | None = None,
+        replenishment_module_enabled: bool | None = None,
+        transfers_module_enabled: bool | None = None,
+        ledger_module_enabled: bool | None = None,
+        feed_mill_module_enabled: bool | None = None,
+        count_variance_tolerance: Decimal | None = None,
+        count_approver_threshold: Decimal | None = None,
+        clear_count_approver_threshold: bool = False,
+        count_stale_days: int | None = None,
+    ) -> TenantSettings:
+        """function update."""
+        row = self._load(tenant_id=tenant_id)
+        if pen_bin_hierarchy_enabled is not None:
+            row.pen_bin_hierarchy_enabled = pen_bin_hierarchy_enabled
+        if compliance_module_enabled is not None:
+            row.compliance_module_enabled = compliance_module_enabled
+        if replenishment_module_enabled is not None:
+            row.replenishment_module_enabled = replenishment_module_enabled
+        if transfers_module_enabled is not None:
+            row.transfers_module_enabled = transfers_module_enabled
+        if ledger_module_enabled is not None:
+            row.ledger_module_enabled = ledger_module_enabled
+        if feed_mill_module_enabled is not None:
+            row.feed_mill_module_enabled = feed_mill_module_enabled
+        if count_variance_tolerance is not None:
+            row.count_variance_tolerance = count_variance_tolerance
+        if clear_count_approver_threshold:
+            row.count_approver_threshold = None
+        elif count_approver_threshold is not None:
+            row.count_approver_threshold = count_approver_threshold
+        if count_stale_days is not None:
+            row.count_stale_days = count_stale_days
+        self._session.flush()
+        return self._to_settings(row)

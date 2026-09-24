@@ -14,7 +14,17 @@ ROLE_LEDGER_WRITER = ROLE_DISPATCH
 # Veterinarian / compliance actor: issue, amend, and revoke VFDs within a site.
 ROLE_VETERINARIAN = "veterinarian"
 
+# Tenant administrator: tenant-wide console + ACL management.
+# Stored as a user_role row (site_id is an assignment anchor only); authorization
+# treats any tenant_admin grant as tenant-wide, not site-scoped.
+ROLE_TENANT_ADMIN = "tenant_admin"
+
+# Site-scoped operational roles (authorization requires matching site_id).
+SITE_SCOPED_ROLE_CODES: frozenset[str] = frozenset(
+    {ROLE_APPROVER, ROLE_DISPATCH, ROLE_VETERINARIAN},
+)
+
 # Codes that may be assigned via site-role grants (no arbitrary role inserts).
 KNOWN_ROLE_CODES: frozenset[str] = frozenset(
-    {ROLE_APPROVER, ROLE_DISPATCH, ROLE_VETERINARIAN},
+    {*SITE_SCOPED_ROLE_CODES, ROLE_TENANT_ADMIN},
 )

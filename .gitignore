@@ -229,3 +229,6 @@ modules/frontend/test-results/
 modules/frontend/playwright-report/
 modules/frontend/test-results/
 modules/frontend/playwright-report/
+
+.tmp/
+.tmp/*

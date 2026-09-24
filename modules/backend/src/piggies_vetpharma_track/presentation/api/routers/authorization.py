@@ -96,7 +96,11 @@ def assign_site_role_grant(
     handler: Annotated[AssignSiteRoleGrantHandler, Depends(get_assign_site_role_grant_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> SiteRoleGrantResponse | JSONResponse:
-    """Assign a role at a site; caller must hold inventory_manager at that site."""
+    """Assign a role at a site.
+
+    Caller must be tenant_admin, or inventory_manager at the target site
+    (tenant_admin grants require a tenant_admin caller).
+    """
 
     def execute() -> tuple[int, SiteRoleGrantResponse]:
         grant = handler.handle(

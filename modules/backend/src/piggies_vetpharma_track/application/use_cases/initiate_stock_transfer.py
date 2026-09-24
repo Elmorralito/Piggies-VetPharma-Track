@@ -50,6 +50,7 @@ class InitiateStockTransferHandler:
         context: AuthContext,
         command: InitiateStockTransferCommand,
     ) -> StockTransferSnapshot:
+        """function handle."""
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(

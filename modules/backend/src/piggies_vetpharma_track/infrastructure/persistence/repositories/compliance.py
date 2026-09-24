@@ -14,6 +14,7 @@ from piggies_vetpharma_track.application.ports.compliance import (
     AnimalGroupSnapshot,
     CreateAnimalGroupRequest,
     IssueVfdRequest,
+    UpdateAnimalGroupRequest,
     VfdSnapshotView,
 )
 from piggies_vetpharma_track.domain.compliance.errors import (
@@ -105,6 +106,37 @@ class SqlAlchemyComplianceRepository:
             is_active=True,
         )
         self._session.add(row)
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            raise DuplicateAnimalGroupCodeError(details={"code": request.code}) from exc
+        return _group_snapshot(row)
+
+    def update_animal_group(
+        self,
+        *,
+        tenant_id: UUID,
+        animal_group_id: UUID,
+        request: UpdateAnimalGroupRequest,
+    ) -> AnimalGroupSnapshot:
+        """function update_animal_group."""
+        row = self._session.execute(
+            select(AnimalGroup).where(
+                AnimalGroup.tenant_id == tenant_id,
+                AnimalGroup.id == animal_group_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise AnimalGroupNotFoundError(
+                "Animal group not found",
+                details={"animal_group_id": str(animal_group_id)},
+            )
+        if request.name is not None:
+            row.name = request.name.strip()
+        if request.code is not None:
+            row.code = request.code.strip()
+        if request.is_active is not None:
+            row.is_active = request.is_active
         try:
             self._session.flush()
         except IntegrityError as exc:

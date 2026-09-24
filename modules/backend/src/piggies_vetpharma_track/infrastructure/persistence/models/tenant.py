@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, String, Uuid, text
+from sqlalchemy import Boolean, Integer, Numeric, String, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
@@ -13,6 +14,7 @@ from piggies_vetpharma_track.infrastructure.persistence.base import Base, Timest
 if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
         InventoryItem,
+        ReferenceProduct,
         UomConversion,
     )
     from piggies_vetpharma_track.infrastructure.persistence.models.compliance import (
@@ -37,6 +39,9 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
         PurchaseOrder,
         Supplier,
+    )
+    from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
+        PurchaseRequest,
     )
     from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
         IdempotencyRecord,
@@ -66,11 +71,60 @@ class Tenant(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # When false, pen/bin UI is hidden and barns auto-get a default pen+bin.
+    pen_bin_hierarchy_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("false"),
+    )
+    compliance_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    replenishment_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    transfers_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    ledger_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    feed_mill_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    # Soft-drift band: |variance| <= tolerance skips ledger adjustment.
+    count_variance_tolerance: Mapped[Decimal] = mapped_column(
+        Numeric(18, 6),
+        nullable=False,
+        server_default=text("0"),
+    )
+    # When set, |variance| above this requires approved_by != actor with approver grant.
+    count_approver_threshold: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 6),
+        nullable=True,
+    )
+    # Bins-due window for cycle-count prompts (days since last closed count).
+    count_stale_days: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("7"),
+    )
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")
     sites: Mapped[list[Site]] = relationship(back_populates="tenant")
     inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="tenant")
+    reference_products: Mapped[list[ReferenceProduct]] = relationship(back_populates="tenant")
     uom_conversions: Mapped[list[UomConversion]] = relationship(
         back_populates="tenant",
         overlaps="inventory_item,uom_conversions",
@@ -79,6 +133,7 @@ class Tenant(TimestampMixin, Base):
     feed_batches: Mapped[list[FeedBatch]] = relationship(back_populates="tenant")
     suppliers: Mapped[list[Supplier]] = relationship(back_populates="tenant")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="tenant")
+    purchase_requests: Mapped[list[PurchaseRequest]] = relationship(back_populates="tenant")
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="tenant")
     input_transactions: Mapped[list[InputTransaction]] = relationship(back_populates="tenant")
     stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="tenant")

@@ -17,13 +17,20 @@ from piggies_vetpharma_track.application.ports.location_tree import (
     PenNode,
     SiteNode,
 )
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.location.errors import LocationNotFoundError
+from piggies_vetpharma_track.domain.location.errors import (
+    DEFAULT_BIN_CODE,
+    DEFAULT_PEN_CODE,
+    LocationNotFoundError,
+    PenBinHierarchyDisabledError,
+)
+from piggies_vetpharma_track.reference import require_country, require_timezone
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +66,7 @@ class CreateSiteCommand:
     code: str
     name: str
     timezone: str = "UTC"
+    country_code: str | None = None
 
 
 class CreateSiteHandler:
@@ -70,12 +78,15 @@ class CreateSiteHandler:
 
     def handle(self, *, context: AuthContext, command: CreateSiteCommand) -> SiteNode:
         """function handle."""
+        timezone = require_timezone(command.timezone)
+        country_code = require_country(command.country_code) if command.country_code else None
         try:
             result = self._writer.create_site(
                 tenant_id=context.tenant_id,
                 code=command.code,
                 name=command.name,
-                timezone=command.timezone,
+                timezone=timezone,
+                country_code=country_code,
             )
             self._uow.commit()
         except Exception:
@@ -94,7 +105,11 @@ class CreateBarnCommand:
 
 
 class CreateBarnHandler:
-    """Authorize ledger write at the site, then create a barn."""
+    """Authorize ledger write at the site, then create a barn with default storage.
+
+    Always provisions a default pen + bin so barn-only working location can
+    resolve to a stockable bin (advanced pen/bin UI may hide these defaults).
+    """
 
     def __init__(
         self,
@@ -118,6 +133,20 @@ class CreateBarnHandler:
                 tenant_id=context.tenant_id,
                 site_id=command.site_id,
                 code=command.code,
+                name=command.name,
+            )
+            # Always provision barn-level default storage so barn-only working
+            # location can resolve to a stockable bin (pen/bin UI may hide these).
+            pen = self._writer.create_pen(
+                tenant_id=context.tenant_id,
+                barn_id=result.id,
+                code=DEFAULT_PEN_CODE,
+                name=command.name,
+            )
+            self._writer.create_bin(
+                tenant_id=context.tenant_id,
+                pen_id=pen.id,
+                code=DEFAULT_BIN_CODE,
                 name=command.name,
             )
             self._uow.commit()
@@ -144,14 +173,18 @@ class CreatePenHandler:
         *,
         writer: LocationWriter,
         authorizer: AuthorizeSiteScopedActionHandler,
+        settings: TenantSettingsRepository,
         uow: UnitOfWork,
     ) -> None:
         self._writer = writer
         self._authorizer = authorizer
+        self._settings = settings
         self._uow = uow
 
     def handle(self, *, context: AuthContext, command: CreatePenCommand) -> PenNode:
         """function handle."""
+        if not self._settings.get(tenant_id=context.tenant_id).pen_bin_hierarchy_enabled:
+            raise PenBinHierarchyDisabledError()
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(barn_id=command.barn_id)),
@@ -189,14 +222,18 @@ class CreateBinHandler:
         *,
         writer: LocationWriter,
         authorizer: AuthorizeSiteScopedActionHandler,
+        settings: TenantSettingsRepository,
         uow: UnitOfWork,
     ) -> None:
         self._writer = writer
         self._authorizer = authorizer
+        self._settings = settings
         self._uow = uow
 
     def handle(self, *, context: AuthContext, command: CreateBinCommand) -> BinNode:
         """function handle."""
+        if not self._settings.get(tenant_id=context.tenant_id).pen_bin_hierarchy_enabled:
+            raise PenBinHierarchyDisabledError()
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(pen_id=command.pen_id)),
@@ -217,8 +254,52 @@ class CreateBinHandler:
         return result
 
 
+@dataclass(frozen=True, slots=True)
+class EnsureBarnDefaultStorageCommand:
+    """Ensure barn has resolvable default stock storage."""
+
+    barn_id: UUID
+
+
+class EnsureBarnDefaultStorageHandler:
+    """Create/reactivate ``_DEFAULT`` pen+bin under a barn for barn-only selection."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: EnsureBarnDefaultStorageCommand,
+    ) -> BarnNode:
+        """function handle."""
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(barn_id=command.barn_id)),
+        )
+        try:
+            result = self._writer.ensure_barn_default_storage(
+                tenant_id=context.tenant_id,
+                barn_id=command.barn_id,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
 class LocationKind(StrEnum):
-    """Which hierarchy node to deactivate."""
+    """Which hierarchy node to deactivate or activate."""
 
     SITE = "site"
     BARN = "barn"
@@ -228,7 +309,7 @@ class LocationKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class DeactivateLocationCommand:
-    """Application command: soft-deactivate one location node."""
+    """Application command: soft-deactivate one location node (cascades downward)."""
 
     kind: LocationKind
     location_id: UUID
@@ -282,6 +363,67 @@ class DeactivateLocationHandler:
             return self._writer.deactivate_pen(tenant_id=tenant_id, pen_id=command.location_id)
         if command.kind is LocationKind.BIN:
             return self._writer.deactivate_bin(tenant_id=tenant_id, bin_id=command.location_id)
+        raise LocationNotFoundError(
+            details={"kind": str(command.kind), "location_id": str(command.location_id)},
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ActivateLocationCommand:
+    """Application command: soft-reactivate one location node (no cascade)."""
+
+    kind: LocationKind
+    location_id: UUID
+
+
+class ActivateLocationHandler:
+    """Authorize ledger write at the owning site, then soft-reactivate the node."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: ActivateLocationCommand,
+    ) -> SiteNode | BarnNode | PenNode | BinNode:
+        """function handle."""
+        location = _scope_for(command.kind, command.location_id)
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=location),
+        )
+        try:
+            result = self._activate(tenant_id=context.tenant_id, command=command)
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+    def _activate(
+        self,
+        *,
+        tenant_id: UUID,
+        command: ActivateLocationCommand,
+    ) -> SiteNode | BarnNode | PenNode | BinNode:
+        if command.kind is LocationKind.SITE:
+            return self._writer.activate_site(tenant_id=tenant_id, site_id=command.location_id)
+        if command.kind is LocationKind.BARN:
+            return self._writer.activate_barn(tenant_id=tenant_id, barn_id=command.location_id)
+        if command.kind is LocationKind.PEN:
+            return self._writer.activate_pen(tenant_id=tenant_id, pen_id=command.location_id)
+        if command.kind is LocationKind.BIN:
+            return self._writer.activate_bin(tenant_id=tenant_id, bin_id=command.location_id)
         raise LocationNotFoundError(
             details={"kind": str(command.kind), "location_id": str(command.location_id)},
         )

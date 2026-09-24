@@ -17,6 +17,7 @@ PO_STATUS_DRAFT = "DRAFT"
 PO_STATUS_CONFIRMED = "CONFIRMED"
 PO_STATUS_PARTIALLY_RECEIVED = "PARTIALLY_RECEIVED"
 PO_STATUS_FULLY_RECEIVED = "FULLY_RECEIVED"
+PO_STATUS_CANCELLED = "CANCELLED"
 
 PO_HEADER_STATUSES: frozenset[str] = frozenset(
     {
@@ -24,6 +25,7 @@ PO_HEADER_STATUSES: frozenset[str] = frozenset(
         PO_STATUS_CONFIRMED,
         PO_STATUS_PARTIALLY_RECEIVED,
         PO_STATUS_FULLY_RECEIVED,
+        PO_STATUS_CANCELLED,
     }
 )
 
@@ -120,14 +122,17 @@ def derive_po_header_status(
     *,
     confirmed_at: datetime | None,
     lines: Iterable[PurchaseOrderLineReceiptView],
+    cancelled_at: datetime | None = None,
 ) -> str:
-    """Derive header status from ``confirmed_at`` and open-line receipt totals.
+    """Derive header status from lifecycle facts and open-line receipt totals.
 
-    Cancelled lines are ignored for receiving progress. Over-received open lines
-    count as complete for header progress; excess remains visible via line
-    status ``OVER_RECEIVED`` and ``is_over_received`` / ``over_receipt_quantity``
+    Cancelled headers win over receiving progress. Cancelled lines are ignored
+    for receiving progress. Over-received open lines count as complete for
+    header progress; excess remains visible via line status ``OVER_RECEIVED``
     (DEC-4).
     """
+    if cancelled_at is not None:
+        return PO_STATUS_CANCELLED
     if confirmed_at is None:
         return PO_STATUS_DRAFT
 

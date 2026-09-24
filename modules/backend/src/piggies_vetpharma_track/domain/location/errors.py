@@ -51,3 +51,24 @@ class DuplicateLocationCodeError(LocationDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class PenBinHierarchyDisabledError(LocationDomainError):
+    """Manual pen/bin management is off until a tenant admin enables it."""
+
+    error_code = "PEN_BIN_HIERARCHY_DISABLED"
+
+    def __init__(
+        self,
+        message: str = (
+            "Pen/bin hierarchy is disabled for this tenant. A tenant administrator can enable it in admin settings."
+        ),
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+# Default storage nodes auto-created under a barn when hierarchy is disabled.
+DEFAULT_PEN_CODE = "_DEFAULT"
+DEFAULT_BIN_CODE = "_DEFAULT"

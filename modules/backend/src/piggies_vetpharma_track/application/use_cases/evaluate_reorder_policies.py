@@ -17,7 +17,10 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
 class _TenantLedgerAuthorizer(Protocol):
-    def assert_any_site_ledger_write(self, context: AuthContext) -> None: ...
+    """Authorizer that gates reorder evaluation on any-site ledger write."""
+
+    def assert_any_site_ledger_write(self, context: AuthContext) -> None:
+        """Require ledger-write permission at some site."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +55,7 @@ class EvaluateReorderPoliciesHandler:
         command: EvaluateReorderPoliciesCommand,
         context: AuthContext | None = None,
     ) -> EvaluateReorderPoliciesResult:
+        """function handle."""
         if self._authorizer is not None:
             if context is None:
                 msg = "AuthContext is required when authorizer is configured"

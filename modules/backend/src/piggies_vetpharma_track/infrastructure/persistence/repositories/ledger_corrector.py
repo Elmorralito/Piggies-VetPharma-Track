@@ -51,6 +51,7 @@ class SqlAlchemyLedgerCorrector:
         tenant_id: UUID,
         request: CorrectLedgerEntryRequest,
     ) -> CorrectLedgerEntryResult:
+        """function correct."""
         original = self._session.execute(
             select(InputTransaction).where(
                 InputTransaction.tenant_id == tenant_id,

@@ -8,13 +8,15 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
+
 
 class CreateSupplierRequestBody(BaseModel):
     """class CreateSupplierRequestBody."""
 
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
 
 
@@ -61,6 +63,7 @@ class CreatePurchaseOrderRequestBody(BaseModel):
     destination_site_id: UUID
     po_number: str = Field(min_length=1, max_length=64)
     lines: list[CreatePurchaseOrderLineBody] = Field(min_length=1)
+    supplier_invoice_ref: str | None = Field(default=None, max_length=128)
 
 
 class ConfirmPurchaseOrderRequestBody(BaseModel):
@@ -68,7 +71,7 @@ class ConfirmPurchaseOrderRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    confirmed_at: datetime
+    confirmed_at: datetime | None = None
 
 
 class CancelPurchaseOrderLineRequestBody(BaseModel):
@@ -76,7 +79,32 @@ class CancelPurchaseOrderLineRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    cancelled_at: datetime
+    cancelled_at: datetime | None = None
+
+
+class UpdateSupplierRequestBody(BaseModel):
+    """PATCH /api/v1/procurement/suppliers/{id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    is_active: bool | None = None
+
+
+class UpdatePurchaseOrderRequestBody(BaseModel):
+    """PATCH draft purchase order (unconfirmed only)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    supplier_invoice_ref: str | None = Field(default=None, max_length=128)
+
+
+class CancelPurchaseOrderRequestBody(BaseModel):
+    """class CancelPurchaseOrderRequestBody."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cancelled_at: datetime | None = None
 
 
 class PurchaseOrderLineResponse(BaseModel):
@@ -107,6 +135,9 @@ class PurchaseOrderSummaryResponse(BaseModel):
     po_number: str
     confirmed_at: datetime | None
     status: str
+    supplier_invoice_ref: str | None = None
+    cancelled_at: datetime | None = None
+    purchase_request_id: UUID | None = None
 
 
 class PurchaseOrderDetailResponse(BaseModel):
@@ -121,6 +152,9 @@ class PurchaseOrderDetailResponse(BaseModel):
     confirmed_at: datetime | None
     status: str
     lines: list[PurchaseOrderLineResponse]
+    supplier_invoice_ref: str | None = None
+    cancelled_at: datetime | None = None
+    purchase_request_id: UUID | None = None
 
 
 class PurchaseOrderListResponse(BaseModel):

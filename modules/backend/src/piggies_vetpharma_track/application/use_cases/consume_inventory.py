@@ -8,8 +8,10 @@ from decimal import Decimal
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.inventory_consumer import (
+    ConsumeInventoryLeg,
     ConsumeInventoryRequest,
     ConsumeInventoryResult,
+    DoseLimitApproachingEvent,
     InventoryConsumer,
 )
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -18,6 +20,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
@@ -36,6 +39,50 @@ class ConsumeInventoryCommand:  # pylint: disable=too-many-instance-attributes
     dose_warning_threshold_ratio: Decimal = Decimal("0.8")
 
 
+@dataclass(frozen=True, slots=True)
+class BulkConsumeInventoryLineCommand:
+    """One product line inside a bulk FEFO consume."""
+
+    item_id: UUID
+    quantity: Decimal
+    quantity_uom: str
+    vfd_id: UUID | None = None
+    correlation_id: UUID | None = None
+    dose_warning_threshold_ratio: Decimal = Decimal("0.8")
+
+
+@dataclass(frozen=True, slots=True)
+class BulkConsumeInventoryCommand:
+    """Application command: FEFO-consume multiple items from one bin (all-or-nothing)."""
+
+    bin_id: UUID
+    occurred_at: datetime
+    lines: tuple[BulkConsumeInventoryLineCommand, ...]
+    actor_user_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BulkConsumeLineResult:
+    """Per-line FEFO consume outcome."""
+
+    item_id: UUID
+    legs: tuple[ConsumeInventoryLeg, ...]
+    vfd_id: UUID | None = None
+    dose_warning: DoseLimitApproachingEvent | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BulkConsumeInventoryResult:
+    """Aggregated bulk consume outcome (one Unit of Work)."""
+
+    lines: tuple[BulkConsumeLineResult, ...]
+
+    @property
+    def legs(self) -> tuple[ConsumeInventoryLeg, ...]:
+        """function legs."""
+        return tuple(leg for line in self.lines for leg in line.legs)
+
+
 class ConsumeInventoryHandler:
     """Orchestrate FR-4.2 / FR-8 consumption inside one Unit of Work."""
 
@@ -44,10 +91,12 @@ class ConsumeInventoryHandler:
         *,
         consumer: InventoryConsumer,
         authorizer: AuthorizeSiteScopedActionHandler,
+        uom: UomCompatibilityService,
         uow: UnitOfWork,
     ) -> None:
         self._consumer = consumer
         self._authorizer = authorizer
+        self._uom = uom
         self._uow = uow
 
     def handle(
@@ -56,11 +105,41 @@ class ConsumeInventoryHandler:
         context: AuthContext,
         command: ConsumeInventoryCommand,
     ) -> ConsumeInventoryResult:
-        if command.quantity <= 0:
-            raise ValueError("consumption quantity must be positive")
-        uom = command.quantity_uom.strip()
-        if not uom:
-            raise ValueError("quantity_uom must be non-empty")
+        """function handle."""
+        bulk = self.handle_bulk(
+            context=context,
+            command=BulkConsumeInventoryCommand(
+                bin_id=command.bin_id,
+                occurred_at=command.occurred_at,
+                actor_user_id=command.actor_user_id,
+                lines=(
+                    BulkConsumeInventoryLineCommand(
+                        item_id=command.item_id,
+                        quantity=command.quantity,
+                        quantity_uom=command.quantity_uom,
+                        vfd_id=command.vfd_id,
+                        correlation_id=command.correlation_id,
+                        dose_warning_threshold_ratio=command.dose_warning_threshold_ratio,
+                    ),
+                ),
+            ),
+        )
+        line = bulk.lines[0]
+        return ConsumeInventoryResult(
+            legs=line.legs,
+            vfd_id=line.vfd_id,
+            dose_warning=line.dose_warning,
+        )
+
+    def handle_bulk(
+        self,
+        *,
+        context: AuthContext,
+        command: BulkConsumeInventoryCommand,
+    ) -> BulkConsumeInventoryResult:
+        """function handle_bulk."""
+        if not command.lines:
+            raise ValueError("bulk consume requires at least one line")
 
         self._authorizer.assert_ledger_write(
             context,
@@ -68,22 +147,45 @@ class ConsumeInventoryHandler:
         )
 
         try:
-            result = self._consumer.consume(
-                tenant_id=context.tenant_id,
-                request=ConsumeInventoryRequest(
-                    item_id=command.item_id,
-                    bin_id=command.bin_id,
-                    quantity=command.quantity,
+            line_results: list[BulkConsumeLineResult] = []
+            for line in command.lines:
+                if line.quantity <= 0:
+                    raise ValueError("consumption quantity must be positive")
+                uom = line.quantity_uom.strip()
+                if not uom:
+                    raise ValueError("quantity_uom must be non-empty")
+
+                self._uom.assert_quantity_matches_item(
+                    tenant_id=context.tenant_id,
+                    item_id=line.item_id,
                     quantity_uom=uom,
-                    occurred_at=command.occurred_at,
-                    actor_user_id=command.actor_user_id,
-                    vfd_id=command.vfd_id,
-                    correlation_id=command.correlation_id,
-                    dose_warning_threshold_ratio=command.dose_warning_threshold_ratio,
-                ),
-            )
+                )
+
+                result = self._consumer.consume(
+                    tenant_id=context.tenant_id,
+                    request=ConsumeInventoryRequest(
+                        item_id=line.item_id,
+                        bin_id=command.bin_id,
+                        quantity=line.quantity,
+                        quantity_uom=uom,
+                        occurred_at=command.occurred_at,
+                        actor_user_id=command.actor_user_id,
+                        vfd_id=line.vfd_id,
+                        correlation_id=line.correlation_id,
+                        dose_warning_threshold_ratio=line.dose_warning_threshold_ratio,
+                    ),
+                )
+                line_results.append(
+                    BulkConsumeLineResult(
+                        item_id=line.item_id,
+                        legs=result.legs,
+                        vfd_id=result.vfd_id,
+                        dose_warning=result.dose_warning,
+                    ),
+                )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
-        return result
+
+        return BulkConsumeInventoryResult(lines=tuple(line_results))

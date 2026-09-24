@@ -61,3 +61,36 @@ class InvalidCursorError(PlatformDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class TenantModuleDisabledError(PlatformDomainError):
+    """Tenant admin has disabled this workbench module for the tenant."""
+
+    error_code = "MODULE_DISABLED"
+
+    def __init__(
+        self,
+        module: str,
+        message: str | None = None,
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        resolved = message or (
+            f"The {module} module is disabled for this tenant. A tenant administrator can enable it in admin settings."
+        )
+        merged = {"module": module, **(details or {})}
+        super().__init__(resolved, details=merged)
+
+
+class UnknownReferenceCodeError(PlatformDomainError):
+    """Code not present in a static reference catalog (country/timezone/currency/language)."""
+
+    error_code = "UNKNOWN_REFERENCE_CODE"
+
+    def __init__(
+        self,
+        message: str = "Unknown reference catalog code",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

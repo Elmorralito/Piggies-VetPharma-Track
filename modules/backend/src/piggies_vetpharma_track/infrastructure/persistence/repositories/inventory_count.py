@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 from piggies_vetpharma_track.application.ports.inventory_count import (
     AdjustInventoryCountLineRequest,
     AdjustInventoryCountLineResult,
+    BinDueForCount,
     CloseInventoryCountRequest,
     CountLineSnapshot,
     InventoryCountSnapshot,
     OpenInventoryCountRequest,
+    UnadjustedVarianceException,
     UpsertInventoryCountLineRequest,
 )
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
@@ -134,6 +136,7 @@ class SqlAlchemyInventoryCountWriter:
         page: PageRequest,
         status: str | None = None,
     ) -> PageResult[InventoryCountSnapshot]:
+        """function list."""
         limit = page.clamped_limit()
         statement = select(InventoryCount).where(InventoryCount.tenant_id == tenant_id)
         if status is not None:
@@ -169,6 +172,117 @@ class SqlAlchemyInventoryCountWriter:
             items=tuple(_snapshot(count=row, lines=[]) for row in page_rows),
             next_cursor=next_cursor,
         )
+
+    def list_unadjusted_variances(
+        self,
+        *,
+        tenant_id: UUID,
+        limit: int,
+        tolerance: Decimal = Decimal("0"),
+    ) -> tuple[UnadjustedVarianceException, ...]:
+        """Closed lines with |variance| above tolerance and no count-sourced adjustment."""
+        clamped = max(1, min(limit, 200))
+        tol = max(Decimal("0"), tolerance)
+        adjusted_line_ids = (
+            select(InputTransaction.source_count_line_id)
+            .where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.source_count_line_id.is_not(None),
+            )
+            .distinct()
+        )
+        statement = (
+            select(InventoryCount, InventoryCountLine)
+            .join(
+                InventoryCountLine,
+                and_(
+                    InventoryCountLine.tenant_id == InventoryCount.tenant_id,
+                    InventoryCountLine.count_id == InventoryCount.id,
+                ),
+            )
+            .where(
+                InventoryCount.tenant_id == tenant_id,
+                InventoryCount.status == STATUS_CLOSED,
+                InventoryCountLine.expected_qty.is_not(None),
+                InventoryCountLine.id.not_in(adjusted_line_ids),
+            )
+            .order_by(
+                InventoryCount.closed_at.asc(),
+                InventoryCount.id.asc(),
+                InventoryCountLine.item_id.asc(),
+            )
+            .limit(clamped * 5)
+        )
+        rows = self._session.execute(statement).all()
+        exceptions: list[UnadjustedVarianceException] = []
+        for count, line in rows:
+            assert line.expected_qty is not None
+            assert count.closed_at is not None
+            variance = derive_variance(
+                counted_qty=line.counted_qty,
+                expected_qty=line.expected_qty,
+            )
+            if abs(variance) <= tol:
+                continue
+            exceptions.append(
+                UnadjustedVarianceException(
+                    count_id=count.id,
+                    line_id=line.id,
+                    bin_id=count.bin_id,
+                    item_id=line.item_id,
+                    counted_qty=line.counted_qty,
+                    expected_qty=line.expected_qty,
+                    variance=variance,
+                    quantity_uom=line.quantity_uom,
+                    closed_at=count.closed_at,
+                )
+            )
+            if len(exceptions) >= clamped:
+                break
+        return tuple(exceptions)
+
+    def list_bins_due_for_count(
+        self,
+        *,
+        tenant_id: UUID,
+        stale_days: int,
+        limit: int,
+        as_of: datetime,
+    ) -> tuple[BinDueForCount, ...]:
+        """Bins whose newest closed count is older than the stale window."""
+        clamped = max(1, min(limit, 200))
+        days = max(1, stale_days)
+        last_closed = (
+            select(
+                InventoryCount.bin_id.label("bin_id"),
+                func.max(InventoryCount.closed_at).label("last_closed_at"),
+            )
+            .where(
+                InventoryCount.tenant_id == tenant_id,
+                InventoryCount.status == STATUS_CLOSED,
+                InventoryCount.closed_at.is_not(None),
+            )
+            .group_by(InventoryCount.bin_id)
+            .subquery()
+        )
+        statement = (
+            select(last_closed.c.bin_id, last_closed.c.last_closed_at)
+            .where(last_closed.c.last_closed_at <= as_of - timedelta(days=days))
+            .order_by(last_closed.c.last_closed_at.asc(), last_closed.c.bin_id.asc())
+            .limit(clamped)
+        )
+        rows = self._session.execute(statement).all()
+        due: list[BinDueForCount] = []
+        for bin_id, last_closed_at in rows:
+            delta = as_of - last_closed_at
+            due.append(
+                BinDueForCount(
+                    bin_id=bin_id,
+                    last_closed_at=last_closed_at,
+                    days_since_last_count=max(0, delta.days),
+                )
+            )
+        return tuple(due)
 
     def open(
         self,

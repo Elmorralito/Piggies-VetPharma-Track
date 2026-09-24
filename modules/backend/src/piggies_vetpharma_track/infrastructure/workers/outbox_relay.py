@@ -40,6 +40,8 @@ def log_outbox_sink(event: OutboxEvent) -> bool:
 
 @dataclass(frozen=True, slots=True)
 class OutboxRelayOutcome:
+    """class OutboxRelayOutcome."""
+
     tenant_id: UUID
     claimed: int
     published: int

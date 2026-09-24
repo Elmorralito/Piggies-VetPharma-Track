@@ -2,8 +2,12 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { InventoryItem } from "@/lib/types";
 
 type Ration = {
@@ -23,11 +27,26 @@ type Batch = {
 };
 
 export default function FeedMillPage() {
+  const t = useMessages();
+  const c = t.common;
+  const fm = t.feedMill;
+  const { settings } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [rations, setRations] = useState<Ration[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  if (!settings.feed_mill_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.feedMillModuleDisabled}
+        />
+      </div>
+    );
+  }
 
   async function reload() {
     try {
@@ -73,7 +92,7 @@ export default function FeedMillPage() {
           ],
         },
       });
-      setMessage("Ration version created. Inclusion lines must total 100.");
+      setMessage(fm.rationCreated);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -83,6 +102,7 @@ export default function FeedMillPage() {
   async function createBatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const producedAt = optionalIsoDateTime(form.get("produced_at"));
     try {
       await apiFetch("feed-mill/batches", {
         method: "POST",
@@ -92,10 +112,10 @@ export default function FeedMillPage() {
           lot_code: String(form.get("lot_code")),
           quantity: String(form.get("quantity")),
           quantity_uom: String(form.get("quantity_uom")),
-          produced_at: new Date().toISOString(),
+          ...(producedAt ? { produced_at: producedAt } : {}),
         },
       });
-      setMessage("Mill batch recorded. This is not barn inventory until received/transferred.");
+      setMessage(fm.batchRecorded);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -105,46 +125,65 @@ export default function FeedMillPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <header>
-        <h2 className="text-3xl font-semibold">Feed mill</h2>
-        <p className="text-ink-muted mt-1 border-l-4 border-warn pl-3">
-          Mill production is not barn stock. A feed batch has no bin balance until a later ledger receipt or transfer.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{fm.title}</h2>
+        <p className="text-ink-muted mt-1 border-l-4 border-warn pl-3">{fm.subtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="text-sm text-teal-deep">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={createRation} className="grid sm:grid-cols-2 gap-3 border border-line bg-surface p-4">
-        <p className="sm:col-span-2 font-medium">Create ration version</p>
-        <input name="name" required placeholder="Name" className="border border-line px-2 py-2" />
-        <input name="version" type="number" min={1} defaultValue={1} className="border border-line px-2 py-2" />
-        <input name="target_stage" required placeholder="Target stage" className="border border-line px-2 py-2" />
-        <select name="item_id" required className="border border-line px-2 py-2">
-          <option value="">Feed ingredient</option>
-          {items.map((i) => (
-            <option key={i.id} value={i.id}>{i.code}</option>
-          ))}
-        </select>
-        <input name="pct_inclusion" required defaultValue="100" placeholder="% inclusion" className="border border-line px-2 py-2" />
-        <button type="submit" className="bg-teal text-surface-raised">Create ration</button>
+      <form onSubmit={createRation} className="grid sm:grid-cols-2 gap-4 vp-panel">
+        <p className="sm:col-span-2 font-medium">{fm.createRationVersion}</p>
+        <FormField label={c.name} description={fm.rationNameHelp}>
+          <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={fm.version} description={fm.rationVersionHelp}>
+          <input name="version" type="number" min={1} defaultValue={1} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={fm.targetStage} description={fm.targetStageHelp}>
+          <input name="target_stage" required placeholder={fm.targetStage} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={fm.feedIngredient} description={fm.feedIngredientHelp}>
+          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{fm.feedIngredient}</option>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>{i.code}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={fm.pctInclusion} description={fm.pctInclusionHelp}>
+          <input name="pct_inclusion" required defaultValue="100" placeholder={fm.pctInclusion} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="bg-teal text-surface-raised">{fm.createRation}</button>
       </form>
 
-      <form onSubmit={createBatch} className="grid sm:grid-cols-2 gap-3 border border-line bg-surface p-4">
-        <p className="sm:col-span-2 font-medium">Record mill batch</p>
-        <select name="ration_id" required className="border border-line px-2 py-2">
-          <option value="">Ration</option>
-          {rations.map((r) => (
-            <option key={r.id} value={r.id}>{r.name} v{r.version}</option>
-          ))}
-        </select>
-        <input name="lot_code" required placeholder="Mill lot code" className="border border-line px-2 py-2 code" />
-        <input name="quantity" required placeholder="Quantity" className="border border-line px-2 py-2" />
-        <input name="quantity_uom" required placeholder="UoM" className="border border-line px-2 py-2" />
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">Record batch</button>
+      <form onSubmit={createBatch} className="grid sm:grid-cols-2 gap-4 vp-panel">
+        <p className="sm:col-span-2 font-medium">{fm.recordBatch}</p>
+        <FormField label={fm.rationOption} description={fm.rationSelectHelp}>
+          <select name="ration_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{fm.rationOption}</option>
+            {rations.map((r) => (
+              <option key={r.id} value={r.id}>{r.name} v{r.version}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={fm.millLotCode} description={fm.millLotCodeHelp}>
+          <input name="lot_code" placeholder={c.lotCodeOptional} className="w-full border border-line px-2 py-2 code" />
+        </FormField>
+        <FormField label={c.quantity} description={c.quantityHelp}>
+          <input name="quantity" required placeholder={c.quantity} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={c.uom} description={c.uomHelp}>
+          <input name="quantity_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label="Produced at (optional)" description="Leave blank to use server time (UTC now).">
+          <input name="produced_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{fm.recordBatchButton}</button>
       </form>
 
       <div className="grid sm:grid-cols-2 gap-4">
-        <div className="border border-line bg-surface-raised p-4">
-          <p className="font-medium mb-2">Rations</p>
+        <div className="vp-list p-4">
+          <p className="font-medium mb-2">{fm.rationsHeading}</p>
           <ul className="text-sm space-y-2">
             {rations.map((r) => (
               <li key={r.id} className="space-y-1">
@@ -163,8 +202,8 @@ export default function FeedMillPage() {
             ))}
           </ul>
         </div>
-        <div className="border border-line bg-surface-raised p-4">
-          <p className="font-medium mb-2">Batches</p>
+        <div className="vp-list p-4">
+          <p className="font-medium mb-2">{fm.batchesHeading}</p>
           <ul className="text-sm space-y-1">
             {batches.map((b) => (
               <li key={b.id} className="code text-xs">{b.lot_code} · {b.quantity} {b.quantity_uom}</li>

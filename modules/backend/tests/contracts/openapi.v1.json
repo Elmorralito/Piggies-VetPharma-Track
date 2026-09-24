@@ -23,9 +23,16 @@
             "title": "Corrects Transaction Id"
           },
           "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
           },
           "reason_code": {
             "minLength": 1,
@@ -35,8 +42,7 @@
         },
         "required": [
           "reason_code",
-          "approved_by_user_id",
-          "occurred_at"
+          "approved_by_user_id"
         ],
         "title": "AdjustInventoryCountLineRequestBody",
         "type": "object"
@@ -334,6 +340,65 @@
         "title": "BinContentsResponse",
         "type": "object"
       },
+      "BinDueForCountListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BinDueForCountResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "stale_days": {
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Stale Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "stale_days",
+          "limit"
+        ],
+        "title": "BinDueForCountListResponse",
+        "type": "object"
+      },
+      "BinDueForCountResponse": {
+        "additionalProperties": false,
+        "description": "Bin whose last closed count is older than the stale threshold.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "days_since_last_count": {
+            "minimum": 0.0,
+            "title": "Days Since Last Count",
+            "type": "integer"
+          },
+          "last_closed_at": {
+            "format": "date-time",
+            "title": "Last Closed At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bin_id",
+          "last_closed_at",
+          "days_since_last_count"
+        ],
+        "title": "BinDueForCountResponse",
+        "type": "object"
+      },
       "BinResponse": {
         "additionalProperties": false,
         "description": "Bin node in tree / write responses.",
@@ -395,15 +460,64 @@
         "description": "class CancelPurchaseOrderLineRequestBody.",
         "properties": {
           "cancelled_at": {
-            "format": "date-time",
-            "title": "Cancelled At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          }
+        },
+        "title": "CancelPurchaseOrderLineRequestBody",
+        "type": "object"
+      },
+      "CancelPurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          }
+        },
+        "title": "CancelPurchaseOrderRequestBody",
+        "type": "object"
+      },
+      "CancelPurchaseRequestBody": {
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
           }
         },
         "required": [
-          "cancelled_at"
+          "expected_version"
         ],
-        "title": "CancelPurchaseOrderLineRequestBody",
+        "title": "CancelPurchaseRequestBody",
         "type": "object"
       },
       "CancelStockTransferRequestBody": {
@@ -411,14 +525,18 @@
         "description": "POST /api/v1/transfers/{id}/cancel body.",
         "properties": {
           "cancelled_at": {
-            "format": "date-time",
-            "title": "Cancelled At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
           }
         },
-        "required": [
-          "cancelled_at"
-        ],
         "title": "CancelStockTransferRequestBody",
         "type": "object"
       },
@@ -427,15 +545,189 @@
         "description": "POST /api/v1/counts/{id}/close body.",
         "properties": {
           "closed_at": {
-            "format": "date-time",
-            "title": "Closed At",
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          }
+        },
+        "title": "CloseInventoryCountRequestBody",
+        "type": "object"
+      },
+      "CompleteCountLineRequestBody": {
+        "additionalProperties": false,
+        "description": "One counted line on POST /counts/complete.",
+        "properties": {
+          "counted_qty": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Counted Qty"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "minLength": 1,
+            "title": "Quantity Uom",
             "type": "string"
           }
         },
         "required": [
-          "closed_at"
+          "item_id",
+          "counted_qty",
+          "quantity_uom"
         ],
-        "title": "CloseInventoryCountRequestBody",
+        "title": "CompleteCountLineRequestBody",
+        "type": "object"
+      },
+      "CompleteInventoryCountRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/counts/complete \u2014 open, lines, close, auto-adjust in one call.",
+        "properties": {
+          "approved_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved By User Id"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "counted_qty": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted Qty"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CompleteCountLineRequestBody"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          },
+          "reason_code": {
+            "default": "PHYSICAL_COUNT",
+            "minLength": 1,
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bin_id"
+        ],
+        "title": "CompleteInventoryCountRequestBody",
+        "type": "object"
+      },
+      "CompleteInventoryCountResponse": {
+        "additionalProperties": false,
+        "description": "Result of POST /counts/complete.",
+        "properties": {
+          "adjusted": {
+            "title": "Adjusted",
+            "type": "boolean"
+          },
+          "adjustment_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjustment Transaction Id"
+          },
+          "count": {
+            "$ref": "#/components/schemas/InventoryCountResponse"
+          },
+          "needs_approver": {
+            "default": false,
+            "title": "Needs Approver",
+            "type": "boolean"
+          },
+          "within_tolerance": {
+            "default": false,
+            "title": "Within Tolerance",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "adjusted"
+        ],
+        "title": "CompleteInventoryCountResponse",
         "type": "object"
       },
       "CompleteStockTransferRequestBody": {
@@ -443,14 +735,18 @@
         "description": "POST /api/v1/transfers/{id}/complete body.",
         "properties": {
           "completed_at": {
-            "format": "date-time",
-            "title": "Completed At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
           }
         },
-        "required": [
-          "completed_at"
-        ],
         "title": "CompleteStockTransferRequestBody",
         "type": "object"
       },
@@ -459,14 +755,18 @@
         "description": "class ConfirmPurchaseOrderRequestBody.",
         "properties": {
           "confirmed_at": {
-            "format": "date-time",
-            "title": "Confirmed At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
           }
         },
-        "required": [
-          "confirmed_at"
-        ],
         "title": "ConfirmPurchaseOrderRequestBody",
         "type": "object"
       },
@@ -497,15 +797,10 @@
         "title": "ConsumeInventoryLegResponse",
         "type": "object"
       },
-      "ConsumeInventoryRequestBody": {
+      "ConsumeInventoryLineBody": {
         "additionalProperties": false,
-        "description": "FEFO consume request; ``vfd_id`` is required for VFD-controlled items.",
+        "description": "One product line in a bulk FEFO consume.",
         "properties": {
-          "bin_id": {
-            "format": "uuid",
-            "title": "Bin Id",
-            "type": "string"
-          },
           "correlation_id": {
             "anyOf": [
               {
@@ -521,11 +816,6 @@
           "item_id": {
             "format": "uuid",
             "title": "Item Id",
-            "type": "string"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
             "type": "string"
           },
           "quantity": {
@@ -561,16 +851,14 @@
         },
         "required": [
           "item_id",
-          "bin_id",
           "quantity",
-          "quantity_uom",
-          "occurred_at"
+          "quantity_uom"
         ],
-        "title": "ConsumeInventoryRequestBody",
+        "title": "ConsumeInventoryLineBody",
         "type": "object"
       },
-      "ConsumeInventoryResponse": {
-        "description": "Consumption legs written, with the VFD used and any dose warning.",
+      "ConsumeInventoryLineResultResponse": {
+        "description": "Per-line outcome for bulk FEFO consume.",
         "properties": {
           "dose_warning": {
             "anyOf": [
@@ -581,6 +869,11 @@
                 "type": "null"
               }
             ]
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
           },
           "legs": {
             "items": {
@@ -603,9 +896,330 @@
           }
         },
         "required": [
+          "item_id",
+          "legs"
+        ],
+        "title": "ConsumeInventoryLineResultResponse",
+        "type": "object"
+      },
+      "ConsumeInventoryRequestBody": {
+        "additionalProperties": false,
+        "description": "FEFO consume request.\n\nAccepts either a legacy single-item body or ``lines`` for bulk (all-or-nothing).\n``vfd_id`` is required per VFD-controlled item (enforced in domain).",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "correlation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correlation Id"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ConsumeInventoryLineBody"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          },
+          "vfd_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfd Id"
+          }
+        },
+        "required": [
+          "bin_id"
+        ],
+        "title": "ConsumeInventoryRequestBody",
+        "type": "object"
+      },
+      "ConsumeInventoryResponse": {
+        "description": "Consumption legs written, with per-line results and legacy top-level fields.",
+        "properties": {
+          "dose_warning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DoseLimitApproachingResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumeInventoryLegResponse"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "line_results": {
+            "items": {
+              "$ref": "#/components/schemas/ConsumeInventoryLineResultResponse"
+            },
+            "title": "Line Results",
+            "type": "array"
+          },
+          "vfd_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vfd Id"
+          }
+        },
+        "required": [
           "legs"
         ],
         "title": "ConsumeInventoryResponse",
+        "type": "object"
+      },
+      "ConsumptionResponse": {
+        "additionalProperties": false,
+        "description": "Ledger-derived consumption rollup over a day window.",
+        "properties": {
+          "average_daily_demand": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Average Daily Demand",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "number"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          }
+        },
+        "required": [
+          "item_id",
+          "bin_id",
+          "days",
+          "quantity",
+          "average_daily_demand",
+          "duration_ms"
+        ],
+        "title": "ConsumptionResponse",
+        "type": "object"
+      },
+      "ConvertLinePricingBody": {
+        "properties": {
+          "currency": {
+            "maxLength": 3,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_number": {
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "item_id",
+          "line_number",
+          "unit_cost",
+          "currency"
+        ],
+        "title": "ConvertLinePricingBody",
+        "type": "object"
+      },
+      "ConvertPurchaseRequestBody": {
+        "properties": {
+          "converted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Converted At"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "line_pricing": {
+            "items": {
+              "$ref": "#/components/schemas/ConvertLinePricingBody"
+            },
+            "minItems": 1,
+            "title": "Line Pricing",
+            "type": "array"
+          },
+          "po_number": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Po Number",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          },
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
+          }
+        },
+        "required": [
+          "expected_version",
+          "supplier_id",
+          "po_number",
+          "line_pricing"
+        ],
+        "title": "ConvertPurchaseRequestBody",
         "type": "object"
       },
       "CorrectLedgerEntryRequestBody": {
@@ -613,9 +1227,16 @@
         "description": "Fully reverse one existing ledger row with a linked offsetting insert.",
         "properties": {
           "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
           },
           "original_transaction_id": {
             "format": "uuid",
@@ -624,8 +1245,7 @@
           }
         },
         "required": [
-          "original_transaction_id",
-          "occurred_at"
+          "original_transaction_id"
         ],
         "title": "CorrectLedgerEntryRequestBody",
         "type": "object"
@@ -656,6 +1276,48 @@
           "quantity"
         ],
         "title": "CorrectLedgerEntryResponse",
+        "type": "object"
+      },
+      "CountApproverCandidateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "email",
+          "display_name"
+        ],
+        "title": "CountApproverCandidateResponse",
+        "type": "object"
+      },
+      "CountApproverListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CountApproverCandidateResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CountApproverListResponse",
         "type": "object"
       },
       "CountLineResponse": {
@@ -735,6 +1397,7 @@
         "description": "class CreateAnimalGroupRequestBody.",
         "properties": {
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
@@ -754,7 +1417,6 @@
         },
         "required": [
           "site_id",
-          "code",
           "name"
         ],
         "title": "CreateAnimalGroupRequestBody",
@@ -765,6 +1427,7 @@
         "description": "POST /api/v1/locations/barns body.",
         "properties": {
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
@@ -784,7 +1447,6 @@
         },
         "required": [
           "site_id",
-          "code",
           "name"
         ],
         "title": "CreateBarnRequest",
@@ -822,6 +1484,7 @@
             "title": "Capacity Uom"
           },
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
@@ -841,7 +1504,6 @@
         },
         "required": [
           "pen_id",
-          "code",
           "name"
         ],
         "title": "CreateBinRequest",
@@ -852,15 +1514,23 @@
         "description": "class CreateFeedBatchRequestBody.",
         "properties": {
           "lot_code": {
+            "default": "",
             "maxLength": 128,
             "minLength": 1,
             "title": "Lot Code",
             "type": "string"
           },
           "produced_at": {
-            "format": "date-time",
-            "title": "Produced At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Produced At"
           },
           "quantity": {
             "anyOf": [
@@ -889,58 +1559,101 @@
         },
         "required": [
           "ration_id",
-          "lot_code",
           "quantity",
-          "quantity_uom",
-          "produced_at"
+          "quantity_uom"
         ],
         "title": "CreateFeedBatchRequestBody",
         "type": "object"
       },
       "CreateInventoryItemRequestBody": {
         "additionalProperties": false,
-        "description": "POST /api/v1/items body.",
+        "description": "POST /api/v1/items body \u2014 supplier offer / stockable SKU.",
         "properties": {
-          "base_uom": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Base Uom",
-            "type": "string"
-          },
           "code": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Code",
-            "type": "string"
-          },
-          "item_class": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Item Class",
-            "type": "string"
-          },
-          "medical": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MedicalProductAttributesBody"
+                "maxLength": 64,
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "Code"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "name": {
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Name",
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "reference_product_id": {
+            "format": "uuid",
+            "title": "Reference Product Id",
             "type": "string"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
+          "supplier_sku": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Sku"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
-          "code",
-          "name",
-          "item_class",
-          "base_uom"
+          "reference_product_id"
         ],
         "title": "CreateInventoryItemRequestBody",
         "type": "object"
@@ -955,6 +1668,7 @@
             "type": "string"
           },
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
@@ -969,7 +1683,6 @@
         },
         "required": [
           "barn_id",
-          "code",
           "name"
         ],
         "title": "CreatePenRequest",
@@ -1066,6 +1779,18 @@
             "format": "uuid",
             "title": "Supplier Id",
             "type": "string"
+          },
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
           }
         },
         "required": [
@@ -1075,6 +1800,41 @@
           "lines"
         ],
         "title": "CreatePurchaseOrderRequestBody",
+        "type": "object"
+      },
+      "CreatePurchaseRequestBody": {
+        "properties": {
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseRequestLineBody"
+            },
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "destination_site_id",
+          "lines"
+        ],
+        "title": "CreatePurchaseRequestBody",
         "type": "object"
       },
       "CreateRationLineBody": {
@@ -1146,15 +1906,101 @@
         "title": "CreateRationRequestBody",
         "type": "object"
       },
+      "CreateReferenceProductRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/products body \u2014 canonical product identity.",
+        "properties": {
+          "base_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "code": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "item_class": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Item Class",
+            "type": "string"
+          },
+          "medical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MedicalProductAttributesBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "stage_applicability": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Applicability"
+          }
+        },
+        "required": [
+          "name",
+          "item_class",
+          "base_uom"
+        ],
+        "title": "CreateReferenceProductRequestBody",
+        "type": "object"
+      },
       "CreateSiteRequest": {
         "additionalProperties": false,
         "description": "POST /api/v1/locations/sites body.",
         "properties": {
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
             "type": "string"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
           },
           "name": {
             "maxLength": 255,
@@ -1171,7 +2017,6 @@
           }
         },
         "required": [
-          "code",
           "name"
         ],
         "title": "CreateSiteRequest",
@@ -1182,6 +2027,7 @@
         "description": "class CreateSupplierRequestBody.",
         "properties": {
           "code": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
@@ -1195,20 +2041,107 @@
           }
         },
         "required": [
-          "code",
           "name"
         ],
         "title": "CreateSupplierRequestBody",
         "type": "object"
       },
-      "DecideReplenishmentRequestBody": {
+      "CreateTenantUserRequestBody": {
+        "description": "Create a user inside the caller's tenant.",
+        "properties": {
+          "display_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 320,
+            "minLength": 3,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 1024,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "password"
+        ],
+        "title": "CreateTenantUserRequestBody",
+        "type": "object"
+      },
+      "CreateUomTypeRequestBody": {
         "additionalProperties": false,
-        "description": "Approve or reject body carrying the optimistic-lock version.",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateUomTypeRequestBody",
+        "type": "object"
+      },
+      "CreateUomUnitRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "title": "Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type_id",
+          "code",
+          "name"
+        ],
+        "title": "CreateUomUnitRequestBody",
+        "type": "object"
+      },
+      "DecidePurchaseRequestBody": {
         "properties": {
           "decided_at": {
-            "format": "date-time",
-            "title": "Decided At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
           },
           "expected_version": {
             "minimum": 1.0,
@@ -1217,8 +2150,35 @@
           }
         },
         "required": [
-          "expected_version",
-          "decided_at"
+          "expected_version"
+        ],
+        "title": "DecidePurchaseRequestBody",
+        "type": "object"
+      },
+      "DecideReplenishmentRequestBody": {
+        "additionalProperties": false,
+        "description": "Approve or reject body carrying the optimistic-lock version.",
+        "properties": {
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_version"
         ],
         "title": "DecideReplenishmentRequestBody",
         "type": "object"
@@ -1228,14 +2188,18 @@
         "description": "Dispatch body with wall-clock time.",
         "properties": {
           "dispatched_at": {
-            "format": "date-time",
-            "title": "Dispatched At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dispatched At"
           }
         },
-        "required": [
-          "dispatched_at"
-        ],
         "title": "DispatchReplenishmentRequestBody",
         "type": "object"
       },
@@ -1479,9 +2443,16 @@
             "type": "string"
           },
           "initiated_at": {
-            "format": "date-time",
-            "title": "Initiated At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiated At"
           },
           "item_id": {
             "format": "uuid",
@@ -1523,8 +2494,7 @@
           "source_bin_id",
           "destination_bin_id",
           "quantity",
-          "quantity_uom",
-          "initiated_at"
+          "quantity_uom"
         ],
         "title": "InitiateStockTransferRequestBody",
         "type": "object"
@@ -1628,6 +2598,17 @@
             "title": "Code",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1659,6 +2640,75 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Product Id"
+          },
+          "stage_applicability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Applicability"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
+          "supplier_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Sku"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
@@ -1716,6 +2766,17 @@
             "title": "Code",
             "type": "string"
           },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1732,6 +2793,75 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Product Id"
+          },
+          "stage_applicability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Applicability"
+          },
+          "supplier_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Id"
+          },
+          "supplier_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Sku"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
           }
         },
         "required": [
@@ -1785,9 +2915,16 @@
             "type": "string"
           },
           "valid_from": {
-            "format": "date-time",
-            "title": "Valid From",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
           },
           "valid_to": {
             "format": "date-time",
@@ -1801,7 +2938,6 @@
           "animal_group_id",
           "dose_limit",
           "dose_uom",
-          "valid_from",
           "valid_to"
         ],
         "title": "IssueVfdRequestBody",
@@ -1913,8 +3049,20 @@
       },
       "MedicalProductAttributesBody": {
         "additionalProperties": false,
-        "description": "Medical subtype fields for create.",
+        "description": "Medical subtype fields for reference product create.",
         "properties": {
+          "active_ingredient": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Ingredient"
+          },
           "controlled_schedule": {
             "anyOf": [
               {
@@ -1953,6 +3101,17 @@
       },
       "MedicalProductAttributesResponse": {
         "properties": {
+          "active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Ingredient"
+          },
           "controlled_schedule": {
             "anyOf": [
               {
@@ -1995,14 +3154,20 @@
             "type": "string"
           },
           "opened_at": {
-            "format": "date-time",
-            "title": "Opened At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opened At"
           }
         },
         "required": [
-          "bin_id",
-          "opened_at"
+          "bin_id"
         ],
         "title": "OpenInventoryCountRequestBody",
         "type": "object"
@@ -2049,6 +3214,18 @@
         "additionalProperties": false,
         "description": "class PurchaseOrderDetailResponse.",
         "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
           "confirmed_at": {
             "anyOf": [
               {
@@ -2082,6 +3259,18 @@
             "title": "Po Number",
             "type": "string"
           },
+          "purchase_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Request Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -2090,6 +3279,17 @@
             "format": "uuid",
             "title": "Supplier Id",
             "type": "string"
+          },
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
           }
         },
         "required": [
@@ -2217,6 +3417,18 @@
         "additionalProperties": false,
         "description": "class PurchaseOrderSummaryResponse.",
         "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
           "confirmed_at": {
             "anyOf": [
               {
@@ -2243,6 +3455,18 @@
             "title": "Po Number",
             "type": "string"
           },
+          "purchase_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Request Id"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -2251,6 +3475,17 @@
             "format": "uuid",
             "title": "Supplier Id",
             "type": "string"
+          },
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
           }
         },
         "required": [
@@ -2262,6 +3497,262 @@
           "status"
         ],
         "title": "PurchaseOrderSummaryResponse",
+        "type": "object"
+      },
+      "PurchaseRequestLineBody": {
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_number": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "qty_requested": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              }
+            ],
+            "title": "Qty Requested"
+          },
+          "qty_uom": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Qty Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "qty_requested",
+          "qty_uom"
+        ],
+        "title": "PurchaseRequestLineBody",
+        "type": "object"
+      },
+      "PurchaseRequestLineResponse": {
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "qty_requested": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Qty Requested",
+            "type": "string"
+          },
+          "qty_uom": {
+            "title": "Qty Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "line_number",
+          "item_id",
+          "qty_requested",
+          "qty_uom"
+        ],
+        "title": "PurchaseRequestLineResponse",
+        "type": "object"
+      },
+      "PurchaseRequestListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseRequestResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "PurchaseRequestListResponse",
+        "type": "object"
+      },
+      "PurchaseRequestResponse": {
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "cancelled_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled By User Id"
+          },
+          "converted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Converted At"
+          },
+          "converted_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Converted By User Id"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By User Id"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseRequestLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Order Id"
+          },
+          "requested_by_user_id": {
+            "format": "uuid",
+            "title": "Requested By User Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "destination_site_id",
+          "status",
+          "version",
+          "note",
+          "requested_by_user_id",
+          "decided_at",
+          "decided_by_user_id",
+          "cancelled_at",
+          "cancelled_by_user_id",
+          "converted_at",
+          "converted_by_user_id",
+          "purchase_order_id",
+          "lines"
+        ],
+        "title": "PurchaseRequestResponse",
         "type": "object"
       },
       "RationDetailResponse": {
@@ -2426,6 +3917,7 @@
             "title": "Expiry Date"
           },
           "lot_code": {
+            "default": "",
             "maxLength": 128,
             "minLength": 1,
             "title": "Lot Code",
@@ -2456,9 +3948,16 @@
             "title": "Quantity"
           },
           "received_at": {
-            "format": "date-time",
-            "title": "Received At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received At"
           },
           "unit_cost": {
             "anyOf": [
@@ -2480,9 +3979,7 @@
           "quantity",
           "qty_uom",
           "unit_cost",
-          "currency",
-          "lot_code",
-          "received_at"
+          "currency"
         ],
         "title": "ReceivePurchaseOrderLineRequestBody",
         "type": "object"
@@ -2513,6 +4010,111 @@
           "input_transaction_id"
         ],
         "title": "ReceivePurchaseOrderLineResponse",
+        "type": "object"
+      },
+      "ReferenceProductListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceProductResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "ReferenceProductListResponse",
+        "type": "object"
+      },
+      "ReferenceProductResponse": {
+        "properties": {
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "medical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MedicalProductAttributesResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "stage_applicability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Applicability"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "item_class",
+          "base_uom",
+          "is_active"
+        ],
+        "title": "ReferenceProductResponse",
         "type": "object"
       },
       "ReplenishmentRequestListResponse": {
@@ -2662,15 +4264,33 @@
         "description": "class RevokeVfdRequestBody.",
         "properties": {
           "revoked_at": {
-            "format": "date-time",
-            "title": "Revoked At",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          }
+        },
+        "title": "RevokeVfdRequestBody",
+        "type": "object"
+      },
+      "SetUomActiveRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
           }
         },
         "required": [
-          "revoked_at"
+          "is_active"
         ],
-        "title": "RevokeVfdRequestBody",
+        "title": "SetUomActiveRequestBody",
         "type": "object"
       },
       "SiteAuthorizationResponse": {
@@ -2702,6 +4322,17 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
           },
           "id": {
             "format": "uuid",
@@ -3113,6 +4744,119 @@
         "title": "SupplierResponse",
         "type": "object"
       },
+      "TenantSettingsResponse": {
+        "description": "Tenant feature toggles and count policy.",
+        "properties": {
+          "compliance_module_enabled": {
+            "title": "Compliance Module Enabled",
+            "type": "boolean"
+          },
+          "count_approver_threshold": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Approver Threshold"
+          },
+          "count_stale_days": {
+            "title": "Count Stale Days",
+            "type": "integer"
+          },
+          "count_variance_tolerance": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Count Variance Tolerance",
+            "type": "string"
+          },
+          "feed_mill_module_enabled": {
+            "title": "Feed Mill Module Enabled",
+            "type": "boolean"
+          },
+          "ledger_module_enabled": {
+            "title": "Ledger Module Enabled",
+            "type": "boolean"
+          },
+          "pen_bin_hierarchy_enabled": {
+            "title": "Pen Bin Hierarchy Enabled",
+            "type": "boolean"
+          },
+          "replenishment_module_enabled": {
+            "title": "Replenishment Module Enabled",
+            "type": "boolean"
+          },
+          "transfers_module_enabled": {
+            "title": "Transfers Module Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pen_bin_hierarchy_enabled",
+          "compliance_module_enabled",
+          "replenishment_module_enabled",
+          "transfers_module_enabled",
+          "ledger_module_enabled",
+          "feed_mill_module_enabled",
+          "count_variance_tolerance",
+          "count_approver_threshold",
+          "count_stale_days"
+        ],
+        "title": "TenantSettingsResponse",
+        "type": "object"
+      },
+      "TenantUserListResponse": {
+        "description": "Tenant user directory listing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TenantUserResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TenantUserListResponse",
+        "type": "object"
+      },
+      "TenantUserResponse": {
+        "description": "Directory row for one tenant user.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "site_role_grants": {
+            "items": {
+              "$ref": "#/components/schemas/SiteRoleGrantResponse"
+            },
+            "title": "Site Role Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "site_role_grants"
+        ],
+        "title": "TenantUserResponse",
+        "type": "object"
+      },
       "TokenResponse": {
         "description": "Issued bearer token plus expiry metadata.",
         "properties": {
@@ -3135,6 +4879,488 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "UnadjustedVarianceExceptionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UnadjustedVarianceExceptionResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "limit"
+        ],
+        "title": "UnadjustedVarianceExceptionListResponse",
+        "type": "object"
+      },
+      "UnadjustedVarianceExceptionResponse": {
+        "additionalProperties": false,
+        "description": "Closed line awaiting variance adjustment.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "count_id": {
+            "format": "uuid",
+            "title": "Count Id",
+            "type": "string"
+          },
+          "counted_qty": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Counted Qty",
+            "type": "string"
+          },
+          "expected_qty": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Expected Qty",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "variance": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Variance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count_id",
+          "line_id",
+          "bin_id",
+          "item_id",
+          "counted_qty",
+          "expected_qty",
+          "variance",
+          "quantity_uom",
+          "closed_at"
+        ],
+        "title": "UnadjustedVarianceExceptionResponse",
+        "type": "object"
+      },
+      "UomCatalogResponse": {
+        "properties": {
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/UomTypeResponse"
+            },
+            "title": "Types",
+            "type": "array"
+          },
+          "units": {
+            "items": {
+              "$ref": "#/components/schemas/UomUnitResponse"
+            },
+            "title": "Units",
+            "type": "array"
+          }
+        },
+        "required": [
+          "types",
+          "units"
+        ],
+        "title": "UomCatalogResponse",
+        "type": "object"
+      },
+      "UomTypeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "UomTypeResponse",
+        "type": "object"
+      },
+      "UomUnitListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UomUnitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "UomUnitListResponse",
+        "type": "object"
+      },
+      "UomUnitResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "type_code": {
+            "title": "Type Code",
+            "type": "string"
+          },
+          "type_id": {
+            "format": "uuid",
+            "title": "Type Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type_id",
+          "type_code",
+          "code",
+          "name",
+          "is_active"
+        ],
+        "title": "UomUnitResponse",
+        "type": "object"
+      },
+      "UpdateAnimalGroupRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/compliance/animal-groups/{id} body.",
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "UpdateAnimalGroupRequestBody",
+        "type": "object"
+      },
+      "UpdatePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH draft purchase order (unconfirmed only).",
+        "properties": {
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
+          }
+        },
+        "title": "UpdatePurchaseOrderRequestBody",
+        "type": "object"
+      },
+      "UpdateStockTransferRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/transfers/{id} body (initiated transfers only).",
+        "properties": {
+          "destination_bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bin Id"
+          },
+          "initiated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiated At"
+          }
+        },
+        "title": "UpdateStockTransferRequestBody",
+        "type": "object"
+      },
+      "UpdateSupplierRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/procurement/suppliers/{id} body.",
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "UpdateSupplierRequestBody",
+        "type": "object"
+      },
+      "UpdateTenantSettingsRequest": {
+        "description": "Partial update of tenant settings (omit fields to leave unchanged).",
+        "properties": {
+          "clear_count_approver_threshold": {
+            "default": false,
+            "title": "Clear Count Approver Threshold",
+            "type": "boolean"
+          },
+          "compliance_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compliance Module Enabled"
+          },
+          "count_approver_threshold": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Approver Threshold"
+          },
+          "count_stale_days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Stale Days"
+          },
+          "count_variance_tolerance": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count Variance Tolerance"
+          },
+          "feed_mill_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Mill Module Enabled"
+          },
+          "ledger_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ledger Module Enabled"
+          },
+          "pen_bin_hierarchy_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pen Bin Hierarchy Enabled"
+          },
+          "replenishment_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replenishment Module Enabled"
+          },
+          "transfers_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transfers Module Enabled"
+          }
+        },
+        "title": "UpdateTenantSettingsRequest",
+        "type": "object"
+      },
+      "UpdateTenantUserRequestBody": {
+        "description": "Update display name and/or password for a tenant user.",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          }
+        },
+        "title": "UpdateTenantUserRequestBody",
         "type": "object"
       },
       "UpsertInventoryCountLineRequestBody": {
@@ -3645,6 +5871,419 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/uom": {
+      "get": {
+        "operationId": "list_uom_catalog_api_v1_admin_uom_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Uom Catalog",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/uom/seed-defaults": {
+      "post": {
+        "operationId": "seed_uom_defaults_api_v1_admin_uom_seed_defaults_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Seed Uom Defaults",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/uom/types": {
+      "post": {
+        "operationId": "create_uom_type_api_v1_admin_uom_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUomTypeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomTypeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Uom Type",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/uom/types/{type_id}": {
+      "patch": {
+        "operationId": "set_uom_type_active_api_v1_admin_uom_types__type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUomActiveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomTypeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Uom Type Active",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/uom/units": {
+      "post": {
+        "operationId": "create_uom_unit_api_v1_admin_uom_units_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUomUnitRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomUnitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Uom Unit",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/uom/units/{unit_id}": {
+      "patch": {
+        "operationId": "set_uom_unit_active_api_v1_admin_uom_units__unit_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "unit_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Unit Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUomActiveRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomUnitResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Uom Unit Active",
+        "tags": [
+          "admin-uom"
+        ]
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "description": "List users in the caller's tenant (tenant_admin only).",
+        "operationId": "list_tenant_users_api_v1_admin_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUserListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tenant Users",
+        "tags": [
+          "admin-users"
+        ]
+      },
+      "post": {
+        "description": "Create a user in the caller's tenant (tenant_admin only).",
+        "operationId": "create_tenant_user_api_v1_admin_users_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTenantUserRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Tenant User",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}": {
+      "patch": {
+        "description": "Update display name and/or password (tenant_admin only).",
+        "operationId": "update_tenant_user_api_v1_admin_users__user_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantUserRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Tenant User",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "description": "Return the tenant, user, and display role context from a valid JWT.",
@@ -3810,7 +6449,7 @@
     },
     "/api/v1/authorization/site-role-grants": {
       "post": {
-        "description": "Assign a role at a site; caller must hold inventory_manager at that site.",
+        "description": "Assign a role at a site.\n\nCaller must be tenant_admin, or inventory_manager at the target site\n(tenant_admin grants require a tenant_admin caller).",
         "operationId": "assign_site_role_grant_api_v1_authorization_site_role_grants_post",
         "requestBody": {
           "content": {
@@ -3942,6 +6581,64 @@
           }
         ],
         "summary": "Create Animal Group",
+        "tags": [
+          "compliance"
+        ]
+      }
+    },
+    "/api/v1/compliance/animal-groups/{animal_group_id}": {
+      "patch": {
+        "operationId": "update_animal_group_api_v1_compliance_animal_groups__animal_group_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "animal_group_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Animal Group Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAnimalGroupRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnimalGroupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Animal Group",
         "tags": [
           "compliance"
         ]
@@ -4385,6 +7082,222 @@
           }
         ],
         "summary": "Open Inventory Count",
+        "tags": [
+          "counts"
+        ]
+      }
+    },
+    "/api/v1/counts/approvers": {
+      "get": {
+        "description": "List site approvers for the bin (count adjust picker).",
+        "operationId": "list_count_approvers_api_v1_counts_approvers_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountApproverListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Count Approvers",
+        "tags": [
+          "counts"
+        ]
+      }
+    },
+    "/api/v1/counts/complete": {
+      "post": {
+        "description": "Open, upsert lines, close, and auto-adjust non-zero variance per policy.",
+        "operationId": "complete_inventory_count_api_v1_counts_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteInventoryCountRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompleteInventoryCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Complete Inventory Count",
+        "tags": [
+          "counts"
+        ]
+      }
+    },
+    "/api/v1/counts/due": {
+      "get": {
+        "description": "Bins whose last closed count is older than the stale window (tenant default).",
+        "operationId": "list_bins_due_for_count_api_v1_counts_due_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "stale_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 365,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stale Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinDueForCountListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Bins Due For Count",
+        "tags": [
+          "counts"
+        ]
+      }
+    },
+    "/api/v1/counts/exceptions": {
+      "get": {
+        "description": "Closed count lines with non-zero variance and no adjustment yet.",
+        "operationId": "list_unadjusted_variances_api_v1_counts_exceptions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnadjustedVarianceExceptionListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Unadjusted Variances",
         "tags": [
           "counts"
         ]
@@ -4900,7 +7813,6 @@
     },
     "/api/v1/items": {
       "get": {
-        "description": "List catalog items with opaque cursor pagination and stable (code, id) order.",
         "operationId": "list_inventory_items_api_v1_items_get",
         "parameters": [
           {
@@ -4971,11 +7883,12 @@
         ],
         "summary": "List Inventory Items",
         "tags": [
+          "catalog",
           "catalog"
         ]
       },
       "post": {
-        "description": "Create a catalog item (inventory_manager at any site).",
+        "description": "Create a stockable item from a reference product (optional supplier offer).",
         "operationId": "create_inventory_item_api_v1_items_post",
         "requestBody": {
           "content": {
@@ -5016,13 +7929,13 @@
         ],
         "summary": "Create Inventory Item",
         "tags": [
+          "catalog",
           "catalog"
         ]
       }
     },
     "/api/v1/items/{item_id}": {
       "get": {
-        "description": "Return one catalog item with subtype fields.",
         "operationId": "get_inventory_item_api_v1_items__item_id__get",
         "parameters": [
           {
@@ -5065,13 +7978,13 @@
         ],
         "summary": "Get Inventory Item",
         "tags": [
+          "catalog",
           "catalog"
         ]
       }
     },
     "/api/v1/items/{item_id}/deactivate": {
       "post": {
-        "description": "Soft-deactivate a catalog item.",
         "operationId": "deactivate_inventory_item_api_v1_items__item_id__deactivate_post",
         "parameters": [
           {
@@ -5114,6 +8027,7 @@
         ],
         "summary": "Deactivate Inventory Item",
         "tags": [
+          "catalog",
           "catalog"
         ]
       }
@@ -5212,6 +8126,55 @@
         ]
       }
     },
+    "/api/v1/locations/barns/{barn_id}/activate": {
+      "post": {
+        "description": "Soft-reactivate a barn (pens/bins stay inactive until activated).",
+        "operationId": "activate_barn_api_v1_locations_barns__barn_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Barn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate Barn",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/barns/{barn_id}/deactivate": {
       "post": {
         "description": "Soft-deactivate a barn.",
@@ -5261,6 +8224,55 @@
         ]
       }
     },
+    "/api/v1/locations/barns/{barn_id}/ensure-default-storage": {
+      "post": {
+        "description": "Ensure barn has active ``_DEFAULT`` pen+bin so barn-only selection can stock.",
+        "operationId": "ensure_barn_default_storage_api_v1_locations_barns__barn_id__ensure_default_storage_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Barn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ensure Barn Default Storage",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/bins": {
       "post": {
         "description": "Create a bin under a pen (inventory_manager at owning site).",
@@ -5303,6 +8315,55 @@
           }
         ],
         "summary": "Create Bin",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/bins/{bin_id}/activate": {
+      "post": {
+        "description": "Soft-reactivate a bin.",
+        "operationId": "activate_bin_api_v1_locations_bins__bin_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate Bin",
         "tags": [
           "locations"
         ]
@@ -5404,6 +8465,55 @@
         ]
       }
     },
+    "/api/v1/locations/pens/{pen_id}/activate": {
+      "post": {
+        "description": "Soft-reactivate a pen (bins stay inactive until activated).",
+        "operationId": "activate_pen_api_v1_locations_pens__pen_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pen_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate Pen",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/pens/{pen_id}/deactivate": {
       "post": {
         "description": "Soft-deactivate a pen.",
@@ -5495,6 +8605,55 @@
           }
         ],
         "summary": "Create Site",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/sites/{site_id}/activate": {
+      "post": {
+        "description": "Soft-reactivate a site (barns stay inactive until activated).",
+        "operationId": "activate_site_api_v1_locations_sites__site_id__activate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Activate Site",
         "tags": [
           "locations"
         ]
@@ -5751,6 +8910,120 @@
           }
         ],
         "summary": "Get Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "patch": {
+        "operationId": "update_draft_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Draft Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/cancel": {
+      "post": {
+        "operationId": "cancel_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Purchase Order",
         "tags": [
           "procurement"
         ]
@@ -6036,6 +9309,592 @@
         "summary": "Create Supplier",
         "tags": [
           "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/suppliers/{supplier_id}": {
+      "patch": {
+        "operationId": "update_supplier_api_v1_procurement_suppliers__supplier_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSupplierRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Supplier",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "operationId": "list_reference_products_api_v1_products_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_inactive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Inactive",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceProductListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Reference Products",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      },
+      "post": {
+        "operationId": "create_reference_product_api_v1_products_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReferenceProductRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Reference Product",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests": {
+      "get": {
+        "operationId": "list_purchase_requests_api_v1_purchase_requests_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Purchase Requests",
+        "tags": [
+          "purchase-requests"
+        ]
+      },
+      "post": {
+        "operationId": "create_purchase_request_api_v1_purchase_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Purchase Request",
+        "tags": [
+          "purchase-requests"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests/{request_id}": {
+      "get": {
+        "operationId": "get_purchase_request_api_v1_purchase_requests__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Purchase Request",
+        "tags": [
+          "purchase-requests"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests/{request_id}/approve": {
+      "post": {
+        "operationId": "approve_purchase_request_api_v1_purchase_requests__request_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePurchaseRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Approve Purchase Request",
+        "tags": [
+          "purchase-requests"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests/{request_id}/cancel": {
+      "post": {
+        "operationId": "cancel_purchase_request_api_v1_purchase_requests__request_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelPurchaseRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Purchase Request",
+        "tags": [
+          "purchase-requests"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests/{request_id}/convert": {
+      "post": {
+        "operationId": "convert_purchase_request_api_v1_purchase_requests__request_id__convert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertPurchaseRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Convert Purchase Request",
+        "tags": [
+          "purchase-requests"
+        ]
+      }
+    },
+    "/api/v1/purchase-requests/{request_id}/reject": {
+      "post": {
+        "operationId": "reject_purchase_request_api_v1_purchase_requests__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecidePurchaseRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject Purchase Request",
+        "tags": [
+          "purchase-requests"
         ]
       }
     },
@@ -6606,7 +10465,7 @@
     },
     "/api/v1/stock/consume": {
       "post": {
-        "description": "FEFO-consume stock; hard-block VFD-controlled items without authorization.",
+        "description": "FEFO-consume one or more items from a bin (all-or-nothing bulk).",
         "operationId": "consume_inventory_api_v1_stock_consume_post",
         "requestBody": {
           "content": {
@@ -6646,6 +10505,77 @@
           }
         ],
         "summary": "Consume Inventory",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
+    "/api/v1/stock/consumption": {
+      "get": {
+        "description": "Return absolute consumption and ADD over the last ``days`` from ledger facts.",
+        "operationId": "get_consumption_api_v1_stock_consumption_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 90,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumptionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Consumption",
         "tags": [
           "stock"
         ]
@@ -6724,6 +10654,78 @@
         "summary": "Get Stock On Hand",
         "tags": [
           "stock"
+        ]
+      }
+    },
+    "/api/v1/tenant/settings": {
+      "get": {
+        "description": "Return feature toggles for the caller's tenant.",
+        "operationId": "get_tenant_settings_api_v1_tenant_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tenant Settings",
+        "tags": [
+          "tenant-settings"
+        ]
+      },
+      "patch": {
+        "description": "Update feature toggles (tenant_admin only). Soft flags only \u2014 no data deletion.",
+        "operationId": "update_tenant_settings_api_v1_tenant_settings_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTenantSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Tenant Settings",
+        "tags": [
+          "tenant-settings"
         ]
       }
     },
@@ -6900,6 +10902,63 @@
         "tags": [
           "transfers"
         ]
+      },
+      "patch": {
+        "description": "Update destination and/or initiated_at while the transfer is initiated.",
+        "operationId": "update_stock_transfer_api_v1_transfers__transfer_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "transfer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Transfer Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStockTransferRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockTransferResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Stock Transfer",
+        "tags": [
+          "transfers"
+        ]
       }
     },
     "/api/v1/transfers/{transfer_id}/cancel": {
@@ -7017,6 +11076,61 @@
         "summary": "Complete Stock Transfer",
         "tags": [
           "transfers"
+        ]
+      }
+    },
+    "/api/v1/uom/units": {
+      "get": {
+        "operationId": "list_active_uom_units_api_v1_uom_units_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UomUnitListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Active Uom Units",
+        "tags": [
+          "uom"
         ]
       }
     },

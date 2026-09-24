@@ -31,6 +31,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_feed_batches_handler,
     get_list_rations_handler,
+    require_feed_mill_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.feed_mill import (
@@ -43,8 +44,13 @@ from piggies_vetpharma_track.presentation.api.schemas.feed_mill import (
     RationListResponse,
     RationSummaryResponse,
 )
+from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 
-router = APIRouter(prefix="/v1/feed-mill", tags=["feed-mill"])
+router = APIRouter(
+    prefix="/v1/feed-mill",
+    tags=["feed-mill"],
+    dependencies=[Depends(require_feed_mill_module)],
+)
 
 
 def _ration_detail_response(detail: RationDetail) -> RationDetailResponse:
@@ -115,7 +121,6 @@ def create_ration(
     """function create_ration."""
 
     def execute() -> tuple[int, RationDetailResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateRationCommand(
@@ -175,7 +180,6 @@ def create_feed_batch(
     """function create_feed_batch."""
 
     def execute() -> tuple[int, FeedBatchResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateFeedBatchCommand(
@@ -183,7 +187,7 @@ def create_feed_batch(
                 lot_code=body.lot_code,
                 quantity=body.quantity,
                 quantity_uom=body.quantity_uom,
-                produced_at=body.produced_at,
+                produced_at=resolve_event_time(body.produced_at),
             ),
         )
         return status.HTTP_201_CREATED, FeedBatchResponse(

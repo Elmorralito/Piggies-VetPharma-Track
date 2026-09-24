@@ -1,0 +1,90 @@
+"""Tenant settings use cases (feature toggles + count policy)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import (
+    TenantSettings,
+    TenantSettingsRepository,
+)
+from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
+
+
+@dataclass(frozen=True, slots=True)
+class GetTenantSettingsCommand:
+    """Load tenant feature settings."""
+
+
+class GetTenantSettingsHandler:
+    """Any authenticated caller may read their tenant settings."""
+
+    def __init__(self, *, settings: TenantSettingsRepository) -> None:
+        self._settings = settings
+
+    def handle(self, context: AuthContext, command: GetTenantSettingsCommand) -> TenantSettings:
+        """function handle."""
+        del command
+        return self._settings.get(tenant_id=context.tenant_id)
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attributes
+    """Update tenant settings (tenant_admin only). Omit fields to leave unchanged."""
+
+    pen_bin_hierarchy_enabled: bool | None = None
+    compliance_module_enabled: bool | None = None
+    replenishment_module_enabled: bool | None = None
+    transfers_module_enabled: bool | None = None
+    ledger_module_enabled: bool | None = None
+    feed_mill_module_enabled: bool | None = None
+    count_variance_tolerance: Decimal | None = None
+    count_approver_threshold: Decimal | None = None
+    clear_count_approver_threshold: bool = False
+    count_stale_days: int | None = None
+
+
+class UpdateTenantSettingsHandler:
+    """Persist tenant feature toggles for a tenant_admin."""
+
+    def __init__(
+        self,
+        *,
+        settings: TenantSettingsRepository,
+        grants: SiteRoleGrantRepository,
+        uow: UnitOfWork,
+    ) -> None:
+        self._settings = settings
+        self._grants = grants
+        self._uow = uow
+
+    def handle(self, context: AuthContext, command: UpdateTenantSettingsCommand) -> TenantSettings:
+        """function handle."""
+        live = self._grants.list_for_user(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+        )
+        assert_is_tenant_admin(live)
+        try:
+            result = self._settings.update(
+                tenant_id=context.tenant_id,
+                pen_bin_hierarchy_enabled=command.pen_bin_hierarchy_enabled,
+                compliance_module_enabled=command.compliance_module_enabled,
+                replenishment_module_enabled=command.replenishment_module_enabled,
+                transfers_module_enabled=command.transfers_module_enabled,
+                ledger_module_enabled=command.ledger_module_enabled,
+                feed_mill_module_enabled=command.feed_mill_module_enabled,
+                count_variance_tolerance=command.count_variance_tolerance,
+                count_approver_threshold=command.count_approver_threshold,
+                clear_count_approver_threshold=command.clear_count_approver_threshold,
+                count_stale_days=command.count_stale_days,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result

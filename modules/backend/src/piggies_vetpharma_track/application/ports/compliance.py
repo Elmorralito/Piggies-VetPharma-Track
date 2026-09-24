@@ -31,6 +31,15 @@ class CreateAnimalGroupRequest:
     name: str
 
 
+@dataclass(frozen=True, slots=True)
+class UpdateAnimalGroupRequest:
+    """Partial animal-group update; omitted fields stay unchanged."""
+
+    name: str | None = None
+    code: str | None = None
+    is_active: bool | None = None
+
+
 # pylint: disable-next=too-many-instance-attributes
 @dataclass(frozen=True, slots=True)
 class VfdSnapshotView:
@@ -79,6 +88,14 @@ class ComplianceRepository(Protocol):
         *,
         tenant_id: UUID,
         request: CreateAnimalGroupRequest,
+    ) -> AnimalGroupSnapshot: ...
+
+    def update_animal_group(
+        self,
+        *,
+        tenant_id: UUID,
+        animal_group_id: UUID,
+        request: UpdateAnimalGroupRequest,
     ) -> AnimalGroupSnapshot: ...
 
     def get_animal_group(

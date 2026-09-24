@@ -1,4 +1,10 @@
-import { ApiClientError, type ApiErrorBody, guidanceForError } from "@/lib/errors";
+import { getActiveLocale, getActiveMessages } from "@/i18n/LocaleProvider";
+import {
+  ApiClientError,
+  type ApiErrorBody,
+  guidanceForError,
+  hasMappedErrorGuidance,
+} from "@/lib/errors";
 
 type ClientOptions = {
   method?: string;
@@ -60,10 +66,13 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
     if (errBody?.error?.error_code) {
       throw new ApiClientError(response.status, errBody);
     }
+    const { common } = getActiveMessages();
     throw new ApiClientError(response.status, {
       error: {
         error_code: "CLIENT_ERROR",
-        message: text || `Request failed (${response.status})`,
+        message:
+          text ||
+          common.requestFailed.replace("{status}", String(response.status)),
       },
     });
   }
@@ -73,14 +82,24 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
 
 export function formatApiError(err: unknown): { title: string; guidance: string } {
   if (err instanceof ApiClientError) {
-    return {
-      title: `${err.errorCode}: ${err.message}`,
-      guidance: guidanceForError(err.errorCode),
-    };
+    const guidance = guidanceForError(err.errorCode);
+    // Known codes: stable code + locale guidance (avoid English backend message).
+    if (hasMappedErrorGuidance(err.errorCode)) {
+      return { title: err.errorCode, guidance };
+    }
+    // Unmapped: keep backend detail only for English; Spanish gets defaultGuidance.
+    if (getActiveLocale() === "en_US") {
+      return {
+        title: `${err.errorCode}: ${err.message}`,
+        guidance,
+      };
+    }
+    return { title: err.errorCode, guidance };
   }
+  const { common } = getActiveMessages();
   return {
-    title: err instanceof Error ? err.message : "Unexpected error",
-    guidance: "Retry the action. If it persists, check your site role grants.",
+    title: err instanceof Error ? err.message : common.unexpectedError,
+    guidance: common.retryGuidance,
   };
 }
 

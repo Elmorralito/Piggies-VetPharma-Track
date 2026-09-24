@@ -1,0 +1,63 @@
+"""Port for tenant-admin user directory operations."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import UUID
+
+from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
+
+
+@dataclass(frozen=True, slots=True)
+class TenantUserRecord:
+    """Tenant-scoped user directory row with live grants."""
+
+    id: UUID
+    email: str
+    display_name: str
+    site_role_grants: tuple[SiteRoleGrant, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CreateTenantUserRequest:
+    """Inputs for creating a tenant user."""
+
+    email: str
+    display_name: str
+    password_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateTenantUserRequest:
+    """Partial update for a tenant user profile."""
+
+    display_name: str | None = None
+    password_hash: str | None = None
+
+
+class TenantUserRepository(Protocol):
+    """Read/write tenant users for the admin console."""
+
+    def list_users(self, *, tenant_id: UUID) -> tuple[TenantUserRecord, ...]:
+        """Return all users in the tenant ordered by email."""
+
+    def get_user(self, *, tenant_id: UUID, user_id: UUID) -> TenantUserRecord:
+        """Return one user or raise UserNotFoundError."""
+
+    def create_user(
+        self,
+        *,
+        tenant_id: UUID,
+        request: CreateTenantUserRequest,
+    ) -> TenantUserRecord:
+        """Insert a user; raise DuplicateUserEmailError on email conflict."""
+
+    def update_user(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        request: UpdateTenantUserRequest,
+    ) -> TenantUserRecord:
+        """Update profile/password fields; raise UserNotFoundError when missing."""

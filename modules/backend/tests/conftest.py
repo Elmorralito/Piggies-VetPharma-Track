@@ -52,10 +52,12 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
                 "lot_expiry_alert, scheduled_job_run, stock_transfer, "
                 "input_transaction, inventory_count_line, inventory_count, "
                 "replenishment_request, stock_policy, "
+                "purchase_request_line, purchase_request, "
                 "purchase_order_line_receipt, inventory_lot, "
                 "purchase_order_line, purchase_order, supplier, feed_batch, ration_line, ration, "
                 "vfd, animal_group, "
-                "uom_conversion, medical_product, feed_ingredient, inventory_item, bin, pen, barn, "
+                "uom_conversion, uom_unit, uom_type, medical_product, feed_ingredient, inventory_item, "
+                "reference_product, bin, pen, barn, "
                 "site, user_role, role, app_user, tenant CASCADE"
             )
         )

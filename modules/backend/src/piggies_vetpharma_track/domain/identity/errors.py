@@ -72,3 +72,35 @@ class LocationScopeError(Exception):
         self.message = message
         self.details = details or {}
         super().__init__(message)
+
+
+class UserNotFoundError(Exception):
+    """Requested tenant user does not exist."""
+
+    error_code: str = "USER_NOT_FOUND"
+
+    def __init__(
+        self,
+        message: str = "User not found in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+
+class DuplicateUserEmailError(Exception):
+    """Email is already registered for another user in the tenant."""
+
+    error_code: str = "DUPLICATE_USER_EMAIL"
+
+    def __init__(
+        self,
+        message: str = "Email already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)

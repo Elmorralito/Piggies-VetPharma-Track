@@ -1,4 +1,4 @@
-"""Catalog HTTP routes (FR-2.4 / FR-9.3)."""
+"""Catalog HTTP routes — reference products and stockable items."""
 
 from __future__ import annotations
 
@@ -8,9 +8,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
-from piggies_vetpharma_track.application.ports.catalog_query import (
-    InventoryItemDetail,
-    MedicalProductAttributes,
+from piggies_vetpharma_track.application.ports.catalog_query import InventoryItemDetail
+from piggies_vetpharma_track.application.ports.reference_product import (
+    ReferenceProductMedical,
+    ReferenceProductSnapshot,
 )
 from piggies_vetpharma_track.application.use_cases.create_inventory_item import (
     CreateInventoryItemCommand,
@@ -28,36 +29,67 @@ from piggies_vetpharma_track.application.use_cases.list_inventory_items import (
     ListInventoryItemsCommand,
     ListInventoryItemsHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
+    CreateReferenceProductCommand,
+    CreateReferenceProductHandler,
+    ListReferenceProductsCommand,
+    ListReferenceProductsHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_create_inventory_item_handler,
+    get_create_reference_product_handler,
     get_deactivate_inventory_item_handler,
     get_get_inventory_item_handler,
     get_idempotency_gate,
     get_list_inventory_items_handler,
+    get_list_reference_products_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.catalog import (
     CreateInventoryItemRequestBody,
+    CreateReferenceProductRequestBody,
     InventoryItemDetailResponse,
     InventoryItemListResponse,
     InventoryItemResponse,
     MedicalProductAttributesResponse,
+    ReferenceProductListResponse,
+    ReferenceProductResponse,
 )
 
-router = APIRouter(prefix="/v1/items", tags=["catalog"])
+router = APIRouter(tags=["catalog"])
+products_router = APIRouter(prefix="/v1/products", tags=["catalog"])
+items_router = APIRouter(prefix="/v1/items", tags=["catalog"])
+
+
+def _medical_response(medical: object | None) -> MedicalProductAttributesResponse | None:
+    if medical is None:
+        return None
+    return MedicalProductAttributesResponse(
+        requires_vfd=medical.requires_vfd,  # type: ignore[attr-defined]
+        withdrawal_days=medical.withdrawal_days,  # type: ignore[attr-defined]
+        storage_condition=medical.storage_condition,  # type: ignore[attr-defined]
+        controlled_schedule=medical.controlled_schedule,  # type: ignore[attr-defined]
+        active_ingredient=medical.active_ingredient,  # type: ignore[attr-defined]
+    )
+
+
+def _product_response(product: ReferenceProductSnapshot) -> ReferenceProductResponse:
+    return ReferenceProductResponse(
+        id=product.id,
+        code=product.code,
+        name=product.name,
+        item_class=product.item_class,
+        base_uom=product.base_uom,
+        is_active=product.is_active,
+        presentation=product.presentation,
+        stage_applicability=product.stage_applicability,
+        medical=_medical_response(product.medical),
+    )
 
 
 def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
-    medical = None
-    if item.medical is not None:
-        medical = MedicalProductAttributesResponse(
-            requires_vfd=item.medical.requires_vfd,
-            withdrawal_days=item.medical.withdrawal_days,
-            storage_condition=item.medical.storage_condition,
-            controlled_schedule=item.medical.controlled_schedule,
-        )
     return InventoryItemDetailResponse(
         id=item.id,
         code=item.code,
@@ -65,12 +97,83 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         item_class=item.item_class,
         base_uom=item.base_uom,
         is_active=item.is_active,
-        medical=medical,
+        presentation=item.presentation,
+        stage_applicability=item.stage_applicability,
+        supplier_sku=item.supplier_sku,
+        supplier_id=item.supplier_id,
+        unit_price=item.unit_price,
+        currency=item.currency,
+        reference_product_id=item.reference_product_id,
+        medical=_medical_response(item.medical),
         is_feed_ingredient=item.is_feed_ingredient,
     )
 
 
-@router.get("", response_model=InventoryItemListResponse)
+@products_router.get("", response_model=ReferenceProductListResponse)
+def list_reference_products(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListReferenceProductsHandler, Depends(get_list_reference_products_handler)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    cursor: Annotated[str | None, Query()] = None,
+    include_inactive: Annotated[bool, Query()] = False,
+) -> ReferenceProductListResponse:
+    """function list_reference_products."""
+    result = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListReferenceProductsCommand(
+            limit=limit,
+            cursor=cursor,
+            include_inactive=include_inactive,
+        ),
+    )
+    return ReferenceProductListResponse(
+        items=[_product_response(item) for item in result.items],
+        next_cursor=result.next_cursor,
+        limit=limit,
+    )
+
+
+@products_router.post(
+    "",
+    response_model=ReferenceProductResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_reference_product(
+    body: CreateReferenceProductRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[CreateReferenceProductHandler, Depends(get_create_reference_product_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReferenceProductResponse | JSONResponse:
+    """function create_reference_product."""
+
+    def execute() -> tuple[int, ReferenceProductResponse]:
+        medical = None
+        if body.medical is not None:
+            medical = ReferenceProductMedical(
+                requires_vfd=body.medical.requires_vfd,
+                withdrawal_days=body.medical.withdrawal_days,
+                storage_condition=body.medical.storage_condition,
+                controlled_schedule=body.medical.controlled_schedule,
+                active_ingredient=body.medical.active_ingredient,
+            )
+        result = handler.handle(
+            context=context,
+            command=CreateReferenceProductCommand(
+                code=body.code,
+                name=body.name,
+                item_class=body.item_class,
+                base_uom=body.base_uom,
+                presentation=body.presentation,
+                stage_applicability=body.stage_applicability,
+                medical=medical,
+            ),
+        )
+        return status.HTTP_201_CREATED, _product_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@items_router.get("", response_model=InventoryItemListResponse)
 def list_inventory_items(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListInventoryItemsHandler, Depends(get_list_inventory_items_handler)],
@@ -78,7 +181,7 @@ def list_inventory_items(
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
 ) -> InventoryItemListResponse:
-    """List catalog items with opaque cursor pagination and stable (code, id) order."""
+    """function list_inventory_items."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListInventoryItemsCommand(
@@ -96,6 +199,13 @@ def list_inventory_items(
                 item_class=item.item_class,
                 base_uom=item.base_uom,
                 is_active=item.is_active,
+                presentation=item.presentation,
+                stage_applicability=item.stage_applicability,
+                supplier_sku=item.supplier_sku,
+                supplier_id=item.supplier_id,
+                unit_price=item.unit_price,
+                currency=item.currency,
+                reference_product_id=item.reference_product_id,
             )
             for item in result.items
         ],
@@ -104,13 +214,13 @@ def list_inventory_items(
     )
 
 
-@router.get("/{item_id}", response_model=InventoryItemDetailResponse)
+@items_router.get("/{item_id}", response_model=InventoryItemDetailResponse)
 def get_inventory_item(
     item_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetInventoryItemHandler, Depends(get_get_inventory_item_handler)],
 ) -> InventoryItemDetailResponse:
-    """Return one catalog item with subtype fields."""
+    """function get_inventory_item."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetInventoryItemCommand(item_id=item_id),
@@ -118,32 +228,28 @@ def get_inventory_item(
     return _detail_response(result)
 
 
-@router.post("", response_model=InventoryItemDetailResponse, status_code=status.HTTP_201_CREATED)
+@items_router.post("", response_model=InventoryItemDetailResponse, status_code=status.HTTP_201_CREATED)
 def create_inventory_item(
     body: CreateInventoryItemRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[CreateInventoryItemHandler, Depends(get_create_inventory_item_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> InventoryItemDetailResponse | JSONResponse:
-    """Create a catalog item (inventory_manager at any site)."""
+    """Create a stockable item from a reference product (optional supplier offer)."""
 
     def execute() -> tuple[int, InventoryItemDetailResponse]:
-        medical = None
-        if body.medical is not None:
-            medical = MedicalProductAttributes(
-                requires_vfd=body.medical.requires_vfd,
-                withdrawal_days=body.medical.withdrawal_days,
-                storage_condition=body.medical.storage_condition,
-                controlled_schedule=body.medical.controlled_schedule,
-            )
+        code = (body.code or "").strip() or None
+        name = (body.name or "").strip() or None
         result = handler.handle(
             context=context,
             command=CreateInventoryItemCommand(
-                code=body.code,
-                name=body.name,
-                item_class=body.item_class,
-                base_uom=body.base_uom,
-                medical=medical,
+                reference_product_id=body.reference_product_id,
+                code=code,
+                name=name,
+                supplier_sku=body.supplier_sku,
+                supplier_id=body.supplier_id,
+                unit_price=body.unit_price,
+                currency=body.currency,
             ),
         )
         return status.HTTP_201_CREATED, _detail_response(result)
@@ -151,18 +257,17 @@ def create_inventory_item(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
-@router.post("/{item_id}/deactivate", response_model=InventoryItemDetailResponse)
+@items_router.post(
+    "/{item_id}/deactivate",
+    response_model=InventoryItemDetailResponse,
+)
 def deactivate_inventory_item(
     item_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
-    handler: Annotated[
-        DeactivateInventoryItemHandler,
-        Depends(get_deactivate_inventory_item_handler),
-    ],
+    handler: Annotated[DeactivateInventoryItemHandler, Depends(get_deactivate_inventory_item_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> InventoryItemDetailResponse | JSONResponse:
-    """Soft-deactivate a catalog item."""
-    payload = {"item_id": str(item_id)}
+    """function deactivate_inventory_item."""
 
     def execute() -> tuple[int, InventoryItemDetailResponse]:
         result = handler.handle(
@@ -171,4 +276,8 @@ def deactivate_inventory_item(
         )
         return status.HTTP_200_OK, _detail_response(result)
 
-    return gate.run(payload=payload, execute=execute)
+    return gate.run(payload={"item_id": str(item_id)}, execute=execute)
+
+
+router.include_router(products_router)
+router.include_router(items_router)

@@ -8,6 +8,8 @@ from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.stock_query import (
     BinContentResult,
+    ConsumptionQuery,
+    ConsumptionResult,
     QueryLatencyRecorder,
     StockOnHandQuery,
     StockOnHandResult,
@@ -17,6 +19,8 @@ from piggies_vetpharma_track.application.ports.stock_query import (
 
 @dataclass(frozen=True, slots=True)
 class QueryStockOnHandCommand:
+    """class QueryStockOnHandCommand."""
+
     item_id: UUID
     bin_id: UUID
     as_of: datetime | None = None
@@ -24,10 +28,21 @@ class QueryStockOnHandCommand:
 
 @dataclass(frozen=True, slots=True)
 class QueryBinContentsCommand:
+    """class QueryBinContentsCommand."""
+
     bin_id: UUID
     as_of: datetime | None = None
     limit: int = 50
     cursor: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class QueryConsumptionCommand:
+    """class QueryConsumptionCommand."""
+
+    item_id: UUID
+    bin_id: UUID
+    days: int = 90
 
 
 class QueryStockHandler:
@@ -48,6 +63,7 @@ class QueryStockHandler:
         tenant_id: UUID,
         command: QueryStockOnHandCommand,
     ) -> StockOnHandResult:
+        """function stock_on_hand."""
         result = self._stock.stock_on_hand(
             tenant_id=tenant_id,
             query=StockOnHandQuery(
@@ -65,6 +81,7 @@ class QueryStockHandler:
         tenant_id: UUID,
         command: QueryBinContentsCommand,
     ) -> BinContentResult:
+        """function bin_contents."""
         result = self._stock.bin_contents(
             tenant_id=tenant_id,
             bin_id=command.bin_id,
@@ -73,6 +90,24 @@ class QueryStockHandler:
             cursor=command.cursor,
         )
         self._latency.record(query_name="bin_contents", duration_ms=result.duration_ms)
+        return result
+
+    def consumption(
+        self,
+        *,
+        tenant_id: UUID,
+        command: QueryConsumptionCommand,
+    ) -> ConsumptionResult:
+        """function consumption."""
+        result = self._stock.consumption(
+            tenant_id=tenant_id,
+            query=ConsumptionQuery(
+                item_id=command.item_id,
+                bin_id=command.bin_id,
+                days=command.days,
+            ),
+        )
+        self._latency.record(query_name="consumption", duration_ms=result.duration_ms)
         return result
 
     def latency_p95_ms(self, *, query_name: str | None = None) -> float | None:

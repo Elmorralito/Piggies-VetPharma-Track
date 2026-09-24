@@ -35,6 +35,7 @@ class SqlAlchemyStockPolicyWriter:
         tenant_id: UUID,
         request: UpsertStockPolicyRequest,
     ) -> StockPolicySnapshot:
+        """function upsert."""
         assert_valid_policy_inputs(
             average_daily_demand=request.average_daily_demand,
             lead_time_days=request.lead_time_days,
@@ -101,6 +102,7 @@ class SqlAlchemyStockPolicyWriter:
         bin_id: UUID | None = None,
         item_id: UUID | None = None,
     ) -> tuple[StockPolicySnapshot, ...]:
+        """function list."""
         statement = select(StockPolicy).where(StockPolicy.tenant_id == tenant_id)
         if bin_id is not None:
             statement = statement.where(StockPolicy.bin_id == bin_id)

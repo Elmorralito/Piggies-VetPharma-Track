@@ -1,0 +1,154 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+
+import { ErrorPanel } from "@/components/ErrorPanel";
+import { useMessages } from "@/i18n/LocaleProvider";
+import { apiFetch, formatApiError } from "@/lib/api";
+import { itemSecondaryBits } from "@/lib/itemLabel";
+import type { InventoryItem } from "@/lib/types";
+
+export default function CatalogItemDetailPage() {
+  const t = useMessages();
+  const c = t.common;
+  const cat = t.catalog;
+  const ct = t.counts;
+  const params = useParams<{ itemId: string }>();
+  const itemId = params.itemId;
+  const [item, setItem] = useState<InventoryItem | null>(null);
+  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+
+  useEffect(() => {
+    if (!itemId) return;
+    void (async () => {
+      try {
+        const detail = await apiFetch<InventoryItem>(`items/${itemId}`);
+        setItem(detail);
+      } catch (err) {
+        setError(formatApiError(err));
+      }
+    })();
+  }, [itemId]);
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <header className="space-y-2">
+        <p className="text-sm">
+          <Link href="/catalog" className="underline text-teal">
+            {cat.title}
+          </Link>
+          <span className="text-ink-muted"> / </span>
+          <span className="text-ink-muted">{cat.itemDetailBreadcrumb}</span>
+        </p>
+        <h2 className="text-3xl font-bold tracking-tight">
+          {item ? item.name : cat.itemDetailTitle}
+        </h2>
+        {item ? (
+          <p className="text-ink-muted code text-sm">{item.code}</p>
+        ) : (
+          <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
+            {cat.itemDetailSubtitle}
+          </p>
+        )}
+      </header>
+
+      {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+
+      {!error && !item ? (
+        <p className="text-sm text-ink-muted">{c.loading}</p>
+      ) : null}
+
+      {item ? (
+        <div className="vp-panel space-y-4">
+          <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+            <div>
+              <dt className="text-ink-muted text-xs">{c.code}</dt>
+              <dd className="code">{item.code}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted text-xs">{cat.classColumn}</dt>
+              <dd>{item.item_class}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted text-xs">{cat.baseUomPlaceholder}</dt>
+              <dd>{item.base_uom}</dd>
+            </div>
+            <div>
+              <dt className="text-ink-muted text-xs">{c.status}</dt>
+              <dd>{item.is_active ? c.active : c.inactive}</dd>
+            </div>
+            {item.presentation ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.presentation}</dt>
+                <dd>{item.presentation}</dd>
+              </div>
+            ) : null}
+            {item.stage_applicability ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.stageApplicability}</dt>
+                <dd>{item.stage_applicability}</dd>
+              </div>
+            ) : null}
+            {item.supplier_sku ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.supplierSku}</dt>
+                <dd className="code">{item.supplier_sku}</dd>
+              </div>
+            ) : null}
+            {item.unit_price != null && item.unit_price !== "" ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.unitPrice}</dt>
+                <dd>
+                  {item.unit_price} {item.currency ?? ""}
+                </dd>
+              </div>
+            ) : null}
+            {item.medical?.active_ingredient ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.activeIngredient}</dt>
+                <dd>{item.medical.active_ingredient}</dd>
+              </div>
+            ) : null}
+            {item.medical?.requires_vfd != null ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.requiresVfd}</dt>
+                <dd>{item.medical.requires_vfd ? c.yes : c.no}</dd>
+              </div>
+            ) : null}
+            {item.medical?.withdrawal_days != null ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.withdrawalDays}</dt>
+                <dd>{item.medical.withdrawal_days}</dd>
+              </div>
+            ) : null}
+            {item.medical?.storage_condition ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.storageCondition}</dt>
+                <dd>{item.medical.storage_condition}</dd>
+              </div>
+            ) : null}
+          </dl>
+
+          <p className="text-xs text-ink-muted">{itemSecondaryBits(item).join(" · ")}</p>
+
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm border-t border-line pt-3">
+            <Link
+              href={`/counts?item_id=${encodeURIComponent(item.id)}`}
+              className="underline text-teal"
+            >
+              {ct.viewItemCounts}
+            </Link>
+            <Link href="/catalog" className="underline text-teal">
+              {cat.backToCatalog}
+            </Link>
+            <Link href="/counts" className="underline text-teal">
+              {ct.title}
+            </Link>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -20,6 +20,7 @@ class SqlAlchemyTransactionBinLookup:
         self._session = session
 
     def bin_id_for_transaction(self, *, tenant_id: UUID, transaction_id: UUID) -> UUID:
+        """function bin_id_for_transaction."""
         bin_id = self._session.execute(
             select(InputTransaction.bin_id).where(
                 InputTransaction.tenant_id == tenant_id,

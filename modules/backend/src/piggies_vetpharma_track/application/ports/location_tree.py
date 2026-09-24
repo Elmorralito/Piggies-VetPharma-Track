@@ -51,6 +51,7 @@ class SiteNode:
     name: str
     timezone: str
     is_active: bool
+    country_code: str | None = None
     barns: tuple[BarnNode, ...] = ()
 
 
@@ -83,6 +84,7 @@ class LocationWriter(Protocol):
         code: str,
         name: str,
         timezone: str = "UTC",
+        country_code: str | None = None,
     ) -> SiteNode:
         """Create a site under the tenant."""
 
@@ -118,14 +120,29 @@ class LocationWriter(Protocol):
     ) -> BinNode:
         """Create a bin under a pen."""
 
+    def ensure_barn_default_storage(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
+        """Ensure the barn has an active ``_DEFAULT`` pen + bin for stock ops."""
+
     def deactivate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
-        """Soft-deactivate a site."""
+        """Soft-deactivate a site and cascade to barns (and their pens/bins)."""
 
     def deactivate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
-        """Soft-deactivate a barn."""
+        """Soft-deactivate a barn and cascade to pens/bins."""
 
     def deactivate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
-        """Soft-deactivate a pen."""
+        """Soft-deactivate a pen and cascade to bins."""
 
     def deactivate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-deactivate a bin."""
+
+    def activate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
+        """Soft-reactivate a site (children stay inactive until activated)."""
+
+    def activate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
+        """Soft-reactivate a barn and restore auto-managed default storage if present."""
+
+    def activate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
+        """Soft-reactivate a pen and restore auto-managed default bin if present."""
+
+    def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
+        """Soft-reactivate a bin."""

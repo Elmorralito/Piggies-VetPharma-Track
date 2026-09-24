@@ -49,6 +49,7 @@ class CompleteStockTransferHandler:
         context: AuthContext,
         command: CompleteStockTransferCommand,
     ) -> StockTransferSnapshot:
+        """function handle."""
         current = self._writer.get(
             tenant_id=context.tenant_id,
             transfer_id=command.transfer_id,

@@ -16,6 +16,7 @@ class PageRequest:
     cursor: str | None = None
 
     def clamped_limit(self) -> int:
+        """function clamped_limit."""
         if self.limit < 1:
             return 1
         return min(self.limit, MAX_PAGE_LIMIT)

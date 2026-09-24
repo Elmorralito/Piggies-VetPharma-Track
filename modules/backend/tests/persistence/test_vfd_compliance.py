@@ -21,6 +21,7 @@ from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
     CorrectLedgerEntryCommand,
     CorrectLedgerEntryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceCommand,
     QueryWithdrawalClearanceHandler,
@@ -40,6 +41,9 @@ from piggies_vetpharma_track.domain.compliance import (
     VfdAuthorizationRequiredError,
     VfdNotApplicableError,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+    SqlAlchemyCatalogQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
@@ -48,6 +52,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corr
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
+    SqlAlchemyUomCatalogRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.vfd_evidence import (
     SqlAlchemyVfdEvidenceQuery,
@@ -311,6 +318,10 @@ def _handler(session: Session) -> ConsumeInventoryHandler:
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
         authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+        uom=UomCompatibilityService(
+            catalog=SqlAlchemyUomCatalogRepository(session),
+            items=SqlAlchemyCatalogQuery(session),
+        ),
         uow=SqlAlchemyUnitOfWork(session),
     )
 

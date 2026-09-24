@@ -70,6 +70,57 @@ class InvalidStorageConditionError(CatalogDomainError):
         super().__init__(message, details=details)
 
 
+class InvalidStageApplicabilityError(CatalogDomainError):
+    """stage_applicability is not ambos/ceba/cria."""
+
+    error_code = "INVALID_STAGE_APPLICABILITY"
+
+    def __init__(
+        self,
+        message: str = "stage_applicability must be ambos, ceba, or cria",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class InvalidCatalogPriceError(CatalogDomainError):
+    """unit_price and currency must be provided together with valid ISO currency."""
+
+    error_code = "INVALID_CATALOG_PRICE"
+
+    def __init__(
+        self,
+        message: str = "unit_price and currency must both be set (currency ISO-4217)",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class ReferenceProductNotFoundError(CatalogDomainError):
+    """class ReferenceProductNotFoundError."""
+
+    error_code = "REFERENCE_PRODUCT_NOT_FOUND"
+
+    def __init__(self, message: str = "Reference product not found in tenant") -> None:
+        super().__init__(message)
+
+
+class DuplicateReferenceProductCodeError(CatalogDomainError):
+    """class DuplicateReferenceProductCodeError."""
+
+    error_code = "DUPLICATE_REFERENCE_PRODUCT_CODE"
+
+    def __init__(
+        self,
+        message: str = "Reference product code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class DuplicateInventoryItemCodeError(CatalogDomainError):
     """class DuplicateInventoryItemCodeError."""
 
@@ -82,3 +133,68 @@ class DuplicateInventoryItemCodeError(CatalogDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class UomUnknownError(CatalogDomainError):
+    """UoM code is not in the tenant unit catalog."""
+
+    error_code = "UOM_UNKNOWN"
+
+    def __init__(
+        self,
+        message: str = "Unit of measure is not defined for this tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class UomTypeMismatchError(CatalogDomainError):
+    """Quantity UoM is not the same unit type as the item base UdM."""
+
+    error_code = "UOM_TYPE_MISMATCH"
+
+    def __init__(
+        self,
+        message: str = "Quantity UoM must match the item base UdM type",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class UomInactiveError(CatalogDomainError):
+    """Referenced unit or type is inactive."""
+
+    error_code = "UOM_INACTIVE"
+
+    def __init__(
+        self,
+        message: str = "Unit of measure is inactive",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicateUomCodeError(CatalogDomainError):
+    """Type or unit code already exists in the tenant."""
+
+    error_code = "DUPLICATE_UOM_CODE"
+
+    def __init__(
+        self,
+        message: str = "UoM code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class UomTypeNotFoundError(CatalogDomainError):
+    """Unit type id not found in tenant."""
+
+    error_code = "UOM_TYPE_NOT_FOUND"
+
+    def __init__(self, message: str = "UoM type not found in tenant") -> None:
+        super().__init__(message)

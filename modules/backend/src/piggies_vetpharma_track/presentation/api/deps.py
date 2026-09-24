@@ -1,5 +1,7 @@
 """FastAPI dependencies that wire ports to use cases."""
 
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -21,6 +23,9 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.cancel_stock_transfer import CancelStockTransferHandler
 from piggies_vetpharma_track.application.use_cases.close_inventory_count import CloseInventoryCountHandler
+from piggies_vetpharma_track.application.use_cases.complete_inventory_count import (
+    CompleteInventoryCountHandler,
+)
 from piggies_vetpharma_track.application.use_cases.complete_stock_transfer import (
     CompleteStockTransferHandler,
 )
@@ -54,6 +59,11 @@ from piggies_vetpharma_track.application.use_cases.list_collection_reads import 
     ListStockPoliciesHandler,
     ListTransfersHandler,
 )
+from piggies_vetpharma_track.application.use_cases.list_count_approvers import ListCountApproversHandler
+from piggies_vetpharma_track.application.use_cases.list_count_reliability import (
+    ListBinsDueForCountHandler,
+    ListUnadjustedVariancesHandler,
+)
 from piggies_vetpharma_track.application.use_cases.list_inventory_items import ListInventoryItemsHandler
 from piggies_vetpharma_track.application.use_cases.manage_compliance import (
     CreateAnimalGroupHandler,
@@ -61,6 +71,7 @@ from piggies_vetpharma_track.application.use_cases.manage_compliance import (
     ListAnimalGroupsHandler,
     ListVfdsHandler,
     RevokeVfdHandler,
+    UpdateAnimalGroupHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_feed_mill import (
     CreateFeedBatchHandler,
@@ -70,14 +81,17 @@ from piggies_vetpharma_track.application.use_cases.manage_feed_mill import (
     ListRationsHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_locations import (
+    ActivateLocationHandler,
     CreateBarnHandler,
     CreateBinHandler,
     CreatePenHandler,
     CreateSiteHandler,
     DeactivateLocationHandler,
+    EnsureBarnDefaultStorageHandler,
     GetLocationTreeHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_procurement import (
+    CancelPurchaseOrderHandler,
     CancelPurchaseOrderLineHandler,
     ConfirmPurchaseOrderHandler,
     CreatePurchaseOrderHandler,
@@ -85,6 +99,40 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     GetPurchaseOrderHandler,
     ListPurchaseOrdersHandler,
     ListSuppliersHandler,
+    UpdateDraftPurchaseOrderHandler,
+    UpdateSupplierHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_purchase_requests import (
+    ApprovePurchaseRequestHandler,
+    CancelPurchaseRequestHandler,
+    ConvertPurchaseRequestHandler,
+    CreatePurchaseRequestHandler,
+    GetPurchaseRequestHandler,
+    ListPurchaseRequestsHandler,
+    RejectPurchaseRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
+    CreateReferenceProductHandler,
+    ListReferenceProductsHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import (
+    GetTenantSettingsHandler,
+    UpdateTenantSettingsHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_tenant_users import (
+    CreateTenantUserHandler,
+    ListTenantUsersHandler,
+    UpdateTenantUserHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import (
+    CreateUomTypeHandler,
+    CreateUomUnitHandler,
+    ListActiveUomUnitsHandler,
+    ListUomCatalogHandler,
+    SeedUomDefaultsHandler,
+    SetUomTypeActiveHandler,
+    SetUomUnitActiveHandler,
+    UomCompatibilityService,
 )
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
@@ -101,11 +149,15 @@ from piggies_vetpharma_track.application.use_cases.reject_replenishment_request 
     RejectReplenishmentRequestHandler,
 )
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
+from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
+    UpdateStockTransferHandler,
+)
 from piggies_vetpharma_track.application.use_cases.upsert_inventory_count_line import (
     UpsertInventoryCountLineHandler,
 )
 from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import UpsertStockPolicyHandler
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.platform import TenantModuleDisabledError
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
@@ -141,6 +193,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_request import (
+    SqlAlchemyPurchaseRequestRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
 )
@@ -159,8 +214,17 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
     SqlAlchemyStockTransferWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_user_repository import (
+    SqlAlchemyTenantUserRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.transaction_bin_lookup import (
     SqlAlchemyTransactionBinLookup,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
+    SqlAlchemyUomCatalogRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
@@ -307,6 +371,110 @@ def get_assign_site_role_grant_handler(
     return AssignSiteRoleGrantHandler(grants=grants, writer=grants)
 
 
+def get_list_tenant_users_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListTenantUsersHandler:
+    """Compose tenant user directory listing (tenant_admin only)."""
+    return ListTenantUsersHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_create_tenant_user_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+) -> CreateTenantUserHandler:
+    """Compose tenant user creation (tenant_admin only)."""
+    return CreateTenantUserHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        passwords=passwords,
+        uow=_http_uow(session),
+    )
+
+
+def get_update_tenant_user_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+) -> UpdateTenantUserHandler:
+    """Compose tenant user profile/password updates (tenant_admin only)."""
+    return UpdateTenantUserHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        passwords=passwords,
+        uow=_http_uow(session),
+    )
+
+
+def get_tenant_settings_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetTenantSettingsHandler:
+    """Compose tenant settings read for any authenticated caller."""
+    return GetTenantSettingsHandler(settings=SqlAlchemyTenantSettingsRepository(session))
+
+
+def get_update_tenant_settings_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateTenantSettingsHandler:
+    """Compose tenant settings update (tenant_admin only)."""
+    return UpdateTenantSettingsHandler(
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def require_compliance_module(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> None:
+    """Reject compliance routes when the tenant module flag is off."""
+    settings = SqlAlchemyTenantSettingsRepository(session).get(tenant_id=context.tenant_id)
+    if not settings.compliance_module_enabled:
+        raise TenantModuleDisabledError(module="compliance")
+
+
+def require_replenishment_module(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> None:
+    """Reject replenishment routes when the tenant module flag is off."""
+    settings = SqlAlchemyTenantSettingsRepository(session).get(tenant_id=context.tenant_id)
+    if not settings.replenishment_module_enabled:
+        raise TenantModuleDisabledError(module="replenishment")
+
+
+def require_transfers_module(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> None:
+    """Reject transfer routes when the tenant module flag is off."""
+    settings = SqlAlchemyTenantSettingsRepository(session).get(tenant_id=context.tenant_id)
+    if not settings.transfers_module_enabled:
+        raise TenantModuleDisabledError(module="transfers")
+
+
+def require_ledger_module(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> None:
+    """Reject ledger correction routes when the tenant module flag is off."""
+    settings = SqlAlchemyTenantSettingsRepository(session).get(tenant_id=context.tenant_id)
+    if not settings.ledger_module_enabled:
+        raise TenantModuleDisabledError(module="ledger")
+
+
+def require_feed_mill_module(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> None:
+    """Reject feed-mill routes when the tenant module flag is off."""
+    settings = SqlAlchemyTenantSettingsRepository(session).get(tenant_id=context.tenant_id)
+    if not settings.feed_mill_module_enabled:
+        raise TenantModuleDisabledError(module="feed_mill")
+
+
 _latency_recorder = get_platform_metrics().as_query_latency_recorder()
 
 
@@ -355,6 +523,17 @@ def get_create_barn_handler(
     )
 
 
+def get_ensure_barn_default_storage_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> EnsureBarnDefaultStorageHandler:
+    """Compose ensure-default-storage for barn-only working location."""
+    return EnsureBarnDefaultStorageHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
 def get_create_pen_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CreatePenHandler:
@@ -362,6 +541,7 @@ def get_create_pen_handler(
     return CreatePenHandler(
         writer=SqlAlchemyLocationWriter(session),
         authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 
@@ -373,6 +553,7 @@ def get_create_bin_handler(
     return CreateBinHandler(
         writer=SqlAlchemyLocationWriter(session),
         authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 
@@ -388,6 +569,24 @@ def get_deactivate_location_handler(
     )
 
 
+def get_activate_location_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ActivateLocationHandler:
+    """Compose location soft-reactivate with site authZ + flush-only UoW."""
+    return ActivateLocationHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def _uom_compatibility(session: Session) -> UomCompatibilityService:
+    return UomCompatibilityService(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        items=SqlAlchemyCatalogQuery(session),
+    )
+
+
 def get_consume_inventory_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConsumeInventoryHandler:
@@ -395,6 +594,7 @@ def get_consume_inventory_handler(
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
         authorizer=_authorizer(session),
+        uom=_uom_compatibility(session),
         uow=_http_uow(session),
     )
 
@@ -442,6 +642,17 @@ def get_initiate_stock_transfer_handler(
 ) -> InitiateStockTransferHandler:
     """Compose initiate transfer with site authZ + SQLAlchemy writer + UoW."""
     return InitiateStockTransferHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_stock_transfer_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateStockTransferHandler:
+    """Compose update initiated transfer with site authZ + SQLAlchemy writer + UoW."""
+    return UpdateStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -510,6 +721,19 @@ def get_adjust_inventory_count_line_handler(
     return AdjustInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
         authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_complete_inventory_count_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CompleteInventoryCountHandler:
+    """Compose one-shot complete count with site authZ + SQLAlchemy writer + UoW."""
+    return CompleteInventoryCountHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 
@@ -602,6 +826,25 @@ def get_create_inventory_item_handler(
     )
 
 
+def get_list_reference_products_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListReferenceProductsHandler:
+    """function get_list_reference_products_handler."""
+    return ListReferenceProductsHandler(repo=SqlAlchemyCatalogQuery(session))
+
+
+def get_create_reference_product_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateReferenceProductHandler:
+    """function get_create_reference_product_handler."""
+    return CreateReferenceProductHandler(
+        repo=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
+        uom=_uom_compatibility(session),
+        uow=_http_uow(session),
+    )
+
+
 def get_deactivate_inventory_item_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> DeactivateInventoryItemHandler:
@@ -625,6 +868,17 @@ def get_create_supplier_handler(
 ) -> CreateSupplierHandler:
     """Compose supplier create with any-site ledger write + flush-only UoW."""
     return CreateSupplierHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_supplier_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateSupplierHandler:
+    """Compose supplier update with any-site ledger write + flush-only UoW."""
+    return UpdateSupplierHandler(
         repo=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -656,6 +910,17 @@ def get_create_purchase_order_handler(
     )
 
 
+def get_update_draft_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateDraftPurchaseOrderHandler:
+    """Compose draft purchase-order update with site authZ + flush-only UoW."""
+    return UpdateDraftPurchaseOrderHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
 def get_confirm_purchase_order_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConfirmPurchaseOrderHandler:
@@ -678,6 +943,86 @@ def get_cancel_purchase_order_line_handler(
     )
 
 
+def get_cancel_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CancelPurchaseOrderHandler:
+    """function get_cancel_purchase_order_handler."""
+    return CancelPurchaseOrderHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_purchase_requests_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListPurchaseRequestsHandler:
+    """function get_list_purchase_requests_handler."""
+    return ListPurchaseRequestsHandler(repo=SqlAlchemyPurchaseRequestRepository(session))
+
+
+def get_get_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetPurchaseRequestHandler:
+    """function get_get_purchase_request_handler."""
+    return GetPurchaseRequestHandler(repo=SqlAlchemyPurchaseRequestRepository(session))
+
+
+def get_create_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreatePurchaseRequestHandler:
+    """function get_create_purchase_request_handler."""
+    return CreatePurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_approve_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ApprovePurchaseRequestHandler:
+    """function get_approve_purchase_request_handler."""
+    return ApprovePurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_reject_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> RejectPurchaseRequestHandler:
+    """function get_reject_purchase_request_handler."""
+    return RejectPurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_cancel_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CancelPurchaseRequestHandler:
+    """function get_cancel_purchase_request_handler."""
+    return CancelPurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_convert_purchase_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ConvertPurchaseRequestHandler:
+    """function get_convert_purchase_request_handler."""
+    return ConvertPurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
 def get_list_animal_groups_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListAnimalGroupsHandler:
@@ -690,6 +1035,17 @@ def get_create_animal_group_handler(
 ) -> CreateAnimalGroupHandler:
     """Compose animal-group create with VFD-manage authZ + flush-only UoW."""
     return CreateAnimalGroupHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_animal_group_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateAnimalGroupHandler:
+    """Compose animal-group update with VFD-manage authZ + flush-only UoW."""
+    return UpdateAnimalGroupHandler(
         repo=SqlAlchemyComplianceRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -789,6 +1145,36 @@ def get_list_counts_handler(
     return ListCountsHandler(writer=SqlAlchemyInventoryCountWriter(session))
 
 
+def get_list_unadjusted_variances_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListUnadjustedVariancesHandler:
+    """Compose unadjusted variance exception listing."""
+    return ListUnadjustedVariancesHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_list_bins_due_for_count_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListBinsDueForCountHandler:
+    """Compose bins-due-for-count listing."""
+    return ListBinsDueForCountHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_list_count_approvers_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListCountApproversHandler:
+    """Compose site approver listing for count adjust pickers."""
+    return ListCountApproversHandler(
+        authorizer=_authorizer(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
 def get_get_count_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetCountHandler:
@@ -815,3 +1201,75 @@ def get_list_stock_policies_handler(
 ) -> ListStockPoliciesHandler:
     """Compose stock-policy listing."""
     return ListStockPoliciesHandler(writer=SqlAlchemyStockPolicyWriter(session))
+
+
+def get_list_uom_catalog_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListUomCatalogHandler:
+    """function get_list_uom_catalog_handler."""
+    return ListUomCatalogHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_create_uom_type_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateUomTypeHandler:
+    """function get_create_uom_type_handler."""
+    return CreateUomTypeHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_create_uom_unit_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateUomUnitHandler:
+    """function get_create_uom_unit_handler."""
+    return CreateUomUnitHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_set_uom_type_active_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SetUomTypeActiveHandler:
+    """function get_set_uom_type_active_handler."""
+    return SetUomTypeActiveHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_set_uom_unit_active_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SetUomUnitActiveHandler:
+    """function get_set_uom_unit_active_handler."""
+    return SetUomUnitActiveHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_seed_uom_defaults_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SeedUomDefaultsHandler:
+    """function get_seed_uom_defaults_handler."""
+    return SeedUomDefaultsHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_active_uom_units_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListActiveUomUnitsHandler:
+    """function get_list_active_uom_units_handler."""
+    return ListActiveUomUnitsHandler(catalog=SqlAlchemyUomCatalogRepository(session))

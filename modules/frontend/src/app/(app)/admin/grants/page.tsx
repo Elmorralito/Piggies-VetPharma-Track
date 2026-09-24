@@ -1,15 +1,45 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
+
+type DirectoryUser = {
+  id: string;
+  email: string;
+  display_name: string;
+};
 
 export default function GrantsPage() {
   const { sites, auth } = useSelectedBin();
+  const t = useMessages();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
+
+  const codes = grantRoleCodes(auth);
+  const isAdmin = hasTenantAdmin(auth);
+  const canManage = isAdmin || codes.has("inventory_manager");
+
+  const loadUsers = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const body = await apiFetch<{ items: DirectoryUser[] }>("admin/users");
+      setUsers(body.items ?? []);
+    } catch {
+      setUsers([]);
+    }
+  }, [isAdmin]);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -24,27 +54,40 @@ export default function GrantsPage() {
           site_id: String(form.get("site_id")),
         },
       });
-      setMessage("Site role grant assigned. Authorization always reloads live grants — not JWT claims.");
+      setMessage(t.admin.assignSuccess);
+      setError(null);
+      await loadUsers();
     } catch (err) {
       setError(formatApiError(err));
+      setMessage(null);
     }
+  }
+
+  if (!canManage) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.accessDeniedTitle}
+          guidance={t.admin.accessDeniedGuidance}
+        />
+      </div>
+    );
   }
 
   return (
     <div className="space-y-6 max-w-xl">
       <header>
-        <h2 className="text-3xl font-semibold">Role grants</h2>
-        <p className="text-ink-muted mt-1">
-          Assign <span className="code text-xs">approver</span>,{" "}
-          <span className="code text-xs">inventory_manager</span>, or{" "}
-          <span className="code text-xs">veterinarian</span> at a site. Display role codes are not authoritative.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{t.admin.grantsTitle}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.grantsSubtitle}</p>
+        <Link href="/admin" className="inline-block mt-3 text-sm text-teal underline underline-offset-2">
+          {t.admin.backToConsole}
+        </Link>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="text-sm text-teal-deep">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <div className="border border-line bg-surface p-4 text-sm">
-        <p className="font-medium mb-2">Your live grants</p>
+      <div className="vp-panel text-sm">
+        <p className="font-medium mb-2">{t.admin.yourGrants}</p>
         <ul className="space-y-1">
           {auth.site_role_grants.map((g) => (
             <li key={`${g.site_id}-${g.role_code}`} className="code text-xs">
@@ -54,20 +97,49 @@ export default function GrantsPage() {
         </ul>
       </div>
 
-      <form onSubmit={assign} className="space-y-3 border border-line bg-surface p-4">
-        <input name="user_id" required placeholder="User id" className="w-full border border-line px-2 py-2 code text-xs" />
-        <select name="role_code" required className="w-full border border-line px-2 py-2">
-          <option value="inventory_manager">inventory_manager</option>
-          <option value="approver">approver</option>
-          <option value="veterinarian">veterinarian</option>
-        </select>
-        <select name="site_id" required className="w-full border border-line px-2 py-2">
-          <option value="">Site</option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.id}>{s.code} — {s.name}</option>
-          ))}
-        </select>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">Assign grant</button>
+      <form onSubmit={assign} className="space-y-4 vp-panel">
+        <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
+          {isAdmin && users.length > 0 ? (
+            <select name="user_id" required className="w-full border border-line px-2.5 py-2">
+              <option value="">{t.admin.userId}</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.display_name} — {u.email}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              name="user_id"
+              required
+              placeholder="uuid"
+              className="w-full border border-line px-2.5 py-2 code text-xs"
+            />
+          )}
+        </FormField>
+        <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
+          <select name="role_code" required className="w-full border border-line px-2.5 py-2">
+            <option value="inventory_manager">inventory_manager</option>
+            <option value="approver">approver</option>
+            <option value="veterinarian">veterinarian</option>
+            {isAdmin || codes.has("inventory_manager") ? (
+              <option value={ROLE_TENANT_ADMIN}>{ROLE_TENANT_ADMIN}</option>
+            ) : null}
+          </select>
+        </FormField>
+        <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
+          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{t.admin.site}</option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+          {t.admin.assign}
+        </button>
       </form>
     </div>
   );

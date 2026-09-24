@@ -42,6 +42,9 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+    from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
+        PurchaseRequest,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -73,6 +76,7 @@ class Supplier(TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="suppliers")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="supplier")
+    inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="supplier")
 
 
 class PurchaseOrder(TimestampMixin, Base):
@@ -89,13 +93,27 @@ class PurchaseOrder(TimestampMixin, Base):
             ["tenant_id", "destination_site_id"],
             ["site.tenant_id", "site.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_request_id"],
+            ["purchase_request.tenant_id", "purchase_request.id"],
+            name="fk_purchase_order_purchase_request",
+        ),
         UniqueConstraint("tenant_id", "po_number"),
         CheckConstraint("char_length(trim(po_number)) > 0", name="po_number_nonempty"),
+        CheckConstraint(
+            "supplier_invoice_ref IS NULL OR char_length(trim(supplier_invoice_ref)) > 0",
+            name="supplier_invoice_ref_nonempty",
+        ),
         Index("ix_purchase_order_tenant_id_supplier_id", "tenant_id", "supplier_id"),
         Index(
             "ix_purchase_order_tenant_id_destination_site_id",
             "tenant_id",
             "destination_site_id",
+        ),
+        Index(
+            "ix_purchase_order_purchase_request_id",
+            "tenant_id",
+            "purchase_request_id",
         ),
     )
 
@@ -108,12 +126,18 @@ class PurchaseOrder(TimestampMixin, Base):
     supplier_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     destination_site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     po_number: Mapped[str] = mapped_column(String(64), nullable=False)
+    supplier_invoice_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
     # Lifecycle fact only — receiving statuses are derived from receipt rows (FR-3.3).
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    purchase_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="purchase_orders")
     supplier: Mapped[Supplier] = relationship(back_populates="purchase_orders")
     destination_site: Mapped[Site] = relationship(back_populates="purchase_orders")
+    purchase_request: Mapped[PurchaseRequest | None] = relationship(
+        back_populates="purchase_orders",
+    )
     lines: Mapped[list[PurchaseOrderLine]] = relationship(
         back_populates="purchase_order",
         cascade="all, delete-orphan",

@@ -5,7 +5,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     FeedIngredient,
     InventoryItem,
     MedicalProduct,
+    ReferenceProduct,
     UomConversion,
+    UomType,
+    UomUnit,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.compliance import AnimalGroup, Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
@@ -32,6 +35,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     PurchaseOrderLine,
     PurchaseOrderLineReceipt,
     Supplier,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
+    PurchaseRequest,
+    PurchaseRequestLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
     IdempotencyRecord,
@@ -71,9 +78,12 @@ __all__ = [
     "PurchaseOrder",
     "PurchaseOrderLine",
     "PurchaseOrderLineReceipt",
+    "PurchaseRequest",
+    "PurchaseRequestLine",
     "Ration",
     "RationLine",
     "ReadModelStockOnHand",
+    "ReferenceProduct",
     "ReplenishmentRequest",
     "Role",
     "ScheduledJobRun",
@@ -83,6 +93,8 @@ __all__ = [
     "Supplier",
     "Tenant",
     "UomConversion",
+    "UomType",
+    "UomUnit",
     "UserRole",
     "Vfd",
     "VfdExpiryAlert",

@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
+
 
 class CreateAnimalGroupRequestBody(BaseModel):
     """class CreateAnimalGroupRequestBody."""
@@ -15,7 +17,7 @@ class CreateAnimalGroupRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     site_id: UUID
-    code: str = Field(min_length=1, max_length=64)
+    code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
 
 
@@ -49,7 +51,7 @@ class IssueVfdRequestBody(BaseModel):
     animal_group_id: UUID
     dose_limit: Decimal = Field(ge=0)
     dose_uom: str = Field(min_length=1, max_length=32)
-    valid_from: datetime
+    valid_from: datetime | None = None
     valid_to: datetime
 
 
@@ -58,7 +60,17 @@ class RevokeVfdRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    revoked_at: datetime
+    revoked_at: datetime | None = None
+
+
+class UpdateAnimalGroupRequestBody(BaseModel):
+    """PATCH /api/v1/compliance/animal-groups/{id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    code: str | None = Field(default=None, max_length=64)
+    is_active: bool | None = None
 
 
 class VfdResponse(BaseModel):

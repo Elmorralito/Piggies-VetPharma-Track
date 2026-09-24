@@ -19,6 +19,18 @@ class SiteRoleGrantRepository(Protocol):
     ) -> tuple[SiteRoleGrant, ...]:
         """Return current grants for the user within the tenant."""
 
+    def list_users_with_role_at_site(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        role_code: str,
+    ) -> tuple[tuple[UUID, str, str], ...]:
+        """Return ``(user_id, email, display_name)`` for holders of ``role_code`` at site."""
+
+    def tenant_has_admin(self, *, tenant_id: UUID) -> bool:
+        """Return True when any user in the tenant holds tenant_admin."""
+
 
 class SiteRoleGrantWriter(Protocol):
     """Persist a site-scoped role assignment (bootstrap / admin)."""

@@ -38,6 +38,7 @@ class SqlAlchemyIdempotencyStore:
         tenant_id: UUID,
         idempotency_key: str,
     ) -> StoredIdempotentResponse | None:
+        """function find."""
         row = self._session.execute(
             select(IdempotencyRecord).where(
                 IdempotencyRecord.tenant_id == tenant_id,
@@ -53,6 +54,7 @@ class SqlAlchemyIdempotencyStore:
         )
 
     def save(self, *, tenant_id: UUID, request: SaveIdempotentResponseRequest) -> None:
+        """function save."""
         self._session.add(
             IdempotencyRecord(
                 tenant_id=tenant_id,

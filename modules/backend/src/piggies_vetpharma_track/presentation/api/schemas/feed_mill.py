@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode128
+
 
 class CreateRationLineBody(BaseModel):
     """class CreateRationLineBody."""
@@ -78,10 +80,10 @@ class CreateFeedBatchRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ration_id: UUID
-    lot_code: str = Field(min_length=1, max_length=128)
+    lot_code: OptionalCode128 = ""
     quantity: Decimal = Field(gt=0)
     quantity_uom: str = Field(min_length=1, max_length=32)
-    produced_at: datetime
+    produced_at: datetime | None = None
 
 
 class FeedBatchResponse(BaseModel):

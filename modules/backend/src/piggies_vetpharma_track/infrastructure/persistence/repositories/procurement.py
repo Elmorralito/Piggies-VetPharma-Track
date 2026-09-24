@@ -19,6 +19,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderLineSnapshot,
     PurchaseOrderSummary,
     SupplierSnapshot,
+    UpdateSupplierRequest,
 )
 from piggies_vetpharma_track.domain.platform.cursor import (
     CursorDecodeError,
@@ -29,7 +30,9 @@ from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.procurement.errors import (
     DuplicatePoNumberError,
     DuplicateSupplierCodeError,
+    PurchaseOrderAlreadyCancelledError,
     PurchaseOrderAlreadyConfirmedError,
+    PurchaseOrderCancelConflictError,
     PurchaseOrderLineNotFoundError,
     PurchaseOrderNotFoundError,
     SupplierNotFoundError,
@@ -97,8 +100,15 @@ def _po_detail(po: PurchaseOrder) -> PurchaseOrderDetail:
         destination_site_id=po.destination_site_id,
         po_number=po.po_number,
         confirmed_at=po.confirmed_at,
-        status=derive_po_header_status(confirmed_at=po.confirmed_at, lines=line_views),
+        status=derive_po_header_status(
+            confirmed_at=po.confirmed_at,
+            lines=line_views,
+            cancelled_at=po.cancelled_at,
+        ),
         lines=tuple(_line_snapshot(line) for line in sorted(po.lines, key=lambda row: row.line_number)),
+        supplier_invoice_ref=po.supplier_invoice_ref,
+        cancelled_at=po.cancelled_at,
+        purchase_request_id=po.purchase_request_id,
     )
 
 
@@ -117,7 +127,14 @@ def _po_summary(po: PurchaseOrder) -> PurchaseOrderSummary:
         destination_site_id=po.destination_site_id,
         po_number=po.po_number,
         confirmed_at=po.confirmed_at,
-        status=derive_po_header_status(confirmed_at=po.confirmed_at, lines=line_views),
+        status=derive_po_header_status(
+            confirmed_at=po.confirmed_at,
+            lines=line_views,
+            cancelled_at=po.cancelled_at,
+        ),
+        supplier_invoice_ref=po.supplier_invoice_ref,
+        cancelled_at=po.cancelled_at,
+        purchase_request_id=po.purchase_request_id,
     )
 
 
@@ -179,6 +196,29 @@ class SqlAlchemyProcurementRepository:
             self._session.flush()
         except IntegrityError as exc:
             raise DuplicateSupplierCodeError(details={"code": request.code}) from exc
+        return _supplier_snapshot(row)
+
+    def update_supplier(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        request: UpdateSupplierRequest,
+    ) -> SupplierSnapshot:
+        """function update_supplier."""
+        row = self._session.execute(
+            select(Supplier).where(
+                Supplier.tenant_id == tenant_id,
+                Supplier.id == supplier_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise SupplierNotFoundError()
+        if request.name is not None:
+            row.name = request.name.strip()
+        if request.is_active is not None:
+            row.is_active = request.is_active
+        self._session.flush()
         return _supplier_snapshot(row)
 
     def list_purchase_orders(
@@ -249,6 +289,7 @@ class SqlAlchemyProcurementRepository:
             raise SupplierNotFoundError()
 
         po_id = uuid.uuid4()
+        invoice_ref = (request.supplier_invoice_ref or "").strip() or None
         po = PurchaseOrder(
             tenant_id=tenant_id,
             id=po_id,
@@ -256,6 +297,7 @@ class SqlAlchemyProcurementRepository:
             destination_site_id=request.destination_site_id,
             po_number=request.po_number.strip(),
             confirmed_at=None,
+            supplier_invoice_ref=invoice_ref,
         )
         self._session.add(po)
         for line in request.lines:
@@ -282,6 +324,29 @@ class SqlAlchemyProcurementRepository:
             raise
 
         loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=po_id)
+        assert loaded is not None
+        return _po_detail(loaded)
+
+    def update_draft_purchase_order(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        supplier_invoice_ref: str | None,
+    ) -> PurchaseOrderDetail:
+        """function update_draft_purchase_order."""
+        po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
+        if po is None:
+            raise PurchaseOrderNotFoundError()
+        if po.confirmed_at is not None:
+            raise PurchaseOrderAlreadyConfirmedError(
+                "Confirmed purchase orders cannot be updated in place",
+            )
+        if po.cancelled_at is not None:
+            raise PurchaseOrderAlreadyCancelledError()
+        po.supplier_invoice_ref = (supplier_invoice_ref or "").strip() or None
+        self._session.flush()
+        loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
         assert loaded is not None
         return _po_detail(loaded)
 
@@ -320,6 +385,31 @@ class SqlAlchemyProcurementRepository:
         if line.cancelled_at is None:
             line.cancelled_at = cancelled_at
             self._session.flush()
+        return _po_detail(po)
+
+    def cancel_purchase_order(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        cancelled_at: datetime,
+    ) -> PurchaseOrderDetail:
+        """function cancel_purchase_order."""
+        po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
+        if po is None:
+            raise PurchaseOrderNotFoundError()
+        if po.cancelled_at is not None:
+            raise PurchaseOrderAlreadyCancelledError()
+        for line in po.lines:
+            if _line_qty_received(line) > 0:
+                raise PurchaseOrderCancelConflictError(
+                    details={"purchase_order_id": str(purchase_order_id)},
+                )
+        po.cancelled_at = cancelled_at
+        for line in po.lines:
+            if line.cancelled_at is None:
+                line.cancelled_at = cancelled_at
+        self._session.flush()
         return _po_detail(po)
 
     def _load_po(self, *, tenant_id: UUID, purchase_order_id: UUID) -> PurchaseOrder | None:

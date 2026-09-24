@@ -103,3 +103,31 @@ class AdjustmentLotUnavailableError(CountDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class VarianceWithinToleranceError(CountDomainError):
+    """Adjustment refused when |variance| is within the soft-drift tolerance."""
+
+    error_code = "VARIANCE_WITHIN_TOLERANCE"
+
+    def __init__(
+        self,
+        message: str = "Variance is within tolerance; no ledger adjustment is posted",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class CountDistinctApproverRequiredError(CountDomainError):
+    """Large variances require an approver distinct from the counting actor."""
+
+    error_code = "COUNT_DISTINCT_APPROVER_REQUIRED"
+
+    def __init__(
+        self,
+        message: str = "Variance exceeds threshold; a distinct site approver is required",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

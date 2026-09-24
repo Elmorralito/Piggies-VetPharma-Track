@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import type { InventoryItem } from "@/lib/types";
@@ -36,23 +38,37 @@ type EvaluateResult = {
 };
 
 export default function ReplenishmentPage() {
-  const { selectedBinId } = useSelectedBin();
+  const t = useMessages();
+  const c = t.common;
+  const r = t.replenishment;
+  const { selectedBinId, settings } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [policies, setPolicies] = useState<StockPolicy[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  if (!settings.replenishment_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.replenishmentModuleDisabled}
+        />
+      </div>
+    );
+  }
+
   async function reload() {
     try {
-      const [i, p, r] = await Promise.all([
+      const [i, p, req] = await Promise.all([
         apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
         apiFetch<{ items: StockPolicy[] }>("replenishment/policies"),
         apiFetch<{ items: Request[] }>("replenishment/requests", { searchParams: { limit: "50" } }),
       ]);
       setItems(i.items ?? []);
       setPolicies(p.items ?? []);
-      setRequests(r.items ?? []);
+      setRequests(req.items ?? []);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -65,7 +81,7 @@ export default function ReplenishmentPage() {
   async function upsertPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedBinId) {
-      setError({ title: "Bin required", guidance: "Select a bin for the stock policy." });
+      setError({ title: c.binRequiredTitle, guidance: r.binRequiredGuidance });
       return;
     }
     const form = new FormData(event.currentTarget);
@@ -83,7 +99,7 @@ export default function ReplenishmentPage() {
           is_active: true,
         },
       });
-      setMessage("Policy saved. Reorder point is derived — not manually editable.");
+      setMessage(r.policySaved);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -96,10 +112,13 @@ export default function ReplenishmentPage() {
       const result = await apiFetch<EvaluateResult>("replenishment/evaluate", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: { started_at: new Date().toISOString() },
+        body: {},
       });
       setMessage(
-        `Evaluated ${result.policies_evaluated} policies · created ${result.drafts_created.length} drafts · skipped ${result.drafts_skipped_duplicate} duplicates. Drafts are not auto-approved.`,
+        r.evaluateResult
+          .replace("{evaluated}", String(result.policies_evaluated))
+          .replace("{created}", String(result.drafts_created.length))
+          .replace("{skipped}", String(result.drafts_skipped_duplicate)),
       );
       await reload();
     } catch (err) {
@@ -114,10 +133,9 @@ export default function ReplenishmentPage() {
         idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: version,
-          decided_at: new Date().toISOString(),
         },
       });
-      setMessage(`Request ${action}d.`);
+      setMessage(action === "approve" ? r.requestApproved : r.requestRejected);
       await reload();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "STALE_VERSION") {
@@ -134,9 +152,9 @@ export default function ReplenishmentPage() {
       await apiFetch(`replenishment/requests/${id}/dispatch`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: { dispatched_at: new Date().toISOString() },
+        body: {},
       });
-      setMessage("Dispatched.");
+      setMessage(r.dispatched);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -146,45 +164,56 @@ export default function ReplenishmentPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <header>
-        <h2 className="text-3xl font-semibold">Replenishment</h2>
-        <p className="text-ink-muted mt-1">
-          Drafts never auto-approve. Approvals use optimistic versioning; dispatch requires approval.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{r.title}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{r.subtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="text-sm text-teal-deep">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={upsertPolicy} className="grid sm:grid-cols-2 gap-3 border border-line bg-surface p-4">
-        <p className="sm:col-span-2 font-medium">Stock policy (derived reorder point)</p>
-        <select name="item_id" required className="border border-line px-2 py-2">
-          <option value="">Item</option>
-          {items.map((i) => (
-            <option key={i.id} value={i.id}>{i.code}</option>
-          ))}
-        </select>
-        <input name="quantity_uom" required placeholder="UoM" className="border border-line px-2 py-2" />
-        <input name="average_daily_demand" required placeholder="Avg daily demand" className="border border-line px-2 py-2" />
-        <input name="lead_time_days" required type="number" min={0} placeholder="Lead time days" className="border border-line px-2 py-2" />
-        <input name="safety_stock" required placeholder="Safety stock" className="border border-line px-2 py-2" />
-        <button type="submit" className="bg-teal text-surface-raised">Save policy</button>
+      <form onSubmit={upsertPolicy} className="grid sm:grid-cols-2 gap-4 vp-panel">
+        <p className="sm:col-span-2 font-medium">{r.stockPolicyTitle}</p>
+        <FormField label={c.item} description={c.itemHelp}>
+          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{c.item}</option>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>{i.code}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={c.uom} description={c.uomHelp}>
+          <input name="quantity_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={r.avgDailyDemand} description={r.avgDailyDemandHelp}>
+          <input name="average_daily_demand" required placeholder={r.avgDailyDemand} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={r.leadTimeDays} description={r.leadTimeDaysHelp}>
+          <input name="lead_time_days" required type="number" min={0} placeholder={r.leadTimeDays} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={r.safetyStock} description={r.safetyStockHelp}>
+          <input name="safety_stock" required placeholder={r.safetyStock} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="bg-teal text-surface-raised">{r.savePolicy}</button>
       </form>
 
-      <div className="border border-line bg-surface-raised">
-        <p className="px-4 py-3 font-medium border-b border-line">Active policies</p>
+      <div className="vp-list">
+        <p className="px-4 py-3 font-medium border-b border-line">{r.activePolicies}</p>
         <ul className="divide-y divide-line">
           {policies.length === 0 ? (
-            <li className="px-4 py-6 text-sm text-ink-muted">No stock policies yet.</li>
+            <li className="px-4 py-6 text-sm text-ink-muted">{r.noPolicies}</li>
           ) : (
             policies.map((policy) => (
               <li key={policy.policy_id} className="px-4 py-3 text-sm flex flex-wrap gap-3 justify-between">
                 <span className="code text-xs">
                   {items.find((i) => i.id === policy.item_id)?.code ?? policy.item_id.slice(0, 8)} @{" "}
                   {policy.bin_id.slice(0, 8)}
-                  {!policy.is_active ? " · inactive" : ""}
+                  {!policy.is_active ? ` · ${r.policyInactive}` : ""}
                 </span>
                 <span className="text-ink-muted">
-                  ROP {policy.reorder_point} {policy.quantity_uom} · safety {policy.safety_stock} · LT{" "}
-                  {policy.lead_time_days}d
+                  {r.policySummary
+                    .replace("{rop}", policy.reorder_point)
+                    .replace("{uom}", policy.quantity_uom)
+                    .replace("{safety}", policy.safety_stock)
+                    .replace("{days}", policy.lead_time_days)}
                 </span>
               </li>
             ))
@@ -192,56 +221,56 @@ export default function ReplenishmentPage() {
         </ul>
       </div>
 
-      <div className="border border-line bg-surface p-4 flex flex-wrap gap-3 items-center justify-between">
-        <p className="text-sm text-ink-muted">
-          Run evaluation to create draft requests for breached policies.
-        </p>
+      <div className="vp-panel flex flex-wrap gap-3 items-center justify-between">
+        <p className="text-sm text-ink-muted">{r.evaluateHint}</p>
         <button
           type="button"
           className="bg-teal text-surface-raised px-4 py-2"
           onClick={() => void evaluatePolicies()}
         >
-          Evaluate policies
+          {r.evaluatePolicies}
         </button>
       </div>
 
-      <ul className="border border-line bg-surface-raised divide-y divide-line">
+      <ul className="vp-list divide-y divide-line">
         {requests.length === 0 ? (
-          <li className="px-4 py-6 text-sm text-ink-muted">No replenishment requests yet.</li>
+          <li className="px-4 py-6 text-sm text-ink-muted">{r.noRequests}</li>
         ) : (
-          requests.map((r) => (
-            <li key={r.request_id} className="px-4 py-3 text-sm space-y-2">
+          requests.map((req) => (
+            <li key={req.request_id} className="px-4 py-3 text-sm space-y-2">
               <div className="flex justify-between gap-3">
                 <span className="code text-xs">
-                  {r.request_id.slice(0, 8)} · {r.status} · v{r.version}
+                  {req.request_id.slice(0, 8)} · {req.status} · v{req.version}
                 </span>
-                <span>Suggest {r.suggested_qty}</span>
+                <span>
+                  {r.suggestPrefix} {req.suggested_qty}
+                </span>
               </div>
-              {r.status === "draft" ? (
+              {req.status === "draft" ? (
                 <div className="flex gap-3">
                   <button
                     type="button"
                     className="underline text-teal"
-                    onClick={() => void decide(r.request_id, r.version, "approve")}
+                    onClick={() => void decide(req.request_id, req.version, "approve")}
                   >
-                    Approve
+                    {r.approve}
                   </button>
                   <button
                     type="button"
                     className="underline text-block"
-                    onClick={() => void decide(r.request_id, r.version, "reject")}
+                    onClick={() => void decide(req.request_id, req.version, "reject")}
                   >
-                    Reject
+                    {r.reject}
                   </button>
                 </div>
               ) : null}
-              {r.status === "approved" ? (
+              {req.status === "approved" ? (
                 <button
                   type="button"
                   className="underline text-teal"
-                  onClick={() => void dispatch(r.request_id)}
+                  onClick={() => void dispatch(req.request_id)}
                 >
-                  Dispatch
+                  {r.dispatch}
                 </button>
               ) : null}
             </li>

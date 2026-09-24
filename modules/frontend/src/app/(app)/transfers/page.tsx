@@ -4,7 +4,10 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { InventoryItem } from "@/lib/types";
 
 type Transfer = {
@@ -16,11 +19,25 @@ type Transfer = {
 };
 
 export default function TransfersPage() {
-  const { selectedBinId, sites } = useSelectedBin();
+  const t = useMessages();
+  const c = t.common;
+  const tr = t.transfers;
+  const { selectedBinId, sites, settings } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  if (!settings.transfers_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.transfersModuleDisabled}
+        />
+      </div>
+    );
+  }
 
   const bins = sites.flatMap((s) =>
     s.barns.flatMap((b) => b.pens.flatMap((p) => p.bins.map((bin) => ({ ...bin, label: `${s.code}/${b.code}/${p.code}/${bin.code}` })))),
@@ -28,12 +45,12 @@ export default function TransfersPage() {
 
   async function reload() {
     try {
-      const [i, t] = await Promise.all([
+      const [i, list] = await Promise.all([
         apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
         apiFetch<{ items: Transfer[] }>("transfers", { searchParams: { limit: "50" } }),
       ]);
       setItems(i.items ?? []);
-      setTransfers(t.items ?? []);
+      setTransfers(list.items ?? []);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -46,6 +63,7 @@ export default function TransfersPage() {
   async function initiate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const initiatedAt = optionalIsoDateTime(form.get("initiated_at"));
     try {
       await apiFetch("transfers", {
         method: "POST",
@@ -57,10 +75,10 @@ export default function TransfersPage() {
           destination_bin_id: String(form.get("destination_bin_id")),
           quantity: String(form.get("quantity")),
           quantity_uom: String(form.get("quantity_uom")),
-          initiated_at: new Date().toISOString(),
+          ...(initiatedAt ? { initiated_at: initiatedAt } : {}),
         },
       });
-      setMessage("Transfer initiated.");
+      setMessage(tr.initiated);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -72,9 +90,9 @@ export default function TransfersPage() {
       await apiFetch(`transfers/${id}/complete`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: { completed_at: new Date().toISOString() },
+        body: {},
       });
-      setMessage("Transfer completed (paired ledger legs).");
+      setMessage(tr.completed);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -86,9 +104,9 @@ export default function TransfersPage() {
       await apiFetch(`transfers/${id}/cancel`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: { cancelled_at: new Date().toISOString() },
+        body: {},
       });
-      setMessage("Transfer cancelled.");
+      setMessage(tr.cancelled);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -98,58 +116,71 @@ export default function TransfersPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <header>
-        <h2 className="text-3xl font-semibold">Transfers</h2>
-        <p className="text-ink-muted mt-1">
-          Completing a transfer writes exactly two opposite ledger legs and relocates the lot.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{tr.title}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{tr.subtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="text-sm text-teal-deep">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={initiate} className="grid sm:grid-cols-2 gap-3 border border-line bg-surface p-4">
-        <select name="item_id" required className="border border-line px-2 py-2">
-          <option value="">Item</option>
-          {items.map((i) => (
-            <option key={i.id} value={i.id}>{i.code}</option>
-          ))}
-        </select>
-        <input name="lot_id" required placeholder="Lot id" className="border border-line px-2 py-2 code text-xs" />
-        <select name="source_bin_id" defaultValue={selectedBinId ?? ""} className="border border-line px-2 py-2">
-          <option value="">Source bin</option>
-          {bins.map((b) => (
-            <option key={b.id} value={b.id}>{b.label}</option>
-          ))}
-        </select>
-        <select name="destination_bin_id" required className="border border-line px-2 py-2">
-          <option value="">Destination bin</option>
-          {bins.map((b) => (
-            <option key={b.id} value={b.id}>{b.label}</option>
-          ))}
-        </select>
-        <input name="quantity" required placeholder="Quantity" className="border border-line px-2 py-2" />
-        <input name="quantity_uom" required placeholder="UoM" className="border border-line px-2 py-2" />
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">Initiate</button>
+      <form onSubmit={initiate} className="grid sm:grid-cols-2 gap-4 vp-panel">
+        <FormField label={c.item} description={c.itemHelp}>
+          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{c.item}</option>
+            {items.map((i) => (
+              <option key={i.id} value={i.id}>{i.code}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={tr.lotIdPlaceholder} description={tr.lotIdHelp}>
+          <input name="lot_id" required placeholder={tr.lotIdPlaceholder} className="w-full border border-line px-2.5 py-2 code text-xs" />
+        </FormField>
+        <FormField label={tr.sourceBin} description={tr.sourceBinHelp}>
+          <select name="source_bin_id" defaultValue={selectedBinId ?? ""} className="w-full border border-line px-2.5 py-2">
+            <option value="">{tr.sourceBin}</option>
+            {bins.map((b) => (
+              <option key={b.id} value={b.id}>{b.label}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={tr.destinationBin} description={tr.destinationBinHelp}>
+          <select name="destination_bin_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{tr.destinationBin}</option>
+            {bins.map((b) => (
+              <option key={b.id} value={b.id}>{b.label}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={c.quantity} description={c.quantityHelp}>
+          <input name="quantity" required placeholder={c.quantity} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={c.uom} description={c.uomHelp}>
+          <input name="quantity_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label="Initiated at (optional)" description="Leave blank to use server time (UTC now).">
+          <input name="initiated_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{tr.initiate}</button>
       </form>
 
-      <ul className="border border-line bg-surface-raised divide-y divide-line">
-        {transfers.map((t) => (
-          <li key={t.transfer_id} className="px-4 py-3 flex flex-wrap gap-2 justify-between text-sm">
-            <span className="code text-xs">{t.transfer_id.slice(0, 8)} · {t.status}</span>
-            {t.status === "initiated" ? (
+      <ul className="vp-list divide-y divide-line">
+        {transfers.map((transfer) => (
+          <li key={transfer.transfer_id} className="px-4 py-3 flex flex-wrap gap-2 justify-between text-sm">
+            <span className="code text-xs">{transfer.transfer_id.slice(0, 8)} · {transfer.status}</span>
+            {transfer.status === "initiated" ? (
               <span className="flex gap-3">
                 <button
                   type="button"
                   className="underline text-teal"
-                  onClick={() => void complete(t.transfer_id)}
+                  onClick={() => void complete(transfer.transfer_id)}
                 >
-                  Complete
+                  {tr.complete}
                 </button>
                 <button
                   type="button"
                   className="underline text-block"
-                  onClick={() => void cancel(t.transfer_id)}
+                  onClick={() => void cancel(transfer.transfer_id)}
                 >
-                  Cancel
+                  {c.cancel}
                 </button>
               </span>
             ) : null}

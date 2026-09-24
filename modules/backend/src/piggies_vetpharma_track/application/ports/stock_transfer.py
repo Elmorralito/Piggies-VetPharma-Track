@@ -68,6 +68,15 @@ class StockTransferSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
+class UpdateStockTransferRequest:
+    """Patch an initiated transfer (destination and/or initiated_at)."""
+
+    transfer_id: UUID
+    destination_bin_id: UUID | None = None
+    initiated_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class CompleteStockTransferRequest:
     """Flip an initiated transfer to completed with both ledger legs."""
 
@@ -109,6 +118,13 @@ class StockTransferWriter(Protocol):
         *,
         tenant_id: UUID,
         request: InitiateStockTransferRequest,
+    ) -> StockTransferSnapshot: ...
+
+    def update(
+        self,
+        *,
+        tenant_id: UUID,
+        request: UpdateStockTransferRequest,
     ) -> StockTransferSnapshot: ...
 
     def complete(

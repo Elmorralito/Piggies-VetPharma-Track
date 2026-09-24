@@ -22,11 +22,16 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 
 
 class _TransactionBinLookup(Protocol):
-    def bin_id_for_transaction(self, *, tenant_id: UUID, transaction_id: UUID) -> UUID: ...
+    """Resolve the bin for a ledger transaction id."""
+
+    def bin_id_for_transaction(self, *, tenant_id: UUID, transaction_id: UUID) -> UUID:
+        """Return the bin_id for the given transaction."""
 
 
 @dataclass(frozen=True, slots=True)
 class CorrectLedgerEntryCommand:
+    """class CorrectLedgerEntryCommand."""
+
     original_transaction_id: UUID
     occurred_at: datetime
     actor_user_id: UUID | None = None
@@ -59,6 +64,7 @@ class CorrectLedgerEntryHandler:
         command: CorrectLedgerEntryCommand,
         context: AuthContext | None = None,
     ) -> CorrectLedgerEntryResult:
+        """function handle."""
         if self._authorizer is not None:
             if context is None or self._txn_bins is None:
                 msg = "AuthContext and txn_bins are required when authorizer is configured"

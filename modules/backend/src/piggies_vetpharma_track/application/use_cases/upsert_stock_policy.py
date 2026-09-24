@@ -53,6 +53,7 @@ class UpsertStockPolicyHandler:
         context: AuthContext,
         command: UpsertStockPolicyCommand,
     ) -> StockPolicySnapshot:
+        """function handle."""
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),

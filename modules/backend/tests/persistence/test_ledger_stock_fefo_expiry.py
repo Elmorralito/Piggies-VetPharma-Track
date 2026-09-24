@@ -21,6 +21,7 @@ from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
     CorrectLedgerEntryCommand,
     CorrectLedgerEntryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.application.use_cases.query_stock import (
     QueryBinContentsCommand,
     QueryStockHandler,
@@ -33,6 +34,9 @@ from piggies_vetpharma_track.application.use_cases.scan_lots_nearing_expiry impo
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.ledger import LedgerAlreadyCorrectedError
 from piggies_vetpharma_track.domain.lots import InsufficientStockError
+from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+    SqlAlchemyCatalogQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
@@ -48,6 +52,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.lot_expiry_
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query import (
     InMemoryQueryLatencyRecorder,
     SqlAlchemyStockQuery,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
+    SqlAlchemyUomCatalogRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.infrastructure.workers.lot_expiry_scan import (
@@ -245,6 +252,10 @@ def test_fefo_consume_spans_lots_and_updates_derived_stock(db_engine: Engine) ->
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session),
+                items=SqlAlchemyCatalogQuery(session),
+            ),
             uow=SqlAlchemyUnitOfWork(session),
         )
         result = handler.handle(
@@ -312,6 +323,10 @@ def test_fefo_rejects_insufficient_stock(db_engine: Engine) -> None:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session),
+                items=SqlAlchemyCatalogQuery(session),
+            ),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(InsufficientStockError):
@@ -571,6 +586,10 @@ def test_fefo_concurrent_consumers_cannot_over_allocate(db_engine: Engine) -> No
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
                 authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+                uom=UomCompatibilityService(
+                    catalog=SqlAlchemyUomCatalogRepository(session),
+                    items=SqlAlchemyCatalogQuery(session),
+                ),
                 uow=SqlAlchemyUnitOfWork(session),
             )
             barrier.wait(timeout=10)
@@ -633,6 +652,10 @@ def test_near_expiry_skips_zero_stock_and_records_failure(db_engine: Engine) -> 
         ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session),
+                items=SqlAlchemyCatalogQuery(session),
+            ),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
             context=auth_context_for(tenant_id=tenant_id),

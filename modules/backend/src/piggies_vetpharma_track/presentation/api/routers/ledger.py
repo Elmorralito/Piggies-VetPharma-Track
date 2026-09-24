@@ -16,14 +16,20 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_correct_ledger_entry_handler,
     get_idempotency_gate,
+    require_ledger_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.ledger import (
     CorrectLedgerEntryRequestBody,
     CorrectLedgerEntryResponse,
 )
+from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 
-router = APIRouter(prefix="/v1/ledger", tags=["ledger"])
+router = APIRouter(
+    prefix="/v1/ledger",
+    tags=["ledger"],
+    dependencies=[Depends(require_ledger_module)],
+)
 
 
 @router.post("/corrections", response_model=CorrectLedgerEntryResponse)
@@ -41,7 +47,7 @@ def correct_ledger_entry(
             context=context,
             command=CorrectLedgerEntryCommand(
                 original_transaction_id=body.original_transaction_id,
-                occurred_at=body.occurred_at,
+                occurred_at=resolve_event_time(body.occurred_at),
                 actor_user_id=context.user_id,
             ),
         )

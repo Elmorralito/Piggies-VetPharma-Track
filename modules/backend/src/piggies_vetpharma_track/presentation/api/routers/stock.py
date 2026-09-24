@@ -9,12 +9,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
+from piggies_vetpharma_track.application.ports.inventory_consumer import DoseLimitApproachingEvent
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
-    ConsumeInventoryCommand,
+    BulkConsumeInventoryCommand,
+    BulkConsumeInventoryLineCommand,
     ConsumeInventoryHandler,
 )
 from piggies_vetpharma_track.application.use_cases.query_stock import (
     QueryBinContentsCommand,
+    QueryConsumptionCommand,
     QueryStockHandler,
     QueryStockOnHandCommand,
 )
@@ -26,12 +29,15 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_query_stock_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
+from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 from piggies_vetpharma_track.presentation.api.schemas.stock import (
     BinContentLineResponse,
     BinContentsResponse,
     ConsumeInventoryLegResponse,
+    ConsumeInventoryLineResultResponse,
     ConsumeInventoryRequestBody,
     ConsumeInventoryResponse,
+    ConsumptionResponse,
     DoseLimitApproachingResponse,
     StockOnHandResponse,
 )
@@ -101,6 +107,31 @@ def get_bin_contents(
     )
 
 
+@router.get("/consumption", response_model=ConsumptionResponse)
+def get_consumption(
+    item_id: Annotated[UUID, Query()],
+    bin_id: Annotated[UUID, Query()],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[QueryStockHandler, Depends(get_query_stock_handler)],
+    days: Annotated[int, Query(ge=1, le=365)] = 90,
+) -> ConsumptionResponse:
+    """Return absolute consumption and ADD over the last ``days`` from ledger facts."""
+    result = handler.consumption(
+        tenant_id=context.tenant_id,
+        command=QueryConsumptionCommand(item_id=item_id, bin_id=bin_id, days=days),
+    )
+    return ConsumptionResponse(
+        item_id=item_id,
+        bin_id=bin_id,
+        days=result.days,
+        quantity=result.quantity,
+        quantity_uom=result.quantity_uom,
+        average_daily_demand=result.average_daily_demand,
+        duration_ms=result.duration_ms,
+        p95_ms=handler.latency_p95_ms(query_name="consumption"),
+    )
+
+
 @router.post("/consume", response_model=ConsumeInventoryResponse)
 def consume_inventory(
     body: ConsumeInventoryRequestBody,
@@ -108,32 +139,59 @@ def consume_inventory(
     handler: Annotated[ConsumeInventoryHandler, Depends(get_consume_inventory_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ConsumeInventoryResponse | JSONResponse:
-    """FEFO-consume stock; hard-block VFD-controlled items without authorization."""
+    """FEFO-consume one or more items from a bin (all-or-nothing bulk)."""
+
+    def _dose_warning(
+        event: DoseLimitApproachingEvent | None,
+    ) -> DoseLimitApproachingResponse | None:
+        if event is None:
+            return None
+        return DoseLimitApproachingResponse(
+            alert_id=event.alert_id,
+            vfd_id=event.vfd_id,
+            consumed_dose=event.consumed_dose,
+            dose_limit=event.dose_limit,
+            threshold_ratio_bps=event.threshold_ratio_bps,
+            correlation_id=event.correlation_id,
+        )
 
     def execute() -> tuple[int, ConsumeInventoryResponse]:
-        result = handler.handle(
+        lines = body.resolved_lines()
+        result = handler.handle_bulk(
             context=context,
-            command=ConsumeInventoryCommand(
-                item_id=body.item_id,
+            command=BulkConsumeInventoryCommand(
                 bin_id=body.bin_id,
-                quantity=body.quantity,
-                quantity_uom=body.quantity_uom,
-                occurred_at=body.occurred_at,
+                occurred_at=resolve_event_time(body.occurred_at),
                 actor_user_id=context.user_id,
-                vfd_id=body.vfd_id,
-                correlation_id=body.correlation_id,
+                lines=tuple(
+                    BulkConsumeInventoryLineCommand(
+                        item_id=line.item_id,
+                        quantity=line.quantity,
+                        quantity_uom=line.quantity_uom,
+                        vfd_id=line.vfd_id,
+                        correlation_id=line.correlation_id,
+                    )
+                    for line in lines
+                ),
             ),
         )
-        dose_warning = None
-        if result.dose_warning is not None:
-            dose_warning = DoseLimitApproachingResponse(
-                alert_id=result.dose_warning.alert_id,
-                vfd_id=result.dose_warning.vfd_id,
-                consumed_dose=result.dose_warning.consumed_dose,
-                dose_limit=result.dose_warning.dose_limit,
-                threshold_ratio_bps=result.dose_warning.threshold_ratio_bps,
-                correlation_id=result.dose_warning.correlation_id,
+        line_results = [
+            ConsumeInventoryLineResultResponse(
+                item_id=line.item_id,
+                legs=[
+                    ConsumeInventoryLegResponse(
+                        lot_id=leg.lot_id,
+                        input_transaction_id=leg.input_transaction_id,
+                        quantity=leg.quantity,
+                    )
+                    for leg in line.legs
+                ],
+                vfd_id=line.vfd_id,
+                dose_warning=_dose_warning(line.dose_warning),
             )
+            for line in result.lines
+        ]
+        first = line_results[0] if line_results else None
         response = ConsumeInventoryResponse(
             legs=[
                 ConsumeInventoryLegResponse(
@@ -143,8 +201,9 @@ def consume_inventory(
                 )
                 for leg in result.legs
             ],
-            vfd_id=result.vfd_id,
-            dose_warning=dose_warning,
+            line_results=line_results,
+            vfd_id=first.vfd_id if first is not None else None,
+            dose_warning=first.dose_warning if first is not None else None,
         )
         return status.HTTP_200_OK, response
 

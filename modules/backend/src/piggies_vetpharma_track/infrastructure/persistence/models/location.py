@@ -32,6 +32,9 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
     from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder
+    from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
+        PurchaseRequest,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
     from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
@@ -44,6 +47,10 @@ class Site(TimestampMixin, Base):
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(timezone)) > 0", name="site_timezone_nonempty"),
+        CheckConstraint(
+            "country_code IS NULL OR (char_length(country_code) = 2 AND country_code = upper(country_code))",
+            name="ck_site_country_code_iso3166",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -55,12 +62,16 @@ class Site(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
+    country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     tenant: Mapped[Tenant] = relationship(back_populates="sites")
     barns: Mapped[list[Barn]] = relationship(back_populates="site")
     animal_groups: Mapped[list[AnimalGroup]] = relationship(back_populates="site")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="destination_site")
+    purchase_requests: Mapped[list[PurchaseRequest]] = relationship(
+        back_populates="destination_site",
+    )
 
 
 class Barn(TimestampMixin, Base):

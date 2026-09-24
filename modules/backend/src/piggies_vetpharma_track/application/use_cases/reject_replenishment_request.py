@@ -49,6 +49,7 @@ class RejectReplenishmentRequestHandler:
         context: AuthContext,
         command: RejectReplenishmentRequestCommand,
     ) -> ReplenishmentRequestSnapshot:
+        """function handle."""
         try:
             current = self._writer.get(
                 tenant_id=context.tenant_id,

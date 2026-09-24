@@ -12,6 +12,7 @@ from piggies_vetpharma_track.application.ports.compliance import (
     ComplianceRepository,
     CreateAnimalGroupRequest,
     IssueVfdRequest,
+    UpdateAnimalGroupRequest,
     VfdSnapshotView,
 )
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -77,6 +78,57 @@ class CreateAnimalGroupHandler:
                     site_id=command.site_id,
                     code=command.code,
                     name=command.name,
+                ),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateAnimalGroupCommand:
+    """Partial update for an animal group."""
+
+    animal_group_id: UUID
+    name: str | None = None
+    code: str | None = None
+    is_active: bool | None = None
+
+
+class UpdateAnimalGroupHandler:
+    """Update animal group fields; requires veterinarian grant at the site."""
+
+    def __init__(
+        self,
+        *,
+        repo: ComplianceRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateAnimalGroupCommand) -> AnimalGroupSnapshot:
+        """function handle."""
+        group = self._repo.get_animal_group(
+            tenant_id=context.tenant_id,
+            animal_group_id=command.animal_group_id,
+        )
+        self._authorizer.assert_vfd_manage(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=group.site_id)),
+        )
+        try:
+            result = self._repo.update_animal_group(
+                tenant_id=context.tenant_id,
+                animal_group_id=command.animal_group_id,
+                request=UpdateAnimalGroupRequest(
+                    name=command.name,
+                    code=command.code,
+                    is_active=command.is_active,
                 ),
             )
             self._uow.commit()

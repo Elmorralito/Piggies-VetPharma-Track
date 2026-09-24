@@ -15,10 +15,14 @@ from piggies_vetpharma_track.application.use_cases.consume_inventory import (
     ConsumeInventoryCommand,
     ConsumeInventoryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
     OUTBOX_STATUS_PENDING,
     OUTBOX_STATUS_PUBLISHED,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+    SqlAlchemyCatalogQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
@@ -28,6 +32,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_si
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
+    SqlAlchemyUomCatalogRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.infrastructure.workers.outbox_relay import (
@@ -142,6 +149,9 @@ def test_outbox_written_in_same_transaction_as_consume(db_engine: Engine) -> Non
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
+            ),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(
@@ -298,6 +308,9 @@ def test_ledger_write_survives_broker_outage(db_engine: Engine) -> None:
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
+            ),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(

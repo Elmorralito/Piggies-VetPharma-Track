@@ -4,11 +4,17 @@ from piggies_vetpharma_track.domain.counts.adjustment import assert_can_adjust_c
 from piggies_vetpharma_track.domain.counts.errors import (
     AdjustmentLotUnavailableError,
     CountAdjustmentAuditError,
+    CountDistinctApproverRequiredError,
     CountDomainError,
     CountLineAlreadyAdjustedError,
     CountNotFoundError,
     CountStateConflictError,
+    VarianceWithinToleranceError,
     ZeroVarianceAdjustmentError,
+)
+from piggies_vetpharma_track.domain.counts.policy import (
+    is_within_tolerance,
+    requires_distinct_approver,
 )
 from piggies_vetpharma_track.domain.counts.status import (
     COUNT_STATUSES,
@@ -26,14 +32,18 @@ __all__ = [
     "STATUS_OPEN",
     "AdjustmentLotUnavailableError",
     "CountAdjustmentAuditError",
+    "CountDistinctApproverRequiredError",
     "CountDomainError",
     "CountLineAlreadyAdjustedError",
     "CountNotFoundError",
     "CountStateConflictError",
+    "VarianceWithinToleranceError",
     "ZeroVarianceAdjustmentError",
     "assert_can_adjust_closed_line",
     "assert_can_close",
     "assert_can_edit_lines",
     "derive_variance",
+    "is_within_tolerance",
     "next_status_on_close",
+    "requires_distinct_approver",
 ]
