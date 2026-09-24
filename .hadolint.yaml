@@ -1,0 +1,18 @@
+---
+# Dockerfile policy for the hadolint pre-commit hook. Maintenance: .github/CI.md → Pre-commit.
+# Warnings fail the hook; suppress per line with `# hadolint ignore=DLxxxx` + a reason.
+failure-threshold: warning
+
+# Base images must come from Docker Hub official images or GHCR (DL3026).
+trustedRegistries:
+  - docker.io
+  - ghcr.io
+
+override:
+  error:
+    - DL3002 # last USER must not be root
+    - DL3004 # no sudo
+    - DL3020 # COPY instead of ADD for local files
+    - DL3025 # JSON (exec) form for CMD / ENTRYPOINT
+    - DL3026 # untrusted base-image registry
+    - DL4006 # set -o pipefail before RUN pipes

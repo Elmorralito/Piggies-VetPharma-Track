@@ -26,6 +26,6 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=appuser:appgroup /app/.next/standalone ./
 COPY --from=builder --chown=appuser:appgroup /app/.next/static ./.next/static
 
-USER appuser
+USER 10001:10001
 EXPOSE 3000
 CMD ["node", "server.js"]

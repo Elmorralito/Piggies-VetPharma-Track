@@ -8,6 +8,10 @@ repos:
       - id: check-yaml
         exclude: "^deploy/helm/.+/templates/"
       - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
       - id: detect-private-key
       - id: check-added-large-files
         args: ["--maxkb=4096"]
@@ -18,7 +22,8 @@ repos:
       - id: prettier
         name: prettier (repo)
         types_or: [yaml, markdown, json, toml]
-        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/)'
+        # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
+        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$)'
 
   - repo: https://github.com/koalaman/shellcheck-precommit
     rev: v0.11.0
@@ -89,3 +94,53 @@ repos:
     hooks:
       - id: actionlint
         args: ["-color"]
+
+  # ---------- Dockerfiles: security + best practices ----------
+  # hadolint-py ships the hadolint binary as a wheel (no Docker / system install).
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: v2.15.1
+    hooks:
+      - id: hadolint
+        args: ["--config", ".hadolint.yaml"]
+
+  # ---------- Helm: docs standardization ----------
+  # README.md is generated from README.md.gotmpl + values.yaml `# --` comments.
+  - repo: https://github.com/norwoodj/helm-docs
+    rev: v1.14.2
+    hooks:
+      - id: helm-docs-built
+        args:
+          - "--chart-search-root=deploy/helm"
+          - "--template-files=README.md.gotmpl"
+          - "--sort-values-order=file"
+
+  - repo: local
+    hooks:
+      # ---------- Helm: lint + rendered-manifest schema validation ----------
+      # Helm pinned to the hub reusable-helm default (helm_version) so local
+      # results match papita-helm.yml. kubeconform fetches schemas over the network.
+      - id: helm-validate
+        name: helm lint + kubeconform (deploy/helm)
+        entry: /bin/bash .github/scripts/helm_validate.sh
+        language: golang
+        additional_dependencies:
+          - helm.sh/helm/v3/cmd/helm@v3.16.4
+          - github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+        files: ^deploy/helm/
+        pass_filenames: false
+        require_serial: true
+
+      # ---------- Deep IaC scan (manual stage; PRs via checkov.yml) ----------
+      # Image bundles helm, so the helm framework renders the chart itself.
+      # Only findings missing from the baseline (known chart debt) fail.
+      - id: checkov
+        name: checkov (Dockerfiles + Helm)
+        entry: bridgecrew/checkov:3.3.19
+        language: docker_image
+        args:
+          - "--config-file"
+          - ".checkov.yaml"
+          - "--baseline"
+          - "deploy/helm/.checkov.baseline"
+        pass_filenames: false
+        stages: [manual]
