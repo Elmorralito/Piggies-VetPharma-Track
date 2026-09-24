@@ -1,0 +1,63 @@
+{
+    "failed_checks": [
+        {
+            "file": "/piggies-vetpharma/templates/backend-deployment.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.default.piggies-vetpharma-backend",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_20",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_28",
+                        "CKV_K8S_29",
+                        "CKV_K8S_30",
+                        "CKV_K8S_31",
+                        "CKV_K8S_35",
+                        "CKV_K8S_37",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.piggies-vetpharma-backend.app.kubernetes.io/instance-release-name.app.kubernetes.io/component-backend",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        },
+        {
+            "file": "/piggies-vetpharma/templates/frontend-deployment.yaml",
+            "findings": [
+                {
+                    "resource": "Deployment.default.piggies-vetpharma-frontend",
+                    "check_ids": [
+                        "CKV_K8S_11",
+                        "CKV_K8S_13",
+                        "CKV_K8S_20",
+                        "CKV_K8S_22",
+                        "CKV_K8S_23",
+                        "CKV_K8S_28",
+                        "CKV_K8S_29",
+                        "CKV_K8S_30",
+                        "CKV_K8S_31",
+                        "CKV_K8S_37",
+                        "CKV_K8S_38",
+                        "CKV_K8S_40",
+                        "CKV_K8S_43"
+                    ]
+                },
+                {
+                    "resource": "Pod.default.piggies-vetpharma-frontend.app.kubernetes.io/instance-release-name.app.kubernetes.io/component-frontend",
+                    "check_ids": [
+                        "CKV2_K8S_6"
+                    ]
+                }
+            ]
+        }
+    ]
+}
