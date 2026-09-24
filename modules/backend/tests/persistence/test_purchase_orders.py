@@ -529,7 +529,7 @@ def test_constraints_indexes_and_orm_checks_exist(db_engine: Engine) -> None:
     }.issubset(line_indexes)
 
     referred_po = {fk["referred_table"] for fk in inspector.get_foreign_keys(PO_TABLE)}
-    assert referred_po == {"tenant", "supplier", "site"}
+    assert referred_po == {"tenant", "supplier", "site", "purchase_request"}
 
     referred_line = {fk["referred_table"] for fk in inspector.get_foreign_keys(PO_LINE_TABLE)}
     assert referred_line == {"purchase_order", "inventory_item"}

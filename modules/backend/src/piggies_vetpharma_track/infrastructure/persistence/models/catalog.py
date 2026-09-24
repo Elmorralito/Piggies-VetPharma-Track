@@ -113,9 +113,10 @@ class ReferenceProduct(TimestampMixin, Base):
             "  AND active_ingredient IS NULL"
             ") OR ("
             f"  item_class = '{ITEM_CLASS_MEDICAL_PRODUCT}'"
-            "  AND requires_vfd IS NOT NULL"
-            "  AND withdrawal_days IS NOT NULL"
-            "  AND storage_condition IS NOT NULL"
+            "  AND ("
+            "    (requires_vfd IS NOT NULL AND withdrawal_days IS NOT NULL AND storage_condition IS NOT NULL)"
+            "    OR (requires_vfd IS NULL AND withdrawal_days IS NULL AND storage_condition IS NULL)"
+            "  )"
             ")",
             name="medical_fields",
         ),

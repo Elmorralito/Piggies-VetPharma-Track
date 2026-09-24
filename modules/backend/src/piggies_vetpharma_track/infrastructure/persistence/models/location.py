@@ -49,7 +49,7 @@ class Site(TimestampMixin, Base):
         CheckConstraint("char_length(trim(timezone)) > 0", name="site_timezone_nonempty"),
         CheckConstraint(
             "country_code IS NULL OR (char_length(country_code) = 2 AND country_code = upper(country_code))",
-            name="ck_site_country_code_iso3166",
+            name="country_code_iso3166",
         ),
     )
 

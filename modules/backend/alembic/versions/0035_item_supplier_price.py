@@ -48,26 +48,26 @@ def upgrade() -> None:
         ["tenant_id", "supplier_id"],
     )
     op.create_check_constraint(
-        "ck_inventory_item_unit_price_non_negative",
+        "unit_price_non_negative",
         "inventory_item",
         "unit_price IS NULL OR unit_price >= 0",
     )
     op.create_check_constraint(
-        "ck_inventory_item_currency_iso4217",
+        "currency_iso4217",
         "inventory_item",
         "currency IS NULL OR (char_length(currency) = 3 AND currency = upper(currency))",
     )
     op.create_check_constraint(
-        "ck_inventory_item_price_currency_together",
+        "price_currency_together",
         "inventory_item",
         "(unit_price IS NULL AND currency IS NULL) OR (unit_price IS NOT NULL AND currency IS NOT NULL)",
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint("ck_inventory_item_price_currency_together", "inventory_item", type_="check")
-    op.drop_constraint("ck_inventory_item_currency_iso4217", "inventory_item", type_="check")
-    op.drop_constraint("ck_inventory_item_unit_price_non_negative", "inventory_item", type_="check")
+    op.drop_constraint("price_currency_together", "inventory_item", type_="check")
+    op.drop_constraint("currency_iso4217", "inventory_item", type_="check")
+    op.drop_constraint("unit_price_non_negative", "inventory_item", type_="check")
     op.drop_index("ix_inventory_item_tenant_id_supplier_id", table_name="inventory_item")
     op.drop_constraint(
         "fk_inventory_item_supplier_tenant_id_supplier_id",

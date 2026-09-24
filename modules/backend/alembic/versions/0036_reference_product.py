@@ -46,31 +46,31 @@ def upgrade() -> None:
         sa.UniqueConstraint("tenant_id", "code"),
         sa.CheckConstraint(
             "item_class IN ('feed_ingredient', 'medical_product', 'supply')",
-            name="ck_reference_product_item_class_allowed",
+            name="item_class_allowed",
         ),
         sa.CheckConstraint(
             "char_length(trim(base_uom)) > 0",
-            name="ck_reference_product_base_uom_nonempty",
+            name="base_uom_nonempty",
         ),
         sa.CheckConstraint(
             "stage_applicability IS NULL OR stage_applicability IN ('ambos', 'ceba', 'cria')",
-            name="ck_reference_product_stage_applicability_allowed",
+            name="stage_applicability_allowed",
         ),
         sa.CheckConstraint(
             "presentation IS NULL OR char_length(trim(presentation)) > 0",
-            name="ck_reference_product_presentation_nonempty",
+            name="presentation_nonempty",
         ),
         sa.CheckConstraint(
             "active_ingredient IS NULL OR char_length(trim(active_ingredient)) > 0",
-            name="ck_reference_product_active_ingredient_nonempty",
+            name="active_ingredient_nonempty",
         ),
         sa.CheckConstraint(
             "withdrawal_days IS NULL OR withdrawal_days >= 0",
-            name="ck_reference_product_withdrawal_days_nonnegative",
+            name="withdrawal_days_nonnegative",
         ),
         sa.CheckConstraint(
             "storage_condition IS NULL OR storage_condition IN ('ambient', 'refrigerated', 'frozen')",
-            name="ck_reference_product_storage_condition_allowed",
+            name="storage_condition_allowed",
         ),
         sa.CheckConstraint(
             "("
@@ -82,11 +82,12 @@ def upgrade() -> None:
             "  AND active_ingredient IS NULL"
             ") OR ("
             "  item_class = 'medical_product'"
-            "  AND requires_vfd IS NOT NULL"
-            "  AND withdrawal_days IS NOT NULL"
-            "  AND storage_condition IS NOT NULL"
+            "  AND ("
+            "    (requires_vfd IS NOT NULL AND withdrawal_days IS NOT NULL AND storage_condition IS NOT NULL)"
+            "    OR (requires_vfd IS NULL AND withdrawal_days IS NULL AND storage_condition IS NULL)"
+            "  )"
             ")",
-            name="ck_reference_product_medical_fields",
+            name="medical_fields",
         ),
     )
     op.create_index(
@@ -195,8 +196,45 @@ def upgrade() -> None:
         """
     )
 
+    # Products auto-created above for medical items start with NULL medical fields
+    # (the medical_product row is inserted after inventory_item); fill them once it lands.
+    op.execute(
+        """
+        CREATE OR REPLACE FUNCTION medical_product_sync_reference_product()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $$
+        BEGIN
+          UPDATE reference_product rp
+          SET requires_vfd = NEW.requires_vfd,
+              withdrawal_days = NEW.withdrawal_days,
+              storage_condition = NEW.storage_condition,
+              controlled_schedule = NEW.controlled_schedule,
+              active_ingredient = NEW.active_ingredient
+          FROM inventory_item i
+          WHERE i.tenant_id = NEW.tenant_id
+            AND i.id = NEW.id
+            AND rp.tenant_id = i.tenant_id
+            AND rp.id = i.reference_product_id
+            AND rp.requires_vfd IS NULL;
+          RETURN NEW;
+        END;
+        $$;
+        """
+    )
+    op.execute(
+        """
+        CREATE TRIGGER trg_medical_product_sync_reference_product
+        AFTER INSERT ON medical_product
+        FOR EACH ROW
+        EXECUTE FUNCTION medical_product_sync_reference_product();
+        """
+    )
+
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER IF EXISTS trg_medical_product_sync_reference_product ON medical_product")
+    op.execute("DROP FUNCTION IF EXISTS medical_product_sync_reference_product()")
     op.execute("DROP TRIGGER IF EXISTS trg_inventory_item_ensure_reference_product ON inventory_item")
     op.execute("DROP FUNCTION IF EXISTS inventory_item_ensure_reference_product()")
     op.drop_index("ux_inventory_item_tenant_product_supplier", table_name="inventory_item")

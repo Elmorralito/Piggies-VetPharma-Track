@@ -48,26 +48,26 @@ def upgrade() -> None:
         ),
     )
     op.create_check_constraint(
-        "tenant_count_variance_tolerance_non_negative",
+        "count_variance_tolerance_non_negative",
         "tenant",
         "count_variance_tolerance >= 0",
     )
     op.create_check_constraint(
-        "tenant_count_approver_threshold_non_negative",
+        "count_approver_threshold_non_negative",
         "tenant",
         "count_approver_threshold IS NULL OR count_approver_threshold >= 0",
     )
     op.create_check_constraint(
-        "tenant_count_stale_days_positive",
+        "count_stale_days_positive",
         "tenant",
         "count_stale_days >= 1 AND count_stale_days <= 365",
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint("tenant_count_stale_days_positive", "tenant", type_="check")
-    op.drop_constraint("tenant_count_approver_threshold_non_negative", "tenant", type_="check")
-    op.drop_constraint("tenant_count_variance_tolerance_non_negative", "tenant", type_="check")
+    op.drop_constraint("count_stale_days_positive", "tenant", type_="check")
+    op.drop_constraint("count_approver_threshold_non_negative", "tenant", type_="check")
+    op.drop_constraint("count_variance_tolerance_non_negative", "tenant", type_="check")
     op.drop_column("tenant", "count_stale_days")
     op.drop_column("tenant", "count_approver_threshold")
     op.drop_column("tenant", "count_variance_tolerance")

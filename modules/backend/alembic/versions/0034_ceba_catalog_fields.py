@@ -37,17 +37,17 @@ def upgrade() -> None:
         sa.Column("supplier_sku", sa.String(length=64), nullable=True),
     )
     op.create_check_constraint(
-        "ck_inventory_item_stage_applicability_allowed",
+        "stage_applicability_allowed",
         "inventory_item",
         "stage_applicability IS NULL OR stage_applicability IN ('ambos', 'ceba', 'cria')",
     )
     op.create_check_constraint(
-        "ck_inventory_item_presentation_nonempty",
+        "presentation_nonempty",
         "inventory_item",
         "presentation IS NULL OR char_length(trim(presentation)) > 0",
     )
     op.create_check_constraint(
-        "ck_inventory_item_supplier_sku_nonempty",
+        "supplier_sku_nonempty",
         "inventory_item",
         "supplier_sku IS NULL OR char_length(trim(supplier_sku)) > 0",
     )
@@ -57,7 +57,7 @@ def upgrade() -> None:
         sa.Column("active_ingredient", sa.String(length=255), nullable=True),
     )
     op.create_check_constraint(
-        "ck_medical_product_active_ingredient_nonempty",
+        "active_ingredient_nonempty",
         "medical_product",
         "active_ingredient IS NULL OR char_length(trim(active_ingredient)) > 0",
     )
@@ -67,7 +67,7 @@ def upgrade() -> None:
         sa.Column("supplier_invoice_ref", sa.String(length=128), nullable=True),
     )
     op.create_check_constraint(
-        "ck_purchase_order_supplier_invoice_ref_nonempty",
+        "supplier_invoice_ref_nonempty",
         "purchase_order",
         "supplier_invoice_ref IS NULL OR char_length(trim(supplier_invoice_ref)) > 0",
     )
@@ -75,31 +75,31 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_constraint(
-        "ck_purchase_order_supplier_invoice_ref_nonempty",
+        "supplier_invoice_ref_nonempty",
         "purchase_order",
         type_="check",
     )
     op.drop_column("purchase_order", "supplier_invoice_ref")
 
     op.drop_constraint(
-        "ck_medical_product_active_ingredient_nonempty",
+        "active_ingredient_nonempty",
         "medical_product",
         type_="check",
     )
     op.drop_column("medical_product", "active_ingredient")
 
     op.drop_constraint(
-        "ck_inventory_item_supplier_sku_nonempty",
+        "supplier_sku_nonempty",
         "inventory_item",
         type_="check",
     )
     op.drop_constraint(
-        "ck_inventory_item_presentation_nonempty",
+        "presentation_nonempty",
         "inventory_item",
         type_="check",
     )
     op.drop_constraint(
-        "ck_inventory_item_stage_applicability_allowed",
+        "stage_applicability_allowed",
         "inventory_item",
         type_="check",
     )

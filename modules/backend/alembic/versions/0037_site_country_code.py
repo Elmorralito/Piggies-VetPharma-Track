@@ -24,12 +24,12 @@ def upgrade() -> None:
         sa.Column("country_code", sa.String(length=2), nullable=True),
     )
     op.create_check_constraint(
-        "ck_site_country_code_iso3166",
+        "country_code_iso3166",
         "site",
         "country_code IS NULL OR (char_length(country_code) = 2 AND country_code = upper(country_code))",
     )
 
 
 def downgrade() -> None:
-    op.drop_constraint("ck_site_country_code_iso3166", "site", type_="check")
+    op.drop_constraint("country_code_iso3166", "site", type_="check")
     op.drop_column("site", "country_code")
