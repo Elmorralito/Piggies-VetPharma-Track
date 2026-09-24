@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 
 import { useMessages } from "@/i18n/LocaleProvider";
 
@@ -11,15 +11,28 @@ type Props = {
   className?: string;
 };
 
+const LABELABLE_TAGS = new Set(["input", "select", "textarea"]);
+
 /** Label with a "?" hover tooltip beside it; control as children. */
 export function FormField({ label, description, children, className = "" }: Props) {
   const t = useMessages();
   const tipId = useId();
+  const generatedId = useId();
+
+  let control = children;
+  let controlId: string | undefined;
+  if (isValidElement(children) && typeof children.type === "string" && LABELABLE_TAGS.has(children.type)) {
+    const element = children as ReactElement<{ id?: string }>;
+    controlId = element.props.id ?? generatedId;
+    control = cloneElement(element, { id: controlId });
+  }
 
   return (
     <div className={`vp-field flex flex-col gap-1.5 min-w-0 ${className}`}>
       <div className="flex items-center gap-1.5">
-        <span className="text-sm font-medium text-ink tracking-tight">{label}</span>
+        <label htmlFor={controlId} className="text-sm font-medium text-ink tracking-tight">
+          {label}
+        </label>
         <span className="relative inline-flex group">
           <button
             type="button"
@@ -38,7 +51,7 @@ export function FormField({ label, description, children, className = "" }: Prop
           </span>
         </span>
       </div>
-      {children}
+      {control}
     </div>
   );
 }
