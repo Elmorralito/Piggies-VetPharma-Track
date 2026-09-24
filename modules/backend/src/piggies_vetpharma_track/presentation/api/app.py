@@ -6,6 +6,7 @@ from fastapi import APIRouter, FastAPI
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track import __version__
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.correlation_middleware import (
     CorrelationMiddleware,
@@ -74,7 +75,7 @@ def create_app(
 
     app = FastAPI(
         title="Piggies VetPharma Track",
-        version="0.1.0",
+        version=__version__,
         description="Multi-tenant veterinary and farm-supply inventory API",
     )
     app.state.settings = resolved_settings

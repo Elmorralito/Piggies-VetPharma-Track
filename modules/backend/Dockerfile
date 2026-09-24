@@ -9,6 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Debian security updates drop old package versions, so exact apt pins break rebuilds;
+# the python:3.14-slim base tag is the reproducibility boundary.
+# hadolint ignore=DL3008
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 \
     && rm -rf /var/lib/apt/lists/* \
@@ -20,12 +23,11 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
-RUN pip install --upgrade pip \
-    && pip install . \
+RUN pip install . \
     && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && chown -R appuser:appuser /app
 
-USER appuser
+USER 10001
 
 EXPOSE 8000
 

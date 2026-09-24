@@ -1,40 +1,58 @@
+# -- Override the chart name used in resource names.
 nameOverride: ""
+# -- Fully override resource name prefixes.
 fullnameOverride: piggies-vetpharma
 
-# Must match docker-metadata semver tags from docker-release.yml (v0.1.0 → 0.1.0).
+# Must match docker-metadata semver tags from docker-release.yml (v1.0.0 → 1.0.0).
 # Private GHCR packages need a docker-registry Secret (see README).
+# -- Pull secrets for private GHCR images (lab: `[{name: ghcr-pull}]`).
 imagePullSecrets: []
 
 backend:
   image:
+    # -- Backend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
-    tag: "0.1.0"
+    tag: "1.0.0"
     pullPolicy: IfNotPresent
+  # -- Backend Deployment replicas.
   replicas: 1
+  # -- Backend container / Service port.
   port: 8000
+  # -- Backend container resource requests/limits.
   resources: {}
-  # DATABASE_URL and JWT_* come from existing Secret (misc-core Postgres).
+  # -- Existing Secret with DATABASE_URL and JWT_* (misc-core Postgres).
   existingSecret: piggies-vetpharma-app
+  # -- Extra backend environment variables (name → value).
   env: {}
 
 frontend:
   image:
+    # -- Frontend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
-    tag: "0.1.0"
+    tag: "1.0.0"
     pullPolicy: IfNotPresent
+  # -- Frontend Deployment replicas.
   replicas: 1
+  # -- Frontend container / Service port.
   port: 3000
+  # -- Frontend container resource requests/limits.
   resources: {}
-  # Browser → Next BFF; BFF → backend in-cluster Service
+  # -- Backend origin for the Next BFF (browser → BFF → in-cluster backend Service).
   apiOrigin: http://piggies-vetpharma-backend:8000
 
 ingress:
+  # -- Create the Ingress.
   enabled: true
+  # -- IngressClass name.
   className: nginx
+  # -- Public host for the frontend.
   host: piggies.lab.papita
+  # -- Extra Ingress annotations.
   annotations: {}
+  # -- Ingress TLS blocks.
   tls: []
 
 # Postgres is misc-core LXC (172.16.20.10) — not deployed by this chart.
 postgres:
+  # -- Informational DB host (not deployed by this chart).
   hostHint: 172.16.20.10
