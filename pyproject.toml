@@ -1,6 +1,6 @@
 [project]
 name = "piggies-vetpharma-track"
-version = "0.1.0"
+version = "1.0.0"
 description = "Workspace for VetPharma Track (isolated Python modules)."
 readme = "README.md"
 license = { text = "MIT" }
@@ -188,3 +188,18 @@ venvPath = "."
 venv = ".venv"
 pythonVersion = "3.14"
 extraPaths = ["modules/backend/src"]
+
+# Tag-only releases (.github/workflows/release.yml): the `vX.Y.Z` git tag is the
+# version source of truth; file versions are not bumped or committed back to main.
+[tool.semantic_release]
+tag_format = "v{version}"
+commit_parser = "conventional"
+allow_zero_version = false
+build_command = ""
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.changelog]
+exclude_commit_patterns = ['''^Merge pull request #''', '''^Merge branch ''']

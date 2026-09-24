@@ -27,12 +27,38 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`         | ESLint, tsc, Next build, Playwright smoke                            |
 | Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**` | Hub `reusable-helm` lint/template (no cluster)                       |
 | Papita Helm deploy    | `papita-helm-deploy.yml` | **Manual** `workflow_dispatch` only               | `repository_dispatch` → hub upgrade (Environment `papita-lab-helm`)  |
+| Semantic Release      | `release.yml`            | Push `main` (every merge); manual                 | Conventional Commits → `vX.Y.Z` tag + GitHub Release                 |
+| Publish images        | `docker-release.yml`     | Push `v*` tag; manual                             | Build + push backend/frontend images to GHCR                         |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
 
 **Not skippable via label:** Bash Security, Supply Chain, Branch sync.
 
 **Skippable:** `skip-quality` on a PR skips Code Quality Control, Unittests Python, and Frontend Quality.
+
+## Releases
+
+`release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`. The `v*` tag then triggers `docker-release.yml`.
+
+Automation only bumps **minor** and **patch**. Major versions are bumped manually (file versions + an annotated `vN.0.0` tag on `main`). The first automated release after `v0.1.0` is `v1.0.0` (`allow_zero_version = false`), matching the manual 1.0.0 file bump.
+
+| Commit type (since last tag)                  | Bump                                            |
+| --------------------------------------------- | ----------------------------------------------- |
+| `feat!:` / `BREAKING CHANGE:` footer          | minor (capped by the workflow; major is manual) |
+| `feat:`                                       | minor                                           |
+| `fix:` / `perf:`                              | patch                                           |
+| `chore:`, `ci:`, `docs:`, `refactor:`, others | no release                                      |
+
+The tag is pushed with a **GitHub App** token (tags pushed with `GITHUB_TOKEN` do not trigger other workflows). Required repo settings:
+
+| Kind     | Name                      | Value                 |
+| -------- | ------------------------- | --------------------- |
+| Variable | `RELEASE_APP_CLIENT_ID`   | App Client ID         |
+| Secret   | `RELEASE_APP_PRIVATE_KEY` | App private key (PEM) |
+
+The App must be installed on this repo with **Contents: read & write**. If tag rulesets protect `v*`, add the App as a bypass actor.
+
+Dry run locally: `pipx run python-semantic-release==10.7.0 --noop version --print`.
 
 ## Local
 
@@ -61,3 +87,5 @@ git fetch origin main
 | Gitleaks          | `gitleaks/gitleaks-action` SHA-pinned v3                              |
 | CodeQL / SARIF    | `github/codeql-action` SHA-pinned                                     |
 | Trivy             | `aquasecurity/trivy-action` SHA-pinned v0.36.0                        |
+| Semantic release  | `python-semantic-release/python-semantic-release` SHA-pinned v10.7.0  |
+| App token         | `actions/create-github-app-token` SHA-pinned v3.2.0                   |

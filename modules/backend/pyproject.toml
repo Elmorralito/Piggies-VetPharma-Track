@@ -1,6 +1,6 @@
 [project]
 name = "piggies-vetpharma-track-backend"
-version = "0.1.0"
+version = "1.0.0"
 description = "Standalone multi-tenant veterinary and farm-supply inventory backend for pig breeding and grow-finish operations."
 readme = "README.md"
 license = { file = "LICENSE" }

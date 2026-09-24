@@ -5901,7 +5901,7 @@
   "info": {
     "description": "Multi-tenant veterinary and farm-supply inventory API",
     "title": "Piggies VetPharma Track",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "openapi": "3.1.0",
   "paths": {

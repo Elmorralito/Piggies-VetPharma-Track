@@ -1,0 +1,84 @@
+---
+name: Semantic Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: semantic-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Tag release
+    runs-on: ubuntu-latest
+
+    steps:
+      # Tags pushed with GITHUB_TOKEN do not trigger other workflows; the App
+      # token is required so the `v*` tag starts docker-release.yml.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
+      # checkout persists its token as the git credential; it must be the App
+      # token or PSR's tag push is attributed to GITHUB_TOKEN.
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Pin branch to triggering commit
+        run: git reset --hard "${GITHUB_SHA}"
+
+      # Major bumps are manual; automated releases on >=1.x are capped at minor.
+      - name: Cap automated bump at minor
+        id: bump
+        env:
+          PSR: python-semantic-release==10.7.0
+        run: |
+          last="$(pipx run --spec "${PSR}" semantic-release --noop version --print-last-released 2>/dev/null)"
+          next="$(pipx run --spec "${PSR}" semantic-release --noop version --print 2>/dev/null)"
+          echo "last=${last} next=${next}"
+          force=""
+          if [ "${last%%.*}" -ge 1 ] && [ "${next%%.*}" -gt "${last%%.*}" ]; then
+            force="minor"
+            echo "::notice::Breaking change detected; capping ${last} -> minor bump (major bumps are manual)."
+          fi
+          echo "force=${force}" >> "${GITHUB_OUTPUT}"
+
+      - name: Semantic release (tag only)
+        id: release
+        uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          force: ${{ steps.bump.outputs.force }}
+          commit: "false"
+          tag: "true"
+          push: "true"
+          changelog: "false"
+          vcs_release: "true"
+          build: "false"
+
+      - name: Summary
+        env:
+          RELEASED: ${{ steps.release.outputs.released }}
+          TAG: ${{ steps.release.outputs.tag }}
+          PREVIOUS: ${{ steps.release.outputs.previous_version }}
+        run: |
+          if [ "${RELEASED}" = "true" ]; then
+            echo "Released ${TAG} (previous: v${PREVIOUS})" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "No releasable commits since v${PREVIOUS}" >> "${GITHUB_STEP_SUMMARY}"
+          fi
