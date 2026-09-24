@@ -8,9 +8,11 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode128
+
 
 class CreateRationLineBody(BaseModel):
-    """class CreateRationLineBody."""
+    """One ingredient line (percent inclusion) on POST /feed-mill/rations."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -19,7 +21,7 @@ class CreateRationLineBody(BaseModel):
 
 
 class CreateRationRequestBody(BaseModel):
-    """class CreateRationRequestBody."""
+    """POST /api/v1/feed-mill/rations body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -30,7 +32,7 @@ class CreateRationRequestBody(BaseModel):
 
 
 class RationLineResponse(BaseModel):
-    """class RationLineResponse."""
+    """One ingredient line of a ration."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -40,7 +42,7 @@ class RationLineResponse(BaseModel):
 
 
 class RationSummaryResponse(BaseModel):
-    """class RationSummaryResponse."""
+    """Feed mill ration header without lines."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -51,7 +53,7 @@ class RationSummaryResponse(BaseModel):
 
 
 class RationDetailResponse(BaseModel):
-    """class RationDetailResponse."""
+    """Feed mill ration with its ingredient lines."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -63,7 +65,7 @@ class RationDetailResponse(BaseModel):
 
 
 class RationListResponse(BaseModel):
-    """class RationListResponse."""
+    """Cursor-paginated page of ration summaries."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -73,19 +75,19 @@ class RationListResponse(BaseModel):
 
 
 class CreateFeedBatchRequestBody(BaseModel):
-    """class CreateFeedBatchRequestBody."""
+    """POST /api/v1/feed-mill/batches body."""
 
     model_config = ConfigDict(extra="forbid")
 
     ration_id: UUID
-    lot_code: str = Field(min_length=1, max_length=128)
+    lot_code: OptionalCode128 = ""
     quantity: Decimal = Field(gt=0)
     quantity_uom: str = Field(min_length=1, max_length=32)
-    produced_at: datetime
+    produced_at: datetime | None = None
 
 
 class FeedBatchResponse(BaseModel):
-    """class FeedBatchResponse."""
+    """Feed batch produced from a ration."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -98,7 +100,7 @@ class FeedBatchResponse(BaseModel):
 
 
 class FeedBatchListResponse(BaseModel):
-    """class FeedBatchListResponse."""
+    """Cursor-paginated page of feed batches."""
 
     model_config = ConfigDict(extra="forbid")
 

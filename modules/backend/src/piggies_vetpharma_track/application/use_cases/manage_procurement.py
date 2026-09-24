@@ -17,6 +17,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderLineInput,
     PurchaseOrderSummary,
     SupplierSnapshot,
+    UpdateSupplierRequest,
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
@@ -24,6 +25,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.reference import require_currency
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +79,45 @@ class CreateSupplierHandler:
             result = self._repo.create_supplier(
                 tenant_id=context.tenant_id,
                 request=CreateSupplierRequest(code=command.code, name=command.name),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateSupplierCommand:
+    """Partial update for an existing supplier."""
+
+    supplier_id: UUID
+    name: str | None = None
+    is_active: bool | None = None
+
+
+class UpdateSupplierHandler:
+    """Update supplier name/active flag; requires any-site ledger write."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateSupplierCommand) -> SupplierSnapshot:
+        """function handle."""
+        self._authorizer.assert_any_site_ledger_write(context)
+        try:
+            result = self._repo.update_supplier(
+                tenant_id=context.tenant_id,
+                supplier_id=command.supplier_id,
+                request=UpdateSupplierRequest(name=command.name, is_active=command.is_active),
             )
             self._uow.commit()
         except Exception:
@@ -148,6 +189,7 @@ class CreatePurchaseOrderCommand:
     destination_site_id: UUID
     po_number: str
     lines: tuple[CreatePurchaseOrderLineCommand, ...]
+    supplier_invoice_ref: str | None = None
 
 
 class CreatePurchaseOrderHandler:
@@ -172,6 +214,17 @@ class CreatePurchaseOrderHandler:
                 location=LocationScopeRef(site_id=command.destination_site_id),
             ),
         )
+        lines = tuple(
+            PurchaseOrderLineInput(
+                item_id=line.item_id,
+                line_number=line.line_number,
+                qty_ordered=line.qty_ordered,
+                qty_uom=line.qty_uom,
+                unit_cost=line.unit_cost,
+                currency=require_currency(line.currency),
+            )
+            for line in command.lines
+        )
         try:
             result = self._repo.create_purchase_order(
                 tenant_id=context.tenant_id,
@@ -179,18 +232,56 @@ class CreatePurchaseOrderHandler:
                     supplier_id=command.supplier_id,
                     destination_site_id=command.destination_site_id,
                     po_number=command.po_number,
-                    lines=tuple(
-                        PurchaseOrderLineInput(
-                            item_id=line.item_id,
-                            line_number=line.line_number,
-                            qty_ordered=line.qty_ordered,
-                            qty_uom=line.qty_uom,
-                            unit_cost=line.unit_cost,
-                            currency=line.currency,
-                        )
-                        for line in command.lines
-                    ),
+                    lines=lines,
+                    supplier_invoice_ref=command.supplier_invoice_ref,
                 ),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateDraftPurchaseOrderCommand:
+    """Update mutable draft PO fields (unconfirmed only)."""
+
+    purchase_order_id: UUID
+    supplier_invoice_ref: str | None = None
+
+
+class UpdateDraftPurchaseOrderHandler:
+    """Update draft PO invoice ref before confirm."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateDraftPurchaseOrderCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        existing = self._repo.get_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=command.purchase_order_id,
+        )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(site_id=existing.destination_site_id),
+            ),
+        )
+        try:
+            result = self._repo.update_draft_purchase_order(
+                tenant_id=context.tenant_id,
+                purchase_order_id=command.purchase_order_id,
+                supplier_invoice_ref=command.supplier_invoice_ref,
             )
             self._uow.commit()
         except Exception:
@@ -286,6 +377,53 @@ class CancelPurchaseOrderLineHandler:
                 tenant_id=context.tenant_id,
                 purchase_order_id=command.purchase_order_id,
                 line_id=command.line_id,
+                cancelled_at=command.cancelled_at,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class CancelPurchaseOrderCommand:
+    """class CancelPurchaseOrderCommand."""
+
+    purchase_order_id: UUID
+    cancelled_at: datetime
+
+
+class CancelPurchaseOrderHandler:
+    """class CancelPurchaseOrderHandler."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: CancelPurchaseOrderCommand) -> PurchaseOrderDetail:
+        """function handle."""
+        existing = self._repo.get_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=command.purchase_order_id,
+        )
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(
+                location=LocationScopeRef(site_id=existing.destination_site_id),
+            ),
+        )
+        try:
+            result = self._repo.cancel_purchase_order(
+                tenant_id=context.tenant_id,
+                purchase_order_id=command.purchase_order_id,
                 cancelled_at=command.cancelled_at,
             )
             self._uow.commit()

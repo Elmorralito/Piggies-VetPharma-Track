@@ -48,6 +48,7 @@ class SqlAlchemyPurchaseOrderLineReceiver:
         tenant_id: UUID,
         request: ReceivePurchaseOrderLineRequest,
     ) -> ReceivePurchaseOrderLineResult:
+        """function receive."""
         line = self._session.execute(
             select(PurchaseOrderLine)
             .where(

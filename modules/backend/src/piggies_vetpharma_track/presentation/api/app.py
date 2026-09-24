@@ -18,6 +18,15 @@ from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_sync_engine,
 )
 from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
+from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
+    public_units_router as uom_units_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
+    router as admin_uom_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.admin_users import (
+    router as admin_users_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.auth import router as auth_router
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
@@ -32,10 +41,16 @@ from piggies_vetpharma_track.presentation.api.routers.locations import router as
 from piggies_vetpharma_track.presentation.api.routers.procurement import (
     router as procurement_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.purchase_requests import (
+    router as purchase_requests_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.replenishment import (
     router as replenishment_router,
 )
 from piggies_vetpharma_track.presentation.api.routers.stock import router as stock_router
+from piggies_vetpharma_track.presentation.api.routers.tenant_settings import (
+    router as tenant_settings_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.transfers import router as transfers_router
 
 # NFR-5.4: versioned public contract base path.
@@ -74,6 +89,10 @@ def create_app(
     api = APIRouter(prefix="/api")
     api.include_router(auth_router)
     api.include_router(authorization_router)
+    api.include_router(admin_users_router)
+    api.include_router(admin_uom_router)
+    api.include_router(uom_units_router)
+    api.include_router(tenant_settings_router)
     api.include_router(catalog_router)
     api.include_router(locations_router)
     api.include_router(stock_router)
@@ -83,6 +102,7 @@ def create_app(
     api.include_router(counts_router)
     api.include_router(replenishment_router)
     api.include_router(procurement_router)
+    api.include_router(purchase_requests_router)
     api.include_router(ledger_router)
     app.include_router(api)
     return app

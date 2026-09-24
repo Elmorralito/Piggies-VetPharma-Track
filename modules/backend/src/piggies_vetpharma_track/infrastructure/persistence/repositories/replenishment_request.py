@@ -53,6 +53,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         tenant_id: UUID,
         request_id: UUID,
     ) -> ReplenishmentRequestSnapshot:
+        """function get."""
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request_id)
         return self._to_snapshot(row, policy)
 
@@ -63,6 +64,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         page: PageRequest,
         status: str | None = None,
     ) -> PageResult[ReplenishmentRequestSnapshot]:
+        """function list."""
         limit = page.clamped_limit()
         statement = (
             select(ReplenishmentRequest, StockPolicy)
@@ -101,6 +103,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         tenant_id: UUID,
         request: ApproveReplenishmentRequestRequest,
     ) -> ReplenishmentRequestSnapshot:
+        """function approve."""
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
         assert_can_approve(
             current_status=row.status,
@@ -133,6 +136,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         tenant_id: UUID,
         request: RejectReplenishmentRequestRequest,
     ) -> ReplenishmentRequestSnapshot:
+        """function reject."""
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
         assert_can_reject(
             current_status=row.status,
@@ -165,6 +169,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         tenant_id: UUID,
         request: DispatchReplenishmentRequestRequest,
     ) -> ReplenishmentRequestSnapshot:
+        """function dispatch."""
         row, policy = self._load_locked(tenant_id=tenant_id, request_id=request.request_id)
         # Idempotent replay of an already-dispatched request.
         if row.status == STATUS_DISPATCHED:

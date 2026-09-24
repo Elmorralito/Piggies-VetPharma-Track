@@ -74,6 +74,7 @@ def _session_factory(settings: Settings) -> sessionmaker[Session]:
 
 
 def run_outbox(*, once: bool) -> int:
+    """function run_outbox."""
     settings = get_settings()
     factory = _session_factory(settings)
     interval = _poll_seconds("OUTBOX_RELAY_POLL_SECONDS", 2.0)
@@ -96,6 +97,7 @@ def run_outbox(*, once: bool) -> int:
 
 
 def run_projector(*, once: bool) -> int:
+    """function run_projector."""
     settings = get_settings()
     factory = _session_factory(settings)
     interval = _poll_seconds("PROJECTOR_POLL_SECONDS", 2.0)
@@ -110,6 +112,7 @@ def run_projector(*, once: bool) -> int:
 
 
 def run_scans(*, once: bool) -> int:
+    """function run_scans."""
     settings = get_settings()
     factory = _session_factory(settings)
     # Default: hourly; CronJob deployments should pass --once.
@@ -142,6 +145,7 @@ def run_scans(*, once: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """function main."""
     logging.basicConfig(
         level=os.environ.get("LOG_LEVEL", "INFO").upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",

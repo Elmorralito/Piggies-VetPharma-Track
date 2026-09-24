@@ -25,6 +25,7 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        """function dispatch."""
         correlation_id = ensure_correlation_id(request.headers.get(CORRELATION_HEADER))
         idempotency_key = request.headers.get(IDEMPOTENCY_HEADER)
         if idempotency_key is not None:

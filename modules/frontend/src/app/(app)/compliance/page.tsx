@@ -4,7 +4,10 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { InventoryItem } from "@/lib/types";
 
 type AnimalGroup = { id: string; code: string; name: string; site_id: string };
@@ -18,7 +21,10 @@ type Vfd = {
 };
 
 export default function CompliancePage() {
-  const { sites } = useSelectedBin();
+  const t = useMessages();
+  const c = t.common;
+  const cp = t.compliance;
+  const { sites, settings } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [groups, setGroups] = useState<AnimalGroup[]>([]);
   const [vfds, setVfds] = useState<Vfd[]>([]);
@@ -52,9 +58,10 @@ export default function CompliancePage() {
   }
 
   useEffect(() => {
+    if (!settings.compliance_module_enabled) return;
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when site spine changes
-  }, [sites]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload is redeclared each render
+  }, [sites, settings.compliance_module_enabled]);
 
   async function createGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,7 +76,7 @@ export default function CompliancePage() {
           name: String(form.get("name")),
         },
       });
-      setMessage("Animal group created.");
+      setMessage(cp.groupCreated);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -89,11 +96,13 @@ export default function CompliancePage() {
           animal_group_id: String(form.get("animal_group_id")),
           dose_limit: String(form.get("dose_limit")),
           dose_uom: String(form.get("dose_uom")),
-          valid_from: new Date(String(form.get("valid_from"))).toISOString(),
+          ...(optionalIsoDateTime(form.get("valid_from"))
+            ? { valid_from: optionalIsoDateTime(form.get("valid_from")) }
+            : {}),
           valid_to: new Date(String(form.get("valid_to"))).toISOString(),
         },
       });
-      setMessage("VFD issued (immutable version row).");
+      setMessage(cp.vfdIssued);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -105,9 +114,9 @@ export default function CompliancePage() {
       await apiFetch(`compliance/vfds/${id}/revoke`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: { revoked_at: new Date().toISOString() },
+        body: {},
       });
-      setMessage("VFD revoked (validity window unchanged).");
+      setMessage(cp.vfdRevoked);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -139,62 +148,91 @@ export default function CompliancePage() {
     }
   }
 
+  if (!settings.compliance_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.complianceModuleDisabled}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-8 max-w-4xl">
       <header>
-        <h2 className="text-3xl font-semibold">Compliance</h2>
-        <p className="text-ink-muted mt-1">
-          Veterinarians issue and revoke VFDs. Consumption must pass an explicit VFD gate — never auto-pick.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{cp.title}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{cp.subtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="text-sm text-teal-deep">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={createGroup} className="grid sm:grid-cols-4 gap-3 border border-line bg-surface p-4">
-        <p className="sm:col-span-4 font-medium">Animal group</p>
-        <select name="site_id" required className="border border-line px-2 py-2">
-          <option value="">Site</option>
-          {sites.map((s) => (
-            <option key={s.id} value={s.id}>{s.code}</option>
-          ))}
-        </select>
-        <input name="code" required placeholder="Code" className="border border-line px-2 py-2" />
-        <input name="name" required placeholder="Name" className="border border-line px-2 py-2" />
-        <button type="submit" className="bg-teal text-surface-raised">Create</button>
+      <form onSubmit={createGroup} className="grid sm:grid-cols-4 gap-4 vp-panel">
+        <p className="sm:col-span-4 font-medium">{cp.animalGroup}</p>
+        <FormField label={c.site} description={cp.animalGroupSiteHelp}>
+          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{c.site}</option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>{s.code}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={c.code} description={c.codeHelp}>
+          <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={c.name} description={c.nameHelp}>
+          <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="bg-teal text-surface-raised">{c.create}</button>
       </form>
 
-      <form onSubmit={issueVfd} className="grid sm:grid-cols-2 gap-3 border border-line bg-surface p-4">
-        <p className="sm:col-span-2 font-medium">Issue VFD</p>
-        <input name="authorization_code" required placeholder="Authorization code" className="border border-line px-2 py-2 code" />
-        <select name="item_id" required className="border border-line px-2 py-2">
-          <option value="">Medical item</option>
-          {items.filter((i) => i.item_class === "medical_product").map((i) => (
-            <option key={i.id} value={i.id}>{i.code}</option>
-          ))}
-        </select>
-        <select name="animal_group_id" required className="border border-line px-2 py-2">
-          <option value="">Animal group</option>
-          {groups.map((g) => (
-            <option key={g.id} value={g.id}>{g.code} — {g.name}</option>
-          ))}
-        </select>
-        <input name="dose_limit" required placeholder="Dose limit" className="border border-line px-2 py-2" />
-        <input name="dose_uom" required placeholder="Dose UoM" className="border border-line px-2 py-2" />
-        <input name="valid_from" required type="datetime-local" className="border border-line px-2 py-2" />
-        <input name="valid_to" required type="datetime-local" className="border border-line px-2 py-2" />
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">Issue VFD</button>
+      <form onSubmit={issueVfd} className="grid sm:grid-cols-2 gap-4 vp-panel">
+        <p className="sm:col-span-2 font-medium">{cp.issueVfd}</p>
+        <FormField label={cp.authorizationCode} description={cp.authorizationCodeHelp}>
+          <input name="authorization_code" required placeholder={cp.authorizationCode} className="w-full border border-line px-2 py-2 code" />
+        </FormField>
+        <FormField label={cp.medicalItem} description={cp.medicalItemHelp}>
+          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{cp.medicalItem}</option>
+            {items.filter((i) => i.item_class === "medical_product").map((i) => (
+              <option key={i.id} value={i.id}>{i.code}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={cp.animalGroupOption} description={cp.animalGroupHelp}>
+          <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{cp.animalGroupOption}</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>{g.code} — {g.name}</option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={cp.doseLimit} description={cp.doseLimitHelp}>
+          <input name="dose_limit" required placeholder={cp.doseLimit} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={cp.doseUom} description={cp.doseUomHelp}>
+          <input name="dose_uom" required placeholder={cp.doseUom} className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={`${cp.validFrom} (optional)`} description="Leave blank to use server time (UTC now).">
+          <input name="valid_from" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <FormField label={cp.validTo} description={cp.validToHelp}>
+          <input name="valid_to" required type="datetime-local" className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{cp.issueVfdButton}</button>
       </form>
 
-      <ul className="border border-line bg-surface-raised divide-y divide-line">
+      <ul className="vp-list divide-y divide-line">
         {vfds.map((v) => (
           <li key={v.id} className="px-4 py-3 flex justify-between text-sm gap-3">
             <span className="code text-xs">
               {v.authorization_code} v{v.version}
-              {v.revoked_at ? " · revoked" : ""}
+              {v.revoked_at ? ` · ${cp.revokedSuffix}` : ""}
             </span>
             {!v.revoked_at ? (
               <button type="button" className="underline text-block" onClick={() => void revoke(v.id)}>
-                Revoke
+                {cp.revoke}
               </button>
             ) : null}
           </li>
@@ -202,27 +240,33 @@ export default function CompliancePage() {
       </ul>
 
       <div className="grid lg:grid-cols-2 gap-4">
-        <form onSubmit={loadEvidence} className="border border-line bg-surface p-4 space-y-3">
-          <p className="font-medium">VFD evidence</p>
-          <input name="vfd_id" required placeholder="VFD id" className="w-full border border-line px-2 py-2 code text-xs" />
-          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">Load</button>
+        <form onSubmit={loadEvidence} className="vp-panel space-y-4">
+          <p className="font-medium">{cp.vfdEvidence}</p>
+          <FormField label={cp.vfdIdPlaceholder} description={cp.vfdIdHelp}>
+            <input name="vfd_id" required placeholder={cp.vfdIdPlaceholder} className="w-full border border-line px-2.5 py-2 code text-xs" />
+          </FormField>
+          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">{cp.load}</button>
           {evidence ? <pre className="text-xs overflow-auto max-h-48">{evidence}</pre> : null}
         </form>
-        <form onSubmit={loadClearance} className="border border-line bg-surface p-4 space-y-3">
-          <p className="font-medium">Withdrawal clearance</p>
-          <select name="animal_group_id" required className="w-full border border-line px-2 py-2">
-            <option value="">Animal group</option>
-            {groups.map((g) => (
-              <option key={g.id} value={g.id}>{g.code}</option>
-            ))}
-          </select>
-          <select name="item_id" required className="w-full border border-line px-2 py-2">
-            <option value="">Item</option>
-            {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.code}</option>
-            ))}
-          </select>
-          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">Compute</button>
+        <form onSubmit={loadClearance} className="vp-panel space-y-4">
+          <p className="font-medium">{cp.withdrawalClearance}</p>
+          <FormField label={cp.animalGroupOption} description={cp.clearanceGroupHelp}>
+            <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
+              <option value="">{cp.animalGroupOption}</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>{g.code}</option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label={c.item} description={cp.clearanceItemHelp}>
+            <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+              <option value="">{c.item}</option>
+              {items.map((i) => (
+                <option key={i.id} value={i.id}>{i.code}</option>
+              ))}
+            </select>
+          </FormField>
+          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">{cp.compute}</button>
           {clearance ? <pre className="text-xs overflow-auto max-h-48">{clearance}</pre> : null}
         </form>
       </div>

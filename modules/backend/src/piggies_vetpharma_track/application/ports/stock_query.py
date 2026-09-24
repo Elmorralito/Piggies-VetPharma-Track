@@ -45,6 +45,26 @@ class BinContentResult:
     next_cursor: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class ConsumptionQuery:
+    """Request consumption rollup for one item at one bin over a day window."""
+
+    item_id: UUID
+    bin_id: UUID
+    days: int = 90
+
+
+@dataclass(frozen=True, slots=True)
+class ConsumptionResult:
+    """Absolute consumption quantity over the window (ledger-derived)."""
+
+    quantity: Decimal
+    quantity_uom: str | None
+    days: int
+    average_daily_demand: Decimal
+    duration_ms: float
+
+
 class StockQuery(Protocol):
     """Read stock exclusively from signed ``input_transaction`` sums."""
 
@@ -66,6 +86,14 @@ class StockQuery(Protocol):
         cursor: str | None = None,
     ) -> BinContentResult:
         """Return positive on-hand lines for a bin, optionally cursor-paginated."""
+
+    def consumption(
+        self,
+        *,
+        tenant_id: UUID,
+        query: ConsumptionQuery,
+    ) -> ConsumptionResult:
+        """Sum absolute consumption movements over the last ``days``."""
 
 
 class QueryLatencyRecorder(Protocol):

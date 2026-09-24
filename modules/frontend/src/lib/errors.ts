@@ -1,3 +1,5 @@
+import { getActiveMessages } from "@/i18n/LocaleProvider";
+
 export type ApiErrorBody = {
   error: {
     error_code: string;
@@ -22,31 +24,63 @@ export class ApiClientError extends Error {
 
 /** Map backend error_code to operator-facing guidance. */
 export function guidanceForError(errorCode: string): string {
+  const mapped = mappedGuidance(errorCode);
+  return mapped ?? getActiveMessages().errors.defaultGuidance;
+}
+
+/** True when we have locale-specific copy for this backend error_code. */
+export function hasMappedErrorGuidance(errorCode: string): boolean {
+  return mappedGuidance(errorCode) !== null;
+}
+
+function mappedGuidance(errorCode: string): string | null {
+  const e = getActiveMessages().errors;
   switch (errorCode) {
     case "VFD_AUTHORIZATION_REQUIRED":
     case "VFD_NOT_APPLICABLE":
-      return "Select an applicable VFD on Compliance before consuming this medical product. VFDs are never auto-picked.";
+      return e.vfdAuthorizationRequired;
     case "DOSE_LIMIT_EXCEEDED":
-      return "This consumption would exceed the VFD dose limit. Reduce quantity or amend the VFD.";
+      return e.doseLimitExceeded;
     case "STALE_VERSION":
-      return "Someone else decided this request. Reload the latest version, then approve or reject again.";
+      return e.staleVersion;
     case "IDEMPOTENCY_KEY_CONFLICT":
-      return "This Idempotency-Key was already used with a different payload. Start a new submit.";
+      return e.idempotencyKeyConflict;
     case "INSUFFICIENT_STOCK":
-      return "On-hand stock is insufficient for FEFO allocation at this bin.";
+      return e.insufficientStock;
     case "LEDGER_TRANSACTION_NOT_FOUND":
-      return "No ledger row matches that transaction id in your tenant. Paste the original input_transaction UUID.";
+      return e.ledgerTransactionNotFound;
     case "LEDGER_ALREADY_CORRECTED":
-      return "That ledger row already has a linked correction. Corrections are one-shot per original.";
+      return e.ledgerAlreadyCorrected;
     case "CORRECTION_QUANTITY_MISMATCH":
+      return e.correctionQuantityMismatch;
     case "LINKED_CORRECTION_REQUIRED":
-      return "The correction must fully reverse the original quantity and stay linked to it.";
+      return e.linkedCorrectionRequired;
     case "AUTHORIZATION_DENIED":
     case "FORBIDDEN":
-      return "Your site role grant does not allow this action. Ask an inventory manager to assign the right grant.";
+      return e.forbiddenGuidance;
+    case "PEN_BIN_HIERARCHY_DISABLED":
+      return e.penBinHierarchyDisabled;
+    case "MODULE_DISABLED":
+      return e.moduleDisabled;
+    case "VARIANCE_WITHIN_TOLERANCE":
+      return e.varianceWithinTolerance;
+    case "COUNT_DISTINCT_APPROVER_REQUIRED":
+      return e.countDistinctApproverRequired;
+    case "DUPLICATE_USER_EMAIL":
+      return e.duplicateUserEmail;
+    case "USER_NOT_FOUND":
+      return e.userNotFound;
     case "VALIDATION_ERROR":
-      return "Check the highlighted fields and try again.";
+      return e.validationError;
+    case "DUPLICATE_LOCATION_CODE":
+      return e.duplicateLocationCode;
+    case "LOCATION_NOT_FOUND":
+      return e.locationNotFound;
+    case "INVALID_CREDENTIALS":
+      return e.invalidCredentials;
+    case "DUPLICATE_INVENTORY_ITEM_CODE":
+      return e.duplicateInventoryItemCode;
     default:
-      return "Review the message above and retry, or open the related workbench screen.";
+      return null;
   }
 }

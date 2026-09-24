@@ -17,6 +17,7 @@ class ScanHeadroom:
 
     @property
     def headroom_ratio(self) -> float:
+        """function headroom_ratio."""
         if self.interval_seconds <= 0:
             return 0.0
         return max(0.0, 1.0 - (self.duration_seconds / self.interval_seconds))

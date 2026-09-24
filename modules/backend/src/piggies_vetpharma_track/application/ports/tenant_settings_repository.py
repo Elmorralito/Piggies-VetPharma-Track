@@ -1,0 +1,48 @@
+"""Port for tenant-level settings readable by the workbench."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Protocol
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class TenantSettings:  # pylint: disable=too-many-instance-attributes
+    """Tenant feature toggles and count policy knobs."""
+
+    tenant_id: UUID
+    pen_bin_hierarchy_enabled: bool
+    compliance_module_enabled: bool
+    replenishment_module_enabled: bool
+    transfers_module_enabled: bool
+    ledger_module_enabled: bool
+    feed_mill_module_enabled: bool
+    count_variance_tolerance: Decimal
+    count_approver_threshold: Decimal | None
+    count_stale_days: int
+
+
+class TenantSettingsRepository(Protocol):
+    """Load and update tenant settings."""
+
+    def get(self, *, tenant_id: UUID) -> TenantSettings:
+        """Return settings for the tenant."""
+
+    def update(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        tenant_id: UUID,
+        pen_bin_hierarchy_enabled: bool | None = None,
+        compliance_module_enabled: bool | None = None,
+        replenishment_module_enabled: bool | None = None,
+        transfers_module_enabled: bool | None = None,
+        ledger_module_enabled: bool | None = None,
+        feed_mill_module_enabled: bool | None = None,
+        count_variance_tolerance: Decimal | None = None,
+        count_approver_threshold: Decimal | None = None,
+        clear_count_approver_threshold: bool = False,
+        count_stale_days: int | None = None,
+    ) -> TenantSettings:
+        """Persist any provided settings fields."""

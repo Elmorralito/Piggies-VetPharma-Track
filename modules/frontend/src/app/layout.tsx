@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Atkinson_Hyperlegible, IBM_Plex_Mono } from "next/font/google";
 
+import { LocaleProvider } from "@/i18n/LocaleProvider";
+
 import "./globals.css";
 
 const ui = Atkinson_Hyperlegible({
@@ -30,7 +32,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${ui.variable} ${code.variable} antialiased`}>
-        {children}
+        <LocaleProvider>{children}</LocaleProvider>
       </body>
     </html>
   );

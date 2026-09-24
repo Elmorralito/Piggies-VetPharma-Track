@@ -29,6 +29,7 @@ class SqlAlchemyUnitOfWork:
         self._commit_mode = commit_mode
 
     def commit(self) -> None:
+        """function commit."""
         if self._commit_mode == "flush":
             self._session.flush()
             return
@@ -39,6 +40,7 @@ class SqlAlchemyUnitOfWork:
         self._session.commit()
 
     def rollback(self) -> None:
+        """function rollback."""
         self._session.rollback()
 
     def rebind_tenant_rls(self, tenant_id: UUID) -> None:

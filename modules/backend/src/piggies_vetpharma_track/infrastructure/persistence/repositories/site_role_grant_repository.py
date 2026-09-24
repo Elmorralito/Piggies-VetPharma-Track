@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.roles import KNOWN_ROLE_CODES
+from piggies_vetpharma_track.domain.identity.roles import KNOWN_ROLE_CODES, ROLE_TENANT_ADMIN
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
@@ -41,6 +41,41 @@ class SqlAlchemySiteRoleGrantRepository:
             ),
         )
         return grants
+
+    def list_users_with_role_at_site(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        role_code: str,
+    ) -> tuple[tuple[UUID, str, str], ...]:
+        """Return users holding ``role_code`` at the site (id, email, display_name)."""
+        statement = (
+            select(AppUser.id, AppUser.email, AppUser.display_name)
+            .join(
+                UserRole,
+                (UserRole.tenant_id == AppUser.tenant_id) & (UserRole.user_id == AppUser.id),
+            )
+            .join(Role, (Role.tenant_id == UserRole.tenant_id) & (Role.id == UserRole.role_id))
+            .where(
+                AppUser.tenant_id == tenant_id,
+                UserRole.site_id == site_id,
+                Role.code == role_code,
+            )
+            .order_by(AppUser.display_name.asc(), AppUser.email.asc())
+        )
+        rows = self._session.execute(statement).all()
+        return tuple((user_id, email, display_name) for user_id, email, display_name in rows)
+
+    def tenant_has_admin(self, *, tenant_id: UUID) -> bool:
+        """Return True when any live tenant_admin grant exists for the tenant."""
+        exists_statement = (
+            select(UserRole.user_id)
+            .join(Role, (Role.tenant_id == UserRole.tenant_id) & (Role.id == UserRole.role_id))
+            .where(UserRole.tenant_id == tenant_id, Role.code == ROLE_TENANT_ADMIN)
+            .limit(1)
+        )
+        return self._session.execute(exists_statement).scalar_one_or_none() is not None
 
     def assign(
         self,

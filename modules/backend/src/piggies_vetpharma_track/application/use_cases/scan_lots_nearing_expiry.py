@@ -16,6 +16,8 @@ from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 
 @dataclass(frozen=True, slots=True)
 class ScanLotsNearingExpiryCommand:
+    """class ScanLotsNearingExpiryCommand."""
+
     as_of: date
     within_days: int
     started_at: datetime
@@ -43,6 +45,7 @@ class ScanLotsNearingExpiryHandler:
         tenant_id: UUID,
         command: ScanLotsNearingExpiryCommand,
     ) -> ScanLotsNearingExpiryResult:
+        """function handle."""
         if command.within_days < 0:
             raise ValueError("within_days must be >= 0")
 

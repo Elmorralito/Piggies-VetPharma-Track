@@ -14,6 +14,8 @@ from piggies_vetpharma_track.application.ports.pagination import PageRequest, Pa
 
 @dataclass(frozen=True, slots=True)
 class ListInventoryItemsCommand:
+    """class ListInventoryItemsCommand."""
+
     limit: int = 50
     cursor: str | None = None
     include_inactive: bool = False
@@ -31,6 +33,7 @@ class ListInventoryItemsHandler:
         tenant_id: UUID,
         command: ListInventoryItemsCommand,
     ) -> PageResult[InventoryItemSummary]:
+        """function handle."""
         return self._catalog.list_items(
             tenant_id=tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),

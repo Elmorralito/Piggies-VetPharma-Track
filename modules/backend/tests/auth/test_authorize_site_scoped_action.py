@@ -51,3 +51,28 @@ def test_handler_ignores_jwt_grants_and_uses_repository() -> None:
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=site_id)),
         )
+
+
+def test_tenant_admin_may_use_all_site_scoped_actions() -> None:
+    from piggies_vetpharma_track.domain.identity.roles import ROLE_TENANT_ADMIN
+
+    site_id = uuid4()
+    other_site = uuid4()
+    context = AuthContext(
+        tenant_id=uuid4(),
+        user_id=uuid4(),
+        email="admin@example.com",
+        role_codes=(ROLE_TENANT_ADMIN,),
+        site_role_grants=(),
+    )
+    handler = AuthorizeSiteScopedActionHandler(
+        grants=_FakeGrants((SiteRoleGrant(role_code=ROLE_TENANT_ADMIN, site_id=site_id),)),
+        locations=_FakeLocations(other_site),
+    )
+    command = AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=other_site))
+    assert handler.assert_approval(context, command) == other_site
+    assert handler.assert_dispatch(context, command) == other_site
+    assert handler.assert_ledger_write(context, command) == other_site
+    assert handler.assert_vfd_manage(context, command) == other_site
+    handler.assert_any_site_ledger_write(context)
+    handler.assert_any_site_vfd_manage(context)

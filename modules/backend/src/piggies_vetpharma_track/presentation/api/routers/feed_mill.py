@@ -31,6 +31,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_feed_batches_handler,
     get_list_rations_handler,
+    require_feed_mill_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.feed_mill import (
@@ -43,8 +44,13 @@ from piggies_vetpharma_track.presentation.api.schemas.feed_mill import (
     RationListResponse,
     RationSummaryResponse,
 )
+from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 
-router = APIRouter(prefix="/v1/feed-mill", tags=["feed-mill"])
+router = APIRouter(
+    prefix="/v1/feed-mill",
+    tags=["feed-mill"],
+    dependencies=[Depends(require_feed_mill_module)],
+)
 
 
 def _ration_detail_response(detail: RationDetail) -> RationDetailResponse:
@@ -71,7 +77,7 @@ def list_rations(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
 ) -> RationListResponse:
-    """function list_rations."""
+    """List feed mill rations, cursor-paginated."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListRationsCommand(limit=limit, cursor=cursor),
@@ -97,7 +103,7 @@ def get_ration(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetRationHandler, Depends(get_get_ration_handler)],
 ) -> RationDetailResponse:
-    """function get_ration."""
+    """Get a feed mill ration with its ingredient lines."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetRationCommand(ration_id=ration_id),
@@ -112,10 +118,9 @@ def create_ration(
     handler: Annotated[CreateRationHandler, Depends(get_create_ration_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> RationDetailResponse | JSONResponse:
-    """function create_ration."""
+    """Create a feed mill ration with ingredient lines (Idempotency-Key required)."""
 
     def execute() -> tuple[int, RationDetailResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateRationCommand(
@@ -143,7 +148,7 @@ def list_feed_batches(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
 ) -> FeedBatchListResponse:
-    """function list_feed_batches."""
+    """List feed batches, cursor-paginated."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListFeedBatchesCommand(limit=limit, cursor=cursor),
@@ -172,10 +177,9 @@ def create_feed_batch(
     handler: Annotated[CreateFeedBatchHandler, Depends(get_create_feed_batch_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> FeedBatchResponse | JSONResponse:
-    """function create_feed_batch."""
+    """Record a feed batch produced from a ration (Idempotency-Key required)."""
 
     def execute() -> tuple[int, FeedBatchResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateFeedBatchCommand(
@@ -183,7 +187,7 @@ def create_feed_batch(
                 lot_code=body.lot_code,
                 quantity=body.quantity,
                 quantity_uom=body.quantity_uom,
-                produced_at=body.produced_at,
+                produced_at=resolve_event_time(body.produced_at),
             ),
         )
         return status.HTTP_201_CREATED, FeedBatchResponse(

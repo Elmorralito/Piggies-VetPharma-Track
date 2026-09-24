@@ -53,7 +53,10 @@ def _seed_user(engine: Engine) -> dict[str, object]:
 
     with engine.begin() as conn:
         conn.execute(
-            text("INSERT INTO tenant (id, name, slug, is_active) VALUES (:id, :name, :slug, true)"),
+            text(
+                "INSERT INTO tenant (id, name, slug, is_active, pen_bin_hierarchy_enabled) "
+                "VALUES (:id, :name, :slug, true, true)"
+            ),
             {"id": tenant_id, "name": slug, "slug": slug},
         )
         conn.execute(
@@ -152,9 +155,9 @@ def test_frontend_support_apis_smoke(api_client: TestClient, db_engine: Engine) 
     )
     assert bin_resp.status_code == 201, bin_resp.text
 
-    medical = api_client.post(
-        "/api/v1/items",
-        headers=bearer_headers(token, idempotency_key="item-med"),
+    medical_product = api_client.post(
+        "/api/v1/products",
+        headers=bearer_headers(token, idempotency_key="product-med"),
         json={
             "code": "MED-1",
             "name": "Antibiotic",
@@ -167,6 +170,13 @@ def test_frontend_support_apis_smoke(api_client: TestClient, db_engine: Engine) 
             },
         },
     )
+    assert medical_product.status_code == 201, medical_product.text
+
+    medical = api_client.post(
+        "/api/v1/items",
+        headers=bearer_headers(token, idempotency_key="item-med"),
+        json={"reference_product_id": medical_product.json()["id"]},
+    )
     assert medical.status_code == 201, medical.text
     medical_id = medical.json()["id"]
 
@@ -174,15 +184,22 @@ def test_frontend_support_apis_smoke(api_client: TestClient, db_engine: Engine) 
     assert got.status_code == 200, got.text
     assert got.json()["medical"]["requires_vfd"] is True
 
-    feed = api_client.post(
-        "/api/v1/items",
-        headers=bearer_headers(token, idempotency_key="item-feed"),
+    feed_product = api_client.post(
+        "/api/v1/products",
+        headers=bearer_headers(token, idempotency_key="product-feed"),
         json={
             "code": "FEED-1",
             "name": "Corn",
             "item_class": "feed_ingredient",
             "base_uom": "kg",
         },
+    )
+    assert feed_product.status_code == 201, feed_product.text
+
+    feed = api_client.post(
+        "/api/v1/items",
+        headers=bearer_headers(token, idempotency_key="item-feed"),
+        json={"reference_product_id": feed_product.json()["id"]},
     )
     assert feed.status_code == 201, feed.text
     feed_id = feed.json()["id"]

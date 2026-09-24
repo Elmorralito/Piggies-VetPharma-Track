@@ -1,31 +1,35 @@
-"""Create a catalog item with class-specific subtype (FR-2.1 / FR-2.2)."""
+"""Create a stockable inventory item from a reference product (supplier offer)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
+from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.catalog_query import (
     CatalogWriter,
     CreateInventoryItemRequest,
     InventoryItemDetail,
-    MedicalProductAttributes,
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.reference import require_currency
 
 
 @dataclass(frozen=True, slots=True)
 class CreateInventoryItemCommand:
-    """class CreateInventoryItemCommand."""
+    """Create item linked to an existing reference product."""
 
-    code: str
-    name: str
-    item_class: str
-    base_uom: str
-    medical: MedicalProductAttributes | None = None
+    reference_product_id: UUID
+    code: str | None = None
+    name: str | None = None
+    supplier_sku: str | None = None
+    supplier_id: UUID | None = None
+    unit_price: Decimal | None = None
+    currency: str | None = None
 
 
 class CreateInventoryItemHandler:
@@ -50,15 +54,18 @@ class CreateInventoryItemHandler:
     ) -> InventoryItemDetail:
         """function handle."""
         self._authorizer.assert_any_site_ledger_write(context)
+        currency = require_currency(command.currency) if command.currency else None
         try:
             result = self._writer.create_item(
                 tenant_id=context.tenant_id,
                 request=CreateInventoryItemRequest(
+                    reference_product_id=command.reference_product_id,
                     code=command.code,
                     name=command.name,
-                    item_class=command.item_class,
-                    base_uom=command.base_uom,
-                    medical=command.medical,
+                    supplier_sku=command.supplier_sku,
+                    supplier_id=command.supplier_id,
+                    unit_price=command.unit_price,
+                    currency=currency,
                 ),
             )
             self._uow.commit()

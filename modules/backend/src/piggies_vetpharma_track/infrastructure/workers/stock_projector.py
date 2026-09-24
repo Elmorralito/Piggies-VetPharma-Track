@@ -37,6 +37,8 @@ STOCK_PROJECTOR_NAME = "stock_on_hand"
 
 @dataclass(frozen=True, slots=True)
 class ProjectorRunOutcome:
+    """class ProjectorRunOutcome."""
+
     tenant_id: UUID
     processed: int
     lag_seconds: float

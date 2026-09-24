@@ -21,6 +21,7 @@ from piggies_vetpharma_track.application.ports.stock_transfer import (
     TransferLifecycleTimes,
     TransferQuantity,
     TransferRoute,
+    UpdateStockTransferRequest,
 )
 from piggies_vetpharma_track.domain.ledger import (
     MOVEMENT_TYPE_TRANSFER_IN,
@@ -43,6 +44,7 @@ from piggies_vetpharma_track.domain.transfers import (
     TransferStateConflictError,
     assert_can_cancel,
     assert_can_complete,
+    assert_can_update,
     assert_distinct_bins,
     assert_paired_transfer_legs,
 )
@@ -91,6 +93,7 @@ class SqlAlchemyStockTransferWriter:
         tenant_id: UUID,
         transfer_id: UUID,
     ) -> StockTransferSnapshot:
+        """function get."""
         row = self._session.execute(
             select(StockTransfer).where(
                 StockTransfer.tenant_id == tenant_id,
@@ -108,6 +111,7 @@ class SqlAlchemyStockTransferWriter:
         page: PageRequest,
         status: str | None = None,
     ) -> PageResult[StockTransferSnapshot]:
+        """function list."""
         limit = page.clamped_limit()
         statement = select(StockTransfer).where(StockTransfer.tenant_id == tenant_id)
         if status is not None:
@@ -152,6 +156,7 @@ class SqlAlchemyStockTransferWriter:
         tenant_id: UUID,
         request: InitiateStockTransferRequest,
     ) -> StockTransferSnapshot:
+        """function initiate."""
         route = request.route
         assert_distinct_bins(
             source_bin_id=route.source_bin_id,
@@ -261,12 +266,44 @@ class SqlAlchemyStockTransferWriter:
         )
         return _snapshot(row)
 
+    def update(
+        self,
+        *,
+        tenant_id: UUID,
+        request: UpdateStockTransferRequest,
+    ) -> StockTransferSnapshot:
+        """function update."""
+        transfer = self._session.execute(
+            select(StockTransfer)
+            .where(
+                StockTransfer.tenant_id == tenant_id,
+                StockTransfer.id == request.transfer_id,
+            )
+            .with_for_update()
+        ).scalar_one_or_none()
+        if transfer is None:
+            raise TransferNotFoundError(details={"transfer_id": str(request.transfer_id)})
+        assert_can_update(current_status=transfer.status)
+
+        if request.destination_bin_id is not None:
+            assert_distinct_bins(
+                source_bin_id=transfer.source_bin_id,
+                destination_bin_id=request.destination_bin_id,
+            )
+            transfer.destination_bin_id = request.destination_bin_id
+        if request.initiated_at is not None:
+            transfer.initiated_at = request.initiated_at
+
+        self._session.flush()
+        return _snapshot(transfer)
+
     def complete(
         self,
         *,
         tenant_id: UUID,
         request: CompleteStockTransferRequest,
     ) -> StockTransferSnapshot:
+        """function complete."""
         transfer = self._session.execute(
             select(StockTransfer)
             .where(
@@ -422,6 +459,7 @@ class SqlAlchemyStockTransferWriter:
         tenant_id: UUID,
         request: CancelStockTransferRequest,
     ) -> StockTransferSnapshot:
+        """function cancel."""
         transfer = self._session.execute(
             select(StockTransfer)
             .where(

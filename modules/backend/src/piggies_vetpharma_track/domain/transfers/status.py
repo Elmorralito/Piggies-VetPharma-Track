@@ -35,6 +35,16 @@ def assert_can_cancel(*, current_status: str) -> None:
     )
 
 
+def assert_can_update(*, current_status: str) -> None:
+    """Allow header edits only while the transfer is still initiated."""
+    if current_status == STATUS_INITIATED:
+        return
+    raise TransferStateConflictError(
+        message="Only initiated transfers can be updated",
+        details={"current_status": current_status},
+    )
+
+
 def next_status_on_complete(*, current_status: str) -> str:
     """Return completed, or raise when the transition is illegal."""
     assert_can_complete(current_status=current_status)

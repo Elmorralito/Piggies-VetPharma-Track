@@ -480,7 +480,7 @@ def test_reclassification_is_deactivate_and_create(db_engine: Engine) -> None:
         tenant_id=tenant_id,
         code="CORN-V2",
         name="Corn bags (supply)",
-        base_uom="bag",
+        base_uom="ea",
     )
     with db_engine.begin() as conn:
         old_active = conn.execute(

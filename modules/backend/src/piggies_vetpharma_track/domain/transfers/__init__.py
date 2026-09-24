@@ -20,6 +20,7 @@ from piggies_vetpharma_track.domain.transfers.status import (
     TRANSFER_STATUSES,
     assert_can_cancel,
     assert_can_complete,
+    assert_can_update,
     next_status_on_cancel,
     next_status_on_complete,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "UnpairedTransferLegsError",
     "assert_can_cancel",
     "assert_can_complete",
+    "assert_can_update",
     "assert_distinct_bins",
     "assert_paired_transfer_legs",
     "next_status_on_cancel",

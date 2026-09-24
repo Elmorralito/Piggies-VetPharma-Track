@@ -10,6 +10,8 @@ from piggies_vetpharma_track.domain.platform.errors import (
     IdempotencyKeyMissingError,
     InvalidCursorError,
     PlatformDomainError,
+    TenantModuleDisabledError,
+    UnknownReferenceCodeError,
 )
 from piggies_vetpharma_track.domain.platform.scan_headroom import (
     ScanHeadroom,
@@ -23,6 +25,8 @@ __all__ = [
     "InvalidCursorError",
     "PlatformDomainError",
     "ScanHeadroom",
+    "TenantModuleDisabledError",
+    "UnknownReferenceCodeError",
     "decode_cursor",
     "encode_cursor",
     "evaluate_scan_headroom",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -15,10 +15,13 @@ from piggies_vetpharma_track.application.ports.pagination import DEFAULT_PAGE_LI
 from piggies_vetpharma_track.application.ports.stock_query import (
     BinContentLine,
     BinContentResult,
+    ConsumptionQuery,
+    ConsumptionResult,
     StockOnHandQuery,
     StockOnHandResult,
 )
 from piggies_vetpharma_track.domain.ledger import derive_stock_on_hand
+from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION
 from piggies_vetpharma_track.domain.platform.cursor import (
     CursorDecodeError,
     decode_cursor,
@@ -40,6 +43,7 @@ class SqlAlchemyStockQuery:
         tenant_id: UUID,
         query: StockOnHandQuery,
     ) -> StockOnHandResult:
+        """function stock_on_hand."""
         started = time.perf_counter()
         stmt = select(
             func.coalesce(func.sum(InputTransaction.quantity), 0),
@@ -70,6 +74,7 @@ class SqlAlchemyStockQuery:
         limit: int | None = None,
         cursor: str | None = None,
     ) -> BinContentResult:
+        """function bin_contents."""
         started = time.perf_counter()
         stmt = (
             select(
@@ -120,6 +125,38 @@ class SqlAlchemyStockQuery:
             next_cursor=next_cursor,
         )
 
+    def consumption(
+        self,
+        *,
+        tenant_id: UUID,
+        query: ConsumptionQuery,
+    ) -> ConsumptionResult:
+        """function consumption."""
+        started = time.perf_counter()
+        days = max(1, min(query.days, 365))
+        window_start = datetime.now(tz=UTC) - timedelta(days=days)
+        stmt = select(
+            func.coalesce(func.sum(func.abs(InputTransaction.quantity)), 0),
+            func.max(InputTransaction.quantity_uom),
+        ).where(
+            InputTransaction.tenant_id == tenant_id,
+            InputTransaction.item_id == query.item_id,
+            InputTransaction.bin_id == query.bin_id,
+            InputTransaction.movement_type == MOVEMENT_TYPE_CONSUMPTION,
+            InputTransaction.occurred_at >= window_start,
+        )
+        total, uom = self._session.execute(stmt).one()
+        quantity = Decimal(str(total))
+        average = (quantity / Decimal(days)).quantize(Decimal("0.0001"))
+        duration_ms = (time.perf_counter() - started) * 1000.0
+        return ConsumptionResult(
+            quantity=quantity,
+            quantity_uom=uom,
+            days=days,
+            average_daily_demand=average,
+            duration_ms=duration_ms,
+        )
+
 
 class InMemoryQueryLatencyRecorder:
     """Collect timing samples and expose p95 for FR-4.4 instrumentation."""
@@ -128,9 +165,11 @@ class InMemoryQueryLatencyRecorder:
         self.samples: list[tuple[str, float]] = []
 
     def record(self, *, query_name: str, duration_ms: float) -> None:
+        """function record."""
         self.samples.append((query_name, duration_ms))
 
     def p95_ms(self, *, query_name: str | None = None) -> float | None:
+        """function p95_ms."""
         values = [duration for name, duration in self.samples if query_name is None or name == query_name]
         if not values:
             return None

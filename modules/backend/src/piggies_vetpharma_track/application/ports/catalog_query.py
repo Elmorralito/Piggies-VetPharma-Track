@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -21,6 +22,13 @@ class InventoryItemSummary:
     item_class: str
     base_uom: str
     is_active: bool
+    presentation: str | None = None
+    stage_applicability: str | None = None
+    supplier_sku: str | None = None
+    supplier_id: UUID | None = None
+    unit_price: Decimal | None = None
+    currency: str | None = None
+    reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +39,7 @@ class MedicalProductAttributes:
     withdrawal_days: int
     storage_condition: str
     controlled_schedule: str | None = None
+    active_ingredient: str | None = None
 
 
 # pylint: disable-next=too-many-instance-attributes
@@ -46,17 +55,26 @@ class InventoryItemDetail:
     is_active: bool
     medical: MedicalProductAttributes | None = None
     is_feed_ingredient: bool = False
+    presentation: str | None = None
+    stage_applicability: str | None = None
+    supplier_sku: str | None = None
+    supplier_id: UUID | None = None
+    unit_price: Decimal | None = None
+    currency: str | None = None
+    reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class CreateInventoryItemRequest:
-    """Create a catalog item and class-specific subtype row when required."""
+    """Create a stockable item linked to a reference product (supplier offer)."""
 
-    code: str
-    name: str
-    item_class: str
-    base_uom: str
-    medical: MedicalProductAttributes | None = None
+    reference_product_id: UUID
+    code: str | None = None
+    name: str | None = None
+    supplier_sku: str | None = None
+    supplier_id: UUID | None = None
+    unit_price: Decimal | None = None
+    currency: str | None = None
 
 
 class CatalogQuery(Protocol):

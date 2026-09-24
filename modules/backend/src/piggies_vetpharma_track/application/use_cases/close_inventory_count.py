@@ -49,6 +49,7 @@ class CloseInventoryCountHandler:
         context: AuthContext,
         command: CloseInventoryCountCommand,
     ) -> InventoryCountSnapshot:
+        """function handle."""
         current = self._writer.get(
             tenant_id=context.tenant_id,
             count_id=command.count_id,

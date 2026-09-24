@@ -33,6 +33,7 @@ class SecretRedactingFilter(logging.Filter):
     """Logging filter that redacts secrets from record messages."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """function filter."""
         if isinstance(record.msg, str):
             record.msg = redact_secrets(record.msg)
         if record.args:
@@ -50,6 +51,7 @@ class CorrelationContextFilter(logging.Filter):
     """Attach correlation / idempotency ids onto every log record (NFR-7.1)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """function filter."""
         if not hasattr(record, "correlation_id"):
             record.correlation_id = get_correlation_id()
         if not hasattr(record, "idempotency_key"):

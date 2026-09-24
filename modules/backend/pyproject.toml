@@ -32,3 +32,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/piggies_vetpharma_track"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/piggies_vetpharma_track/reference/geo.json" = "piggies_vetpharma_track/reference/geo.json"
+"src/piggies_vetpharma_track/reference/languages.json" = "piggies_vetpharma_track/reference/languages.json"

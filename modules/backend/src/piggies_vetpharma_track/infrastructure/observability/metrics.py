@@ -39,6 +39,7 @@ class InMemoryPlatformMetrics:
         seconds: float,
         labels: dict[str, str] | None = None,
     ) -> None:
+        """function observe_duration."""
         key = self._key(name, labels)
         with self._lock:
             samples = self._durations[key]
@@ -53,6 +54,7 @@ class InMemoryPlatformMetrics:
         amount: float = 1.0,
         labels: dict[str, str] | None = None,
     ) -> None:
+        """function increment."""
         key = self._key(name, labels)
         with self._lock:
             self._counters[key] += amount
@@ -64,11 +66,13 @@ class InMemoryPlatformMetrics:
         value: float,
         labels: dict[str, str] | None = None,
     ) -> None:
+        """function set_gauge."""
         key = self._key(name, labels)
         with self._lock:
             self._gauges[key] = value
 
     def p95_seconds(self, *, name: str, labels: dict[str, str] | None = None) -> float | None:
+        """function p95_seconds."""
         key = self._key(name, labels)
         with self._lock:
             values = list(self._durations.get(key, ()))
@@ -79,6 +83,7 @@ class InMemoryPlatformMetrics:
         return ordered[index]
 
     def snapshot(self) -> dict[str, object]:
+        """function snapshot."""
         with self._lock:
             durations = {
                 key: {
@@ -105,6 +110,7 @@ class QueryLatencyMetricsAdapter:
         self._metrics = metrics
 
     def record(self, *, query_name: str, duration_ms: float) -> None:
+        """function record."""
         self._metrics.observe_duration(
             name="query_duration_seconds",
             seconds=duration_ms / 1000.0,
@@ -112,6 +118,7 @@ class QueryLatencyMetricsAdapter:
         )
 
     def p95_ms(self, *, query_name: str | None = None) -> float | None:
+        """function p95_ms."""
         if query_name is None:
             return None
         if not isinstance(self._metrics, InMemoryPlatformMetrics):

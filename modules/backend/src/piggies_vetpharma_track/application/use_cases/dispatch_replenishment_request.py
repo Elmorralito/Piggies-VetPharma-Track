@@ -54,6 +54,7 @@ class DispatchReplenishmentRequestHandler:
         context: AuthContext,
         command: DispatchReplenishmentRequestCommand,
     ) -> ReplenishmentRequestSnapshot:
+        """function handle."""
         try:
             current = self._writer.get(
                 tenant_id=context.tenant_id,

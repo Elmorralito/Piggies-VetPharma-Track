@@ -15,7 +15,7 @@ class CorrectLedgerEntryRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     original_transaction_id: UUID
-    occurred_at: datetime
+    occurred_at: datetime | None = None
 
 
 class CorrectLedgerEntryResponse(BaseModel):

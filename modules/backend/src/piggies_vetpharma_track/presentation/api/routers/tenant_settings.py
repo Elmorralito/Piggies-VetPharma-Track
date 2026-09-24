@@ -1,0 +1,133 @@
+"""Tenant settings HTTP routes."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, model_validator
+
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettings
+from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import (
+    GetTenantSettingsCommand,
+    GetTenantSettingsHandler,
+    UpdateTenantSettingsCommand,
+    UpdateTenantSettingsHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.deps import (
+    get_auth_context,
+    get_idempotency_gate,
+    get_tenant_settings_handler,
+    get_update_tenant_settings_handler,
+)
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
+
+router = APIRouter(prefix="/v1/tenant/settings", tags=["tenant-settings"])
+
+
+class TenantSettingsResponse(BaseModel):
+    """Tenant feature toggles and count policy."""
+
+    pen_bin_hierarchy_enabled: bool
+    compliance_module_enabled: bool
+    replenishment_module_enabled: bool
+    transfers_module_enabled: bool
+    ledger_module_enabled: bool
+    feed_mill_module_enabled: bool
+    count_variance_tolerance: Decimal
+    count_approver_threshold: Decimal | None
+    count_stale_days: int
+
+
+class UpdateTenantSettingsRequest(BaseModel):
+    """Partial update of tenant settings (omit fields to leave unchanged)."""
+
+    pen_bin_hierarchy_enabled: bool | None = None
+    compliance_module_enabled: bool | None = None
+    replenishment_module_enabled: bool | None = None
+    transfers_module_enabled: bool | None = None
+    ledger_module_enabled: bool | None = None
+    feed_mill_module_enabled: bool | None = None
+    count_variance_tolerance: Decimal | None = Field(default=None, ge=0)
+    count_approver_threshold: Decimal | None = Field(default=None, ge=0)
+    clear_count_approver_threshold: bool = False
+    count_stale_days: int | None = Field(default=None, ge=1, le=365)
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
+        """Require at least one mutable settings field."""
+        provided = (
+            self.pen_bin_hierarchy_enabled,
+            self.compliance_module_enabled,
+            self.replenishment_module_enabled,
+            self.transfers_module_enabled,
+            self.ledger_module_enabled,
+            self.feed_mill_module_enabled,
+            self.count_variance_tolerance,
+            self.count_approver_threshold,
+            self.count_stale_days,
+        )
+        if all(value is None for value in provided) and not self.clear_count_approver_threshold:
+            msg = "Provide at least one settings field to update"
+            raise ValueError(msg)
+        return self
+
+
+def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
+    return TenantSettingsResponse(
+        pen_bin_hierarchy_enabled=settings.pen_bin_hierarchy_enabled,
+        compliance_module_enabled=settings.compliance_module_enabled,
+        replenishment_module_enabled=settings.replenishment_module_enabled,
+        transfers_module_enabled=settings.transfers_module_enabled,
+        ledger_module_enabled=settings.ledger_module_enabled,
+        feed_mill_module_enabled=settings.feed_mill_module_enabled,
+        count_variance_tolerance=settings.count_variance_tolerance,
+        count_approver_threshold=settings.count_approver_threshold,
+        count_stale_days=settings.count_stale_days,
+    )
+
+
+@router.get("", response_model=TenantSettingsResponse, status_code=status.HTTP_200_OK)
+def get_tenant_settings(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[GetTenantSettingsHandler, Depends(get_tenant_settings_handler)],
+) -> TenantSettingsResponse:
+    """Return feature toggles for the caller's tenant."""
+    settings = handler.handle(context, GetTenantSettingsCommand())
+    return _to_response(settings)
+
+
+@router.patch("", response_model=TenantSettingsResponse, status_code=status.HTTP_200_OK)
+def update_tenant_settings(
+    body: UpdateTenantSettingsRequest,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateTenantSettingsHandler, Depends(get_update_tenant_settings_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> TenantSettingsResponse | JSONResponse:
+    """Update feature toggles (tenant_admin only). Soft flags only — no data deletion."""
+
+    def execute() -> tuple[int, TenantSettingsResponse]:
+        settings = handler.handle(
+            context,
+            UpdateTenantSettingsCommand(
+                pen_bin_hierarchy_enabled=body.pen_bin_hierarchy_enabled,
+                compliance_module_enabled=body.compliance_module_enabled,
+                replenishment_module_enabled=body.replenishment_module_enabled,
+                transfers_module_enabled=body.transfers_module_enabled,
+                ledger_module_enabled=body.ledger_module_enabled,
+                feed_mill_module_enabled=body.feed_mill_module_enabled,
+                count_variance_tolerance=body.count_variance_tolerance,
+                count_approver_threshold=body.count_approver_threshold,
+                clear_count_approver_threshold=body.clear_count_approver_threshold,
+                count_stale_days=body.count_stale_days,
+            ),
+        )
+        return status.HTTP_200_OK, _to_response(settings)
+
+    return gate.run(
+        payload=body.model_dump(mode="json", exclude_none=True),
+        execute=execute,
+    )

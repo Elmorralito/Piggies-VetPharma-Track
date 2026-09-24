@@ -1,0 +1,56 @@
+"""Static reference catalogs (combined geo dictionary + languages).
+
+Loaded from JSON shipped with the package — not stored in the database.
+"""
+
+from piggies_vetpharma_track.reference.catalog import (
+    ENABLED_LANGUAGE_CODES,
+    countries,
+    countries_by_code,
+    country_codes,
+    country_entry,
+    currencies,
+    currencies_by_code,
+    currency_codes,
+    currency_for_country,
+    enabled_languages,
+    geo,
+    is_known_country,
+    is_known_currency,
+    is_known_language,
+    is_known_timezone,
+    languages,
+    require_country,
+    require_currency,
+    require_timezone,
+    timezone_ids,
+    timezones,
+    timezones_by_id,
+    timezones_for_country,
+)
+
+__all__ = [
+    "ENABLED_LANGUAGE_CODES",
+    "countries",
+    "countries_by_code",
+    "country_codes",
+    "country_entry",
+    "currencies",
+    "currencies_by_code",
+    "currency_codes",
+    "currency_for_country",
+    "enabled_languages",
+    "geo",
+    "is_known_country",
+    "is_known_currency",
+    "is_known_language",
+    "is_known_timezone",
+    "languages",
+    "require_country",
+    "require_currency",
+    "require_timezone",
+    "timezones",
+    "timezones_by_id",
+    "timezones_for_country",
+    "timezone_ids",
+]

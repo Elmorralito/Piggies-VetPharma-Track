@@ -5,27 +5,49 @@ import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { InventoryItem } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
 
+type ConsumeLine = {
+  key: string;
+  item_id: string;
+  quantity: string;
+  quantity_uom: string;
+  vfd_id: string;
+};
+
+function newLine(): ConsumeLine {
+  return {
+    key: crypto.randomUUID(),
+    item_id: "",
+    quantity: "",
+    quantity_uom: "",
+    vfd_id: "",
+  };
+}
+
 export default function ConsumePage() {
+  const t = useMessages();
+  const c = t.common;
+  const m = t.consume;
   const { selectedBinId } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [units, setUnits] = useState<
+    { code: string; name: string; type_id: string; type_code: string }[]
+  >([]);
   const [vfds, setVfds] = useState<VfdOption[]>([]);
-  const [selectedItemId, setSelectedItemId] = useState("");
+  const [lines, setLines] = useState<ConsumeLine[]>([newLine()]);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<{ title: string; guidance: string; vfd?: boolean } | null>(
     null,
   );
   const [result, setResult] = useState<string | null>(null);
-
-  const selectedItem = items.find((i) => i.id === selectedItemId);
-  const needsVfd = Boolean(
-    selectedItem?.requires_vfd ?? selectedItem?.medical?.requires_vfd,
-  );
 
   useEffect(() => {
     void (async () => {
@@ -43,34 +65,63 @@ export default function ConsumePage() {
         } catch {
           setVfds([]);
         }
+        try {
+          const uomData = await apiFetch<{
+            items: { code: string; name: string; type_id: string; type_code: string }[];
+          }>("uom/units");
+          setUnits(uomData.items ?? []);
+        } catch {
+          setUnits([]);
+        }
       } catch (err) {
         setError({ ...formatApiError(err) });
       }
     })();
   }, []);
 
-  useEffect(() => {
-    if (!selectedItemId) return;
-    void (async () => {
-      try {
-        const detail = await apiFetch<InventoryItem>(`items/${selectedItemId}`);
-        setItems((prev) =>
-          prev.map((item) =>
-            item.id === selectedItemId
-              ? {
-                  ...item,
-                  ...detail,
-                  requires_vfd:
-                    detail.requires_vfd ?? detail.medical?.requires_vfd ?? false,
-                }
-              : item,
-          ),
-        );
-      } catch {
-        // Server still enforces VFD on consume.
-      }
-    })();
-  }, [selectedItemId]);
+  function itemFor(itemId: string) {
+    return items.find((i) => i.id === itemId);
+  }
+
+  function needsVfd(itemId: string) {
+    const item = itemFor(itemId);
+    return Boolean(item?.requires_vfd ?? item?.medical?.requires_vfd);
+  }
+
+  function updateLine(key: string, patch: Partial<ConsumeLine>) {
+    setLines((prev) =>
+      prev.map((line) => {
+        if (line.key !== key) return line;
+        const next = { ...line, ...patch };
+        if (patch.item_id !== undefined) {
+          const item = itemFor(patch.item_id);
+          next.quantity_uom = item?.base_uom ?? "";
+          next.vfd_id = "";
+          void (async () => {
+            if (!patch.item_id) return;
+            try {
+              const detail = await apiFetch<InventoryItem>(`items/${patch.item_id}`);
+              setItems((curr) =>
+                curr.map((row) =>
+                  row.id === patch.item_id
+                    ? {
+                        ...row,
+                        ...detail,
+                        requires_vfd:
+                          detail.requires_vfd ?? detail.medical?.requires_vfd ?? false,
+                      }
+                    : row,
+                ),
+              );
+            } catch {
+              // Server still enforces VFD on consume.
+            }
+          })();
+        }
+        return next;
+      }),
+    );
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,41 +129,69 @@ export default function ConsumePage() {
     setResult(null);
     if (!selectedBinId) {
       setError({
-        title: "Bin required",
-        guidance: "Select a bin in the location spine before consuming.",
-      });
-      return;
-    }
-    const form = new FormData(event.currentTarget);
-    const vfdId = String(form.get("vfd_id") || "");
-    if (needsVfd && !vfdId) {
-      setError({
-        title: "VFD required",
-        guidance: "Medical products that require a VFD need an explicit VFD id. VFDs are never auto-picked.",
-        vfd: true,
+        title: c.binRequiredTitle,
+        guidance: m.binRequiredGuidance,
       });
       return;
     }
 
+    const payloadLines = lines.filter((line) => line.item_id && line.quantity);
+    if (payloadLines.length === 0) {
+      setError({
+        title: m.linesRequiredTitle,
+        guidance: m.linesRequiredGuidance,
+      });
+      return;
+    }
+
+    for (const line of payloadLines) {
+      if (needsVfd(line.item_id) && !line.vfd_id) {
+        setError({
+          title: m.vfdRequiredTitle,
+          guidance: m.vfdRequiredGuidance,
+          vfd: true,
+        });
+        return;
+      }
+    }
+
+    const summary = payloadLines
+      .map((line) => {
+        const code = itemFor(line.item_id)?.code ?? "item";
+        return `${line.quantity} ${line.quantity_uom} ${code}`;
+      })
+      .join(", ");
     const confirmed = window.confirm(
-      `Consume ${form.get("quantity")} ${form.get("quantity_uom")} of ${selectedItem?.code ?? "item"} from the selected bin${vfdId ? ` under VFD ${vfdId}` : ""}?`,
+      m.confirmBulkConsume.replace("{summary}", summary).replace("{count}", String(payloadLines.length)),
     );
     if (!confirmed) return;
 
+    const form = new FormData(event.currentTarget);
+    const occurredAt = optionalIsoDateTime(form.get("occurred_at"));
     try {
-      const response = await apiFetch<{ legs: unknown[] }>("stock/consume", {
+      const response = await apiFetch<{
+        legs: unknown[];
+        line_results?: unknown[];
+      }>("stock/consume", {
         method: "POST",
         idempotencyKey,
         body: {
-          item_id: selectedItemId,
           bin_id: selectedBinId,
-          quantity: String(form.get("quantity")),
-          quantity_uom: String(form.get("quantity_uom")),
-          occurred_at: new Date().toISOString(),
-          vfd_id: vfdId || null,
+          ...(occurredAt ? { occurred_at: occurredAt } : {}),
+          lines: payloadLines.map((line) => ({
+            item_id: line.item_id,
+            quantity: line.quantity,
+            quantity_uom: line.quantity_uom,
+            vfd_id: line.vfd_id || null,
+          })),
         },
       });
-      setResult(`Consumed. Legs written: ${response.legs?.length ?? 0}`);
+      setResult(
+        m.consumedBulkSuccess
+          .replace("{lines}", String(response.line_results?.length ?? payloadLines.length))
+          .replace("{count}", String(response.legs?.length ?? 0)),
+      );
+      setLines([newLine()]);
       setIdempotencyKey(newIdempotencyKey());
     } catch (err) {
       const formatted = formatApiError(err);
@@ -131,21 +210,20 @@ export default function ConsumePage() {
   }
 
   return (
-    <div className="space-y-6 max-w-xl">
+    <div className="space-y-6 max-w-3xl">
       <header>
-        <h2 className="text-3xl font-semibold">Consume by FEFO</h2>
-        <p className="text-ink-muted mt-1">
-          Allocation uses earliest expiry, then oldest receipt. Controlled medical products need an
-          explicit VFD.
-        </p>
+        <h2 className="text-3xl font-bold tracking-tight">{m.title}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{m.subtitle}</p>
       </header>
 
       {!selectedBinId ? (
-        <p className="border border-warn bg-warn-soft px-4 py-3 text-sm">
-          Select a bin in the location spine first.
+        <p className="vp-callout-warn px-4 py-3 text-sm">
+          {c.selectBinSpine}
         </p>
       ) : (
-        <p className="text-xs code text-ink-muted">Bin {selectedBinId}</p>
+        <p className="text-xs code text-ink-muted">
+          {m.binPrefix} {selectedBinId}
+        </p>
       )}
 
       {error ? (
@@ -155,62 +233,150 @@ export default function ConsumePage() {
           complianceHref={error.vfd}
         />
       ) : null}
-      {result ? <p className="text-teal-deep text-sm">{result}</p> : null}
+      {result ? <p className="vp-success text-sm font-medium">{result}</p> : null}
 
-      <form onSubmit={onSubmit} className="space-y-3 border border-line bg-surface p-4">
-        <label className="block space-y-1">
-          <span className="text-sm text-ink-muted">Item</span>
-          <select
-            required
-            value={selectedItemId}
-            onChange={(e) => setSelectedItemId(e.target.value)}
-            className="w-full border border-line px-2 py-2"
+      <form onSubmit={onSubmit} className="space-y-4 vp-panel">
+        <FormField label="Occurred at (optional)" description="Leave blank to use server time (UTC now).">
+          <input name="occurred_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
+        </FormField>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-medium">{m.linesHeading}</h3>
+          <button
+            type="button"
+            className="border border-line px-3 py-1 text-sm"
+            onClick={() => setLines((prev) => [...prev, newLine()])}
           >
-            <option value="">Select item</option>
-            {items.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.code} — {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block space-y-1">
-          <span className="text-sm text-ink-muted">Quantity</span>
-          <input name="quantity" required type="number" step="any" min="0.000001" className="w-full border border-line px-2 py-2" />
-        </label>
-        <label className="block space-y-1">
-          <span className="text-sm text-ink-muted">UoM</span>
-          <input
-            name="quantity_uom"
-            required
-            defaultValue={selectedItem?.base_uom ?? ""}
-            className="w-full border border-line px-2 py-2"
-          />
-        </label>
-        {needsVfd ? (
-          <label className="block space-y-1">
-            <span className="text-sm text-ink-muted">VFD (required)</span>
-            <select name="vfd_id" required className="w-full border border-line px-2 py-2 code text-xs">
-              <option value="">Select VFD</option>
-              {vfds.map((vfd) => (
-                <option key={vfd.id} value={vfd.id}>
-                  {vfd.authorization_code} v{vfd.version}
-                </option>
-              ))}
-            </select>
-            {vfds.length === 0 ? (
-              <p className="text-xs text-block">
-                No VFDs available. <Link href="/compliance" className="underline">Issue one</Link>.
-              </p>
-            ) : null}
-          </label>
-        ) : null}
+            {m.addLine}
+          </button>
+        </div>
+
+        {lines.map((line, index) => {
+          const vfdNeeded = needsVfd(line.item_id);
+          return (
+            <div
+              key={line.key}
+              className="space-y-3 rounded border border-line/90 bg-surface-raised/60 p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-ink-muted">
+                  {m.lineLabel.replace("{n}", String(index + 1))}
+                </p>
+                {lines.length > 1 ? (
+                  <button
+                    type="button"
+                    className="text-sm text-block underline"
+                    onClick={() =>
+                      setLines((prev) => prev.filter((row) => row.key !== line.key))
+                    }
+                  >
+                    {m.removeLine}
+                  </button>
+                ) : null}
+              </div>
+              <FormField label={c.item} description={c.itemHelp}>
+                <select
+                  required
+                  value={line.item_id}
+                  onChange={(e) => updateLine(line.key, { item_id: e.target.value })}
+                  className="w-full border border-line px-2.5 py-2"
+                >
+                  <option value="">{m.selectItem}</option>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.code} — {item.name}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <FormField label={c.quantity} description={c.quantityHelp}>
+                  <input
+                    required
+                    type="number"
+                    step="any"
+                    min="0.000001"
+                    value={line.quantity}
+                    onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
+                    className="w-full border border-line px-2.5 py-2"
+                  />
+                </FormField>
+                <FormField label={c.uom} description={c.uomHelp}>
+                  {(() => {
+                    const item = itemFor(line.item_id);
+                    const baseUnit = units.find((u) => u.code === item?.base_uom);
+                    const filtered = baseUnit
+                      ? units.filter((u) => u.type_id === baseUnit.type_id)
+                      : units;
+                    if (filtered.length === 0) {
+                      return (
+                        <input
+                          required
+                          value={line.quantity_uom}
+                          onChange={(e) =>
+                            updateLine(line.key, { quantity_uom: e.target.value })
+                          }
+                          className="w-full border border-line px-2.5 py-2"
+                        />
+                      );
+                    }
+                    return (
+                      <select
+                        required
+                        value={line.quantity_uom}
+                        onChange={(e) =>
+                          updateLine(line.key, { quantity_uom: e.target.value })
+                        }
+                        className="w-full border border-line px-2.5 py-2"
+                      >
+                        <option value="">{c.select}</option>
+                        {filtered.map((unit) => (
+                          <option key={unit.code} value={unit.code}>
+                            {unit.code} — {unit.name}
+                          </option>
+                        ))}
+                      </select>
+                    );
+                  })()}
+                </FormField>
+              </div>
+              {vfdNeeded ? (
+                <div className="space-y-1">
+                  <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>
+                    <select
+                      required
+                      value={line.vfd_id}
+                      onChange={(e) => updateLine(line.key, { vfd_id: e.target.value })}
+                      className="w-full border border-line px-2.5 py-2 code text-xs"
+                    >
+                      <option value="">{m.selectVfd}</option>
+                      {vfds.map((vfd) => (
+                        <option key={vfd.id} value={vfd.id}>
+                          {vfd.authorization_code} v{vfd.version}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  {vfds.length === 0 ? (
+                    <p className="text-xs text-block">
+                      {m.noVfdsPrefix}{" "}
+                      <Link href="/compliance" className="underline">
+                        {m.issueOne}
+                      </Link>
+                      .
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+
         <button
           type="submit"
           className="bg-teal text-surface-raised px-4 py-2 disabled:opacity-50"
           disabled={!selectedBinId}
         >
-          Consume
+          {m.consumeButton}
         </button>
       </form>
     </div>

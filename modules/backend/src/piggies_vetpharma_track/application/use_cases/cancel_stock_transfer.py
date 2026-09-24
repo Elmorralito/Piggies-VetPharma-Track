@@ -49,6 +49,7 @@ class CancelStockTransferHandler:
         context: AuthContext,
         command: CancelStockTransferCommand,
     ) -> StockTransferSnapshot:
+        """function handle."""
         current = self._writer.get(
             tenant_id=context.tenant_id,
             transfer_id=command.transfer_id,

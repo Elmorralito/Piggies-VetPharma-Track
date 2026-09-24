@@ -19,6 +19,8 @@ from piggies_vetpharma_track.application.ports.location_tree import (
     SiteNode,
 )
 from piggies_vetpharma_track.domain.location.errors import (
+    DEFAULT_BIN_CODE,
+    DEFAULT_PEN_CODE,
     DuplicateLocationCodeError,
     LocationNotFoundError,
 )
@@ -31,6 +33,7 @@ def _site_node(row: Site, *, barns: tuple[BarnNode, ...] = ()) -> SiteNode:
         code=row.code,
         name=row.name,
         timezone=row.timezone,
+        country_code=row.country_code,
         is_active=row.is_active,
         barns=barns,
     )
@@ -165,6 +168,7 @@ class SqlAlchemyLocationWriter:
         code: str,
         name: str,
         timezone: str = "UTC",
+        country_code: str | None = None,
     ) -> SiteNode:
         """function create_site."""
         row = Site(
@@ -173,6 +177,7 @@ class SqlAlchemyLocationWriter:
             code=code,
             name=name,
             timezone=timezone,
+            country_code=country_code,
             is_active=True,
         )
         self._session.add(row)
@@ -261,33 +266,160 @@ class SqlAlchemyLocationWriter:
             _map_integrity(exc, details={"pen_id": str(pen_id), "code": code})
         return _bin_node(row)
 
+    def ensure_barn_default_storage(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
+        """Ensure the barn has an active ``_DEFAULT`` pen + bin for stock ops."""
+        row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
+        self._restore_default_storage(tenant_id=tenant_id, barn_id=row.id)
+        self._session.flush()
+        return _barn_node(row)
+
     def deactivate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
-        """function deactivate_site."""
+        """Soft-deactivate a site and cascade to descendant barns/pens/bins."""
         row = self._require_site(tenant_id=tenant_id, site_id=site_id)
         row.is_active = False
+        barns = list(
+            self._session.execute(select(Barn).where(Barn.tenant_id == tenant_id, Barn.site_id == site_id)).scalars()
+        )
+        for barn in barns:
+            self._deactivate_barn_tree(tenant_id=tenant_id, barn=barn)
         self._session.flush()
         return _site_node(row)
 
     def deactivate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
-        """function deactivate_barn."""
+        """Soft-deactivate a barn and cascade to pens/bins."""
         row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
-        row.is_active = False
+        self._deactivate_barn_tree(tenant_id=tenant_id, barn=row)
         self._session.flush()
         return _barn_node(row)
 
     def deactivate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
-        """function deactivate_pen."""
+        """Soft-deactivate a pen and cascade to bins."""
         row = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
-        row.is_active = False
+        self._deactivate_pen_tree(tenant_id=tenant_id, pen=row)
         self._session.flush()
         return _pen_node(row)
 
     def deactivate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
-        """function deactivate_bin."""
+        """Soft-deactivate a bin."""
         row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
         row.is_active = False
         self._session.flush()
         return _bin_node(row)
+
+    def activate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
+        """Soft-reactivate a site only (barns stay as-is)."""
+        row = self._require_site(tenant_id=tenant_id, site_id=site_id)
+        row.is_active = True
+        self._session.flush()
+        return _site_node(row)
+
+    def activate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
+        """Soft-reactivate a barn and restore auto-managed default storage if present.
+
+        Deactivate cascades pens/bins. In simple hierarchy mode those defaults are
+        hidden from the UI, so barn activate must restore ``_DEFAULT`` pen/bin or
+        the barn cannot be selected in the workbench top bar.
+        """
+        row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
+        row.is_active = True
+        self._restore_default_storage(tenant_id=tenant_id, barn_id=row.id)
+        self._session.flush()
+        return _barn_node(row)
+
+    def activate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
+        """Soft-reactivate a pen and restore auto-managed default bin if present."""
+        row = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
+        row.is_active = True
+        self._restore_default_bins(tenant_id=tenant_id, pen_id=row.id)
+        self._session.flush()
+        return _pen_node(row)
+
+    def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
+        """Soft-reactivate a bin."""
+        row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
+        row.is_active = True
+        self._session.flush()
+        return _bin_node(row)
+
+    def _restore_default_storage(self, *, tenant_id: UUID, barn_id: UUID) -> None:
+        """Reactivate or create the barn's auto-managed ``_DEFAULT`` pen + bin."""
+        pens = list(
+            self._session.execute(
+                select(Pen).where(
+                    Pen.tenant_id == tenant_id,
+                    Pen.barn_id == barn_id,
+                    Pen.code == DEFAULT_PEN_CODE,
+                )
+            ).scalars()
+        )
+        if not pens:
+            barn = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
+            pen_row = Pen(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                barn_id=barn_id,
+                code=DEFAULT_PEN_CODE,
+                name=barn.name,
+                is_active=True,
+            )
+            self._session.add(pen_row)
+            self._session.flush()
+            bin_row = Bin(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                pen_id=pen_row.id,
+                code=DEFAULT_BIN_CODE,
+                name=barn.name,
+                is_active=True,
+            )
+            self._session.add(bin_row)
+            self._session.flush()
+            return
+        for pen in pens:
+            pen.is_active = True
+            self._restore_default_bins(tenant_id=tenant_id, pen_id=pen.id)
+
+    def _restore_default_bins(self, *, tenant_id: UUID, pen_id: UUID) -> None:
+        bins = list(
+            self._session.execute(
+                select(Bin).where(
+                    Bin.tenant_id == tenant_id,
+                    Bin.pen_id == pen_id,
+                    Bin.code == DEFAULT_BIN_CODE,
+                )
+            ).scalars()
+        )
+        if not bins:
+            pen = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
+            bin_row = Bin(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                pen_id=pen_id,
+                code=DEFAULT_BIN_CODE,
+                name=pen.name,
+                is_active=True,
+            )
+            self._session.add(bin_row)
+            self._session.flush()
+            return
+        for bin_row in bins:
+            bin_row.is_active = True
+
+    def _deactivate_barn_tree(self, *, tenant_id: UUID, barn: Barn) -> None:
+        barn.is_active = False
+        pens = list(
+            self._session.execute(select(Pen).where(Pen.tenant_id == tenant_id, Pen.barn_id == barn.id)).scalars()
+        )
+        for pen in pens:
+            self._deactivate_pen_tree(tenant_id=tenant_id, pen=pen)
+
+    def _deactivate_pen_tree(self, *, tenant_id: UUID, pen: Pen) -> None:
+        pen.is_active = False
+        bins = list(
+            self._session.execute(select(Bin).where(Bin.tenant_id == tenant_id, Bin.pen_id == pen.id)).scalars()
+        )
+        for bin_row in bins:
+            bin_row.is_active = False
 
     def _require_site(self, *, tenant_id: UUID, site_id: UUID) -> Site:
         row = self._session.get(Site, (tenant_id, site_id))

@@ -23,6 +23,7 @@ from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies imp
     EvaluateReorderPoliciesCommand,
     EvaluateReorderPoliciesHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
     ReceivePurchaseOrderLineCommand,
     ReceivePurchaseOrderLineHandler,
@@ -31,6 +32,9 @@ from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.identity.roles import ROLE_DISPATCH
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
+from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+    SqlAlchemyCatalogQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
@@ -42,6 +46,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_or
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
+    SqlAlchemyUomCatalogRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from piggies_vetpharma_track.presentation.api.app import create_app
@@ -550,6 +557,10 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
                 authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+                uom=UomCompatibilityService(
+                    catalog=SqlAlchemyUomCatalogRepository(session),
+                    items=SqlAlchemyCatalogQuery(session),
+                ),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
@@ -627,6 +638,10 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
         handler = ConsumeInventoryHandler(
             consumer=SqlAlchemyInventoryConsumer(session),
             authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+            uom=UomCompatibilityService(
+                catalog=SqlAlchemyUomCatalogRepository(session),
+                items=SqlAlchemyCatalogQuery(session),
+            ),
             uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
         )
         handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
@@ -660,6 +675,10 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
             handler = ConsumeInventoryHandler(
                 consumer=SqlAlchemyInventoryConsumer(session),
                 authorizer=PresenceLedgerAuthorizer(SqlAlchemyLocationSiteResolver(session)),
+                uom=UomCompatibilityService(
+                    catalog=SqlAlchemyUomCatalogRepository(session),
+                    items=SqlAlchemyCatalogQuery(session),
+                ),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 

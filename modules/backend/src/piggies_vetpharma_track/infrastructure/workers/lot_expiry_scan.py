@@ -25,6 +25,8 @@ from piggies_vetpharma_track.infrastructure.workers.scan_metrics import record_s
 
 @dataclass(frozen=True, slots=True)
 class TenantScanOutcome:
+    """class TenantScanOutcome."""
+
     tenant_id: UUID
     status: str
     job_run_id: UUID | None

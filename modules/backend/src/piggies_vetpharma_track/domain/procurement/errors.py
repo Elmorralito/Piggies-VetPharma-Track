@@ -22,6 +22,8 @@ class ProcurementDomainError(Exception):
 
 
 class PurchaseOrderLineNotFoundError(ProcurementDomainError):
+    """class PurchaseOrderLineNotFoundError."""
+
     error_code = "PO_LINE_NOT_FOUND"
 
     def __init__(self, message: str = "Purchase-order line not found in tenant") -> None:
@@ -29,6 +31,8 @@ class PurchaseOrderLineNotFoundError(ProcurementDomainError):
 
 
 class PurchaseOrderNotConfirmedError(ProcurementDomainError):
+    """class PurchaseOrderNotConfirmedError."""
+
     error_code = "PO_NOT_CONFIRMED"
 
     def __init__(self, message: str = "Purchase order must be confirmed before receiving") -> None:
@@ -36,6 +40,8 @@ class PurchaseOrderNotConfirmedError(ProcurementDomainError):
 
 
 class PurchaseOrderLineCancelledError(ProcurementDomainError):
+    """class PurchaseOrderLineCancelledError."""
+
     error_code = "PO_LINE_CANCELLED"
 
     def __init__(self, message: str = "Cancelled purchase-order lines cannot be received") -> None:
@@ -43,6 +49,8 @@ class PurchaseOrderLineCancelledError(ProcurementDomainError):
 
 
 class ReceiveBinOutsideDestinationSiteError(ProcurementDomainError):
+    """class ReceiveBinOutsideDestinationSiteError."""
+
     error_code = "RECEIVE_BIN_OUTSIDE_DESTINATION_SITE"
 
     def __init__(
@@ -55,6 +63,8 @@ class ReceiveBinOutsideDestinationSiteError(ProcurementDomainError):
 
 
 class ActualCostRequiredError(ProcurementDomainError):
+    """class ActualCostRequiredError."""
+
     error_code = "ACTUAL_RECEIPT_COST_REQUIRED"
 
     def __init__(
@@ -65,6 +75,8 @@ class ActualCostRequiredError(ProcurementDomainError):
 
 
 class SupplierNotFoundError(ProcurementDomainError):
+    """class SupplierNotFoundError."""
+
     error_code = "SUPPLIER_NOT_FOUND"
 
     def __init__(self, message: str = "Supplier not found in tenant") -> None:
@@ -72,6 +84,8 @@ class SupplierNotFoundError(ProcurementDomainError):
 
 
 class PurchaseOrderNotFoundError(ProcurementDomainError):
+    """class PurchaseOrderNotFoundError."""
+
     error_code = "PURCHASE_ORDER_NOT_FOUND"
 
     def __init__(self, message: str = "Purchase order not found in tenant") -> None:
@@ -79,6 +93,8 @@ class PurchaseOrderNotFoundError(ProcurementDomainError):
 
 
 class PurchaseOrderAlreadyConfirmedError(ProcurementDomainError):
+    """class PurchaseOrderAlreadyConfirmedError."""
+
     error_code = "PO_ALREADY_CONFIRMED"
 
     def __init__(self, message: str = "Purchase order is already confirmed") -> None:
@@ -86,6 +102,8 @@ class PurchaseOrderAlreadyConfirmedError(ProcurementDomainError):
 
 
 class DuplicateSupplierCodeError(ProcurementDomainError):
+    """class DuplicateSupplierCodeError."""
+
     error_code = "DUPLICATE_SUPPLIER_CODE"
 
     def __init__(
@@ -98,11 +116,41 @@ class DuplicateSupplierCodeError(ProcurementDomainError):
 
 
 class DuplicatePoNumberError(ProcurementDomainError):
+    """class DuplicatePoNumberError."""
+
     error_code = "DUPLICATE_PO_NUMBER"
 
     def __init__(
         self,
         message: str = "Purchase order number already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class PurchaseOrderCancelConflictError(ProcurementDomainError):
+    """class PurchaseOrderCancelConflictError."""
+
+    error_code = "PURCHASE_ORDER_CANCEL_CONFLICT"
+
+    def __init__(
+        self,
+        message: str = "Purchase order with receipts cannot be cancelled",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class PurchaseOrderAlreadyCancelledError(ProcurementDomainError):
+    """class PurchaseOrderAlreadyCancelledError."""
+
+    error_code = "PURCHASE_ORDER_ALREADY_CANCELLED"
+
+    def __init__(
+        self,
+        message: str = "Purchase order is already cancelled",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:

@@ -45,7 +45,7 @@ class DecideReplenishmentRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     expected_version: int = Field(ge=1)
-    decided_at: datetime
+    decided_at: datetime | None = None
 
 
 class DispatchReplenishmentRequestBody(BaseModel):
@@ -53,7 +53,7 @@ class DispatchReplenishmentRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    dispatched_at: datetime
+    dispatched_at: datetime | None = None
 
 
 class ReplenishmentRequestResponse(BaseModel):
@@ -107,6 +107,8 @@ class EvaluateReorderPoliciesResponse(BaseModel):
 
 
 class ReplenishmentRequestListResponse(BaseModel):
+    """Cursor-paginated page of replenishment requests."""
+
     model_config = ConfigDict(extra="forbid")
 
     items: list[ReplenishmentRequestResponse]
@@ -115,6 +117,8 @@ class ReplenishmentRequestListResponse(BaseModel):
 
 
 class StockPolicyListResponse(BaseModel):
+    """Stock policies (reorder min/max) matching the bin / item filter."""
+
     model_config = ConfigDict(extra="forbid")
 
     items: list[StockPolicyResponse]

@@ -50,6 +50,7 @@ class SqlAlchemyReorderPolicyEvaluator:
         tenant_id: UUID,
         request: EvaluateReorderPoliciesRequest,
     ) -> EvaluateReorderPoliciesResult:
+        """function evaluate."""
         policies = (
             self._session.execute(
                 select(StockPolicy)
@@ -188,6 +189,7 @@ class SqlAlchemyReorderPolicyEvaluator:
         started_at: datetime,
         error_message: str,
     ) -> UUID:
+        """function record_failure."""
         job_run_id = uuid.uuid4()
         finished_at = datetime.now(tz=UTC)
         self._session.add(

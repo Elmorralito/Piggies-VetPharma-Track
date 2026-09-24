@@ -49,6 +49,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corr
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
 
@@ -220,7 +223,12 @@ def _handlers(
         OpenInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
         UpsertInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
         CloseInventoryCountHandler(writer=writer, authorizer=authorizer, uow=uow),
-        AdjustInventoryCountLineHandler(writer=writer, authorizer=authorizer, uow=uow),
+        AdjustInventoryCountLineHandler(
+            writer=writer,
+            authorizer=authorizer,
+            settings=SqlAlchemyTenantSettingsRepository(session),
+            uow=uow,
+        ),
         factory,
     )
 

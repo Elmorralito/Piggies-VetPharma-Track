@@ -20,7 +20,7 @@ class InitiateStockTransferRequestBody(BaseModel):
     destination_bin_id: UUID
     quantity: Decimal = Field(gt=0)
     quantity_uom: str = Field(min_length=1)
-    initiated_at: datetime
+    initiated_at: datetime | None = None
 
 
 class CompleteStockTransferRequestBody(BaseModel):
@@ -28,7 +28,7 @@ class CompleteStockTransferRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    completed_at: datetime
+    completed_at: datetime | None = None
 
 
 class CancelStockTransferRequestBody(BaseModel):
@@ -36,7 +36,16 @@ class CancelStockTransferRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    cancelled_at: datetime
+    cancelled_at: datetime | None = None
+
+
+class UpdateStockTransferRequestBody(BaseModel):
+    """PATCH /api/v1/transfers/{id} body (initiated transfers only)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    destination_bin_id: UUID | None = None
+    initiated_at: datetime | None = None
 
 
 class StockTransferResponse(BaseModel):
@@ -60,6 +69,8 @@ class StockTransferResponse(BaseModel):
 
 
 class StockTransferListResponse(BaseModel):
+    """Cursor-paginated page of stock transfers."""
+
     model_config = ConfigDict(extra="forbid")
 
     items: list[StockTransferResponse]

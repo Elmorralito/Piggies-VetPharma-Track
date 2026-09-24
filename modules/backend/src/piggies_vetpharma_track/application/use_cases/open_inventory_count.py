@@ -49,6 +49,7 @@ class OpenInventoryCountHandler:
         context: AuthContext,
         command: OpenInventoryCountCommand,
     ) -> InventoryCountSnapshot:
+        """function handle."""
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),

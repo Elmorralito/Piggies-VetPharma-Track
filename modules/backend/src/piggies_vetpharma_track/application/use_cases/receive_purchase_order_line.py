@@ -23,6 +23,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.procurement.errors import ActualCostRequiredError
+from piggies_vetpharma_track.reference import require_currency
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +71,8 @@ class ReceivePurchaseOrderLineHandler:
         Site-vs-PO destination checks and medical expiry live in the receiver /
         domain layer so persistence adapters can enforce the same rules in tests.
         """
-        currency = command.valuation.currency.strip().upper()
-        if command.valuation.unit_cost < 0 or len(currency) != 3:
+        currency = require_currency(command.valuation.currency)
+        if command.valuation.unit_cost < 0:
             raise ActualCostRequiredError()
 
         if self._authorizer is not None:

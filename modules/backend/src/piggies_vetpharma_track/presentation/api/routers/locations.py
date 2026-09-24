@@ -15,6 +15,8 @@ from piggies_vetpharma_track.application.ports.location_tree import (
     SiteNode,
 )
 from piggies_vetpharma_track.application.use_cases.manage_locations import (
+    ActivateLocationCommand,
+    ActivateLocationHandler,
     CreateBarnCommand,
     CreateBarnHandler,
     CreateBinCommand,
@@ -25,18 +27,22 @@ from piggies_vetpharma_track.application.use_cases.manage_locations import (
     CreateSiteHandler,
     DeactivateLocationCommand,
     DeactivateLocationHandler,
+    EnsureBarnDefaultStorageCommand,
+    EnsureBarnDefaultStorageHandler,
     GetLocationTreeCommand,
     GetLocationTreeHandler,
     LocationKind,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
+    get_activate_location_handler,
     get_auth_context,
     get_create_barn_handler,
     get_create_bin_handler,
     get_create_pen_handler,
     get_create_site_handler,
     get_deactivate_location_handler,
+    get_ensure_barn_default_storage_handler,
     get_idempotency_gate,
     get_location_tree_handler,
 )
@@ -93,6 +99,7 @@ def _site_response(node: SiteNode) -> SiteResponse:
         code=node.code,
         name=node.name,
         timezone=node.timezone,
+        country_code=node.country_code,
         is_active=node.is_active,
         barns=[_barn_response(barn) for barn in node.barns],
     )
@@ -122,13 +129,13 @@ def create_site(
     """Create a site (authenticated; bootstraps the location tree)."""
 
     def execute() -> tuple[int, SiteResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateSiteCommand(
                 code=body.code,
                 name=body.name,
                 timezone=body.timezone,
+                country_code=body.country_code,
             ),
         )
         return status.HTTP_201_CREATED, _site_response(result)
@@ -146,7 +153,6 @@ def create_barn(
     """Create a barn under a site (inventory_manager at that site)."""
 
     def execute() -> tuple[int, BarnResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateBarnCommand(
@@ -160,6 +166,31 @@ def create_barn(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
+@router.post("/barns/{barn_id}/ensure-default-storage", response_model=BarnResponse)
+def ensure_barn_default_storage(
+    barn_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        EnsureBarnDefaultStorageHandler,
+        Depends(get_ensure_barn_default_storage_handler),
+    ],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> BarnResponse | JSONResponse:
+    """Ensure barn has active ``_DEFAULT`` pen+bin so barn-only selection can stock."""
+
+    def execute() -> tuple[int, BarnResponse]:
+        result = handler.handle(
+            context=context,
+            command=EnsureBarnDefaultStorageCommand(barn_id=barn_id),
+        )
+        return status.HTTP_200_OK, _barn_response(result)
+
+    return gate.run(
+        payload={"action": "ensure_default_storage", "barn_id": str(barn_id)},
+        execute=execute,
+    )
+
+
 @router.post("/pens", response_model=PenResponse, status_code=status.HTTP_201_CREATED)
 def create_pen(
     body: CreatePenRequest,
@@ -170,7 +201,6 @@ def create_pen(
     """Create a pen under a barn (inventory_manager at owning site)."""
 
     def execute() -> tuple[int, PenResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreatePenCommand(
@@ -194,7 +224,6 @@ def create_bin(
     """Create a bin under a pen (inventory_manager at owning site)."""
 
     def execute() -> tuple[int, BinResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=CreateBinCommand(
@@ -220,7 +249,6 @@ def deactivate_site(
     """Soft-deactivate a site."""
 
     def execute() -> tuple[int, SiteResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=DeactivateLocationCommand(kind=LocationKind.SITE, location_id=site_id),
@@ -244,7 +272,6 @@ def deactivate_barn(
     """Soft-deactivate a barn."""
 
     def execute() -> tuple[int, BarnResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=DeactivateLocationCommand(kind=LocationKind.BARN, location_id=barn_id),
@@ -268,7 +295,6 @@ def deactivate_pen(
     """Soft-deactivate a pen."""
 
     def execute() -> tuple[int, PenResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=DeactivateLocationCommand(kind=LocationKind.PEN, location_id=pen_id),
@@ -292,7 +318,6 @@ def deactivate_bin(
     """Soft-deactivate a bin."""
 
     def execute() -> tuple[int, BinResponse]:
-        """function execute."""
         result = handler.handle(
             context=context,
             command=DeactivateLocationCommand(kind=LocationKind.BIN, location_id=bin_id),
@@ -302,5 +327,97 @@ def deactivate_bin(
 
     return gate.run(
         payload={"kind": LocationKind.BIN.value, "location_id": str(bin_id)},
+        execute=execute,
+    )
+
+
+@router.post("/sites/{site_id}/activate", response_model=SiteResponse)
+def activate_site(
+    site_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ActivateLocationHandler, Depends(get_activate_location_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> SiteResponse | JSONResponse:
+    """Soft-reactivate a site (barns stay inactive until activated)."""
+
+    def execute() -> tuple[int, SiteResponse]:
+        result = handler.handle(
+            context=context,
+            command=ActivateLocationCommand(kind=LocationKind.SITE, location_id=site_id),
+        )
+        assert isinstance(result, SiteNode)
+        return status.HTTP_200_OK, _site_response(result)
+
+    return gate.run(
+        payload={"kind": LocationKind.SITE.value, "action": "activate", "location_id": str(site_id)},
+        execute=execute,
+    )
+
+
+@router.post("/barns/{barn_id}/activate", response_model=BarnResponse)
+def activate_barn(
+    barn_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ActivateLocationHandler, Depends(get_activate_location_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> BarnResponse | JSONResponse:
+    """Soft-reactivate a barn (pens/bins stay inactive until activated)."""
+
+    def execute() -> tuple[int, BarnResponse]:
+        result = handler.handle(
+            context=context,
+            command=ActivateLocationCommand(kind=LocationKind.BARN, location_id=barn_id),
+        )
+        assert isinstance(result, BarnNode)
+        return status.HTTP_200_OK, _barn_response(result)
+
+    return gate.run(
+        payload={"kind": LocationKind.BARN.value, "action": "activate", "location_id": str(barn_id)},
+        execute=execute,
+    )
+
+
+@router.post("/pens/{pen_id}/activate", response_model=PenResponse)
+def activate_pen(
+    pen_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ActivateLocationHandler, Depends(get_activate_location_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> PenResponse | JSONResponse:
+    """Soft-reactivate a pen (bins stay inactive until activated)."""
+
+    def execute() -> tuple[int, PenResponse]:
+        result = handler.handle(
+            context=context,
+            command=ActivateLocationCommand(kind=LocationKind.PEN, location_id=pen_id),
+        )
+        assert isinstance(result, PenNode)
+        return status.HTTP_200_OK, _pen_response(result)
+
+    return gate.run(
+        payload={"kind": LocationKind.PEN.value, "action": "activate", "location_id": str(pen_id)},
+        execute=execute,
+    )
+
+
+@router.post("/bins/{bin_id}/activate", response_model=BinResponse)
+def activate_bin(
+    bin_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ActivateLocationHandler, Depends(get_activate_location_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> BinResponse | JSONResponse:
+    """Soft-reactivate a bin."""
+
+    def execute() -> tuple[int, BinResponse]:
+        result = handler.handle(
+            context=context,
+            command=ActivateLocationCommand(kind=LocationKind.BIN, location_id=bin_id),
+        )
+        assert isinstance(result, BinNode)
+        return status.HTTP_200_OK, _bin_response(result)
+
+    return gate.run(
+        payload={"kind": LocationKind.BIN.value, "action": "activate", "location_id": str(bin_id)},
         execute=execute,
     )

@@ -36,6 +36,7 @@ class SqlAlchemyOutboxWriter:
         self._session = session
 
     def append(self, *, tenant_id: UUID, request: OutboxAppendRequest) -> UUID:
+        """function append."""
         event_id = request.event_id or uuid.uuid4()
         self._session.add(
             OutboxEvent(

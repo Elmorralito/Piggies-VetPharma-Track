@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -53,8 +52,10 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_list_stock_policies_handler,
     get_reject_replenishment_request_handler,
     get_upsert_stock_policy_handler,
+    require_replenishment_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
+from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
     DecideReplenishmentRequestBody,
     DispatchReplenishmentRequestBody,
@@ -68,7 +69,11 @@ from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
     UpsertStockPolicyRequestBody,
 )
 
-router = APIRouter(prefix="/v1/replenishment", tags=["replenishment"])
+router = APIRouter(
+    prefix="/v1/replenishment",
+    tags=["replenishment"],
+    dependencies=[Depends(require_replenishment_module)],
+)
 
 
 def _to_policy_response(snapshot: StockPolicySnapshot) -> StockPolicyResponse:
@@ -109,6 +114,7 @@ def list_stock_policies(
     bin_id: Annotated[UUID | None, Query()] = None,
     item_id: Annotated[UUID | None, Query()] = None,
 ) -> StockPolicyListResponse:
+    """List stock policies (reorder min/max), optionally filtered by bin and item."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListStockPoliciesCommand(bin_id=bin_id, item_id=item_id),
@@ -124,6 +130,7 @@ def list_replenishment_requests(
     cursor: Annotated[str | None, Query()] = None,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> ReplenishmentRequestListResponse:
+    """List replenishment requests, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListReplenishmentRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
@@ -141,6 +148,7 @@ def get_replenishment_request(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetReplenishmentRequestHandler, Depends(get_get_replenishment_request_handler)],
 ) -> ReplenishmentRequestResponse:
+    """Get a replenishment request."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetReplenishmentRequestCommand(request_id=request_id),
@@ -198,7 +206,7 @@ def approve_replenishment_request(
             command=ApproveReplenishmentRequestCommand(
                 request_id=request_id,
                 expected_version=body.expected_version,
-                decided_at=body.decided_at,
+                decided_at=resolve_event_time(body.decided_at),
             ),
         )
         return status.HTTP_200_OK, _to_request_response(result)
@@ -229,7 +237,7 @@ def reject_replenishment_request(
             command=RejectReplenishmentRequestCommand(
                 request_id=request_id,
                 expected_version=body.expected_version,
-                decided_at=body.decided_at,
+                decided_at=resolve_event_time(body.decided_at),
             ),
         )
         return status.HTTP_200_OK, _to_request_response(result)
@@ -259,7 +267,7 @@ def dispatch_replenishment_request(
             context=context,
             command=DispatchReplenishmentRequestCommand(
                 request_id=request_id,
-                dispatched_at=body.dispatched_at,
+                dispatched_at=resolve_event_time(body.dispatched_at),
             ),
         )
         return status.HTTP_200_OK, _to_request_response(result)
@@ -288,7 +296,7 @@ def evaluate_reorder_policies(
             tenant_id=context.tenant_id,
             context=context,
             command=EvaluateReorderPoliciesCommand(
-                started_at=body.started_at or datetime.now(tz=UTC),
+                started_at=resolve_event_time(body.started_at),
             ),
         )
         response = EvaluateReorderPoliciesResponse(

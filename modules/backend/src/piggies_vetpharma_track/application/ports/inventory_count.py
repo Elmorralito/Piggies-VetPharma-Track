@@ -86,6 +86,30 @@ class AdjustInventoryCountLineResult:
     variance: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class UnadjustedVarianceException:  # pylint: disable=too-many-instance-attributes
+    """Closed count line with non-zero variance and no ledger adjustment yet."""
+
+    count_id: UUID
+    line_id: UUID
+    bin_id: UUID
+    item_id: UUID
+    counted_qty: Decimal
+    expected_qty: Decimal
+    variance: Decimal
+    quantity_uom: str
+    closed_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class BinDueForCount:
+    """Bin whose last closed count is older than the stale threshold."""
+
+    bin_id: UUID
+    last_closed_at: datetime
+    days_since_last_count: int
+
+
 class InventoryCountWriter(Protocol):
     """Persist count lifecycle changes; caller commits the Unit of Work."""
 
@@ -105,6 +129,25 @@ class InventoryCountWriter(Protocol):
         status: str | None = None,
     ) -> PageResult[InventoryCountSnapshot]:
         """Return one page of counts ordered by (opened_at, id)."""
+
+    def list_unadjusted_variances(
+        self,
+        *,
+        tenant_id: UUID,
+        limit: int,
+        tolerance: Decimal = Decimal("0"),
+    ) -> tuple[UnadjustedVarianceException, ...]:
+        """Closed lines with |variance| above tolerance and no adjustment posted."""
+
+    def list_bins_due_for_count(
+        self,
+        *,
+        tenant_id: UUID,
+        stale_days: int,
+        limit: int,
+        as_of: datetime,
+    ) -> tuple[BinDueForCount, ...]:
+        """Bins whose newest closed count is older than ``stale_days``."""
 
     def open(
         self,

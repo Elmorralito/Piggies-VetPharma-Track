@@ -55,6 +55,7 @@ class LocationScopeRequest(BaseModel):
 
     @model_validator(mode="after")
     def require_exactly_one_location(self) -> LocationScopeRequest:
+        """Reject the request unless exactly one of site/barn/pen/bin is set."""
         populated = sum(value is not None for value in (self.site_id, self.barn_id, self.pen_id, self.bin_id))
         if populated != 1:
             msg = "Provide exactly one of site_id, barn_id, pen_id, or bin_id"

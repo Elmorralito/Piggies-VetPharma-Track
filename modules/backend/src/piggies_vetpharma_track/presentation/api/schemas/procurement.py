@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode128
+
 
 class ReceivePurchaseOrderLineRequestBody(BaseModel):
     """Receive quantity of a confirmed PO line into a bin as a new lot."""
@@ -20,8 +22,8 @@ class ReceivePurchaseOrderLineRequestBody(BaseModel):
     qty_uom: str = Field(min_length=1, max_length=32)
     unit_cost: Decimal = Field(ge=0)
     currency: str = Field(min_length=3, max_length=3)
-    lot_code: str = Field(min_length=1, max_length=128)
-    received_at: datetime
+    lot_code: OptionalCode128 = ""
+    received_at: datetime | None = None
     expiry_date: date | None = None
 
 

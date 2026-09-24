@@ -32,6 +32,14 @@ class CreateSupplierRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class UpdateSupplierRequest:
+    """Partial supplier update; omitted fields stay unchanged."""
+
+    name: str | None = None
+    is_active: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class PurchaseOrderLineInput:
     """class PurchaseOrderLineInput."""
 
@@ -51,6 +59,7 @@ class CreatePurchaseOrderRequest:
     destination_site_id: UUID
     po_number: str
     lines: tuple[PurchaseOrderLineInput, ...]
+    supplier_invoice_ref: str | None = None
 
 
 # pylint: disable-next=too-many-instance-attributes
@@ -80,6 +89,9 @@ class PurchaseOrderSummary:
     po_number: str
     confirmed_at: datetime | None
     status: str
+    supplier_invoice_ref: str | None = None
+    cancelled_at: datetime | None = None
+    purchase_request_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +105,9 @@ class PurchaseOrderDetail:
     confirmed_at: datetime | None
     status: str
     lines: tuple[PurchaseOrderLineSnapshot, ...]
+    supplier_invoice_ref: str | None = None
+    cancelled_at: datetime | None = None
+    purchase_request_id: UUID | None = None
 
 
 class ProcurementRepository(Protocol):
@@ -110,6 +125,14 @@ class ProcurementRepository(Protocol):
         *,
         tenant_id: UUID,
         request: CreateSupplierRequest,
+    ) -> SupplierSnapshot: ...
+
+    def update_supplier(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        request: UpdateSupplierRequest,
     ) -> SupplierSnapshot: ...
 
     def list_purchase_orders(
@@ -133,6 +156,14 @@ class ProcurementRepository(Protocol):
         request: CreatePurchaseOrderRequest,
     ) -> PurchaseOrderDetail: ...
 
+    def update_draft_purchase_order(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        supplier_invoice_ref: str | None,
+    ) -> PurchaseOrderDetail: ...
+
     def confirm_purchase_order(
         self,
         *,
@@ -147,5 +178,13 @@ class ProcurementRepository(Protocol):
         tenant_id: UUID,
         purchase_order_id: UUID,
         line_id: UUID,
+        cancelled_at: datetime,
+    ) -> PurchaseOrderDetail: ...
+
+    def cancel_purchase_order(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
         cancelled_at: datetime,
     ) -> PurchaseOrderDetail: ...
