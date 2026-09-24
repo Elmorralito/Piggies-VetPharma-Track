@@ -40,7 +40,7 @@ class UpdateTenantUserRequestBody(BaseModel):
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantUserRequestBody:
-        """function require_at_least_one_field."""
+        """Reject the update unless display_name and/or password is provided."""
         if self.display_name is None and self.password is None:
             msg = "Provide display_name and/or password"
             raise ValueError(msg)

@@ -28,17 +28,6 @@ export default function TransfersPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (!settings.transfers_module_enabled) {
-    return (
-      <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.transfersModuleDisabled}
-        />
-      </div>
-    );
-  }
-
   const bins = sites.flatMap((s) =>
     s.barns.flatMap((b) => b.pens.flatMap((p) => p.bins.map((bin) => ({ ...bin, label: `${s.code}/${b.code}/${p.code}/${bin.code}` })))),
   );
@@ -57,8 +46,9 @@ export default function TransfersPage() {
   }
 
   useEffect(() => {
+    if (!settings.transfers_module_enabled) return;
     void reload();
-  }, []);
+  }, [settings.transfers_module_enabled]);
 
   async function initiate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,6 +101,17 @@ export default function TransfersPage() {
     } catch (err) {
       setError(formatApiError(err));
     }
+  }
+
+  if (!settings.transfers_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.transfersModuleDisabled}
+        />
+      </div>
+    );
   }
 
   return (

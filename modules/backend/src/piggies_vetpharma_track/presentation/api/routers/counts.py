@@ -115,7 +115,7 @@ def list_counts(
     cursor: Annotated[str | None, Query()] = None,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> InventoryCountListResponse:
-    """function list_counts."""
+    """List inventory counts, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListCountsCommand(limit=limit, cursor=cursor, status=status_filter),
@@ -268,7 +268,7 @@ def get_count(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetCountHandler, Depends(get_get_count_handler)],
 ) -> InventoryCountResponse:
-    """function get_count."""
+    """Get an inventory count with its lines."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetCountCommand(count_id=count_id),

@@ -93,7 +93,7 @@ def list_animal_groups(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListAnimalGroupsHandler, Depends(get_list_animal_groups_handler)],
 ) -> AnimalGroupListResponse:
-    """function list_animal_groups."""
+    """List animal groups for a site."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListAnimalGroupsCommand(site_id=site_id),
@@ -123,7 +123,7 @@ def create_animal_group(
     handler: Annotated[CreateAnimalGroupHandler, Depends(get_create_animal_group_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> AnimalGroupResponse | JSONResponse:
-    """function create_animal_group."""
+    """Create an animal group at a site (Idempotency-Key required)."""
 
     def execute() -> tuple[int, AnimalGroupResponse]:
         result = handler.handle(
@@ -153,7 +153,7 @@ def update_animal_group(
     handler: Annotated[UpdateAnimalGroupHandler, Depends(get_update_animal_group_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> AnimalGroupResponse | JSONResponse:
-    """function update_animal_group."""
+    """Update an animal group (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "animal_group_id": str(animal_group_id)}
 
     def execute() -> tuple[int, AnimalGroupResponse]:
@@ -184,7 +184,7 @@ def list_vfds(
     animal_group_id: Annotated[UUID | None, Query()] = None,
     site_id: Annotated[UUID | None, Query()] = None,
 ) -> VfdListResponse:
-    """function list_vfds."""
+    """List VFDs, optionally filtered by animal group or site."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListVfdsCommand(animal_group_id=animal_group_id, site_id=site_id),
@@ -199,7 +199,7 @@ def issue_vfd(
     handler: Annotated[IssueVfdHandler, Depends(get_issue_vfd_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> VfdResponse | JSONResponse:
-    """function issue_vfd."""
+    """Issue a VFD authorizing an item for an animal group (Idempotency-Key required)."""
 
     def execute() -> tuple[int, VfdResponse]:
         result = handler.handle(
@@ -227,7 +227,7 @@ def revoke_vfd(
     handler: Annotated[RevokeVfdHandler, Depends(get_revoke_vfd_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> VfdResponse | JSONResponse:
-    """function revoke_vfd."""
+    """Revoke a VFD (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "vfd_id": str(vfd_id)}
 
     def execute() -> tuple[int, VfdResponse]:

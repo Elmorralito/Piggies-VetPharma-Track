@@ -12,7 +12,7 @@ from piggies_vetpharma_track.presentation.api.schemas.optional_code import Optio
 
 
 class CreateAnimalGroupRequestBody(BaseModel):
-    """class CreateAnimalGroupRequestBody."""
+    """POST /api/v1/compliance/animal-groups body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -22,7 +22,7 @@ class CreateAnimalGroupRequestBody(BaseModel):
 
 
 class AnimalGroupResponse(BaseModel):
-    """class AnimalGroupResponse."""
+    """Animal group at a site, the subject of VFD authorizations."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -34,7 +34,7 @@ class AnimalGroupResponse(BaseModel):
 
 
 class AnimalGroupListResponse(BaseModel):
-    """class AnimalGroupListResponse."""
+    """Animal groups for a site."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,7 +42,7 @@ class AnimalGroupListResponse(BaseModel):
 
 
 class IssueVfdRequestBody(BaseModel):
-    """class IssueVfdRequestBody."""
+    """POST /api/v1/compliance/vfds body — authorize an item for an animal group."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -56,7 +56,7 @@ class IssueVfdRequestBody(BaseModel):
 
 
 class RevokeVfdRequestBody(BaseModel):
-    """class RevokeVfdRequestBody."""
+    """POST /api/v1/compliance/vfds/{id}/revoke body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -74,7 +74,7 @@ class UpdateAnimalGroupRequestBody(BaseModel):
 
 
 class VfdResponse(BaseModel):
-    """class VfdResponse."""
+    """Veterinary feed directive with dose limit, validity window, and status."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -92,7 +92,7 @@ class VfdResponse(BaseModel):
 
 
 class VfdListResponse(BaseModel):
-    """class VfdListResponse."""
+    """VFDs matching the animal group / site filter."""
 
     model_config = ConfigDict(extra="forbid")
 

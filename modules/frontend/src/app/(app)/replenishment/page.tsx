@@ -48,17 +48,6 @@ export default function ReplenishmentPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (!settings.replenishment_module_enabled) {
-    return (
-      <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.replenishmentModuleDisabled}
-        />
-      </div>
-    );
-  }
-
   async function reload() {
     try {
       const [i, p, req] = await Promise.all([
@@ -75,8 +64,9 @@ export default function ReplenishmentPage() {
   }
 
   useEffect(() => {
+    if (!settings.replenishment_module_enabled) return;
     void reload();
-  }, []);
+  }, [settings.replenishment_module_enabled]);
 
   async function upsertPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -159,6 +149,17 @@ export default function ReplenishmentPage() {
     } catch (err) {
       setError(formatApiError(err));
     }
+  }
+
+  if (!settings.replenishment_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.replenishmentModuleDisabled}
+        />
+      </div>
+    );
   }
 
   return (

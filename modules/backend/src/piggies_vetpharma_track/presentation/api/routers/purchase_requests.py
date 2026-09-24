@@ -89,7 +89,7 @@ def list_purchase_requests(
     cursor: Annotated[str | None, Query()] = None,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> PurchaseRequestListResponse:
-    """function list_purchase_requests."""
+    """List purchase requests, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListPurchaseRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
@@ -107,7 +107,7 @@ def get_purchase_request(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetPurchaseRequestHandler, Depends(get_get_purchase_request_handler)],
 ) -> PurchaseRequestResponse:
-    """function get_purchase_request."""
+    """Get a purchase request with its lines."""
     return _response(
         handler.handle(
             tenant_id=context.tenant_id,
@@ -123,7 +123,7 @@ def create_purchase_request(
     handler: Annotated[CreatePurchaseRequestHandler, Depends(get_create_purchase_request_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseRequestResponse | JSONResponse:
-    """function create_purchase_request."""
+    """Create a draft purchase request (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseRequestResponse]:
         result = handler.handle(
@@ -155,7 +155,7 @@ def approve_purchase_request(
     handler: Annotated[ApprovePurchaseRequestHandler, Depends(get_approve_purchase_request_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseRequestResponse | JSONResponse:
-    """function approve_purchase_request."""
+    """Approve a purchase request at expected_version (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseRequestResponse]:
         return status.HTTP_200_OK, _response(
@@ -180,7 +180,7 @@ def reject_purchase_request(
     handler: Annotated[RejectPurchaseRequestHandler, Depends(get_reject_purchase_request_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseRequestResponse | JSONResponse:
-    """function reject_purchase_request."""
+    """Reject a purchase request at expected_version (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseRequestResponse]:
         return status.HTTP_200_OK, _response(
@@ -205,7 +205,7 @@ def cancel_purchase_request(
     handler: Annotated[CancelPurchaseRequestHandler, Depends(get_cancel_purchase_request_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseRequestResponse | JSONResponse:
-    """function cancel_purchase_request."""
+    """Cancel a purchase request at expected_version (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseRequestResponse]:
         return status.HTTP_200_OK, _response(
@@ -230,7 +230,7 @@ def convert_purchase_request(
     handler: Annotated[ConvertPurchaseRequestHandler, Depends(get_convert_purchase_request_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseRequestResponse | JSONResponse:
-    """function convert_purchase_request."""
+    """Convert an approved purchase request into a purchase order (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseRequestResponse]:
         return status.HTTP_200_OK, _response(

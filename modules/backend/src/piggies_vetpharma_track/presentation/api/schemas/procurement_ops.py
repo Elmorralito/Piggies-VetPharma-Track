@@ -12,7 +12,7 @@ from piggies_vetpharma_track.presentation.api.schemas.optional_code import Optio
 
 
 class CreateSupplierRequestBody(BaseModel):
-    """class CreateSupplierRequestBody."""
+    """POST /api/v1/procurement/suppliers body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -21,7 +21,7 @@ class CreateSupplierRequestBody(BaseModel):
 
 
 class SupplierResponse(BaseModel):
-    """class SupplierResponse."""
+    """Supplier record."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -32,7 +32,7 @@ class SupplierResponse(BaseModel):
 
 
 class SupplierListResponse(BaseModel):
-    """class SupplierListResponse."""
+    """Cursor-paginated page of suppliers."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,7 +42,7 @@ class SupplierListResponse(BaseModel):
 
 
 class CreatePurchaseOrderLineBody(BaseModel):
-    """class CreatePurchaseOrderLineBody."""
+    """One line on POST /procurement/purchase-orders."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -55,7 +55,7 @@ class CreatePurchaseOrderLineBody(BaseModel):
 
 
 class CreatePurchaseOrderRequestBody(BaseModel):
-    """class CreatePurchaseOrderRequestBody."""
+    """POST /api/v1/procurement/purchase-orders body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -67,7 +67,7 @@ class CreatePurchaseOrderRequestBody(BaseModel):
 
 
 class ConfirmPurchaseOrderRequestBody(BaseModel):
-    """class ConfirmPurchaseOrderRequestBody."""
+    """POST /api/v1/procurement/purchase-orders/{id}/confirm body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -75,7 +75,7 @@ class ConfirmPurchaseOrderRequestBody(BaseModel):
 
 
 class CancelPurchaseOrderLineRequestBody(BaseModel):
-    """class CancelPurchaseOrderLineRequestBody."""
+    """POST /api/v1/procurement/purchase-orders/{id}/lines/{line_id}/cancel body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -100,7 +100,7 @@ class UpdatePurchaseOrderRequestBody(BaseModel):
 
 
 class CancelPurchaseOrderRequestBody(BaseModel):
-    """class CancelPurchaseOrderRequestBody."""
+    """POST /api/v1/procurement/purchase-orders/{id}/cancel body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -108,7 +108,7 @@ class CancelPurchaseOrderRequestBody(BaseModel):
 
 
 class PurchaseOrderLineResponse(BaseModel):
-    """class PurchaseOrderLineResponse."""
+    """One purchase order line with ordered quantity and unit cost."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -125,7 +125,7 @@ class PurchaseOrderLineResponse(BaseModel):
 
 
 class PurchaseOrderSummaryResponse(BaseModel):
-    """class PurchaseOrderSummaryResponse."""
+    """Purchase order header without lines."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -141,7 +141,7 @@ class PurchaseOrderSummaryResponse(BaseModel):
 
 
 class PurchaseOrderDetailResponse(BaseModel):
-    """class PurchaseOrderDetailResponse."""
+    """Purchase order with its lines."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -158,7 +158,7 @@ class PurchaseOrderDetailResponse(BaseModel):
 
 
 class PurchaseOrderListResponse(BaseModel):
-    """class PurchaseOrderListResponse."""
+    """Cursor-paginated page of purchase order summaries."""
 
     model_config = ConfigDict(extra="forbid")
 

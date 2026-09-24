@@ -33,17 +33,6 @@ export default function CompliancePage() {
   const [evidence, setEvidence] = useState<string | null>(null);
   const [clearance, setClearance] = useState<string | null>(null);
 
-  if (!settings.compliance_module_enabled) {
-    return (
-      <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.complianceModuleDisabled}
-        />
-      </div>
-    );
-  }
-
   async function reload() {
     try {
       const siteId = sites[0]?.id;
@@ -69,9 +58,10 @@ export default function CompliancePage() {
   }
 
   useEffect(() => {
+    if (!settings.compliance_module_enabled) return;
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when site spine changes
-  }, [sites]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload is redeclared each render
+  }, [sites, settings.compliance_module_enabled]);
 
   async function createGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -156,6 +146,17 @@ export default function CompliancePage() {
     } catch (err) {
       setError(formatApiError(err));
     }
+  }
+
+  if (!settings.compliance_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.complianceModuleDisabled}
+        />
+      </div>
+    );
   }
 
   return (

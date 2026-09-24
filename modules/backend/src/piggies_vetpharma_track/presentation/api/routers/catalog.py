@@ -117,7 +117,7 @@ def list_reference_products(
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
 ) -> ReferenceProductListResponse:
-    """function list_reference_products."""
+    """List reference products, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListReferenceProductsCommand(
@@ -144,7 +144,7 @@ def create_reference_product(
     handler: Annotated[CreateReferenceProductHandler, Depends(get_create_reference_product_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ReferenceProductResponse | JSONResponse:
-    """function create_reference_product."""
+    """Create a reference product with optional medical attributes (Idempotency-Key required)."""
 
     def execute() -> tuple[int, ReferenceProductResponse]:
         medical = None
@@ -181,7 +181,7 @@ def list_inventory_items(
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
 ) -> InventoryItemListResponse:
-    """function list_inventory_items."""
+    """List inventory items, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListInventoryItemsCommand(
@@ -220,7 +220,7 @@ def get_inventory_item(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetInventoryItemHandler, Depends(get_get_inventory_item_handler)],
 ) -> InventoryItemDetailResponse:
-    """function get_inventory_item."""
+    """Get an inventory item with medical and feed-ingredient attributes."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetInventoryItemCommand(item_id=item_id),
@@ -267,7 +267,7 @@ def deactivate_inventory_item(
     handler: Annotated[DeactivateInventoryItemHandler, Depends(get_deactivate_inventory_item_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> InventoryItemDetailResponse | JSONResponse:
-    """function deactivate_inventory_item."""
+    """Deactivate an inventory item (Idempotency-Key required)."""
 
     def execute() -> tuple[int, InventoryItemDetailResponse]:
         result = handler.handle(

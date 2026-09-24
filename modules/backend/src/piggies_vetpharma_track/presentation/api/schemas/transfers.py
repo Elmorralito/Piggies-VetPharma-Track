@@ -69,7 +69,7 @@ class StockTransferResponse(BaseModel):
 
 
 class StockTransferListResponse(BaseModel):
-    """class StockTransferListResponse."""
+    """Cursor-paginated page of stock transfers."""
 
     model_config = ConfigDict(extra="forbid")
 

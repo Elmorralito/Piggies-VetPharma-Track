@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class UomTypeResponse(BaseModel):
-    """class UomTypeResponse."""
+    """Unit-of-measure type (e.g. mass, volume)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -19,7 +19,7 @@ class UomTypeResponse(BaseModel):
 
 
 class UomUnitResponse(BaseModel):
-    """class UomUnitResponse."""
+    """Unit of measure within a UoM type."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -32,14 +32,14 @@ class UomUnitResponse(BaseModel):
 
 
 class UomCatalogResponse(BaseModel):
-    """class UomCatalogResponse."""
+    """Tenant UoM catalog: types and units."""
 
     types: list[UomTypeResponse]
     units: list[UomUnitResponse]
 
 
 class CreateUomTypeRequestBody(BaseModel):
-    """class CreateUomTypeRequestBody."""
+    """POST /api/v1/admin/uom/types body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -48,7 +48,7 @@ class CreateUomTypeRequestBody(BaseModel):
 
 
 class CreateUomUnitRequestBody(BaseModel):
-    """class CreateUomUnitRequestBody."""
+    """POST /api/v1/admin/uom/units body."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -58,7 +58,7 @@ class CreateUomUnitRequestBody(BaseModel):
 
 
 class SetUomActiveRequestBody(BaseModel):
-    """class SetUomActiveRequestBody."""
+    """Activate or deactivate a UoM type or unit."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -66,6 +66,6 @@ class SetUomActiveRequestBody(BaseModel):
 
 
 class UomUnitListResponse(BaseModel):
-    """class UomUnitListResponse."""
+    """Active units of measure."""
 
     items: list[UomUnitResponse]

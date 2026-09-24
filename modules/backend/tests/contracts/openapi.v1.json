@@ -75,7 +75,7 @@
       },
       "AnimalGroupListResponse": {
         "additionalProperties": false,
-        "description": "class AnimalGroupListResponse.",
+        "description": "Animal groups for a site.",
         "properties": {
           "items": {
             "items": {
@@ -93,7 +93,7 @@
       },
       "AnimalGroupResponse": {
         "additionalProperties": false,
-        "description": "class AnimalGroupResponse.",
+        "description": "Animal group at a site, the subject of VFD authorizations.",
         "properties": {
           "code": {
             "title": "Code",
@@ -238,6 +238,7 @@
         "type": "object"
       },
       "BinContentLineResponse": {
+        "description": "On-hand quantity for one item in a bin.",
         "properties": {
           "item_id": {
             "format": "uuid",
@@ -269,6 +270,7 @@
         "type": "object"
       },
       "BinContentsResponse": {
+        "description": "Items on hand in a bin, optionally cursor-paginated.",
         "properties": {
           "as_of": {
             "anyOf": [
@@ -342,6 +344,7 @@
       },
       "BinDueForCountListResponse": {
         "additionalProperties": false,
+        "description": "Bins due for a count given the stale-days threshold.",
         "properties": {
           "items": {
             "items": {
@@ -457,7 +460,7 @@
       },
       "CancelPurchaseOrderLineRequestBody": {
         "additionalProperties": false,
-        "description": "class CancelPurchaseOrderLineRequestBody.",
+        "description": "POST /api/v1/procurement/purchase-orders/{id}/lines/{line_id}/cancel body.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -477,6 +480,7 @@
       },
       "CancelPurchaseOrderRequestBody": {
         "additionalProperties": false,
+        "description": "POST /api/v1/procurement/purchase-orders/{id}/cancel body.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -495,6 +499,7 @@
         "type": "object"
       },
       "CancelPurchaseRequestBody": {
+        "description": "Cancel body; expected_version guards against concurrent edits.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -752,7 +757,7 @@
       },
       "ConfirmPurchaseOrderRequestBody": {
         "additionalProperties": false,
-        "description": "class ConfirmPurchaseOrderRequestBody.",
+        "description": "POST /api/v1/procurement/purchase-orders/{id}/confirm body.",
         "properties": {
           "confirmed_at": {
             "anyOf": [
@@ -1122,6 +1127,7 @@
         "type": "object"
       },
       "ConvertLinePricingBody": {
+        "description": "Unit cost for one PR line when converting to a PO.",
         "properties": {
           "currency": {
             "maxLength": 3,
@@ -1163,6 +1169,7 @@
         "type": "object"
       },
       "ConvertPurchaseRequestBody": {
+        "description": "Convert an approved PR to a PO; expected_version guards concurrent edits.",
         "properties": {
           "converted_at": {
             "anyOf": [
@@ -1280,6 +1287,7 @@
       },
       "CountApproverCandidateResponse": {
         "additionalProperties": false,
+        "description": "User eligible to approve a count adjustment.",
         "properties": {
           "display_name": {
             "title": "Display Name",
@@ -1305,6 +1313,7 @@
       },
       "CountApproverListResponse": {
         "additionalProperties": false,
+        "description": "Approver candidates for a bin's count adjustment.",
         "properties": {
           "items": {
             "items": {
@@ -1394,7 +1403,7 @@
       },
       "CreateAnimalGroupRequestBody": {
         "additionalProperties": false,
-        "description": "class CreateAnimalGroupRequestBody.",
+        "description": "POST /api/v1/compliance/animal-groups body.",
         "properties": {
           "code": {
             "default": "",
@@ -1511,7 +1520,7 @@
       },
       "CreateFeedBatchRequestBody": {
         "additionalProperties": false,
-        "description": "class CreateFeedBatchRequestBody.",
+        "description": "POST /api/v1/feed-mill/batches body.",
         "properties": {
           "lot_code": {
             "default": "",
@@ -1690,7 +1699,7 @@
       },
       "CreatePurchaseOrderLineBody": {
         "additionalProperties": false,
-        "description": "class CreatePurchaseOrderLineBody.",
+        "description": "One line on POST /procurement/purchase-orders.",
         "properties": {
           "currency": {
             "maxLength": 3,
@@ -1754,7 +1763,7 @@
       },
       "CreatePurchaseOrderRequestBody": {
         "additionalProperties": false,
-        "description": "class CreatePurchaseOrderRequestBody.",
+        "description": "POST /api/v1/procurement/purchase-orders body.",
         "properties": {
           "destination_site_id": {
             "format": "uuid",
@@ -1803,6 +1812,7 @@
         "type": "object"
       },
       "CreatePurchaseRequestBody": {
+        "description": "POST /api/v1/purchase-requests body \u2014 creates a draft PR.",
         "properties": {
           "destination_site_id": {
             "format": "uuid",
@@ -1839,7 +1849,7 @@
       },
       "CreateRationLineBody": {
         "additionalProperties": false,
-        "description": "class CreateRationLineBody.",
+        "description": "One ingredient line (percent inclusion) on POST /feed-mill/rations.",
         "properties": {
           "item_id": {
             "format": "uuid",
@@ -1869,7 +1879,7 @@
       },
       "CreateRationRequestBody": {
         "additionalProperties": false,
-        "description": "class CreateRationRequestBody.",
+        "description": "POST /api/v1/feed-mill/rations body.",
         "properties": {
           "lines": {
             "items": {
@@ -2024,7 +2034,7 @@
       },
       "CreateSupplierRequestBody": {
         "additionalProperties": false,
-        "description": "class CreateSupplierRequestBody.",
+        "description": "POST /api/v1/procurement/suppliers body.",
         "properties": {
           "code": {
             "default": "",
@@ -2079,6 +2089,7 @@
       },
       "CreateUomTypeRequestBody": {
         "additionalProperties": false,
+        "description": "POST /api/v1/admin/uom/types body.",
         "properties": {
           "code": {
             "maxLength": 32,
@@ -2102,6 +2113,7 @@
       },
       "CreateUomUnitRequestBody": {
         "additionalProperties": false,
+        "description": "POST /api/v1/admin/uom/units body.",
         "properties": {
           "code": {
             "maxLength": 32,
@@ -2130,6 +2142,7 @@
         "type": "object"
       },
       "DecidePurchaseRequestBody": {
+        "description": "Approve/reject body; expected_version guards against concurrent edits.",
         "properties": {
           "decided_at": {
             "anyOf": [
@@ -2342,7 +2355,7 @@
       },
       "FeedBatchListResponse": {
         "additionalProperties": false,
-        "description": "class FeedBatchListResponse.",
+        "description": "Cursor-paginated page of feed batches.",
         "properties": {
           "items": {
             "items": {
@@ -2378,7 +2391,7 @@
       },
       "FeedBatchResponse": {
         "additionalProperties": false,
-        "description": "class FeedBatchResponse.",
+        "description": "Feed batch produced from a ration.",
         "properties": {
           "id": {
             "format": "uuid",
@@ -2501,6 +2514,7 @@
       },
       "InventoryCountListResponse": {
         "additionalProperties": false,
+        "description": "Cursor-paginated page of inventory counts.",
         "properties": {
           "items": {
             "items": {
@@ -2589,6 +2603,7 @@
         "type": "object"
       },
       "InventoryItemDetailResponse": {
+        "description": "Inventory item with medical and feed-ingredient attributes.",
         "properties": {
           "base_uom": {
             "title": "Base Uom",
@@ -2723,6 +2738,7 @@
         "type": "object"
       },
       "InventoryItemListResponse": {
+        "description": "Cursor-paginated page of inventory items.",
         "properties": {
           "items": {
             "items": {
@@ -2757,6 +2773,7 @@
         "type": "object"
       },
       "InventoryItemResponse": {
+        "description": "Inventory item (supplier SKU) linked to a reference product.",
         "properties": {
           "base_uom": {
             "title": "Base Uom",
@@ -2877,7 +2894,7 @@
       },
       "IssueVfdRequestBody": {
         "additionalProperties": false,
-        "description": "class IssueVfdRequestBody.",
+        "description": "POST /api/v1/compliance/vfds body \u2014 authorize an item for an animal group.",
         "properties": {
           "animal_group_id": {
             "format": "uuid",
@@ -3100,6 +3117,7 @@
         "type": "object"
       },
       "MedicalProductAttributesResponse": {
+        "description": "Medical attributes (VFD, withdrawal, storage, active ingredient) of a product.",
         "properties": {
           "active_ingredient": {
             "anyOf": [
@@ -3212,7 +3230,7 @@
       },
       "PurchaseOrderDetailResponse": {
         "additionalProperties": false,
-        "description": "class PurchaseOrderDetailResponse.",
+        "description": "Purchase order with its lines.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -3306,7 +3324,7 @@
       },
       "PurchaseOrderLineResponse": {
         "additionalProperties": false,
-        "description": "class PurchaseOrderLineResponse.",
+        "description": "One purchase order line with ordered quantity and unit cost.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -3379,7 +3397,7 @@
       },
       "PurchaseOrderListResponse": {
         "additionalProperties": false,
-        "description": "class PurchaseOrderListResponse.",
+        "description": "Cursor-paginated page of purchase order summaries.",
         "properties": {
           "items": {
             "items": {
@@ -3415,7 +3433,7 @@
       },
       "PurchaseOrderSummaryResponse": {
         "additionalProperties": false,
-        "description": "class PurchaseOrderSummaryResponse.",
+        "description": "Purchase order header without lines.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -3500,6 +3518,7 @@
         "type": "object"
       },
       "PurchaseRequestLineBody": {
+        "description": "One requested line on POST /purchase-requests.",
         "properties": {
           "item_id": {
             "format": "uuid",
@@ -3541,6 +3560,7 @@
         "type": "object"
       },
       "PurchaseRequestLineResponse": {
+        "description": "One requested line of a purchase request.",
         "properties": {
           "item_id": {
             "format": "uuid",
@@ -3577,6 +3597,7 @@
         "type": "object"
       },
       "PurchaseRequestListResponse": {
+        "description": "Cursor-paginated page of purchase requests.",
         "properties": {
           "items": {
             "items": {
@@ -3609,6 +3630,7 @@
         "type": "object"
       },
       "PurchaseRequestResponse": {
+        "description": "Purchase request with status, version, decision, and lines.",
         "properties": {
           "cancelled_at": {
             "anyOf": [
@@ -3757,7 +3779,7 @@
       },
       "RationDetailResponse": {
         "additionalProperties": false,
-        "description": "class RationDetailResponse.",
+        "description": "Feed mill ration with its ingredient lines.",
         "properties": {
           "id": {
             "format": "uuid",
@@ -3796,7 +3818,7 @@
       },
       "RationLineResponse": {
         "additionalProperties": false,
-        "description": "class RationLineResponse.",
+        "description": "One ingredient line of a ration.",
         "properties": {
           "item_id": {
             "format": "uuid",
@@ -3824,7 +3846,7 @@
       },
       "RationListResponse": {
         "additionalProperties": false,
-        "description": "class RationListResponse.",
+        "description": "Cursor-paginated page of ration summaries.",
         "properties": {
           "items": {
             "items": {
@@ -3860,7 +3882,7 @@
       },
       "RationSummaryResponse": {
         "additionalProperties": false,
-        "description": "class RationSummaryResponse.",
+        "description": "Feed mill ration header without lines.",
         "properties": {
           "id": {
             "format": "uuid",
@@ -4013,6 +4035,7 @@
         "type": "object"
       },
       "ReferenceProductListResponse": {
+        "description": "Cursor-paginated page of reference products.",
         "properties": {
           "items": {
             "items": {
@@ -4047,6 +4070,7 @@
         "type": "object"
       },
       "ReferenceProductResponse": {
+        "description": "Canonical reference product in the tenant catalog.",
         "properties": {
           "base_uom": {
             "title": "Base Uom",
@@ -4119,6 +4143,7 @@
       },
       "ReplenishmentRequestListResponse": {
         "additionalProperties": false,
+        "description": "Cursor-paginated page of replenishment requests.",
         "properties": {
           "items": {
             "items": {
@@ -4261,7 +4286,7 @@
       },
       "RevokeVfdRequestBody": {
         "additionalProperties": false,
-        "description": "class RevokeVfdRequestBody.",
+        "description": "POST /api/v1/compliance/vfds/{id}/revoke body.",
         "properties": {
           "revoked_at": {
             "anyOf": [
@@ -4281,6 +4306,7 @@
       },
       "SetUomActiveRequestBody": {
         "additionalProperties": false,
+        "description": "Activate or deactivate a UoM type or unit.",
         "properties": {
           "is_active": {
             "title": "Is Active",
@@ -4384,6 +4410,7 @@
       },
       "StockOnHandResponse": {
         "additionalProperties": false,
+        "description": "On-hand quantity for one item in one bin.",
         "properties": {
           "as_of": {
             "anyOf": [
@@ -4451,6 +4478,7 @@
       },
       "StockPolicyListResponse": {
         "additionalProperties": false,
+        "description": "Stock policies (reorder min/max) matching the bin / item filter.",
         "properties": {
           "items": {
             "items": {
@@ -4530,6 +4558,7 @@
       },
       "StockTransferListResponse": {
         "additionalProperties": false,
+        "description": "Cursor-paginated page of stock transfers.",
         "properties": {
           "items": {
             "items": {
@@ -4679,7 +4708,7 @@
       },
       "SupplierListResponse": {
         "additionalProperties": false,
-        "description": "class SupplierListResponse.",
+        "description": "Cursor-paginated page of suppliers.",
         "properties": {
           "items": {
             "items": {
@@ -4715,7 +4744,7 @@
       },
       "SupplierResponse": {
         "additionalProperties": false,
-        "description": "class SupplierResponse.",
+        "description": "Supplier record.",
         "properties": {
           "code": {
             "title": "Code",
@@ -4883,6 +4912,7 @@
       },
       "UnadjustedVarianceExceptionListResponse": {
         "additionalProperties": false,
+        "description": "Closed-count variances that were never adjusted.",
         "properties": {
           "items": {
             "items": {
@@ -4969,6 +4999,7 @@
         "type": "object"
       },
       "UomCatalogResponse": {
+        "description": "Tenant UoM catalog: types and units.",
         "properties": {
           "types": {
             "items": {
@@ -4994,6 +5025,7 @@
       },
       "UomTypeResponse": {
         "additionalProperties": false,
+        "description": "Unit-of-measure type (e.g. mass, volume).",
         "properties": {
           "code": {
             "title": "Code",
@@ -5023,6 +5055,7 @@
         "type": "object"
       },
       "UomUnitListResponse": {
+        "description": "Active units of measure.",
         "properties": {
           "items": {
             "items": {
@@ -5040,6 +5073,7 @@
       },
       "UomUnitResponse": {
         "additionalProperties": false,
+        "description": "Unit of measure within a UoM type.",
         "properties": {
           "code": {
             "title": "Code",
@@ -5690,7 +5724,7 @@
       },
       "VfdListResponse": {
         "additionalProperties": false,
-        "description": "class VfdListResponse.",
+        "description": "VFDs matching the animal group / site filter.",
         "properties": {
           "items": {
             "items": {
@@ -5708,7 +5742,7 @@
       },
       "VfdResponse": {
         "additionalProperties": false,
-        "description": "class VfdResponse.",
+        "description": "Veterinary feed directive with dose limit, validity window, and status.",
         "properties": {
           "animal_group_id": {
             "format": "uuid",
@@ -5873,6 +5907,7 @@
   "paths": {
     "/api/v1/admin/uom": {
       "get": {
+        "description": "List the tenant's UoM types and units (tenant_admin only).",
         "operationId": "list_uom_catalog_api_v1_admin_uom_get",
         "parameters": [
           {
@@ -5921,6 +5956,7 @@
     },
     "/api/v1/admin/uom/seed-defaults": {
       "post": {
+        "description": "Seed the default UoM types and units (tenant_admin only; Idempotency-Key required).",
         "operationId": "seed_uom_defaults_api_v1_admin_uom_seed_defaults_post",
         "responses": {
           "200": {
@@ -5947,6 +5983,7 @@
     },
     "/api/v1/admin/uom/types": {
       "post": {
+        "description": "Create a UoM type (tenant_admin only; Idempotency-Key required).",
         "operationId": "create_uom_type_api_v1_admin_uom_types_post",
         "requestBody": {
           "content": {
@@ -5993,6 +6030,7 @@
     },
     "/api/v1/admin/uom/types/{type_id}": {
       "patch": {
+        "description": "Activate or deactivate a UoM type (tenant_admin only; Idempotency-Key required).",
         "operationId": "set_uom_type_active_api_v1_admin_uom_types__type_id__patch",
         "parameters": [
           {
@@ -6051,6 +6089,7 @@
     },
     "/api/v1/admin/uom/units": {
       "post": {
+        "description": "Create a unit of measure under a type (tenant_admin only; Idempotency-Key required).",
         "operationId": "create_uom_unit_api_v1_admin_uom_units_post",
         "requestBody": {
           "content": {
@@ -6097,6 +6136,7 @@
     },
     "/api/v1/admin/uom/units/{unit_id}": {
       "patch": {
+        "description": "Activate or deactivate a unit of measure (tenant_admin only; Idempotency-Key required).",
         "operationId": "set_uom_unit_active_api_v1_admin_uom_units__unit_id__patch",
         "parameters": [
           {
@@ -6496,6 +6536,7 @@
     },
     "/api/v1/compliance/animal-groups": {
       "get": {
+        "description": "List animal groups for a site.",
         "operationId": "list_animal_groups_api_v1_compliance_animal_groups_get",
         "parameters": [
           {
@@ -6542,6 +6583,7 @@
         ]
       },
       "post": {
+        "description": "Create an animal group at a site (Idempotency-Key required).",
         "operationId": "create_animal_group_api_v1_compliance_animal_groups_post",
         "requestBody": {
           "content": {
@@ -6588,6 +6630,7 @@
     },
     "/api/v1/compliance/animal-groups/{animal_group_id}": {
       "patch": {
+        "description": "Update an animal group (Idempotency-Key required).",
         "operationId": "update_animal_group_api_v1_compliance_animal_groups__animal_group_id__patch",
         "parameters": [
           {
@@ -6722,6 +6765,7 @@
     },
     "/api/v1/compliance/vfds": {
       "get": {
+        "description": "List VFDs, optionally filtered by animal group or site.",
         "operationId": "list_vfds_api_v1_compliance_vfds_get",
         "parameters": [
           {
@@ -6792,6 +6836,7 @@
         ]
       },
       "post": {
+        "description": "Issue a VFD authorizing an item for an animal group (Idempotency-Key required).",
         "operationId": "issue_vfd_api_v1_compliance_vfds_post",
         "requestBody": {
           "content": {
@@ -6904,6 +6949,7 @@
     },
     "/api/v1/compliance/vfds/{vfd_id}/revoke": {
       "post": {
+        "description": "Revoke a VFD (Idempotency-Key required).",
         "operationId": "revoke_vfd_api_v1_compliance_vfds__vfd_id__revoke_post",
         "parameters": [
           {
@@ -6962,6 +7008,7 @@
     },
     "/api/v1/counts": {
       "get": {
+        "description": "List inventory counts, cursor-paginated, optionally filtered by status.",
         "operationId": "list_counts_api_v1_counts_get",
         "parameters": [
           {
@@ -7305,6 +7352,7 @@
     },
     "/api/v1/counts/{count_id}": {
       "get": {
+        "description": "Get an inventory count with its lines.",
         "operationId": "get_count_api_v1_counts__count_id__get",
         "parameters": [
           {
@@ -7540,7 +7588,7 @@
     },
     "/api/v1/feed-mill/batches": {
       "get": {
-        "description": "function list_feed_batches.",
+        "description": "List feed batches, cursor-paginated.",
         "operationId": "list_feed_batches_api_v1_feed_mill_batches_get",
         "parameters": [
           {
@@ -7605,7 +7653,7 @@
         ]
       },
       "post": {
-        "description": "function create_feed_batch.",
+        "description": "Record a feed batch produced from a ration (Idempotency-Key required).",
         "operationId": "create_feed_batch_api_v1_feed_mill_batches_post",
         "requestBody": {
           "content": {
@@ -7652,7 +7700,7 @@
     },
     "/api/v1/feed-mill/rations": {
       "get": {
-        "description": "function list_rations.",
+        "description": "List feed mill rations, cursor-paginated.",
         "operationId": "list_rations_api_v1_feed_mill_rations_get",
         "parameters": [
           {
@@ -7717,7 +7765,7 @@
         ]
       },
       "post": {
-        "description": "function create_ration.",
+        "description": "Create a feed mill ration with ingredient lines (Idempotency-Key required).",
         "operationId": "create_ration_api_v1_feed_mill_rations_post",
         "requestBody": {
           "content": {
@@ -7764,7 +7812,7 @@
     },
     "/api/v1/feed-mill/rations/{ration_id}": {
       "get": {
-        "description": "function get_ration.",
+        "description": "Get a feed mill ration with its ingredient lines.",
         "operationId": "get_ration_api_v1_feed_mill_rations__ration_id__get",
         "parameters": [
           {
@@ -7813,6 +7861,7 @@
     },
     "/api/v1/items": {
       "get": {
+        "description": "List inventory items, cursor-paginated; inactive excluded by default.",
         "operationId": "list_inventory_items_api_v1_items_get",
         "parameters": [
           {
@@ -7936,6 +7985,7 @@
     },
     "/api/v1/items/{item_id}": {
       "get": {
+        "description": "Get an inventory item with medical and feed-ingredient attributes.",
         "operationId": "get_inventory_item_api_v1_items__item_id__get",
         "parameters": [
           {
@@ -7985,6 +8035,7 @@
     },
     "/api/v1/items/{item_id}/deactivate": {
       "post": {
+        "description": "Deactivate an inventory item (Idempotency-Key required).",
         "operationId": "deactivate_inventory_item_api_v1_items__item_id__deactivate_post",
         "parameters": [
           {
@@ -8759,6 +8810,7 @@
     },
     "/api/v1/procurement/purchase-orders": {
       "get": {
+        "description": "List purchase order summaries, cursor-paginated.",
         "operationId": "list_purchase_orders_api_v1_procurement_purchase_orders_get",
         "parameters": [
           {
@@ -8823,6 +8875,7 @@
         ]
       },
       "post": {
+        "description": "Create a purchase order with lines (Idempotency-Key required).",
         "operationId": "create_purchase_order_api_v1_procurement_purchase_orders_post",
         "requestBody": {
           "content": {
@@ -8869,6 +8922,7 @@
     },
     "/api/v1/procurement/purchase-orders/{purchase_order_id}": {
       "get": {
+        "description": "Get a purchase order with its lines.",
         "operationId": "get_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__get",
         "parameters": [
           {
@@ -8915,6 +8969,7 @@
         ]
       },
       "patch": {
+        "description": "Update a draft purchase order's supplier invoice ref (Idempotency-Key required).",
         "operationId": "update_draft_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__patch",
         "parameters": [
           {
@@ -8973,6 +9028,7 @@
     },
     "/api/v1/procurement/purchase-orders/{purchase_order_id}/cancel": {
       "post": {
+        "description": "Cancel a purchase order (Idempotency-Key required).",
         "operationId": "cancel_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__cancel_post",
         "parameters": [
           {
@@ -9031,6 +9087,7 @@
     },
     "/api/v1/procurement/purchase-orders/{purchase_order_id}/confirm": {
       "post": {
+        "description": "Confirm a purchase order (Idempotency-Key required).",
         "operationId": "confirm_purchase_order_api_v1_procurement_purchase_orders__purchase_order_id__confirm_post",
         "parameters": [
           {
@@ -9089,6 +9146,7 @@
     },
     "/api/v1/procurement/purchase-orders/{purchase_order_id}/lines/{line_id}/cancel": {
       "post": {
+        "description": "Cancel one purchase order line (Idempotency-Key required).",
         "operationId": "cancel_purchase_order_line_api_v1_procurement_purchase_orders__purchase_order_id__lines__line_id__cancel_post",
         "parameters": [
           {
@@ -9204,6 +9262,7 @@
     },
     "/api/v1/procurement/suppliers": {
       "get": {
+        "description": "List suppliers, cursor-paginated.",
         "operationId": "list_suppliers_api_v1_procurement_suppliers_get",
         "parameters": [
           {
@@ -9268,6 +9327,7 @@
         ]
       },
       "post": {
+        "description": "Create a supplier (Idempotency-Key required).",
         "operationId": "create_supplier_api_v1_procurement_suppliers_post",
         "requestBody": {
           "content": {
@@ -9314,6 +9374,7 @@
     },
     "/api/v1/procurement/suppliers/{supplier_id}": {
       "patch": {
+        "description": "Update a supplier's name or active flag (Idempotency-Key required).",
         "operationId": "update_supplier_api_v1_procurement_suppliers__supplier_id__patch",
         "parameters": [
           {
@@ -9372,6 +9433,7 @@
     },
     "/api/v1/products": {
       "get": {
+        "description": "List reference products, cursor-paginated; inactive excluded by default.",
         "operationId": "list_reference_products_api_v1_products_get",
         "parameters": [
           {
@@ -9447,6 +9509,7 @@
         ]
       },
       "post": {
+        "description": "Create a reference product with optional medical attributes (Idempotency-Key required).",
         "operationId": "create_reference_product_api_v1_products_post",
         "requestBody": {
           "content": {
@@ -9494,6 +9557,7 @@
     },
     "/api/v1/purchase-requests": {
       "get": {
+        "description": "List purchase requests, cursor-paginated, optionally filtered by status.",
         "operationId": "list_purchase_requests_api_v1_purchase_requests_get",
         "parameters": [
           {
@@ -9574,6 +9638,7 @@
         ]
       },
       "post": {
+        "description": "Create a draft purchase request (Idempotency-Key required).",
         "operationId": "create_purchase_request_api_v1_purchase_requests_post",
         "requestBody": {
           "content": {
@@ -9620,6 +9685,7 @@
     },
     "/api/v1/purchase-requests/{request_id}": {
       "get": {
+        "description": "Get a purchase request with its lines.",
         "operationId": "get_purchase_request_api_v1_purchase_requests__request_id__get",
         "parameters": [
           {
@@ -9668,6 +9734,7 @@
     },
     "/api/v1/purchase-requests/{request_id}/approve": {
       "post": {
+        "description": "Approve a purchase request at expected_version (Idempotency-Key required).",
         "operationId": "approve_purchase_request_api_v1_purchase_requests__request_id__approve_post",
         "parameters": [
           {
@@ -9726,6 +9793,7 @@
     },
     "/api/v1/purchase-requests/{request_id}/cancel": {
       "post": {
+        "description": "Cancel a purchase request at expected_version (Idempotency-Key required).",
         "operationId": "cancel_purchase_request_api_v1_purchase_requests__request_id__cancel_post",
         "parameters": [
           {
@@ -9784,6 +9852,7 @@
     },
     "/api/v1/purchase-requests/{request_id}/convert": {
       "post": {
+        "description": "Convert an approved purchase request into a purchase order (Idempotency-Key required).",
         "operationId": "convert_purchase_request_api_v1_purchase_requests__request_id__convert_post",
         "parameters": [
           {
@@ -9842,6 +9911,7 @@
     },
     "/api/v1/purchase-requests/{request_id}/reject": {
       "post": {
+        "description": "Reject a purchase request at expected_version (Idempotency-Key required).",
         "operationId": "reject_purchase_request_api_v1_purchase_requests__request_id__reject_post",
         "parameters": [
           {
@@ -9947,6 +10017,7 @@
     },
     "/api/v1/replenishment/policies": {
       "get": {
+        "description": "List stock policies (reorder min/max), optionally filtered by bin and item.",
         "operationId": "list_stock_policies_api_v1_replenishment_policies_get",
         "parameters": [
           {
@@ -10064,6 +10135,7 @@
     },
     "/api/v1/replenishment/requests": {
       "get": {
+        "description": "List replenishment requests, cursor-paginated, optionally filtered by status.",
         "operationId": "list_replenishment_requests_api_v1_replenishment_requests_get",
         "parameters": [
           {
@@ -10146,6 +10218,7 @@
     },
     "/api/v1/replenishment/requests/{request_id}": {
       "get": {
+        "description": "Get a replenishment request.",
         "operationId": "get_replenishment_request_api_v1_replenishment_requests__request_id__get",
         "parameters": [
           {
@@ -10731,6 +10804,7 @@
     },
     "/api/v1/transfers": {
       "get": {
+        "description": "List stock transfers, cursor-paginated, optionally filtered by status.",
         "operationId": "list_transfers_api_v1_transfers_get",
         "parameters": [
           {
@@ -10858,6 +10932,7 @@
     },
     "/api/v1/transfers/{transfer_id}": {
       "get": {
+        "description": "Get a stock transfer.",
         "operationId": "get_transfer_api_v1_transfers__transfer_id__get",
         "parameters": [
           {
@@ -11081,6 +11156,7 @@
     },
     "/api/v1/uom/units": {
       "get": {
+        "description": "List active units of measure, optionally filtered by type.",
         "operationId": "list_active_uom_units_api_v1_uom_units_get",
         "parameters": [
           {

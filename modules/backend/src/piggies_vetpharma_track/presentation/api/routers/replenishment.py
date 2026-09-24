@@ -114,7 +114,7 @@ def list_stock_policies(
     bin_id: Annotated[UUID | None, Query()] = None,
     item_id: Annotated[UUID | None, Query()] = None,
 ) -> StockPolicyListResponse:
-    """function list_stock_policies."""
+    """List stock policies (reorder min/max), optionally filtered by bin and item."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListStockPoliciesCommand(bin_id=bin_id, item_id=item_id),
@@ -130,7 +130,7 @@ def list_replenishment_requests(
     cursor: Annotated[str | None, Query()] = None,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> ReplenishmentRequestListResponse:
-    """function list_replenishment_requests."""
+    """List replenishment requests, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListReplenishmentRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
@@ -148,7 +148,7 @@ def get_replenishment_request(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetReplenishmentRequestHandler, Depends(get_get_replenishment_request_handler)],
 ) -> ReplenishmentRequestResponse:
-    """function get_replenishment_request."""
+    """Get a replenishment request."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetReplenishmentRequestCommand(request_id=request_id),

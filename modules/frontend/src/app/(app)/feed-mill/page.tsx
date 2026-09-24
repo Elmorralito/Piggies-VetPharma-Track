@@ -37,17 +37,6 @@ export default function FeedMillPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  if (!settings.feed_mill_module_enabled) {
-    return (
-      <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.feedMillModuleDisabled}
-        />
-      </div>
-    );
-  }
-
   async function reload() {
     try {
       const [i, r, b] = await Promise.all([
@@ -69,8 +58,9 @@ export default function FeedMillPage() {
   }
 
   useEffect(() => {
+    if (!settings.feed_mill_module_enabled) return;
     void reload();
-  }, []);
+  }, [settings.feed_mill_module_enabled]);
 
   async function createRation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -120,6 +110,17 @@ export default function FeedMillPage() {
     } catch (err) {
       setError(formatApiError(err));
     }
+  }
+
+  if (!settings.feed_mill_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel
+          title={t.admin.moduleDisabledTitle}
+          guidance={t.admin.feedMillModuleDisabled}
+        />
+      </div>
+    );
   }
 
   return (

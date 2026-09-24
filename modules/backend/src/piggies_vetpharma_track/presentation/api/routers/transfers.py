@@ -91,7 +91,7 @@ def list_transfers(
     cursor: Annotated[str | None, Query()] = None,
     status_filter: Annotated[str | None, Query(alias="status")] = None,
 ) -> StockTransferListResponse:
-    """function list_transfers."""
+    """List stock transfers, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListTransfersCommand(limit=limit, cursor=cursor, status=status_filter),
@@ -109,7 +109,7 @@ def get_transfer(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetTransferHandler, Depends(get_get_transfer_handler)],
 ) -> StockTransferResponse:
-    """function get_transfer."""
+    """Get a stock transfer."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetTransferCommand(transfer_id=transfer_id),

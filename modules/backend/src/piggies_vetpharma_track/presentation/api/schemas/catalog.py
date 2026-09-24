@@ -51,7 +51,7 @@ class CreateInventoryItemRequestBody(BaseModel):
 
     @model_validator(mode="after")
     def normalize_and_validate(self) -> CreateInventoryItemRequestBody:
-        """function normalize_and_validate."""
+        """Trim code/name, uppercase currency, and require unit_price and currency together."""
         code = (self.code or "").strip() or None
         name = (self.name or "").strip() or None
         price_set = self.unit_price is not None
@@ -64,7 +64,7 @@ class CreateInventoryItemRequestBody(BaseModel):
 
 
 class MedicalProductAttributesResponse(BaseModel):
-    """class MedicalProductAttributesResponse."""
+    """Medical attributes (VFD, withdrawal, storage, active ingredient) of a product."""
 
     requires_vfd: bool
     withdrawal_days: int
@@ -74,7 +74,7 @@ class MedicalProductAttributesResponse(BaseModel):
 
 
 class ReferenceProductResponse(BaseModel):
-    """class ReferenceProductResponse."""
+    """Canonical reference product in the tenant catalog."""
 
     id: UUID
     code: str
@@ -88,7 +88,7 @@ class ReferenceProductResponse(BaseModel):
 
 
 class ReferenceProductListResponse(BaseModel):
-    """class ReferenceProductListResponse."""
+    """Cursor-paginated page of reference products."""
 
     items: list[ReferenceProductResponse]
     next_cursor: str | None = None
@@ -96,7 +96,7 @@ class ReferenceProductListResponse(BaseModel):
 
 
 class InventoryItemResponse(BaseModel):
-    """class InventoryItemResponse."""
+    """Inventory item (supplier SKU) linked to a reference product."""
 
     id: UUID
     code: str
@@ -114,14 +114,14 @@ class InventoryItemResponse(BaseModel):
 
 
 class InventoryItemDetailResponse(InventoryItemResponse):
-    """class InventoryItemDetailResponse."""
+    """Inventory item with medical and feed-ingredient attributes."""
 
     medical: MedicalProductAttributesResponse | None = None
     is_feed_ingredient: bool = False
 
 
 class InventoryItemListResponse(BaseModel):
-    """class InventoryItemListResponse."""
+    """Cursor-paginated page of inventory items."""
 
     items: list[InventoryItemResponse]
     next_cursor: str | None = None

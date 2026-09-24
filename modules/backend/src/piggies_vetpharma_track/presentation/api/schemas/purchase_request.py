@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 
 class PurchaseRequestLineBody(BaseModel):
-    """class PurchaseRequestLineBody."""
+    """One requested line on POST /purchase-requests."""
 
     item_id: UUID
     qty_requested: Decimal = Field(gt=0)
@@ -19,7 +19,7 @@ class PurchaseRequestLineBody(BaseModel):
 
 
 class CreatePurchaseRequestBody(BaseModel):
-    """class CreatePurchaseRequestBody."""
+    """POST /api/v1/purchase-requests body — creates a draft PR."""
 
     destination_site_id: UUID
     lines: list[PurchaseRequestLineBody] = Field(min_length=1)
@@ -27,21 +27,21 @@ class CreatePurchaseRequestBody(BaseModel):
 
 
 class DecidePurchaseRequestBody(BaseModel):
-    """class DecidePurchaseRequestBody."""
+    """Approve/reject body; expected_version guards against concurrent edits."""
 
     expected_version: int = Field(ge=1)
     decided_at: datetime | None = None
 
 
 class CancelPurchaseRequestBody(BaseModel):
-    """class CancelPurchaseRequestBody."""
+    """Cancel body; expected_version guards against concurrent edits."""
 
     expected_version: int = Field(ge=1)
     cancelled_at: datetime | None = None
 
 
 class ConvertLinePricingBody(BaseModel):
-    """class ConvertLinePricingBody."""
+    """Unit cost for one PR line when converting to a PO."""
 
     item_id: UUID
     line_number: int = Field(ge=1)
@@ -50,7 +50,7 @@ class ConvertLinePricingBody(BaseModel):
 
 
 class ConvertPurchaseRequestBody(BaseModel):
-    """class ConvertPurchaseRequestBody."""
+    """Convert an approved PR to a PO; expected_version guards concurrent edits."""
 
     expected_version: int = Field(ge=1)
     supplier_id: UUID
@@ -61,7 +61,7 @@ class ConvertPurchaseRequestBody(BaseModel):
 
 
 class PurchaseRequestLineResponse(BaseModel):
-    """class PurchaseRequestLineResponse."""
+    """One requested line of a purchase request."""
 
     line_id: UUID
     line_number: int
@@ -71,7 +71,7 @@ class PurchaseRequestLineResponse(BaseModel):
 
 
 class PurchaseRequestResponse(BaseModel):
-    """class PurchaseRequestResponse."""
+    """Purchase request with status, version, decision, and lines."""
 
     id: UUID
     destination_site_id: UUID
@@ -90,7 +90,7 @@ class PurchaseRequestResponse(BaseModel):
 
 
 class PurchaseRequestListResponse(BaseModel):
-    """class PurchaseRequestListResponse."""
+    """Cursor-paginated page of purchase requests."""
 
     items: list[PurchaseRequestResponse]
     next_cursor: str | None = None

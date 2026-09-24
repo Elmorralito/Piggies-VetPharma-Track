@@ -77,7 +77,7 @@ def list_uom_catalog(
     handler: Annotated[ListUomCatalogHandler, Depends(get_list_uom_catalog_handler)],
     include_inactive: Annotated[bool, Query()] = True,
 ) -> UomCatalogResponse:
-    """function list_uom_catalog."""
+    """List the tenant's UoM types and units (tenant_admin only)."""
     types, units = handler.handle(
         context,
         ListUomCatalogCommand(include_inactive=include_inactive),
@@ -95,7 +95,7 @@ def create_uom_type(
     handler: Annotated[CreateUomTypeHandler, Depends(get_create_uom_type_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomTypeResponse | JSONResponse:
-    """function create_uom_type."""
+    """Create a UoM type (tenant_admin only; Idempotency-Key required)."""
 
     def execute() -> tuple[int, UomTypeResponse]:
         record = handler.handle(
@@ -114,7 +114,7 @@ def create_uom_unit(
     handler: Annotated[CreateUomUnitHandler, Depends(get_create_uom_unit_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomUnitResponse | JSONResponse:
-    """function create_uom_unit."""
+    """Create a unit of measure under a type (tenant_admin only; Idempotency-Key required)."""
 
     def execute() -> tuple[int, UomUnitResponse]:
         record = handler.handle(
@@ -134,7 +134,7 @@ def set_uom_type_active(
     handler: Annotated[SetUomTypeActiveHandler, Depends(get_set_uom_type_active_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomTypeResponse | JSONResponse:
-    """function set_uom_type_active."""
+    """Activate or deactivate a UoM type (tenant_admin only; Idempotency-Key required)."""
 
     def execute() -> tuple[int, UomTypeResponse]:
         record = handler.handle(
@@ -154,7 +154,7 @@ def set_uom_unit_active(
     handler: Annotated[SetUomUnitActiveHandler, Depends(get_set_uom_unit_active_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomUnitResponse | JSONResponse:
-    """function set_uom_unit_active."""
+    """Activate or deactivate a unit of measure (tenant_admin only; Idempotency-Key required)."""
 
     def execute() -> tuple[int, UomUnitResponse]:
         record = handler.handle(
@@ -172,7 +172,7 @@ def seed_uom_defaults(
     handler: Annotated[SeedUomDefaultsHandler, Depends(get_seed_uom_defaults_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomCatalogResponse | JSONResponse:
-    """function seed_uom_defaults."""
+    """Seed the default UoM types and units (tenant_admin only; Idempotency-Key required)."""
 
     def execute() -> tuple[int, UomCatalogResponse]:
         types, units = handler.handle(context, SeedUomDefaultsCommand())
@@ -190,6 +190,6 @@ def list_active_uom_units(
     handler: Annotated[ListActiveUomUnitsHandler, Depends(get_list_active_uom_units_handler)],
     type_id: Annotated[UUID | None, Query()] = None,
 ) -> UomUnitListResponse:
-    """function list_active_uom_units."""
+    """List active units of measure, optionally filtered by type."""
     items = handler.handle(tenant_id=context.tenant_id, type_id=type_id)
     return UomUnitListResponse(items=[_unit_response(row) for row in items])

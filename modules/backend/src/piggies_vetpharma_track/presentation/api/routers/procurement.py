@@ -114,7 +114,7 @@ def list_suppliers(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
 ) -> SupplierListResponse:
-    """function list_suppliers."""
+    """List suppliers, cursor-paginated."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListSuppliersCommand(limit=limit, cursor=cursor),
@@ -141,7 +141,7 @@ def create_supplier(
     handler: Annotated[CreateSupplierHandler, Depends(get_create_supplier_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> SupplierResponse | JSONResponse:
-    """function create_supplier."""
+    """Create a supplier (Idempotency-Key required)."""
 
     def execute() -> tuple[int, SupplierResponse]:
         result = handler.handle(
@@ -166,7 +166,7 @@ def update_supplier(
     handler: Annotated[UpdateSupplierHandler, Depends(get_update_supplier_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> SupplierResponse | JSONResponse:
-    """function update_supplier."""
+    """Update a supplier's name or active flag (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "supplier_id": str(supplier_id)}
 
     def execute() -> tuple[int, SupplierResponse]:
@@ -195,7 +195,7 @@ def list_purchase_orders(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
 ) -> PurchaseOrderListResponse:
-    """function list_purchase_orders."""
+    """List purchase order summaries, cursor-paginated."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=ListPurchaseOrdersCommand(limit=limit, cursor=cursor),
@@ -226,7 +226,7 @@ def get_purchase_order(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetPurchaseOrderHandler, Depends(get_get_purchase_order_handler)],
 ) -> PurchaseOrderDetailResponse:
-    """function get_purchase_order."""
+    """Get a purchase order with its lines."""
     result = handler.handle(
         tenant_id=context.tenant_id,
         command=GetPurchaseOrderCommand(purchase_order_id=purchase_order_id),
@@ -245,7 +245,7 @@ def create_purchase_order(
     handler: Annotated[CreatePurchaseOrderHandler, Depends(get_create_purchase_order_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseOrderDetailResponse | JSONResponse:
-    """function create_purchase_order."""
+    """Create a purchase order with lines (Idempotency-Key required)."""
 
     def execute() -> tuple[int, PurchaseOrderDetailResponse]:
         result = handler.handle(
@@ -287,7 +287,7 @@ def update_draft_purchase_order(
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseOrderDetailResponse | JSONResponse:
-    """function update_draft_purchase_order."""
+    """Update a draft purchase order's supplier invoice ref (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "purchase_order_id": str(purchase_order_id)}
 
     def execute() -> tuple[int, PurchaseOrderDetailResponse]:
@@ -314,7 +314,7 @@ def confirm_purchase_order(
     handler: Annotated[ConfirmPurchaseOrderHandler, Depends(get_confirm_purchase_order_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseOrderDetailResponse | JSONResponse:
-    """function confirm_purchase_order."""
+    """Confirm a purchase order (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "purchase_order_id": str(purchase_order_id)}
 
     def execute() -> tuple[int, PurchaseOrderDetailResponse]:
@@ -345,7 +345,7 @@ def cancel_purchase_order_line(  # pylint: disable=too-many-positional-arguments
     ],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseOrderDetailResponse | JSONResponse:
-    """function cancel_purchase_order_line."""
+    """Cancel one purchase order line (Idempotency-Key required)."""
     payload = {
         **body.model_dump(mode="json"),
         "purchase_order_id": str(purchase_order_id),
@@ -377,7 +377,7 @@ def cancel_purchase_order(
     handler: Annotated[CancelPurchaseOrderHandler, Depends(get_cancel_purchase_order_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> PurchaseOrderDetailResponse | JSONResponse:
-    """function cancel_purchase_order."""
+    """Cancel a purchase order (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "purchase_order_id": str(purchase_order_id)}
 
     def execute() -> tuple[int, PurchaseOrderDetailResponse]:

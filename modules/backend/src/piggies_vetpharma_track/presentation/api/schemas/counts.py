@@ -45,7 +45,7 @@ class CompleteInventoryCountRequestBody(BaseModel):
 
     @model_validator(mode="after")
     def require_at_least_one_line(self) -> CompleteInventoryCountRequestBody:
-        """function require_at_least_one_line."""
+        """Accept lines[] or a single item_id + counted_qty + quantity_uom shorthand."""
         if self.lines:
             return self
         if self.item_id is not None and self.counted_qty is not None and self.quantity_uom:
@@ -61,7 +61,7 @@ class CompleteInventoryCountRequestBody(BaseModel):
 
 
 class CountApproverCandidateResponse(BaseModel):
-    """class CountApproverCandidateResponse."""
+    """User eligible to approve a count adjustment."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -71,7 +71,7 @@ class CountApproverCandidateResponse(BaseModel):
 
 
 class CountApproverListResponse(BaseModel):
-    """class CountApproverListResponse."""
+    """Approver candidates for a bin's count adjustment."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -173,7 +173,7 @@ class UnadjustedVarianceExceptionResponse(BaseModel):
 
 
 class UnadjustedVarianceExceptionListResponse(BaseModel):
-    """class UnadjustedVarianceExceptionListResponse."""
+    """Closed-count variances that were never adjusted."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -192,7 +192,7 @@ class BinDueForCountResponse(BaseModel):
 
 
 class BinDueForCountListResponse(BaseModel):
-    """class BinDueForCountListResponse."""
+    """Bins due for a count given the stale-days threshold."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -202,7 +202,7 @@ class BinDueForCountListResponse(BaseModel):
 
 
 class InventoryCountListResponse(BaseModel):
-    """class InventoryCountListResponse."""
+    """Cursor-paginated page of inventory counts."""
 
     model_config = ConfigDict(extra="forbid")
 

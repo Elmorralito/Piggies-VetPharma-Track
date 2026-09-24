@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class StockOnHandResponse(BaseModel):
-    """class StockOnHandResponse."""
+    """On-hand quantity for one item in one bin."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -27,7 +27,7 @@ class StockOnHandResponse(BaseModel):
 
 
 class BinContentLineResponse(BaseModel):
-    """class BinContentLineResponse."""
+    """On-hand quantity for one item in a bin."""
 
     item_id: UUID
     quantity: Decimal
@@ -35,7 +35,7 @@ class BinContentLineResponse(BaseModel):
 
 
 class BinContentsResponse(BaseModel):
-    """class BinContentsResponse."""
+    """Items on hand in a bin, optionally cursor-paginated."""
 
     bin_id: UUID
     lines: list[BinContentLineResponse]
@@ -94,7 +94,7 @@ class ConsumeInventoryRequestBody(BaseModel):
 
     @model_validator(mode="after")
     def normalize_lines(self) -> ConsumeInventoryRequestBody:
-        """function normalize_lines."""
+        """Accept lines[] or a single item_id + quantity + quantity_uom shorthand."""
         if self.lines:
             return self
         if self.item_id is None or self.quantity is None or not self.quantity_uom:
@@ -112,7 +112,7 @@ class ConsumeInventoryRequestBody(BaseModel):
         return self
 
     def resolved_lines(self) -> list[ConsumeInventoryLineBody]:
-        """function resolved_lines."""
+        """Return the normalized consume lines."""
         if not self.lines:
             msg = "consume request has no lines"
             raise ValueError(msg)

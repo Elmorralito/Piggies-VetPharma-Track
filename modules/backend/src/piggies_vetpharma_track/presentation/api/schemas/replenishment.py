@@ -107,7 +107,7 @@ class EvaluateReorderPoliciesResponse(BaseModel):
 
 
 class ReplenishmentRequestListResponse(BaseModel):
-    """class ReplenishmentRequestListResponse."""
+    """Cursor-paginated page of replenishment requests."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -117,7 +117,7 @@ class ReplenishmentRequestListResponse(BaseModel):
 
 
 class StockPolicyListResponse(BaseModel):
-    """class StockPolicyListResponse."""
+    """Stock policies (reorder min/max) matching the bin / item filter."""
 
     model_config = ConfigDict(extra="forbid")
 
