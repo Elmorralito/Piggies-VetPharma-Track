@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
@@ -29,7 +29,7 @@ def lock_inventory_lots_fefo(
     if item_id is None and bin_id is None and not lot_ids:
         raise ValueError("lock_inventory_lots_fefo requires item_id/bin_id and/or lot_ids")
 
-    stmt: Select[tuple[InventoryLot]] = select(InventoryLot).where(InventoryLot.tenant_id == tenant_id)
+    stmt = select(InventoryLot).where(InventoryLot.tenant_id == tenant_id)
     if item_id is not None:
         stmt = stmt.where(InventoryLot.item_id == item_id)
     if bin_id is not None:
