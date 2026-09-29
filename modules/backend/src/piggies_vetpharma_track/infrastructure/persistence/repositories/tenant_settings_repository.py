@@ -41,13 +41,17 @@ class SqlAlchemyTenantSettingsRepository:
                 Decimal(str(row.count_approver_threshold)) if row.count_approver_threshold is not None else None
             ),
             count_stale_days=int(row.count_stale_days),
+            tracking_granularity=str(row.tracking_granularity),
+            tracking_lookback_periods=int(row.tracking_lookback_periods),
+            tracking_tolerance_mode=str(row.tracking_tolerance_mode),
+            tracking_tolerance_value=Decimal(str(row.tracking_tolerance_value)),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
         """function get."""
         return self._to_settings(self._load(tenant_id=tenant_id))
 
-    def update(  # pylint: disable=too-many-arguments
+    def update(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches
         self,
         *,
         tenant_id: UUID,
@@ -61,6 +65,10 @@ class SqlAlchemyTenantSettingsRepository:
         count_approver_threshold: Decimal | None = None,
         clear_count_approver_threshold: bool = False,
         count_stale_days: int | None = None,
+        tracking_granularity: str | None = None,
+        tracking_lookback_periods: int | None = None,
+        tracking_tolerance_mode: str | None = None,
+        tracking_tolerance_value: Decimal | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -84,5 +92,13 @@ class SqlAlchemyTenantSettingsRepository:
             row.count_approver_threshold = count_approver_threshold
         if count_stale_days is not None:
             row.count_stale_days = count_stale_days
+        if tracking_granularity is not None:
+            row.tracking_granularity = tracking_granularity
+        if tracking_lookback_periods is not None:
+            row.tracking_lookback_periods = tracking_lookback_periods
+        if tracking_tolerance_mode is not None:
+            row.tracking_tolerance_mode = tracking_tolerance_mode
+        if tracking_tolerance_value is not None:
+            row.tracking_tolerance_value = tracking_tolerance_value
         self._session.flush()
         return self._to_settings(row)

@@ -8,7 +8,11 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
-import type { TenantSettings } from "@/lib/types";
+import type {
+  TenantSettings,
+  TrackingGranularity,
+  TrackingToleranceMode,
+} from "@/lib/types";
 
 type ModuleFlag =
   | "pen_bin_hierarchy_enabled"
@@ -73,11 +77,16 @@ export default function AdminConsolePage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tolerance, setTolerance] = useState(settings.count_variance_tolerance);
-  const [approverThreshold, setApproverThreshold] = useState(
-    settings.count_approver_threshold ?? "",
+  const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
+    settings.tracking_granularity,
   );
-  const [staleDays, setStaleDays] = useState(String(settings.count_stale_days));
+  const [trackingLookback, setTrackingLookback] = useState(
+    String(settings.tracking_lookback_periods),
+  );
+  const [trackingMode, setTrackingMode] = useState<TrackingToleranceMode>(
+    settings.tracking_tolerance_mode,
+  );
+  const [trackingValue, setTrackingValue] = useState(settings.tracking_tolerance_value);
 
   if (!hasTenantAdmin(auth)) {
     return (
@@ -109,28 +118,27 @@ export default function AdminConsolePage() {
     }
   }
 
-  async function saveCountPolicy(event: FormEvent<HTMLFormElement>) {
+  async function saveTrackingWindow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     setMessage(null);
-    const clearThreshold = approverThreshold.trim() === "";
     try {
       const next = await apiFetch<TenantSettings>("tenant/settings", {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          count_variance_tolerance: tolerance.trim() || "0",
-          count_stale_days: Number(staleDays) || 7,
-          ...(clearThreshold
-            ? { clear_count_approver_threshold: true }
-            : { count_approver_threshold: approverThreshold.trim() }),
+          tracking_granularity: trackingGranularity,
+          tracking_lookback_periods: Number(trackingLookback) || 3,
+          tracking_tolerance_mode: trackingMode,
+          tracking_tolerance_value: trackingValue.trim() || "0",
         },
       });
       await refreshSettings();
-      setTolerance(next.count_variance_tolerance);
-      setApproverThreshold(next.count_approver_threshold ?? "");
-      setStaleDays(String(next.count_stale_days));
+      setTrackingGranularity(next.tracking_granularity);
+      setTrackingLookback(String(next.tracking_lookback_periods));
+      setTrackingMode(next.tracking_tolerance_mode);
+      setTrackingValue(next.tracking_tolerance_value);
       setMessage(t.admin.settingsSaved);
     } catch (err) {
       setError(formatApiError(err));
@@ -168,58 +176,68 @@ export default function AdminConsolePage() {
         ))}
       </section>
 
-      <form onSubmit={saveCountPolicy} className="vp-panel text-sm space-y-4">
+      <form onSubmit={saveTrackingWindow} className="vp-panel text-sm space-y-4">
         <div>
-          <p className="font-medium">{t.admin.countPolicyTitle}</p>
-          <p className="text-ink-muted mt-1">{t.admin.countPolicyHelp}</p>
+          <p className="font-medium">{t.admin.trackingTitle}</p>
+          <p className="text-ink-muted mt-1">{t.admin.trackingHelp}</p>
         </div>
         <label className="block space-y-1">
-          <span className="font-medium">{t.admin.countToleranceLabel}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
+          <span className="font-medium">{t.admin.trackingGranularityLabel}</span>
+          <select
             className="w-full border border-line px-2.5 py-2"
-            value={tolerance}
+            value={trackingGranularity}
             disabled={busy}
-            onChange={(e) => setTolerance(e.target.value)}
-          />
-          <span className="text-xs text-ink-muted">{t.admin.countToleranceHelp}</span>
+            onChange={(e) => setTrackingGranularity(e.target.value as TrackingGranularity)}
+          >
+            <option value="month">{t.admin.trackingMonth}</option>
+            <option value="week">{t.admin.trackingWeek}</option>
+          </select>
         </label>
         <label className="block space-y-1">
-          <span className="font-medium">{t.admin.countApproverThresholdLabel}</span>
-          <input
-            type="number"
-            min="0"
-            step="any"
-            className="w-full border border-line px-2.5 py-2"
-            value={approverThreshold}
-            disabled={busy}
-            placeholder={t.admin.countApproverThresholdClear}
-            onChange={(e) => setApproverThreshold(e.target.value)}
-          />
-          <span className="text-xs text-ink-muted">{t.admin.countApproverThresholdHelp}</span>
-        </label>
-        <label className="block space-y-1">
-          <span className="font-medium">{t.admin.countStaleDaysLabel}</span>
+          <span className="font-medium">{t.admin.trackingLookbackLabel}</span>
           <input
             type="number"
             min="1"
-            max="365"
+            max="24"
             step="1"
             className="w-full border border-line px-2.5 py-2"
-            value={staleDays}
+            value={trackingLookback}
             disabled={busy}
-            onChange={(e) => setStaleDays(e.target.value)}
+            onChange={(e) => setTrackingLookback(e.target.value)}
           />
-          <span className="text-xs text-ink-muted">{t.admin.countStaleDaysHelp}</span>
+          <span className="text-xs text-ink-muted">{t.admin.trackingLookbackHelp}</span>
+        </label>
+        <label className="block space-y-1">
+          <span className="font-medium">{t.admin.trackingToleranceModeLabel}</span>
+          <select
+            className="w-full border border-line px-2.5 py-2"
+            value={trackingMode}
+            disabled={busy}
+            onChange={(e) => setTrackingMode(e.target.value as TrackingToleranceMode)}
+          >
+            <option value="percent">{t.admin.trackingModePercent}</option>
+            <option value="stddev">{t.admin.trackingModeStddev}</option>
+          </select>
+        </label>
+        <label className="block space-y-1">
+          <span className="font-medium">{t.admin.trackingToleranceValueLabel}</span>
+          <input
+            type="number"
+            min="0"
+            step="any"
+            className="w-full border border-line px-2.5 py-2"
+            value={trackingValue}
+            disabled={busy}
+            onChange={(e) => setTrackingValue(e.target.value)}
+          />
+          <span className="text-xs text-ink-muted">{t.admin.trackingToleranceValueHelp}</span>
         </label>
         <button
           type="submit"
           disabled={busy}
           className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
         >
-          {t.admin.countPolicySave}
+          {t.admin.trackingSave}
         </button>
       </form>
 

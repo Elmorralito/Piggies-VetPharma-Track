@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
@@ -16,6 +16,7 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import
     UpdateTenantSettingsCommand,
     UpdateTenantSettingsHandler,
 )
+from piggies_vetpharma_track.domain.consumption_tracking import MAX_LOOKBACK_PERIODS, MIN_LOOKBACK_PERIODS
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
@@ -26,6 +27,9 @@ from piggies_vetpharma_track.presentation.api.deps import (
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 
 router = APIRouter(prefix="/v1/tenant/settings", tags=["tenant-settings"])
+
+TrackingGranularity = Literal["week", "month"]
+TrackingToleranceMode = Literal["percent", "stddev"]
 
 
 class TenantSettingsResponse(BaseModel):
@@ -40,6 +44,10 @@ class TenantSettingsResponse(BaseModel):
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
     count_stale_days: int
+    tracking_granularity: TrackingGranularity
+    tracking_lookback_periods: int
+    tracking_tolerance_mode: TrackingToleranceMode
+    tracking_tolerance_value: Decimal
 
 
 class UpdateTenantSettingsRequest(BaseModel):
@@ -55,6 +63,14 @@ class UpdateTenantSettingsRequest(BaseModel):
     count_approver_threshold: Decimal | None = Field(default=None, ge=0)
     clear_count_approver_threshold: bool = False
     count_stale_days: int | None = Field(default=None, ge=1, le=365)
+    tracking_granularity: TrackingGranularity | None = None
+    tracking_lookback_periods: int | None = Field(
+        default=None,
+        ge=MIN_LOOKBACK_PERIODS,
+        le=MAX_LOOKBACK_PERIODS,
+    )
+    tracking_tolerance_mode: TrackingToleranceMode | None = None
+    tracking_tolerance_value: Decimal | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
@@ -69,6 +85,10 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.count_variance_tolerance,
             self.count_approver_threshold,
             self.count_stale_days,
+            self.tracking_granularity,
+            self.tracking_lookback_periods,
+            self.tracking_tolerance_mode,
+            self.tracking_tolerance_value,
         )
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
@@ -87,6 +107,10 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         count_variance_tolerance=settings.count_variance_tolerance,
         count_approver_threshold=settings.count_approver_threshold,
         count_stale_days=settings.count_stale_days,
+        tracking_granularity=settings.tracking_granularity,  # type: ignore[arg-type]
+        tracking_lookback_periods=settings.tracking_lookback_periods,
+        tracking_tolerance_mode=settings.tracking_tolerance_mode,  # type: ignore[arg-type]
+        tracking_tolerance_value=settings.tracking_tolerance_value,
     )
 
 
@@ -123,6 +147,10 @@ def update_tenant_settings(
                 count_approver_threshold=body.count_approver_threshold,
                 clear_count_approver_threshold=body.clear_count_approver_threshold,
                 count_stale_days=body.count_stale_days,
+                tracking_granularity=body.tracking_granularity,
+                tracking_lookback_periods=body.tracking_lookback_periods,
+                tracking_tolerance_mode=body.tracking_tolerance_mode,
+                tracking_tolerance_value=body.tracking_tolerance_value,
             ),
         )
         return status.HTTP_200_OK, _to_response(settings)

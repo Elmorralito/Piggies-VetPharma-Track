@@ -46,6 +46,10 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     count_approver_threshold: Decimal | None = None
     clear_count_approver_threshold: bool = False
     count_stale_days: int | None = None
+    tracking_granularity: str | None = None
+    tracking_lookback_periods: int | None = None
+    tracking_tolerance_mode: str | None = None
+    tracking_tolerance_value: Decimal | None = None
 
 
 class UpdateTenantSettingsHandler:
@@ -82,6 +86,10 @@ class UpdateTenantSettingsHandler:
                 count_approver_threshold=command.count_approver_threshold,
                 clear_count_approver_threshold=command.clear_count_approver_threshold,
                 count_stale_days=command.count_stale_days,
+                tracking_granularity=command.tracking_granularity,
+                tracking_lookback_periods=command.tracking_lookback_periods,
+                tracking_tolerance_mode=command.tracking_tolerance_mode,
+                tracking_tolerance_value=command.tracking_tolerance_value,
             )
             self._uow.commit()
         except Exception:

@@ -22,6 +22,10 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
     count_stale_days: int
+    tracking_granularity: str
+    tracking_lookback_periods: int
+    tracking_tolerance_mode: str
+    tracking_tolerance_value: Decimal
 
 
 class TenantSettingsRepository(Protocol):
@@ -30,7 +34,7 @@ class TenantSettingsRepository(Protocol):
     def get(self, *, tenant_id: UUID) -> TenantSettings:
         """Return settings for the tenant."""
 
-    def update(  # pylint: disable=too-many-arguments
+    def update(  # pylint: disable=too-many-arguments,too-many-locals
         self,
         *,
         tenant_id: UUID,
@@ -44,5 +48,9 @@ class TenantSettingsRepository(Protocol):
         count_approver_threshold: Decimal | None = None,
         clear_count_approver_threshold: bool = False,
         count_stale_days: int | None = None,
+        tracking_granularity: str | None = None,
+        tracking_lookback_periods: int | None = None,
+        tracking_tolerance_mode: str | None = None,
+        tracking_tolerance_value: Decimal | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

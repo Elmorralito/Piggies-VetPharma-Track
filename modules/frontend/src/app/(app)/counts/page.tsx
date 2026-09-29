@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 
-import CountsClient from "./CountsClient";
+import TrackingClient from "./TrackingClient";
 
 export default function Page() {
   return (
     <Suspense fallback={<div className="text-ink-muted py-8">Loading…</div>}>
-      <CountsClient />
+      <TrackingClient />
     </Suspense>
   );
 }

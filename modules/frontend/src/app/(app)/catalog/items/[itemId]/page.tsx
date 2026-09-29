@@ -14,7 +14,7 @@ export default function CatalogItemDetailPage() {
   const t = useMessages();
   const c = t.common;
   const cat = t.catalog;
-  const ct = t.counts;
+  const tt = t.tracking;
   const params = useParams<{ itemId: string }>();
   const itemId = params.itemId;
   const [item, setItem] = useState<InventoryItem | null>(null);
@@ -138,13 +138,13 @@ export default function CatalogItemDetailPage() {
               href={`/counts?item_id=${encodeURIComponent(item.id)}`}
               className="underline text-teal"
             >
-              {ct.viewItemCounts}
+              {tt.viewItem}
             </Link>
             <Link href="/catalog" className="underline text-teal">
               {cat.backToCatalog}
             </Link>
             <Link href="/counts" className="underline text-teal">
-              {ct.title}
+              {tt.title}
             </Link>
           </div>
         </div>

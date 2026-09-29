@@ -7,25 +7,18 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
-import type { BinContents, InventoryItem, StockOnHand } from "@/lib/types";
-
-type BinDue = {
-  bin_id: string;
-  last_closed_at: string;
-  days_since_last_count: number;
-};
+import type { BinContents, ConsumptionTracking, InventoryItem, StockOnHand } from "@/lib/types";
 
 export default function HomePage() {
   const t = useMessages();
   const c = t.common;
   const h = t.home;
-  const { selectedBinId, settings } = useSelectedBin();
-  const staleDays = settings.count_stale_days || 7;
+  const { selectedBinId } = useSelectedBin();
   const [contents, setContents] = useState<BinContents | null>(null);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [itemMap, setItemMap] = useState<Record<string, InventoryItem>>({});
   const [onHand, setOnHand] = useState<StockOnHand | null>(null);
-  const [binsDueCount, setBinsDueCount] = useState(0);
+  const [alertCount, setAlertCount] = useState(0);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
@@ -33,15 +26,15 @@ export default function HomePage() {
   useEffect(() => {
     void (async () => {
       try {
-        const due = await apiFetch<{ items: BinDue[] }>("counts/due", {
-          searchParams: { stale_days: String(staleDays) },
+        const alerts = await apiFetch<ConsumptionTracking>("consumption-tracking", {
+          searchParams: { alerts_only: "true" },
         });
-        setBinsDueCount(due.items?.length ?? 0);
+        setAlertCount(alerts.items?.length ?? 0);
       } catch {
-        setBinsDueCount(0);
+        setAlertCount(0);
       }
     })();
-  }, [staleDays]);
+  }, []);
 
   useEffect(() => {
     if (!selectedBinId) {
@@ -100,16 +93,16 @@ export default function HomePage() {
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{h.subtitle}</p>
       </header>
 
-      {binsDueCount > 0 ? (
-        <div className="vp-panel flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-teal">
+      {alertCount > 0 ? (
+        <div className="vp-panel flex flex-wrap items-center justify-between gap-3 border-l-4 border-l-block">
           <div>
             <p className="font-medium text-sm">{h.duePromptTitle}</p>
             <p className="text-sm text-ink-muted mt-0.5">
-              {h.duePromptBody.replace("{count}", String(binsDueCount))}
+              {h.duePromptBody.replace("{count}", String(alertCount))}
             </p>
           </div>
           <Link
-            href="/counts"
+            href="/counts?alerts=1"
             className="bg-teal text-surface-raised px-3 py-2 text-sm shrink-0"
           >
             {h.duePromptCta}

@@ -40,6 +40,10 @@ export const SelectedBinContext = createContext<BinContextValue>({
     count_variance_tolerance: "0",
     count_approver_threshold: null,
     count_stale_days: 7,
+    tracking_granularity: "month",
+    tracking_lookback_periods: 3,
+    tracking_tolerance_mode: "percent",
+    tracking_tolerance_value: "25",
   },
   selectBin: () => undefined,
   refreshSettings: async () => undefined,
@@ -64,6 +68,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     count_variance_tolerance: "0",
     count_approver_threshold: null,
     count_stale_days: 7,
+    tracking_granularity: "month",
+    tracking_lookback_periods: 3,
+    tracking_tolerance_mode: "percent",
+    tracking_tolerance_value: "25",
   });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(

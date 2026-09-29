@@ -119,6 +119,27 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("7"),
     )
+    # Consumption/purchase tracker rolling window (week|month, N periods, percent|stddev band).
+    tracking_granularity: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        server_default=text("'month'"),
+    )
+    tracking_lookback_periods: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("3"),
+    )
+    tracking_tolerance_mode: Mapped[str] = mapped_column(
+        String(8),
+        nullable=False,
+        server_default=text("'percent'"),
+    )
+    tracking_tolerance_value: Mapped[Decimal] = mapped_column(
+        Numeric(18, 6),
+        nullable=False,
+        server_default=text("25"),
+    )
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")

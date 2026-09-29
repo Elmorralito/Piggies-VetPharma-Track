@@ -59,6 +59,9 @@ from piggies_vetpharma_track.application.use_cases.list_collection_reads import 
     ListStockPoliciesHandler,
     ListTransfersHandler,
 )
+from piggies_vetpharma_track.application.use_cases.list_consumption_tracking import (
+    ListConsumptionTrackingHandler,
+)
 from piggies_vetpharma_track.application.use_cases.list_count_approvers import ListCountApproversHandler
 from piggies_vetpharma_track.application.use_cases.list_count_reliability import (
     ListBinsDueForCountHandler,
@@ -101,6 +104,12 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     ListSuppliersHandler,
     UpdateDraftPurchaseOrderHandler,
     UpdateSupplierHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_purchase_order_attachments import (
+    DeletePurchaseOrderAttachmentHandler,
+    GetPurchaseOrderAttachmentHandler,
+    ListPurchaseOrderAttachmentsHandler,
+    UploadPurchaseOrderAttachmentHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_purchase_requests import (
     ApprovePurchaseRequestHandler,
@@ -168,6 +177,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_que
 from piggies_vetpharma_track.infrastructure.persistence.repositories.compliance import (
     SqlAlchemyComplianceRepository,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.consumption_tracking import (
+    SqlAlchemyConsumptionTrackingQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
     SqlAlchemyFeedMillRepository,
 )
@@ -189,6 +201,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_tr
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement import (
     SqlAlchemyProcurementRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_attachment import (
+    SqlAlchemyPurchaseOrderAttachmentRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
@@ -921,6 +936,50 @@ def get_update_draft_purchase_order_handler(
     )
 
 
+def get_upload_purchase_order_attachment_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UploadPurchaseOrderAttachmentHandler:
+    """Compose PO receipt upload with site authZ + flush-only UoW."""
+    return UploadPurchaseOrderAttachmentHandler(
+        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        procurement=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_delete_purchase_order_attachment_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeletePurchaseOrderAttachmentHandler:
+    """Compose PO receipt removal with site authZ + flush-only UoW."""
+    return DeletePurchaseOrderAttachmentHandler(
+        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        procurement=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_purchase_order_attachments_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListPurchaseOrderAttachmentsHandler:
+    """Compose PO receipt listing."""
+    return ListPurchaseOrderAttachmentsHandler(
+        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        procurement=SqlAlchemyProcurementRepository(session),
+    )
+
+
+def get_get_purchase_order_attachment_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetPurchaseOrderAttachmentHandler:
+    """Compose PO receipt download."""
+    return GetPurchaseOrderAttachmentHandler(
+        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        procurement=SqlAlchemyProcurementRepository(session),
+    )
+
+
 def get_confirm_purchase_order_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConfirmPurchaseOrderHandler:
@@ -1161,6 +1220,16 @@ def get_list_bins_due_for_count_handler(
     """Compose bins-due-for-count listing."""
     return ListBinsDueForCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_list_consumption_tracking_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListConsumptionTrackingHandler:
+    """Compose the consumption & purchase tracker read."""
+    return ListConsumptionTrackingHandler(
+        query=SqlAlchemyConsumptionTrackingQuery(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
     )
 

@@ -42,7 +42,7 @@ def test_atomicity_migrations_upgrade_to_head() -> None:
                         text("SELECT column_name FROM information_schema.columns WHERE table_name = 'outbox_event'")
                     )
                 }
-            assert version == "0039_count_policy_settings"
+            assert version == "0041_purchase_order_attachments"
             assert "idempotency_key" in names
             assert "correlation_id" in names
         finally:
