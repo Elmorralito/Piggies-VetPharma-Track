@@ -232,3 +232,8 @@ modules/frontend/playwright-report/
 
 .tmp/
 .tmp/*
+
+# Dev env lock files
+package-lock.json
+node_modules/
+poetry.lock
