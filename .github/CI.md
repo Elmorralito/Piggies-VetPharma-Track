@@ -75,7 +75,7 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 
 ## Releases
 
-`release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`. The `v*` tag then triggers `docker-release.yml`.
+`release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`. After a successful tag it dispatches `docker-release.yml` at that tag.
 
 Automation only bumps **minor** and **patch**. Major versions are bumped manually (file versions + an annotated `vN.0.0` tag on `main`). The first automated release after `v0.1.0` is `v1.0.0` (`allow_zero_version = false`), matching the manual 1.0.0 file bump.
 
@@ -86,14 +86,7 @@ Automation only bumps **minor** and **patch**. Major versions are bumped manuall
 | `fix:` / `perf:`                              | patch                                           |
 | `chore:`, `ci:`, `docs:`, `refactor:`, others | no release                                      |
 
-The tag is pushed with a **GitHub App** token (tags pushed with `GITHUB_TOKEN` do not trigger other workflows). Required repo settings:
-
-| Kind     | Name                      | Value                 |
-| -------- | ------------------------- | --------------------- |
-| Variable | `RELEASE_APP_CLIENT_ID`   | App Client ID         |
-| Secret   | `RELEASE_APP_PRIVATE_KEY` | App private key (PEM) |
-
-The App must be installed on this repo with **Contents: read & write**. If tag rulesets protect `v*`, add the App as a bypass actor.
+The tag is pushed with `GITHUB_TOKEN` (`contents: write`). Tags created by `GITHUB_TOKEN` do not fire other workflows' `push` triggers, so after a successful release the job explicitly `workflow_dispatch`es `docker-release.yml` at the new tag ref (`actions: write`). Manual `v*` tag pushes still trigger `docker-release.yml` via `on: push: tags` as before.
 
 Dry run locally: `pipx run python-semantic-release==10.7.0 --noop version --print`.
 
@@ -129,4 +122,3 @@ git fetch origin main
 | Helm / kubeconform | `helm@v3.16.4` / `kubeconform@v0.8.0` (pre-commit golang env)         |
 | checkov            | `bridgecrew/checkov:3.3.19` (pre-commit manual stage; `checkov.yml`)  |
 | Semantic release   | `python-semantic-release/python-semantic-release` SHA-pinned v10.7.0  |
-| App token          | `actions/create-github-app-token` SHA-pinned v3.2.0                   |

@@ -7,8 +7,12 @@ on:
       - main
   workflow_dispatch:
 
+# contents:write — tag + GitHub Release via GITHUB_TOKEN
+# actions:write — dispatch docker-release.yml after tagging (GITHUB_TOKEN tag
+# pushes do not trigger other workflows; workflow_dispatch is the exception)
 permissions:
-  contents: read
+  contents: write
+  actions: write
 
 concurrency:
   group: semantic-release
@@ -20,24 +24,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # Tags pushed with GITHUB_TOKEN do not trigger other workflows; the App
-      # token is required so the `v*` tag starts docker-release.yml.
-      - name: Create GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
-        with:
-          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-
-      # checkout persists its token as the git credential; it must be the App
-      # token or PSR's tag push is attributed to GITHUB_TOKEN.
       - name: Checkout main
         uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token }}
+          # Persist GITHUB_TOKEN so PSR's tag push uses it.
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Pin branch to triggering commit
         run: git reset --hard "${GITHUB_SHA}"
@@ -62,7 +55,7 @@ jobs:
         id: release
         uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
         with:
-          github_token: ${{ steps.app-token.outputs.token }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
           force: ${{ steps.bump.outputs.force }}
           commit: "false"
           tag: "true"
@@ -70,6 +63,22 @@ jobs:
           changelog: "false"
           vcs_release: "true"
           build: "false"
+
+      # Tags pushed with GITHUB_TOKEN do not fire docker-release.yml's
+      # `on: push: tags` trigger. Dispatch it explicitly at the new tag ref.
+      - name: Trigger docker-release
+        if: steps.release.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAG}" ]; then
+            echo "::error::released=true but tag output is empty"
+            exit 1
+          fi
+          echo "Dispatching docker-release.yml for ${TAG}"
+          gh workflow run docker-release.yml --repo "${GITHUB_REPOSITORY}" --ref "${TAG}"
 
       - name: Summary
         env:
@@ -79,6 +88,7 @@ jobs:
         run: |
           if [ "${RELEASED}" = "true" ]; then
             echo "Released ${TAG} (previous: v${PREVIOUS})" >> "${GITHUB_STEP_SUMMARY}"
+            echo "Dispatched docker-release.yml at ${TAG}" >> "${GITHUB_STEP_SUMMARY}"
           else
             echo "No releasable commits since v${PREVIOUS}" >> "${GITHUB_STEP_SUMMARY}"
           fi
