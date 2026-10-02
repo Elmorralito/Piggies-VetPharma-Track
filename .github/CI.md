@@ -14,22 +14,22 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 
 ## Workflows
 
-| Workflow              | File                     | When                                                   | Purpose                                                                   |
-| --------------------- | ------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------- |
-| Code Quality Control  | `quality-control.yml`    | PR + push `main` (skips `docs/**`); Mon 07:00 UTC      | pre-commit lint/format                                                    |
-| Unittests Python      | `unittests-python.yml`   | PR + push `main` (skips `docs/**`); Mon 07:00 UTC      | domain 90% gate, OpenAPI snapshot, atomicity suite, pytest + Codecov      |
-| Secret Scan           | `gitleaks.yml`           | **Disabled** (manual `workflow_dispatch` only)         | Full-history secrets                                                      |
-| Supply Chain Check    | `supply-chain-check.yml` | Deps/workflow paths; Mon 08:00 UTC                     | `poetry check --lock` + `pip-audit`                                       |
-| CodeQL Python         | `codeql.yml`             | **Disabled** (manual `workflow_dispatch` only)         | Python SAST                                                               |
-| Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)         | Filesystem CVE + misconfig SARIF                                          |
-| Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                             | ShellCheck security codes + Semgrep                                       |
-| Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                      |
-| Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`              | ESLint, tsc, Next build, Playwright smoke                                 |
-| Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                            |
-| Papita Helm deploy    | `papita-helm-deploy.yml` | **Manual** `workflow_dispatch` only                    | `repository_dispatch` → hub upgrade (Environment `papita-lab-helm`)       |
-| Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline` |
-| Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Conventional Commits → `vX.Y.Z` tag + GitHub Release                      |
-| Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR                              |
+| Workflow              | File                     | When                                                   | Purpose                                                                            |
+| --------------------- | ------------------------ | ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Code Quality Control  | `quality-control.yml`    | PR + push `main` (skips `docs/**`); Mon 07:00 UTC      | pre-commit lint/format                                                             |
+| Unittests Python      | `unittests-python.yml`   | PR + push `main` (skips `docs/**`); Mon 07:00 UTC      | domain 90% gate, OpenAPI snapshot, atomicity suite, pytest + Codecov               |
+| Secret Scan           | `gitleaks.yml`           | **Disabled** (manual `workflow_dispatch` only)         | Full-history secrets                                                               |
+| Supply Chain Check    | `supply-chain-check.yml` | Deps/workflow paths; Mon 08:00 UTC                     | `poetry check --lock` + `pip-audit`                                                |
+| CodeQL Python         | `codeql.yml`             | **Disabled** (manual `workflow_dispatch` only)         | Python SAST                                                                        |
+| Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)         | Filesystem CVE + misconfig SARIF                                                   |
+| Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                             | ShellCheck security codes + Semgrep                                                |
+| Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                               |
+| Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`              | ESLint, tsc, Next build, Playwright smoke                                          |
+| Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                                     |
+| Papita Helm deploy    | `papita-helm-deploy.yml` | **Manual** `workflow_dispatch` only                    | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`) |
+| Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline`          |
+| Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Conventional Commits → `vX.Y.Z` tag + GitHub Release                               |
+| Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR                                       |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
 
@@ -102,6 +102,19 @@ UPDATE_OPENAPI_SNAPSHOT=1 poetry run pytest modules/backend/tests/contracts/test
 /bin/bash .github/scripts/supply_chain_check.sh
 git fetch origin main
 /bin/bash .github/scripts/branch_sync_check.sh
+```
+
+### Deploy scripts
+
+| Script                                                              | Purpose                                                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`deploy/scripts/deploy-dev.sh`](../deploy/scripts/deploy-dev.sh)   | Local Compose stack (`up` / `down` / `logs` / `wait`)                           |
+| [`deploy/scripts/deploy-helm.sh`](../deploy/scripts/deploy-helm.sh) | Dispatch Helm upgrade/template to Papita hub (used by `papita-helm-deploy.yml`) |
+
+```bash
+./deploy/scripts/deploy-dev.sh up --build
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --ref v1.0.0
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --dry-run
 ```
 
 ## Toolchain pins

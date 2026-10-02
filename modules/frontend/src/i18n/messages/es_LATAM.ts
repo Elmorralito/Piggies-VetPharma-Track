@@ -66,6 +66,7 @@ export const es_LATAM: MessageCatalog = {
     emailHelp: "Correo laboral registrado en este inquilino.",
     passwordHelp:
       "Contraseña de tu cuenta. Tras iniciar sesión la sesión queda en una cookie httpOnly.",
+    showPasswordHold: "Mantén pulsado para ver la contraseña",
   },
 
   admin: {

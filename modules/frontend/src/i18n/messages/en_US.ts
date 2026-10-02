@@ -62,6 +62,7 @@ export const en_US = {
       "Short tenant identifier from your administrator. It scopes login to the correct organization.",
     emailHelp: "Work email registered for this tenant.",
     passwordHelp: "Your account password. Sessions use an httpOnly cookie after sign-in.",
+    showPasswordHold: "Hold to show password",
   },
 
   admin: {

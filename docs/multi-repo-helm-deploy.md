@@ -17,14 +17,15 @@
 
 ### Implemented paths
 
-| Location                | Path                                                                   |
-| ----------------------- | ---------------------------------------------------------------------- |
-| Hub schema / registry   | `connectors/helm.schema.json`, `connectors/helm.clients.registry.yaml` |
-| Hub workflows           | `.github/workflows/reusable-helm.yml`, `dispatch-helm-deploy.yml`      |
-| Hub RBAC / CoreDNS docs | `stacks/k8s-ha/addons/helm-deploy/`                                    |
-| Hub guide               | `docs/HELM-INTEGRATOR.md`                                              |
-| This repo chart         | `deploy/helm/piggies-vetpharma/`, `.papita/helm.yaml`                  |
-| This repo CI            | `.github/workflows/papita-helm.yml`, `papita-helm-deploy.yml`          |
+| Location                 | Path                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| Hub schema / registry    | `connectors/helm.schema.json`, `connectors/helm.clients.registry.yaml`                   |
+| Hub workflows            | `.github/workflows/reusable-helm.yml`, `dispatch-helm-deploy.yml`                        |
+| Hub RBAC / CoreDNS docs  | `stacks/k8s-ha/addons/helm-deploy/`                                                      |
+| Hub guide                | `docs/HELM-INTEGRATOR.md`                                                                |
+| This repo chart          | `deploy/helm/piggies-vetpharma/`, `.papita/helm.yaml`                                    |
+| This repo CI             | `.github/workflows/papita-helm.yml`, `papita-helm-deploy.yml`                            |
+| This repo deploy scripts | `deploy/scripts/deploy-dev.sh` (Compose), `deploy/scripts/deploy-helm.sh` (hub dispatch) |
 
 ---
 

@@ -8,6 +8,25 @@ test.describe("login workbench", () => {
     await expect(page.getByLabel("Email")).toBeVisible();
     await expect(page.getByLabel("Password")).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Hold to show password" })).toBeVisible();
+  });
+
+  test("password reveal button shows value only while pressed", async ({ page }) => {
+    await page.goto("/login");
+    const password = page.getByLabel("Password");
+    const reveal = page.getByRole("button", { name: "Hold to show password" });
+    await password.fill("secret-value");
+    await expect(password).toHaveAttribute("type", "password");
+
+    const box = await reveal.boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    await expect(password).toHaveAttribute("type", "text");
+    await expect(password).toHaveValue("secret-value");
+
+    await page.mouse.up();
+    await expect(password).toHaveAttribute("type", "password");
   });
 
   test("unauthenticated app routes redirect to login", async ({ page }) => {

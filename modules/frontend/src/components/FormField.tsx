@@ -9,19 +9,32 @@ type Props = {
   description: string;
   children: ReactNode;
   className?: string;
+  /** When children wrap the control (e.g. password + reveal), pass the input id here. */
+  controlId?: string;
 };
 
 const LABELABLE_TAGS = new Set(["input", "select", "textarea"]);
 
 /** Label with a "?" hover tooltip beside it; control as children. */
-export function FormField({ label, description, children, className = "" }: Props) {
+export function FormField({
+  label,
+  description,
+  children,
+  className = "",
+  controlId: controlIdProp,
+}: Props) {
   const t = useMessages();
   const tipId = useId();
   const generatedId = useId();
 
   let control = children;
-  let controlId: string | undefined;
-  if (isValidElement(children) && typeof children.type === "string" && LABELABLE_TAGS.has(children.type)) {
+  let controlId: string | undefined = controlIdProp;
+  if (
+    !controlId &&
+    isValidElement(children) &&
+    typeof children.type === "string" &&
+    LABELABLE_TAGS.has(children.type)
+  ) {
     const element = children as ReactElement<{ id?: string }>;
     controlId = element.props.id ?? generatedId;
     control = cloneElement(element, { id: controlId });

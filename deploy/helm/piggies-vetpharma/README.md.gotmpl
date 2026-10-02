@@ -43,4 +43,13 @@ helm template piggies-vetpharma deploy/helm/piggies-vetpharma -f deploy/helm/pig
 
 Local validation (lint + kubeconform on both value sets): `pre-commit run helm-validate --all-files`.
 
+Lab deploy (hub dispatch, no kubeconfig in this repo):
+
+```bash
+./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --ref v1.0.0
+# or: Actions → papita-helm-deploy (workflow_dispatch)
+```
+
+Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
+
 {{ template "chart.valuesSection" . }}

@@ -3,6 +3,8 @@
 #
 # Required secret: PAPITA_HUB_DISPATCH_TOKEN
 # Optional var: PAPITA_CLIENT_ID (default piggies-vetpharma-track)
+#
+# Logic lives in deploy/scripts/deploy-helm.sh (also runnable locally with gh).
 
 name: papita-helm-deploy
 
@@ -31,50 +33,22 @@ jobs:
   dispatch-hub:
     runs-on: ubuntu-latest
     steps:
-      - name: Resolve payload
-        id: meta
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: repository_dispatch → hub
         env:
-          VAR_CLIENT_ID: ${{ vars.PAPITA_CLIENT_ID }}
+          PAPITA_HUB_DISPATCH_TOKEN: ${{ secrets.PAPITA_HUB_DISPATCH_TOKEN }}
+          PAPITA_CLIENT_ID: ${{ vars.PAPITA_CLIENT_ID }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
           INPUT_REF: ${{ inputs.ref }}
           INPUT_TAG: ${{ inputs.image_tag }}
           INPUT_EVENT: ${{ inputs.hub_event }}
         run: |
           set -euo pipefail
-          client_id="${VAR_CLIENT_ID:-piggies-vetpharma-track}"
-          ref="${INPUT_REF:-${{ github.sha }}}"
-          # docker-metadata semver tags are without "v" (0.1.0). Accept v0.1.0 too.
-          raw_tag="${INPUT_TAG}"
-          image_tag="${raw_tag#v}"
-          if [[ -z "$image_tag" ]]; then
-            echo "::error::image_tag is empty"
-            exit 1
+          args=(--image-tag "${INPUT_TAG}" --event "${INPUT_EVENT}")
+          if [[ -n "${INPUT_REF}" ]]; then
+            args+=(--ref "${INPUT_REF}")
           fi
-          {
-            echo "client_id=$client_id"
-            echo "ref=$ref"
-            echo "image_tag=$image_tag"
-            echo "hub_event=$INPUT_EVENT"
-          } >> "$GITHUB_OUTPUT"
-          echo "Normalized image_tag: ${raw_tag} -> ${image_tag}"
-
-      - name: repository_dispatch → hub
-        env:
-          GH_TOKEN: ${{ secrets.PAPITA_HUB_DISPATCH_TOKEN }}
-          CLIENT_ID: ${{ steps.meta.outputs.client_id }}
-          REF: ${{ steps.meta.outputs.ref }}
-          TAG: ${{ steps.meta.outputs.image_tag }}
-          EVENT: ${{ steps.meta.outputs.hub_event }}
-          REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          if [[ -z "${GH_TOKEN}" ]]; then
-            echo "::error::PAPITA_HUB_DISPATCH_TOKEN secret required"
-            exit 1
-          fi
-          gh api repos/Elmorralito/papita-terraform-proxmox-lab/dispatches \
-            -f event_type="$EVENT" \
-            -f "client_payload[client_id]=$CLIENT_ID" \
-            -f "client_payload[repository]=$REPO" \
-            -f "client_payload[sha]=$REF" \
-            -f "client_payload[image_tag]=$TAG"
-          echo "Dispatched $EVENT for $CLIENT_ID@$REF tag=$TAG"
+          /bin/bash deploy/scripts/deploy-helm.sh "${args[@]}"
