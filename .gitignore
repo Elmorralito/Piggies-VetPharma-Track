@@ -234,6 +234,6 @@ modules/frontend/playwright-report/
 .tmp/*
 
 # Dev env lock files
-package-lock.json
+# package-lock.json is tracked: Frontend Quality runs `npm ci`.
 node_modules/
 poetry.lock
