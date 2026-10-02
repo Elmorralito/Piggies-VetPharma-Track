@@ -9,15 +9,21 @@ import {
 type ClientOptions = {
   method?: string;
   body?: unknown;
-  searchParams?: Record<string, string | undefined>;
+  searchParams?: Record<string, string | string[] | undefined>;
   /** Stable key for one user submit; retries must reuse the same value. */
   idempotencyKey?: string;
 };
 
-function buildUrl(path: string, searchParams?: Record<string, string | undefined>) {
+function buildUrl(path: string, searchParams?: Record<string, string | string[] | undefined>) {
   const url = new URL(path, typeof window === "undefined" ? "http://localhost" : window.location.origin);
   if (searchParams) {
     for (const [key, value] of Object.entries(searchParams)) {
+      if (Array.isArray(value)) {
+        for (const entry of value) {
+          if (entry !== "") url.searchParams.append(key, entry);
+        }
+        continue;
+      }
       if (value !== undefined && value !== "") {
         url.searchParams.set(key, value);
       }

@@ -248,49 +248,97 @@ export default function AdminConsolePage() {
     return site.name || site.code;
   }
 
-  const roleChips = auth.site_role_grants.map((grant) => {
-    const role = roleLabel(grant.role_code);
-    const label =
-      grant.role_code === "tenant_admin"
-        ? t.admin.roleTenantWide.replace("{role}", role)
-        : t.admin.roleAtSite
-            .replace("{role}", role)
-            .replace("{site}", siteLabel(grant.site_id));
+  const roleCards = auth.site_role_grants.map((grant) => {
+    const isTenantWide = grant.role_code === "tenant_admin";
     return {
       key: `${grant.site_id}-${grant.role_code}`,
-      label,
+      role: roleLabel(grant.role_code),
+      scope: isTenantWide ? t.admin.accessScopeTenant : t.admin.accessScopeSite,
+      where: isTenantWide ? null : siteLabel(grant.site_id),
+      isTenantWide,
     };
   });
 
   return (
     <div className="space-y-8 w-full min-w-0">
-      <header className="space-y-3">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">{t.admin.consoleTitle}</h2>
-          <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
-            {t.admin.consoleSubtitle}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-ink-muted">{t.admin.signedInAs}</span>
-          <span className="font-medium">{auth.email}</span>
-          {roleChips.length === 0 ? (
-            <span className="text-xs text-ink-muted">{t.admin.yourGrantsEmpty}</span>
-          ) : (
-            roleChips.map((chip) => (
-              <span
-                key={chip.key}
-                className="inline-flex items-center border border-line bg-surface-raised px-2.5 py-1 text-xs"
-              >
-                {chip.label}
-              </span>
-            ))
-          )}
-        </div>
+      <header>
+        <h2 className="text-3xl font-bold tracking-tight">{t.admin.consoleTitle}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
+          {t.admin.consoleSubtitle}
+        </p>
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
+
+      <TileSection title={t.admin.accessSectionTitle} help={t.admin.accessSectionHelp}>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <Tile className="space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-ink-muted">
+                  {t.admin.signedInAs}
+                </p>
+                <p className="font-medium mt-0.5">{auth.email}</p>
+              </div>
+              <Link
+                href="/admin/grants"
+                className="text-sm text-teal underline underline-offset-2 hover:text-teal-deep"
+              >
+                {t.admin.accessManageCta}
+              </Link>
+            </div>
+            <p className="text-xs text-ink-muted">{t.admin.yourGrantsHelp}</p>
+            {roleCards.length === 0 ? (
+              <p className="text-sm text-ink-muted">{t.admin.yourGrantsEmpty}</p>
+            ) : (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {roleCards.map((card) => (
+                  <li
+                    key={card.key}
+                    className={`rounded border px-3 py-2.5 ${
+                      card.isTenantWide
+                        ? "border-teal/35 bg-teal-soft/40"
+                        : "border-line bg-surface-raised"
+                    }`}
+                  >
+                    <p className="font-medium text-sm">{card.role}</p>
+                    <p className="text-xs text-ink-muted mt-1">
+                      {card.where ? (
+                        <>
+                          <span className="text-ink">{card.where}</span>
+                          <span aria-hidden="true"> · </span>
+                          {card.scope}
+                        </>
+                      ) : (
+                        card.scope
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Tile>
+
+          <Tile className="space-y-3">
+            <p className="font-medium">{t.admin.aclTitle}</p>
+            <dl className="space-y-3">
+              <div className="border-l-2 border-line pl-3">
+                <dt className="text-sm font-medium">{t.admin.accessSiteRolesLabel}</dt>
+                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  {t.admin.accessSiteRolesBody}
+                </dd>
+              </div>
+              <div className="border-l-2 border-teal pl-3">
+                <dt className="text-sm font-medium">{t.admin.accessTenantAdminLabel}</dt>
+                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  {t.admin.accessTenantAdminBody}
+                </dd>
+              </div>
+            </dl>
+          </Tile>
+        </div>
+      </TileSection>
 
       <TileSection title={t.admin.manageTitle} help={t.admin.manageHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

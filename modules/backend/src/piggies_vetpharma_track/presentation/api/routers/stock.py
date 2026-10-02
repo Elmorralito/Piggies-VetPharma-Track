@@ -24,6 +24,10 @@ from piggies_vetpharma_track.application.use_cases.query_stock import (
     QueryStockHandler,
     QueryStockOnHandCommand,
 )
+from piggies_vetpharma_track.application.use_cases.search_inventory_items import (
+    SearchInventoryItemsCommand,
+    SearchInventoryItemsHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.persistence.lot_locks import lot_ledger_balances
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
@@ -32,6 +36,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_consume_inventory_handler,
     get_idempotency_gate,
     get_query_stock_handler,
+    get_search_inventory_items_handler,
     get_tenant_db_session,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -47,10 +52,55 @@ from piggies_vetpharma_track.presentation.api.schemas.stock import (
     ConsumeInventoryResponse,
     ConsumptionResponse,
     DoseLimitApproachingResponse,
+    InventoryItemSearchHitResponse,
+    InventoryItemSearchResponse,
     StockOnHandResponse,
 )
 
 router = APIRouter(prefix="/v1/stock", tags=["stock"])
+
+
+@router.get("/search", response_model=InventoryItemSearchResponse)
+def search_inventory_items(
+    *,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        SearchInventoryItemsHandler,
+        Depends(get_search_inventory_items_handler),
+    ],
+    bin_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> InventoryItemSearchResponse:
+    """Search catalog rows by code, name, class, supplier, product, ingredient, or lot."""
+    hits = handler.handle(
+        context,
+        SearchInventoryItemsCommand(q=q, bin_id=bin_id, limit=limit),
+    )
+    return InventoryItemSearchResponse(
+        q=q.strip(),
+        bin_id=bin_id,
+        limit=limit,
+        items=[
+            InventoryItemSearchHitResponse(
+                item_id=hit.item_id,
+                item_code=hit.item_code,
+                item_name=hit.item_name,
+                item_class=hit.item_class,
+                base_uom=hit.base_uom,
+                supplier_sku=hit.supplier_sku,
+                supplier_code=hit.supplier_code,
+                supplier_name=hit.supplier_name,
+                product_code=hit.product_code,
+                product_name=hit.product_name,
+                active_ingredient=hit.active_ingredient,
+                quantity_on_hand=hit.quantity_on_hand,
+                quantity_uom=hit.quantity_uom,
+                matched_lot_code=hit.matched_lot_code,
+            )
+            for hit in hits
+        ],
+    )
 
 
 @router.get("/on-hand", response_model=StockOnHandResponse)

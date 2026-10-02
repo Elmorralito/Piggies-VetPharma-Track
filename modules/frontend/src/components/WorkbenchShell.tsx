@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties, type ComponentType } from "react";
 
+import { GlobalSearchBar } from "@/components/GlobalSearchBar";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { BackButtonIcon } from "@/components/icons/BackButtonIcon";
 import {
@@ -551,12 +552,22 @@ export function WorkbenchShell({
                   iconRail ? "lg:justify-center lg:px-2" : ""
                 } ${
                   active
-                    ? "bg-teal text-surface-raised font-medium ring-1 ring-inset ring-teal-deep/40"
+                    ? "bg-teal text-white font-medium ring-1 ring-inset ring-teal-deep/40"
                     : "text-ink/90 hover:bg-teal-soft/80 hover:text-ink"
                 }`}
               >
-                <Icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
-                <span className={`truncate ${iconRail ? "lg:hidden" : ""}`}>{label}</span>
+                <Icon
+                  className={`h-[1.15rem] w-[1.15rem] shrink-0 ${
+                    active ? "text-white" : "text-current"
+                  }`}
+                />
+                <span
+                  className={`truncate ${active ? "text-white" : ""} ${
+                    iconRail ? "lg:hidden" : ""
+                  }`}
+                >
+                  {label}
+                </span>
                 {iconRail ? (
                   <span
                     role="tooltip"
@@ -616,7 +627,7 @@ export function WorkbenchShell({
                 <BackButtonIcon className="h-8 w-8" />
               </Link>
             ) : null}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 md:flex-none md:w-[clamp(14rem,30vw,24rem)]">
               <p className="text-[10px] tracking-[0.16em] text-surface-raised/50 leading-none font-medium">
                 {t.locationPicker}
               </p>
@@ -664,7 +675,19 @@ export function WorkbenchShell({
                 {pickerOpen ? t.locationPickerCollapse : t.locationPickerExpand}
               </button>
             ) : null}
+            {/* Desktop: search sits in the same row, after the location context. */}
+            <GlobalSearchBar
+              sites={sites}
+              selectedBinId={selectedBinId}
+              className="hidden md:block min-w-0 flex-1"
+            />
           </div>
+          {/* Mobile: full-width search on its own row. */}
+          <GlobalSearchBar
+            sites={sites}
+            selectedBinId={selectedBinId}
+            className="md:hidden px-4 pb-2.5"
+          />
 
           {pickerOpen && activeSites.length > 0 ? (
             <div className="px-4 sm:px-8 lg:px-10 pb-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface-raised/10 bg-ink/95">

@@ -61,6 +61,38 @@ class ConsumptionResponse(BaseModel):
     p95_ms: float | None = None
 
 
+class InventoryItemSearchHitResponse(BaseModel):
+    """One catalog row candidate for working-stock / item typeahead."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    base_uom: str
+    supplier_sku: str | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    product_code: str | None = None
+    product_name: str | None = None
+    active_ingredient: str | None = None
+    quantity_on_hand: Decimal | None = None
+    quantity_uom: str | None = None
+    matched_lot_code: str | None = None
+
+
+class InventoryItemSearchResponse(BaseModel):
+    """Bounded search results for holistic item typeahead."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str
+    bin_id: UUID | None = None
+    items: list[InventoryItemSearchHitResponse] = Field(default_factory=list)
+    limit: int
+
+
 class ConsumeInventoryLineBody(BaseModel):
     """One product line in a bulk consume."""
 

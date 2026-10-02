@@ -4,24 +4,31 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
     CorrectLedgerEntryCommand,
     CorrectLedgerEntryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.search_ledger_transactions import (
+    SearchLedgerTransactionsCommand,
+    SearchLedgerTransactionsHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_correct_ledger_entry_handler,
     get_idempotency_gate,
+    get_search_ledger_transactions_handler,
     require_ledger_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.ledger import (
     CorrectLedgerEntryRequestBody,
     CorrectLedgerEntryResponse,
+    LedgerTransactionSearchHitResponse,
+    LedgerTransactionSearchResponse,
 )
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 
@@ -30,6 +37,49 @@ router = APIRouter(
     tags=["ledger"],
     dependencies=[Depends(require_ledger_module)],
 )
+
+
+@router.get("/transactions", response_model=LedgerTransactionSearchResponse)
+def search_ledger_transactions(
+    *,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        SearchLedgerTransactionsHandler,
+        Depends(get_search_ledger_transactions_handler),
+    ],
+) -> LedgerTransactionSearchResponse:
+    """Search recent ledger rows by product, actor, movement type, lot, or txn id."""
+    hits = handler.handle(
+        context,
+        SearchLedgerTransactionsCommand(q=q, limit=limit),
+    )
+    return LedgerTransactionSearchResponse(
+        q=q.strip(),
+        limit=limit,
+        items=[
+            LedgerTransactionSearchHitResponse(
+                transaction_id=hit.transaction_id,
+                movement_type=hit.movement_type,
+                quantity=hit.quantity,
+                quantity_uom=hit.quantity_uom,
+                occurred_at=hit.occurred_at,
+                item_id=hit.item_id,
+                item_code=hit.item_code,
+                item_name=hit.item_name,
+                bin_id=hit.bin_id,
+                bin_code=hit.bin_code,
+                lot_id=hit.lot_id,
+                lot_code=hit.lot_code,
+                actor_user_id=hit.actor_user_id,
+                actor_email=hit.actor_email,
+                actor_display_name=hit.actor_display_name,
+                already_corrected=hit.already_corrected,
+            )
+            for hit in hits
+        ],
+    )
 
 
 @router.post("/corrections", response_model=CorrectLedgerEntryResponse)

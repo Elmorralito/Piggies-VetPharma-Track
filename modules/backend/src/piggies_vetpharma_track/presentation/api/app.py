@@ -54,6 +54,7 @@ from piggies_vetpharma_track.presentation.api.routers.purchase_requests import (
 from piggies_vetpharma_track.presentation.api.routers.replenishment import (
     router as replenishment_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.search import router as search_router
 from piggies_vetpharma_track.presentation.api.routers.stock import router as stock_router
 from piggies_vetpharma_track.presentation.api.routers.tenant_settings import (
     router as tenant_settings_router,
@@ -113,5 +114,6 @@ def create_app(
     api.include_router(purchase_order_attachments_router)
     api.include_router(purchase_requests_router)
     api.include_router(ledger_router)
+    api.include_router(search_router)
     app.include_router(api)
     return app

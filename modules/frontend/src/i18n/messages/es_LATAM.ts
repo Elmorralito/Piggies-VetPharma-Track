@@ -78,8 +78,19 @@ export const es_LATAM: MessageCatalog = {
       "Esta consola es solo para usuarios con el rol tenant_admin. Pide a un administrador existente que te otorgue acceso.",
     yourGrants: "Tus roles",
     yourGrantsEmpty: "No hay roles cargados para esta sesión.",
-    yourGrantsHelp: "Concesiones en vivo de tu cuenta — se usan para autorización, no las claims del JWT.",
+    yourGrantsHelp: "Estas concesiones en vivo autorizan la bancada — no las listas de claims del JWT.",
     signedInAs: "Sesión iniciada como",
+    accessSectionTitle: "Tu acceso",
+    accessSectionHelp: "Qué puedes hacer en este inquilino y cómo aplican los roles.",
+    accessScopeSite: "Un sitio",
+    accessScopeTenant: "Todo el inquilino",
+    accessSiteRolesLabel: "Roles de sitio",
+    accessSiteRolesBody:
+      "Gestor de inventario, aprobador y veterinario autorizan acciones en una sola granja.",
+    accessTenantAdminLabel: "Admin del inquilino",
+    accessTenantAdminBody:
+      "Habilita esta consola, la gestión de usuarios y todas las funciones de la bancada en el inquilino.",
+    accessManageCta: "Gestionar asignación de roles",
     roleTenantAdmin: "Admin del inquilino",
     roleInventoryManager: "Gestor de inventario",
     roleApprover: "Aprobador",
@@ -94,7 +105,7 @@ export const es_LATAM: MessageCatalog = {
     openUom: "Gestionar catálogo de UdM",
     openUsersHelp: "Crear y actualizar usuarios de este inquilino.",
     openUomHelp: "Definir tipos y unidades usados por las cantidades del catálogo.",
-    openGrantsHelp: "Asignar roles de sitio o admin del inquilino. Aquí se explica el acceso.",
+    openGrantsHelp: "Asignar roles de sitio o admin del inquilino.",
     backToConsole: "Volver a la consola de admin",
     uomTitle: "Unidades de medida",
     uomSubtitle:
@@ -279,13 +290,11 @@ export const es_LATAM: MessageCatalog = {
     binContents: "En existencia",
     noPositiveLines:
       "No hay líneas positivas en existencia. Recibe una línea de orden de compra para abastecer esta ubicación.",
-    lookupOnHand: "Consultar existencia",
-    lookupOnHandHelp: "Cantidad de un producto en esta ubicación de trabajo.",
-    selectItem: "Seleccionar artículo",
-    itemsLoading: "Cargando artículos…",
-    onHandResult: "{code} @ tolva {binId} = {qty} {uom}",
-    binRequiredGuidanceQuery:
-      "Selecciona una ubicación de trabajo en el encabezado antes de consultar existencia.",
+    filterStock: "Filtrar estas líneas…",
+    filterNoMatch: "Ninguna línea en existencia coincide con ese filtro.",
+    openInCatalog: "Abrir en el catálogo",
+    searchElsewhereHint:
+      "¿Buscas movimientos, órdenes o solicitudes? Usa la búsqueda del encabezado — cubre todas las ubicaciones a las que tienes acceso. Pulsa / para enfocarla.",
     itemFallback: "Artículo",
   },
 
@@ -629,13 +638,30 @@ export const es_LATAM: MessageCatalog = {
     originalPrefix: "txn original",
     correctionPrefix: "txn corrección",
     qtyPrefix: "cant",
-    formTitle: "Corregir por id de txn original",
+    formTitle: "Buscar y corregir un movimiento original",
     formHint:
-      "Pega un id de txn del libro mostrado tras recepción, consumo o completar transferencia. Re-corregir el mismo original se rechaza.",
+      "Cómo buscar: escribe texto libre y combina filtros — código de artículo/producto, correo del actor, tipo de movimiento (receive, consume, transfer, waste, adjust), lote o tolva. Pega un UUID de txn para coincidencia exacta. Elige un resultado para corregirlo; los originales ya corregidos se rechazan.",
+    searchLabel: "Buscar movimientos del libro",
+    searchHelp:
+      "Las palabras se combinan. Ejemplos: “consume FEED jordan@”, “lot L-FEED”, “transfer BIN1”, o pega un id de txn. Las filas en gris ya están corregidas.",
+    searchPlaceholder: "p. ej. consumir amoxicilina jordan@…",
+    searching: "Buscando…",
+    selectedTitle: "Original seleccionado",
+    clearSelection: "Limpiar",
+    showPasteUuid: "Pegar un UUID de txn",
+    hidePasteUuid: "Ocultar pegado de UUID",
+    alreadyCorrectedBadge: "Ya corregido — elige otra fila",
+    alreadyCorrectedTitle: "Ya corregido",
+    alreadyCorrectedGuidance:
+      "Esa fila del libro ya tiene una corrección vinculada. Elige otro movimiento original.",
+    searchRequiredTitle: "Se requiere movimiento original",
+    searchRequiredGuidance: "Selecciona un resultado de búsqueda o pega un UUID de txn antes de registrar.",
+    unknownActor: "actor desconocido",
+    lotPrefix: "lote",
     originalTxPlaceholder: "Id de txn original",
     postCorrection: "Registrar corrección vinculada",
     originalTxHelp:
-      "Id de txn del libro de la fila original a revertir por completo. Cópialo del mensaje de éxito en recepción, consumo o transferencia.",
+      "Id de txn del libro de la fila original a revertir por completo. Prefiere la búsqueda; pega solo si ya tienes el UUID.",
   },
 
   replenishment: {
@@ -739,6 +765,28 @@ export const es_LATAM: MessageCatalog = {
     rationSelectHelp: "Versión de ración usada para producir este lote de planta.",
     millLotCodeHelp:
       "Código de lote asignado en planta (no es inventario de granja hasta recibirlo).",
+  },
+
+  search: {
+    label: "Buscar todo",
+    placeholder: "Busca artículos, movimientos, OC, solicitudes, personas… ( / )",
+    searching: "Buscando…",
+    noResults: "Sin coincidencias en las ubicaciones a las que tienes acceso.",
+    scopeLabel: "Alcance de búsqueda",
+    scopeAll: "Todas mis ubicaciones",
+    scopeAllCount: "Todas mis ubicaciones ({count})",
+    scopeSiteTitle: "Solo la ubicación de trabajo: {site}",
+    scopeSiteNoAccess: "No tienes rol en {site}; la búsqueda cubre solo tus ubicaciones concedidas.",
+    shortcutHint: "Pulsa / para buscar",
+    kindItem: "Artículo",
+    kindTransaction: "Txn",
+    kindPurchaseOrder: "OC",
+    kindPurchaseRequest: "Solicitud",
+    kindReplenishmentRequest: "Reabasto",
+    alreadyCorrected: "Ya corregido",
+    open: "Abrir",
+    hint:
+      "Escribe texto libre (código de artículo, lote, correo, número de OC, proveedor) o añade una palabra de tipo para acotar (item, txn, po, request, replenishment). Combínalas: “consume north”, “po acme”, “item feed”. Los resultados se limitan a las ubicaciones que tienes concedidas; la ubicación de trabajo va primero.",
   },
 
   errors: {

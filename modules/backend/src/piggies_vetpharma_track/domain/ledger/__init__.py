@@ -20,6 +20,7 @@ from piggies_vetpharma_track.domain.ledger.movement import (
     STOCK_OUT_MOVEMENT_TYPES,
     assert_signed_quantity_for_movement,
 )
+from piggies_vetpharma_track.domain.ledger.search import parse_ledger_search_query
 
 __all__ = [
     "CorrectionQuantityMismatchError",
@@ -38,4 +39,5 @@ __all__ = [
     "assert_linked_correction",
     "assert_signed_quantity_for_movement",
     "derive_stock_on_hand",
+    "parse_ledger_search_query",
 ]
