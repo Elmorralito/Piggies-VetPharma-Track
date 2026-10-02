@@ -38,6 +38,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     transfers_module_enabled: true,
     ledger_module_enabled: true,
     feed_mill_module_enabled: true,
+    fefo_consume_enabled: true,
     count_variance_tolerance: "0",
     count_approver_threshold: null,
     count_stale_days: 7,
@@ -68,6 +69,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     transfers_module_enabled: true,
     ledger_module_enabled: true,
     feed_mill_module_enabled: true,
+    fefo_consume_enabled: true,
     count_variance_tolerance: "0",
     count_approver_threshold: null,
     count_stale_days: 7,
@@ -82,9 +84,16 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     null,
   );
 
+  function normalizeSettings(body: TenantSettings): TenantSettings {
+    return {
+      ...body,
+      fefo_consume_enabled: body.fefo_consume_enabled !== false,
+    };
+  }
+
   async function refreshSettings() {
     const body = await apiFetch<TenantSettings>("tenant/settings");
-    setSettings(body);
+    setSettings(normalizeSettings(body));
     applyTenantDefaultLocale(resolveLocale(body.default_locale));
   }
 
@@ -131,7 +140,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             apiFetch<TenantSettings>("tenant/settings"),
           ]);
           setSites(tree.sites ?? []);
-          setSettings(tenantSettings);
+          setSettings(normalizeSettings(tenantSettings));
           applyTenantDefaultLocale(resolveLocale(tenantSettings.default_locale));
         } catch {
           setSites([]);

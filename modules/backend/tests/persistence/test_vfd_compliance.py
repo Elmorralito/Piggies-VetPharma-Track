@@ -53,6 +53,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corr
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -322,6 +325,7 @@ def _handler(session: Session) -> ConsumeInventoryHandler:
             catalog=SqlAlchemyUomCatalogRepository(session),
             items=SqlAlchemyCatalogQuery(session),
         ),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=SqlAlchemyUnitOfWork(session),
     )
 

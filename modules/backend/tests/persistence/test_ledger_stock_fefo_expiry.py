@@ -53,6 +53,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
     InMemoryQueryLatencyRecorder,
     SqlAlchemyStockQuery,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -256,6 +259,7 @@ def test_fefo_consume_spans_lots_and_updates_derived_stock(db_engine: Engine) ->
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         result = handler.handle(
@@ -327,6 +331,7 @@ def test_fefo_rejects_insufficient_stock(db_engine: Engine) -> None:
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(InsufficientStockError):
@@ -590,6 +595,7 @@ def test_fefo_concurrent_consumers_cannot_over_allocate(db_engine: Engine) -> No
                     catalog=SqlAlchemyUomCatalogRepository(session),
                     items=SqlAlchemyCatalogQuery(session),
                 ),
+                settings=SqlAlchemyTenantSettingsRepository(session),
                 uow=SqlAlchemyUnitOfWork(session),
             )
             barrier.wait(timeout=10)
@@ -656,6 +662,7 @@ def test_near_expiry_skips_zero_stock_and_records_failure(db_engine: Engine) -> 
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         ).handle(
             context=auth_context_for(tenant_id=tenant_id),

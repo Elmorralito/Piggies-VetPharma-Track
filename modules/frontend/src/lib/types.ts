@@ -18,6 +18,7 @@ export type TenantSettings = {
   transfers_module_enabled: boolean;
   ledger_module_enabled: boolean;
   feed_mill_module_enabled: boolean;
+  fefo_consume_enabled: boolean;
   count_variance_tolerance: string;
   count_approver_threshold: string | null;
   count_stale_days: number;

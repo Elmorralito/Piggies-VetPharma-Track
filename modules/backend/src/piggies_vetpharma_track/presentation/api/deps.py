@@ -605,11 +605,12 @@ def _uom_compatibility(session: Session) -> UomCompatibilityService:
 def get_consume_inventory_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConsumeInventoryHandler:
-    """Compose FEFO consume with VFD/dose gating, site authZ, and Unit of Work."""
+    """Compose consume with VFD/dose gating, site authZ, tenant FEFO flag, and Unit of Work."""
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
         authorizer=_authorizer(session),
         uom=_uom_compatibility(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 

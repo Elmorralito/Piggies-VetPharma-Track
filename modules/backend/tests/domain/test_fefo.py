@@ -12,6 +12,7 @@ from piggies_vetpharma_track.domain.lots import (
     InsufficientStockError,
     LotAvailability,
     allocate_fefo,
+    allocate_single_lot,
 )
 
 
@@ -70,3 +71,27 @@ def test_fefo_rejects_non_positive_quantity_needed() -> None:
     only = _lot(qty="3", expiry=date(2026, 2, 1), received_day=1)
     with pytest.raises(ValueError):
         allocate_fefo(lots=[only], quantity_needed=Decimal("0"))
+
+
+def test_allocate_single_lot_uses_purchased_lot_only() -> None:
+    purchased = _lot(qty="8", expiry=date(2026, 6, 1), received_day=1)
+    other = _lot(qty="10", expiry=date(2026, 1, 1), received_day=1)
+    allocations = allocate_single_lot(
+        lots=[purchased, other],
+        lot_id=purchased.lot_id,
+        quantity_needed=Decimal("5"),
+    )
+    assert len(allocations) == 1
+    assert allocations[0].lot_id == purchased.lot_id
+    assert allocations[0].quantity == Decimal("5")
+
+
+def test_allocate_single_lot_rejects_insufficient() -> None:
+    purchased = _lot(qty="2", expiry=date(2026, 6, 1), received_day=1)
+    with pytest.raises(InsufficientStockError) as exc:
+        allocate_single_lot(
+            lots=[purchased],
+            lot_id=purchased.lot_id,
+            quantity_needed=Decimal("5"),
+        )
+    assert exc.value.details["quantity_available"] == "2"

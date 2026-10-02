@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { formatApiError } from "@/lib/api";
+import { safePostLoginPath } from "@/lib/safe-path";
 
 export default function LoginClient() {
   const router = useRouter();
@@ -78,7 +79,7 @@ export default function LoginClient() {
           },
         });
       }
-      router.replace(search.get("next") || "/");
+      router.replace(safePostLoginPath(search.get("next")));
       router.refresh();
     } catch (err) {
       setError(formatApiError(err));

@@ -1,13 +1,16 @@
-"""Derived stock, bin-content, and FEFO consume HTTP routes (FR-4.4 / FR-8.x)."""
+"""Derived stock, bin-content, and consume HTTP routes (FR-4.4 / FR-8.x)."""
 
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.inventory_consumer import DoseLimitApproachingEvent
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
@@ -22,17 +25,22 @@ from piggies_vetpharma_track.application.use_cases.query_stock import (
     QueryStockOnHandCommand,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.infrastructure.persistence.lot_locks import lot_ledger_balances
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_consume_inventory_handler,
     get_idempotency_gate,
     get_query_stock_handler,
+    get_tenant_db_session,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 from piggies_vetpharma_track.presentation.api.schemas.stock import (
     BinContentLineResponse,
     BinContentsResponse,
+    BinLotOnHandResponse,
+    BinLotsResponse,
     ConsumeInventoryLegResponse,
     ConsumeInventoryLineResultResponse,
     ConsumeInventoryRequestBody,
@@ -132,6 +140,57 @@ def get_consumption(
     )
 
 
+@router.get("/bins/{bin_id}/lots", response_model=BinLotsResponse)
+def get_bin_lots(
+    bin_id: UUID,
+    item_id: Annotated[UUID, Query()],
+    *,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> BinLotsResponse:
+    """List purchased lots with positive on-hand for an item in a bin."""
+    lots = list(
+        session.execute(
+            select(InventoryLot)
+            .where(
+                InventoryLot.tenant_id == context.tenant_id,
+                InventoryLot.bin_id == bin_id,
+                InventoryLot.item_id == item_id,
+            )
+            .order_by(
+                InventoryLot.expiry_date.asc().nulls_last(),
+                InventoryLot.received_at.asc(),
+                InventoryLot.id.asc(),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    balances = lot_ledger_balances(
+        session,
+        tenant_id=context.tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        lot_ids=[lot.id for lot in lots],
+    )
+    return BinLotsResponse(
+        bin_id=bin_id,
+        item_id=item_id,
+        lots=[
+            BinLotOnHandResponse(
+                lot_id=lot.id,
+                item_id=lot.item_id,
+                lot_code=lot.lot_code,
+                quantity_on_hand=balances.get(lot.id, Decimal("0")),
+                expiry_date=lot.expiry_date,
+                received_at=lot.received_at,
+            )
+            for lot in lots
+            if balances.get(lot.id, Decimal("0")) > 0
+        ],
+    )
+
+
 @router.post("/consume", response_model=ConsumeInventoryResponse)
 def consume_inventory(
     body: ConsumeInventoryRequestBody,
@@ -139,7 +198,7 @@ def consume_inventory(
     handler: Annotated[ConsumeInventoryHandler, Depends(get_consume_inventory_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ConsumeInventoryResponse | JSONResponse:
-    """FEFO-consume one or more items from a bin (all-or-nothing bulk)."""
+    """Consume one or more items from a bin (all-or-nothing bulk)."""
 
     def _dose_warning(
         event: DoseLimitApproachingEvent | None,
@@ -169,6 +228,7 @@ def consume_inventory(
                         quantity=line.quantity,
                         quantity_uom=line.quantity_uom,
                         vfd_id=line.vfd_id,
+                        lot_id=line.lot_id,
                         correlation_id=line.correlation_id,
                     )
                     for line in lines

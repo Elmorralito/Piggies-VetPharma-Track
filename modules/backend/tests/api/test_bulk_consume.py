@@ -29,6 +29,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_c
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -204,6 +207,7 @@ def test_bulk_consume_two_items(db_engine: Engine) -> None:
             uom=UomCompatibilityService(
                 catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         result = handler.handle_bulk(
@@ -244,6 +248,7 @@ def test_bulk_consume_rolls_back_when_second_line_fails(db_engine: Engine) -> No
             uom=UomCompatibilityService(
                 catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(InsufficientStockError):

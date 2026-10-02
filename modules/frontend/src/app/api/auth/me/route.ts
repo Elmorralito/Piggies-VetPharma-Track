@@ -2,47 +2,27 @@ import { NextResponse } from "next/server";
 
 import { backendFetch } from "@/lib/backend";
 import { ApiClientError } from "@/lib/errors";
+import { applyAuthResponseHeaders, jsonAuthError } from "@/lib/auth-http";
 import { readSessionToken } from "@/lib/session";
 import type { AuthContext } from "@/lib/types";
 
 export async function GET() {
   const token = await readSessionToken();
   if (!token) {
-    return NextResponse.json(
-      {
-        error: {
-          error_code: "UNAUTHORIZED",
-          message: "Sign in required",
-        },
-      },
-      { status: 401 },
-    );
+    return jsonAuthError(401, "UNAUTHORIZED", "Sign in required");
   }
 
   try {
     const me = await backendFetch<AuthContext>("/api/v1/auth/me", { token });
-    return NextResponse.json(me);
+    return applyAuthResponseHeaders(NextResponse.json(me));
   } catch (err) {
     if (err instanceof ApiClientError) {
-      return NextResponse.json(
-        {
-          error: {
-            error_code: err.errorCode,
-            message: err.message,
-            details: err.details,
-          },
-        },
-        { status: err.status },
+      return jsonAuthError(
+        err.status >= 400 && err.status < 600 ? err.status : 502,
+        err.errorCode || "SESSION_INVALID",
+        err.message || "Unable to resolve session",
       );
     }
-    return NextResponse.json(
-      {
-        error: {
-          error_code: "SESSION_INVALID",
-          message: "Unable to resolve session",
-        },
-      },
-      { status: 502 },
-    );
+    return jsonAuthError(502, "SESSION_INVALID", "Unable to resolve session");
   }
 }

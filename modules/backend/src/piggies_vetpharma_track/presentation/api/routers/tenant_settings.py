@@ -42,6 +42,7 @@ class TenantSettingsResponse(BaseModel):
     transfers_module_enabled: bool
     ledger_module_enabled: bool
     feed_mill_module_enabled: bool
+    fefo_consume_enabled: bool
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
     count_stale_days: int
@@ -61,6 +62,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     transfers_module_enabled: bool | None = None
     ledger_module_enabled: bool | None = None
     feed_mill_module_enabled: bool | None = None
+    fefo_consume_enabled: bool | None = None
     count_variance_tolerance: Decimal | None = Field(default=None, ge=0)
     count_approver_threshold: Decimal | None = Field(default=None, ge=0)
     clear_count_approver_threshold: bool = False
@@ -85,6 +87,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.transfers_module_enabled,
             self.ledger_module_enabled,
             self.feed_mill_module_enabled,
+            self.fefo_consume_enabled,
             self.count_variance_tolerance,
             self.count_approver_threshold,
             self.count_stale_days,
@@ -108,6 +111,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         transfers_module_enabled=settings.transfers_module_enabled,
         ledger_module_enabled=settings.ledger_module_enabled,
         feed_mill_module_enabled=settings.feed_mill_module_enabled,
+        fefo_consume_enabled=settings.fefo_consume_enabled,
         count_variance_tolerance=settings.count_variance_tolerance,
         count_approver_threshold=settings.count_approver_threshold,
         count_stale_days=settings.count_stale_days,
@@ -148,6 +152,7 @@ def update_tenant_settings(
                 transfers_module_enabled=body.transfers_module_enabled,
                 ledger_module_enabled=body.ledger_module_enabled,
                 feed_mill_module_enabled=body.feed_mill_module_enabled,
+                fefo_consume_enabled=body.fefo_consume_enabled,
                 count_variance_tolerance=body.count_variance_tolerance,
                 count_approver_threshold=body.count_approver_threshold,
                 clear_count_approver_threshold=body.clear_count_approver_threshold,

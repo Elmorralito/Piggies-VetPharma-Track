@@ -34,7 +34,7 @@ export const en_US = {
     siteHome: "Dashboard",
     locations: "Locations",
     catalog: "Catalog",
-    consume: "Consume by FEFO",
+    consume: "Consume",
     procurement: "Procurement",
     transfers: "Transfers",
     counts: "Balance",
@@ -52,7 +52,7 @@ export const en_US = {
     title: "Sign in",
     subtitle: "Tenant slug scopes your email. Session stays in an httpOnly cookie.",
     tagline:
-      "Traceable feed, medication, and supply control across gilt intake to load-out. Stock comes from the ledger — never a mutable balance.",
+      "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
     tenantSlug: "Tenant slug",
     email: "Email",
     password: "Password",
@@ -72,13 +72,25 @@ export const en_US = {
     accessDeniedTitle: "Admin access required",
     accessDeniedGuidance:
       "This console is limited to users with the tenant_admin role. Ask an existing tenant administrator to grant access.",
-    yourGrants: "Your live grants",
-    aclTitle: "Access control model",
+    yourGrants: "Your roles",
+    yourGrantsEmpty: "No role grants loaded for this session.",
+    yourGrantsHelp: "Live grants for your account — used for authorization, not JWT claims.",
+    signedInAs: "Signed in as",
+    roleTenantAdmin: "Tenant admin",
+    roleInventoryManager: "Inventory manager",
+    roleApprover: "Approver",
+    roleVeterinarian: "Veterinarian",
+    roleAtSite: "{role} · {site}",
+    roleTenantWide: "{role} · all sites",
+    aclTitle: "How roles work",
     aclBody:
-      "Site roles (approver, inventory_manager, veterinarian) authorize actions at one farm/site. tenant_admin is tenant-wide: it unlocks the admin console, user management, and every workbench feature within the tenant.",
+      "Site roles authorize work at one farm. Tenant admin unlocks this console, user management, and every workbench feature in the tenant.",
     openGrants: "Manage role grants",
     openUsers: "Manage users",
     openUom: "Manage UoM catalog",
+    openUsersHelp: "Create and update users in this tenant.",
+    openUomHelp: "Define unit types and units used by catalog quantities.",
+    openGrantsHelp: "Assign site roles or tenant admin. Review how access works here.",
     backToConsole: "Back to admin console",
     uomTitle: "Units of measure",
     uomSubtitle:
@@ -112,7 +124,7 @@ export const en_US = {
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
     grantsSubtitle:
-      "Assign site-scoped roles or tenant_admin (admin only). Display role codes are not authoritative.",
+      "Assign who can work where. Site roles apply to one farm; tenant admin is tenant-wide.",
     userId: "User id",
     roleCode: "Role code",
     site: "Site",
@@ -120,27 +132,38 @@ export const en_US = {
     assignSuccess:
       "Role grant assigned. Authorization always reloads live grants — not JWT claims.",
     settingsTitle: "Tenant settings",
+    preferencesTitle: "Preferences",
+    modulesTitle: "Workbench modules",
+    modulesHelp: "Show or hide workbench areas. Order matches the sidebar navigation.",
+    manageTitle: "Management",
+    manageHelp: "Open tenant administration tools.",
     defaultLocaleLabel: "Default language",
     defaultLocaleHelp:
       "Used for users who have not chosen a language yet. Anyone can still change their personal language anytime from the sidebar control.",
-    penBinToggle: "Enable pen / bin hierarchy",
+    penBinToggle: "Pen / bin hierarchy",
     penBinToggleHelp:
       "Off by default. When off, creating a barn auto-creates default storage and the UI only shows site → barn. Turn on to manage pens and bins manually.",
-    complianceModuleToggle: "Enable Compliance module",
+    complianceModuleToggle: "Compliance",
     complianceModuleToggleHelp:
       "On by default. When off, Compliance is hidden from the workbench and related API calls are rejected. Historical VFD data is kept.",
-    replenishmentModuleToggle: "Enable Replenishment module",
+    replenishmentModuleToggle: "Replenishment",
     replenishmentModuleToggleHelp:
       "On by default. When off, Replenishment is hidden from the workbench and related API calls are rejected. Historical requests are kept.",
-    transfersModuleToggle: "Enable Transfers module",
+    transfersModuleToggle: "Transfers",
     transfersModuleToggleHelp:
       "On by default. When off, Transfers is hidden from the workbench and related API calls are rejected. Historical transfers are kept.",
-    ledgerModuleToggle: "Enable Ledger Corrections module",
+    ledgerModuleToggle: "Ledger corrections",
     ledgerModuleToggleHelp:
       "On by default. When off, Ledger Corrections is hidden from the workbench and related API calls are rejected. Historical ledger rows are kept.",
-    feedMillModuleToggle: "Enable Feed mill module",
+    feedMillModuleToggle: "Feed mill",
     feedMillModuleToggleHelp:
       "On by default. When off, Feed mill is hidden from the workbench and related API calls are rejected. Historical rations and batches are kept.",
+    fefoConsumeTitle: "Stock consume",
+    fefoConsumeSectionHelp:
+      "Controls how Consume picks inventory lots. This does not hide the Consume screen.",
+    fefoConsumeToggle: "Consume by FEFO",
+    fefoConsumeToggleHelp:
+      "On by default. When on, consume automatically picks lots by earliest expiry then oldest receipt. When off, each consume line must pick the purchased lot (receipt batch) to draw down.",
     trackingTitle: "Balance window",
     trackingHelp:
       "Alerts fire when a period's ordered, received or consumed quantity leaves the band around the moving average of previous periods.",
@@ -331,9 +354,13 @@ export const en_US = {
   },
 
   consume: {
-    title: "Consume by FEFO",
-    subtitle:
+    title: "Consume",
+    titleFefo: "Consume by FEFO",
+    titleLot: "Consume by purchased lot",
+    subtitleFefo:
       "Allocate multiple products in one submit. Each line uses earliest expiry, then oldest receipt. Controlled medical products need an explicit VFD per line.",
+    subtitleLot:
+      "Allocate multiple products in one submit. Each line must pick the purchased lot (receipt batch) to draw down. Controlled medical products need an explicit VFD per line.",
     binPrefix: "Bin",
     binRequiredGuidance: "Select a barn or bin in the location header before consuming.",
     linesHeading: "Consumption lines",
@@ -342,6 +369,9 @@ export const en_US = {
     removeLine: "Remove",
     linesRequiredTitle: "Lines required",
     linesRequiredGuidance: "Add at least one product with a quantity.",
+    lotRequiredTitle: "Purchased lot required",
+    lotRequiredGuidance:
+      "FEFO consume is off for this tenant. Pick the purchased lot for each line before submitting.",
     vfdRequiredTitle: "VFD required",
     vfdRequiredGuidance:
       "Medical products that require a VFD need an explicit VFD id on that line. VFDs are never auto-picked.",
@@ -355,6 +385,11 @@ export const en_US = {
     txnIdPrefix: "txn",
     txnIdsLabel: "Ledger txn id(s) for corrections:",
     selectItem: "Select item",
+    lotLabel: "Purchased lot (required)",
+    selectLot: "Select lot",
+    lotSelectHelp:
+      "The receipt batch to draw down. With FEFO off, consume equals the lot you purchased — it will not span other lots.",
+    noLotsPrefix: "No lots on hand for this item in the selected bin.",
     vfdLabel: "VFD (required)",
     selectVfd: "Select VFD",
     noVfdsPrefix: "No VFDs available.",

@@ -42,3 +42,31 @@ class InsufficientStockError(LotDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class ExplicitLotRequiredError(LotDomainError):
+    """Tenant disabled FEFO consume — each line must name a purchased lot."""
+
+    error_code = "EXPLICIT_LOT_REQUIRED"
+
+    def __init__(
+        self,
+        message: str = "lot_id is required when FEFO consume is disabled",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class ExplicitLotNotAllowedError(LotDomainError):
+    """Tenant uses FEFO consume — callers must not pick a lot."""
+
+    error_code = "EXPLICIT_LOT_NOT_ALLOWED"
+
+    def __init__(
+        self,
+        message: str = "lot_id is not allowed when FEFO consume is enabled",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
