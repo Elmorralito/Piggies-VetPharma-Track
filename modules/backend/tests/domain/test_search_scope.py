@@ -277,3 +277,114 @@ def test_replenishment_kind_hidden_when_module_disabled() -> None:
     result = handler.handle(_context(), SearchEverythingCommand(q="feed"))
     assert KIND_REPLENISHMENT_REQUEST not in result.kinds
     assert fakes[1].calls == []
+
+
+def test_author_me_forwards_caller_user_id() -> None:
+    grants = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    result = handler.handle(_context(), SearchEverythingCommand(q="author:me"))
+
+    assert result.items
+    for kind in (
+        KIND_ITEM,
+        KIND_TRANSACTION,
+        KIND_PURCHASE_ORDER,
+        KIND_PURCHASE_REQUEST,
+        KIND_REPLENISHMENT_REQUEST,
+    ):
+        assert fakes[kind].calls[0].author_user_id == USER_ID
+        assert fakes[kind].calls[0].author_q is None
+        assert fakes[kind].calls[0].q == ""
+
+
+def test_author_prefix_forwards_substring() -> None:
+    grants = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    handler.handle(_context(), SearchEverythingCommand(q="by:jordan txn"))
+
+    assert fakes[KIND_TRANSACTION].calls[0].author_q == "jordan"
+    assert fakes[KIND_TRANSACTION].calls[0].author_user_id is None
+    assert fakes[KIND_TRANSACTION].calls[0].q == ""
+
+
+def test_created_bounds_forwarded_to_sources() -> None:
+    grants = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    handler.handle(_context(), SearchEverythingCommand(q="created:>=2024-01-01"))
+
+    bounds = fakes[KIND_ITEM].calls[0].created_bounds
+    assert len(bounds) == 1
+    assert bounds[0].op == ">="
+    assert bounds[0].instant.year == 2024
+
+
+def test_structured_filters_do_not_bypass_empty_grants() -> None:
+    handler, fakes = _handler(())
+    for q in ("author:me", "created:>=2024-01-01", "deleted:true", "by:jordan txn"):
+        result = handler.handle(_context(), SearchEverythingCommand(q=q))
+        assert result.items == ()
+        assert result.site_ids == ()
+        assert all(fake.calls == [] for fake in fakes.values())
+
+
+def test_structured_filters_still_respect_kind_role_matrix() -> None:
+    grants = (SiteRoleGrant(role_code=ROLE_VETERINARIAN, site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    result = handler.handle(
+        _context(),
+        SearchEverythingCommand(q="author:me created:>=2024-01-01 deleted:true"),
+    )
+
+    assert fakes[KIND_ITEM].calls[0].site_ids == (SITE_A,)
+    assert fakes[KIND_ITEM].calls[0].author_user_id == USER_ID
+    assert fakes[KIND_ITEM].calls[0].deleted_presence is True
+    assert fakes[KIND_TRANSACTION].calls == []
+    assert fakes[KIND_PURCHASE_ORDER].calls == []
+    assert fakes[KIND_PURCHASE_REQUEST].calls == []
+    assert fakes[KIND_REPLENISHMENT_REQUEST].calls == []
+    assert {hit.kind for hit in result.items} == {KIND_ITEM}
+
+
+def test_structured_filters_cannot_escape_site_horizon() -> None:
+    grants = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    result = handler.handle(
+        _context(),
+        SearchEverythingCommand(q="author:me created:>=2024-01-01", site_id=SITE_C),
+    )
+    assert result.items == ()
+    assert result.site_ids == ()
+    assert all(fake.calls == [] for fake in fakes.values())
+
+
+def test_out_of_scope_site_tagged_hits_are_stripped() -> None:
+    """Defense in depth if a source returns a row outside the kind scope."""
+
+    class _LeakySource(_FakeSource):
+        def search(self, *, tenant_id: uuid.UUID, query: GlobalSearchQuery) -> Sequence[GlobalSearchHit]:
+            self.calls.append(query)
+            del tenant_id
+            return (
+                GlobalSearchHit(
+                    kind=self.kind,
+                    id=uuid.uuid4(),
+                    title="in scope",
+                    subtitle="",
+                    site_id=SITE_A,
+                ),
+                GlobalSearchHit(
+                    kind=self.kind,
+                    id=uuid.uuid4(),
+                    title="leak",
+                    subtitle="",
+                    site_id=SITE_C,
+                ),
+            )
+
+    grants = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    leaky = _LeakySource(KIND_TRANSACTION)
+    handler, _ = _handler(grants, sources=[leaky])
+    result = handler.handle(_context(), SearchEverythingCommand(q="author:me txn"))
+    assert len(result.items) == 1
+    assert result.items[0].title == "in scope"
+    assert result.items[0].site_id == SITE_A

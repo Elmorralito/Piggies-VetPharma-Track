@@ -9,6 +9,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.domain.search.filters import DateBound
+
 
 @dataclass(frozen=True, slots=True)
 class GlobalSearchHit:  # pylint: disable=too-many-instance-attributes
@@ -31,12 +33,19 @@ class GlobalSearchHit:  # pylint: disable=too-many-instance-attributes
 
 
 @dataclass(frozen=True, slots=True)
-class GlobalSearchQuery:
+class GlobalSearchQuery:  # pylint: disable=too-many-instance-attributes
     """Residual free text plus scoping for one entity searcher."""
 
     q: str
     bin_id: UUID | None = None
     site_ids: tuple[UUID, ...] | None = None
+    # Hard author filter: exact user id (``author:me``) wins over substring.
+    author_user_id: UUID | None = None
+    author_q: str | None = None
+    created_bounds: tuple[DateBound, ...] = ()
+    deleted_bounds: tuple[DateBound, ...] = ()
+    # None = hide deleted (default); True/False from ``deleted:true`` / ``deleted:false``.
+    deleted_presence: bool | None = None
     limit: int = 20
 
 

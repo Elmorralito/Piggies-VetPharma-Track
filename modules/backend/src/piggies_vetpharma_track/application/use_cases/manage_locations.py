@@ -87,6 +87,7 @@ class CreateSiteHandler:
                 name=command.name,
                 timezone=timezone,
                 country_code=country_code,
+                created_by_user_id=context.user_id,
             )
             self._uow.commit()
         except Exception:
@@ -134,6 +135,7 @@ class CreateBarnHandler:
                 site_id=command.site_id,
                 code=command.code,
                 name=command.name,
+                created_by_user_id=context.user_id,
             )
             # Always provision barn-level default storage so barn-only working
             # location can resolve to a stockable bin (pen/bin UI may hide these).
@@ -142,12 +144,14 @@ class CreateBarnHandler:
                 barn_id=result.id,
                 code=DEFAULT_PEN_CODE,
                 name=command.name,
+                created_by_user_id=context.user_id,
             )
             self._writer.create_bin(
                 tenant_id=context.tenant_id,
                 pen_id=pen.id,
                 code=DEFAULT_BIN_CODE,
                 name=command.name,
+                created_by_user_id=context.user_id,
             )
             self._uow.commit()
         except Exception:
@@ -195,6 +199,7 @@ class CreatePenHandler:
                 barn_id=command.barn_id,
                 code=command.code,
                 name=command.name,
+                created_by_user_id=context.user_id,
             )
             self._uow.commit()
         except Exception:
@@ -246,6 +251,7 @@ class CreateBinHandler:
                 name=command.name,
                 capacity_quantity=command.capacity_quantity,
                 capacity_uom=command.capacity_uom,
+                created_by_user_id=context.user_id,
             )
             self._uow.commit()
         except Exception:

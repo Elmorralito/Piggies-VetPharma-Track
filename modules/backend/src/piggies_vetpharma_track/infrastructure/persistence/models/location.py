@@ -8,12 +8,14 @@ quantity and UoM are both null or both set, with a positive quantity when set.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKeyConstraint,
     Index,
     Numeric,
@@ -45,12 +47,18 @@ class Site(TimestampMixin, Base):
     __tablename__ = "site"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_site_created_by",
+        ),
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(timezone)) > 0", name="site_timezone_nonempty"),
         CheckConstraint(
             "country_code IS NULL OR (char_length(country_code) = 2 AND country_code = upper(country_code))",
             name="country_code_iso3166",
         ),
+        Index("ix_site_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -64,6 +72,8 @@ class Site(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="sites")
     barns: Mapped[list[Barn]] = relationship(back_populates="site")
@@ -83,8 +93,14 @@ class Barn(TimestampMixin, Base):
             ["tenant_id", "site_id"],
             ["site.tenant_id", "site.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_barn_created_by",
+        ),
         UniqueConstraint("tenant_id", "site_id", "code"),
         Index("ix_barn_tenant_id_site_id", "tenant_id", "site_id"),
+        Index("ix_barn_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -97,6 +113,8 @@ class Barn(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     site: Mapped[Site] = relationship(back_populates="barns")
     pens: Mapped[list[Pen]] = relationship(back_populates="barn")
@@ -111,8 +129,14 @@ class Pen(TimestampMixin, Base):
             ["tenant_id", "barn_id"],
             ["barn.tenant_id", "barn.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_pen_created_by",
+        ),
         UniqueConstraint("tenant_id", "barn_id", "code"),
         Index("ix_pen_tenant_id_barn_id", "tenant_id", "barn_id"),
+        Index("ix_pen_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -125,6 +149,8 @@ class Pen(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     barn: Mapped[Barn] = relationship(back_populates="pens")
     bins: Mapped[list[Bin]] = relationship(back_populates="pen")
@@ -139,8 +165,14 @@ class Bin(TimestampMixin, Base):
             ["tenant_id", "pen_id"],
             ["pen.tenant_id", "pen.id"],
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_bin_created_by",
+        ),
         UniqueConstraint("tenant_id", "pen_id", "code"),
         Index("ix_bin_tenant_id_pen_id", "tenant_id", "pen_id"),
+        Index("ix_bin_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
         CheckConstraint(
             "("
             "  (capacity_quantity IS NULL AND capacity_uom IS NULL)"
@@ -163,6 +195,8 @@ class Bin(TimestampMixin, Base):
     capacity_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     capacity_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     pen: Mapped[Pen] = relationship(back_populates="bins")
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="bin")

@@ -1,5 +1,6 @@
 """Shared free-text search helpers for typeahead parsers."""
 
+from piggies_vetpharma_track.domain.search.filters import DateBound
 from piggies_vetpharma_track.domain.search.kinds import (
     KIND_ITEM,
     KIND_PURCHASE_ORDER,
@@ -31,6 +32,7 @@ __all__ = [
     "KIND_ROLE_MATRIX",
     "KIND_TRANSACTION",
     "SEARCH_KINDS",
+    "DateBound",
     "GlobalSearchParts",
     "SiteScope",
     "granted_site_ids",

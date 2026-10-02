@@ -25,10 +25,14 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     ReferenceProduct,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import Supplier
+from piggies_vetpharma_track.infrastructure.persistence.repositories.search_filters import (
+    apply_date_bounds,
+)
 
 # Accept ORM attributes or ColumnElements; callers pass InstrumentedAttribute[UUID].
 BinFilter = Callable[[Any], ColumnElement[bool]]
@@ -62,7 +66,7 @@ class SqlAlchemyInventoryItemQuery:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def search(  # pylint: disable=too-many-locals
+    def search(  # pylint: disable=too-many-locals,too-many-branches
         self,
         *,
         tenant_id: UUID,
@@ -127,6 +131,8 @@ class SqlAlchemyInventoryItemQuery:
                 balance.c.qty,
                 balance.c.uom,
                 matched_lot.label("matched_lot_code"),
+                AppUser.email,
+                AppUser.display_name,
             )
             .join(
                 ReferenceProduct,
@@ -149,17 +155,42 @@ class SqlAlchemyInventoryItemQuery:
                     MedicalProduct.id == InventoryItem.id,
                 ),
             )
-            .outerjoin(balance, balance.c.item_id == InventoryItem.id)
-            .where(
-                InventoryItem.tenant_id == tenant_id,
-                InventoryItem.is_active.is_(True),
+            .outerjoin(
+                AppUser,
+                and_(
+                    AppUser.tenant_id == InventoryItem.tenant_id,
+                    AppUser.id == InventoryItem.created_by_user_id,
+                ),
             )
+            .outerjoin(balance, balance.c.item_id == InventoryItem.id)
+            .where(InventoryItem.tenant_id == tenant_id)
         )
+
+        include_deleted = query.deleted_presence is True or bool(query.deleted_bounds)
+        if query.deleted_presence is False:
+            stmt = stmt.where(InventoryItem.deleted_at.is_(None), InventoryItem.is_active.is_(True))
+        elif include_deleted:
+            if query.deleted_presence is True:
+                stmt = stmt.where(or_(InventoryItem.deleted_at.is_not(None), InventoryItem.is_active.is_(False)))
+        else:
+            stmt = stmt.where(InventoryItem.is_active.is_(True))
 
         if exact_id is not None:
             stmt = stmt.where(InventoryItem.id == exact_id)
         if item_classes:
             stmt = stmt.where(InventoryItem.item_class.in_(sorted(item_classes)))
+        if query.author_user_id is not None:
+            stmt = stmt.where(InventoryItem.created_by_user_id == query.author_user_id)
+        elif query.author_q:
+            author_pattern = f"%{query.author_q}%"
+            stmt = stmt.where(
+                or_(
+                    AppUser.email.ilike(author_pattern),
+                    AppUser.display_name.ilike(author_pattern),
+                )
+            )
+        stmt = apply_date_bounds(stmt, InventoryItem.created_at, query.created_bounds)
+        stmt = apply_date_bounds(stmt, InventoryItem.deleted_at, query.deleted_bounds)
 
         for token in text_tokens:
             pattern = f"%{token}%"
@@ -218,6 +249,8 @@ class SqlAlchemyInventoryItemQuery:
                 quantity_on_hand=(derive_stock_on_hand([Decimal(str(row[11]))]) if row[11] is not None else None),
                 quantity_uom=str(row[12]) if row[12] is not None else None,
                 matched_lot_code=str(row[13]) if row[13] is not None else None,
+                actor_email=str(row[14]) if row[14] is not None else None,
+                actor_display_name=str(row[15]) if row[15] is not None else None,
             )
             for row in (cast(Sequence[Any], raw) for raw in self._session.execute(stmt).all())
         )

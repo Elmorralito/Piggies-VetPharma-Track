@@ -78,7 +78,11 @@ class CreateSupplierHandler:
         try:
             result = self._repo.create_supplier(
                 tenant_id=context.tenant_id,
-                request=CreateSupplierRequest(code=command.code, name=command.name),
+                request=CreateSupplierRequest(
+                    code=command.code,
+                    name=command.name,
+                    created_by_user_id=context.user_id,
+                ),
             )
             self._uow.commit()
         except Exception:
@@ -234,6 +238,7 @@ class CreatePurchaseOrderHandler:
                     po_number=command.po_number,
                     lines=lines,
                     supplier_invoice_ref=command.supplier_invoice_ref,
+                    created_by_user_id=context.user_id,
                 ),
             )
             self._uow.commit()

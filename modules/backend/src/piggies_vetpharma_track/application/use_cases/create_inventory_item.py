@@ -66,6 +66,7 @@ class CreateInventoryItemHandler:
                     supplier_id=command.supplier_id,
                     unit_price=command.unit_price,
                     currency=currency,
+                    created_by_user_id=context.user_id,
                 ),
             )
             self._uow.commit()

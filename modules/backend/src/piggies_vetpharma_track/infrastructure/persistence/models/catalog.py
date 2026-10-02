@@ -24,12 +24,14 @@ catalog repository; get-by-id remains available for audit of deactivated items.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    DateTime,
     ForeignKeyConstraint,
     Index,
     Integer,
@@ -192,11 +194,21 @@ class InventoryItem(TimestampMixin, Base):
             ["reference_product.tenant_id", "reference_product.id"],
             name="fk_inventory_item_reference_product_tenant_id_id",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_inventory_item_created_by",
+        ),
         Index("ix_inventory_item_tenant_id_supplier_id", "tenant_id", "supplier_id"),
         Index(
             "ix_inventory_item_tenant_id_reference_product_id",
             "tenant_id",
             "reference_product_id",
+        ),
+        Index(
+            "ix_inventory_item_tenant_id_created_by_user_id",
+            "tenant_id",
+            "created_by_user_id",
         ),
         Index(
             "ix_inventory_item_tenant_id_active",
@@ -223,6 +235,8 @@ class InventoryItem(TimestampMixin, Base):
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     reference_product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="inventory_items")
     reference_product: Mapped[ReferenceProduct] = relationship(back_populates="inventory_items")

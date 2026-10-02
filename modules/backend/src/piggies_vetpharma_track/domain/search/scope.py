@@ -5,6 +5,11 @@ the dedicated screens. The matrix below mirrors the navigation gates: ledger
 rows need an inventory_manager grant, procurement and replenishment need
 inventory_manager or approver, and catalog items are visible to anyone holding
 any grant (their on-hand/lot context is still limited to granted sites).
+
+Structured query filters (``author:``, ``created:>=…``, ``deleted:…``) are
+orthogonal to this matrix: they narrow residual predicates only and must never
+bypass kind or site scope. Evaluation uses *live* ``SiteRoleGrant`` rows, not
+cached JWT ``role_codes``.
 """
 
 from __future__ import annotations

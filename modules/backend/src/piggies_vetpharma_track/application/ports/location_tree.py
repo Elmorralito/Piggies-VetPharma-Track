@@ -85,6 +85,7 @@ class LocationWriter(Protocol):
         name: str,
         timezone: str = "UTC",
         country_code: str | None = None,
+        created_by_user_id: UUID | None = None,
     ) -> SiteNode:
         """Create a site under the tenant."""
 
@@ -95,6 +96,7 @@ class LocationWriter(Protocol):
         site_id: UUID,
         code: str,
         name: str,
+        created_by_user_id: UUID | None = None,
     ) -> BarnNode:
         """Create a barn under a site."""
 
@@ -105,6 +107,7 @@ class LocationWriter(Protocol):
         barn_id: UUID,
         code: str,
         name: str,
+        created_by_user_id: UUID | None = None,
     ) -> PenNode:
         """Create a pen under a barn."""
 
@@ -117,6 +120,7 @@ class LocationWriter(Protocol):
         name: str,
         capacity_quantity: Decimal | None = None,
         capacity_uom: str | None = None,
+        created_by_user_id: UUID | None = None,
     ) -> BinNode:
         """Create a bin under a pen."""
 

@@ -742,7 +742,7 @@ export const en_US = {
 
   search: {
     label: "Search everything",
-    placeholder: "Search items, movements, POs, requests, people… ( / )",
+    placeholder: "Search… try author:me, created:>=2024-01-01 ( / )",
     searching: "Searching…",
     noResults: "No matches in the locations you have access to.",
     scopeLabel: "Search scope",
@@ -759,7 +759,7 @@ export const en_US = {
     alreadyCorrected: "Already corrected",
     open: "Open",
     hint:
-      "Type free text (item code, lot, email, PO number, supplier) or add a kind word to narrow (item, txn, po, request, replenishment). Combine them: “consume north”, “po acme”, “item feed”. Results stay within the locations you are granted; the working location ranks first.",
+      "Type free text (item code, lot, email, PO number, supplier) or narrow with a kind word (item, txn, po, request, replenishment). Filter by person with author:/by:/owner: (e.g. “author:me”). Filter by time with created:/deleted: and >= <= > < = (e.g. “created:>=2024-01-01”, “deleted:true”, “created_at<=2024-06-30”). Results stay within locations you are granted; the working location ranks first.",
   },
 
   errors: {

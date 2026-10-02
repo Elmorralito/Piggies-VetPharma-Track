@@ -38,9 +38,12 @@ def search_everything(
     """Search txns, items, purchase orders, and requests with one free-text query.
 
     Kind words in ``q`` (``txn``, ``item``, ``po``, ``request``, ``consume``…)
-    narrow the kinds; ``kinds`` does the same explicitly. Results always stay
-    within the caller's site grants: ``bin_id`` biases ordering toward the
-    working location and ``site_id`` narrows to one granted site.
+    narrow the kinds; ``kinds`` does the same explicitly. Structured filters
+    (``author:``, ``created:``, ``deleted:``) only narrow further — they never
+    widen access. Results always stay within the caller's *live* site-role
+    grants (reloaded per request, not JWT role_codes): ``bin_id`` biases
+    ordering toward the working location and ``site_id`` narrows to one
+    granted site. Empty grants or empty kind scopes fail closed.
     """
     result = handler.handle(
         context,

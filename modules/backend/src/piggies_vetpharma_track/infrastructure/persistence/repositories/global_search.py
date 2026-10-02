@@ -58,6 +58,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_i
 from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_transaction_query import (
     SqlAlchemyLedgerTransactionQuery,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.search_filters import (
+    apply_date_bounds,
+)
 
 _STATUS_WORDS: frozenset[str] = frozenset(
     {"draft", "approved", "rejected", "dispatched", "pending", "converted", "cancelled"}
@@ -106,6 +109,9 @@ class LedgerTransactionSearchSource:
 
     def search(self, *, tenant_id: UUID, query: GlobalSearchQuery) -> Sequence[GlobalSearchHit]:
         """function search."""
+        # Ledger rows are immutable; deleted_* filters never match.
+        if query.deleted_bounds or query.deleted_presence is True:
+            return ()
         hits = self._ledger.search(
             tenant_id=tenant_id,
             query=LedgerTransactionSearchQuery(
@@ -113,6 +119,9 @@ class LedgerTransactionSearchSource:
                 site_ids=query.site_ids,
                 prefer_bin_id=query.bin_id,
                 include_corrections=True,
+                author_user_id=query.author_user_id,
+                author_q=query.author_q,
+                created_bounds=query.created_bounds,
                 limit=query.limit,
             ),
         )
@@ -159,6 +168,11 @@ class InventoryItemSearchSource:
                 q=query.q,
                 bin_id=query.bin_id,
                 site_ids=query.site_ids,
+                author_user_id=query.author_user_id,
+                author_q=query.author_q,
+                created_bounds=query.created_bounds,
+                deleted_bounds=query.deleted_bounds,
+                deleted_presence=query.deleted_presence,
                 limit=query.limit,
             ),
         )
@@ -174,6 +188,9 @@ class InventoryItemSearchSource:
                 parts.append(f"lot {hit.matched_lot_code}")
             if hit.quantity_on_hand is not None:
                 parts.append(f"{hit.quantity_on_hand} {hit.quantity_uom or hit.base_uom}")
+            actor = _actor_label(hit.actor_email, hit.actor_display_name)
+            if actor:
+                parts.append(actor)
             results.append(
                 GlobalSearchHit(
                     kind=self.kind,
@@ -185,6 +202,8 @@ class InventoryItemSearchSource:
                     bin_id=query.bin_id,
                     quantity=hit.quantity_on_hand,
                     quantity_uom=hit.quantity_uom or hit.base_uom,
+                    actor_email=hit.actor_email,
+                    actor_display_name=hit.actor_display_name,
                 )
             )
         return tuple(results)
@@ -198,13 +217,14 @@ class PurchaseOrderSearchSource:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def search(self, *, tenant_id: UUID, query: GlobalSearchQuery) -> Sequence[GlobalSearchHit]:
+    def search(self, *, tenant_id: UUID, query: GlobalSearchQuery) -> Sequence[GlobalSearchHit]:  # pylint: disable=too-many-branches
         """function search."""
         if query.site_ids is not None and not query.site_ids:
             return ()
         # "po" is a kind hint shared with ledger receipts; it is not PO text.
         statuses, text_tokens, exact_id = _split_status_tokens(query.q, ignore=frozenset({"po"}))
         requester = aliased(AppUser)
+        creator = aliased(AppUser)
 
         line_count = (
             select(func.count(PurchaseOrderLine.id))
@@ -227,8 +247,8 @@ class PurchaseOrderSearchSource:
                 Supplier.code,
                 Supplier.name,
                 Site.code,
-                requester.email,
-                requester.display_name,
+                func.coalesce(creator.email, requester.email),
+                func.coalesce(creator.display_name, requester.display_name),
                 line_count.label("line_count"),
             )
             .join(
@@ -259,6 +279,13 @@ class PurchaseOrderSearchSource:
                     requester.id == PurchaseRequest.requested_by_user_id,
                 ),
             )
+            .outerjoin(
+                creator,
+                and_(
+                    creator.tenant_id == PurchaseOrder.tenant_id,
+                    creator.id == PurchaseOrder.created_by_user_id,
+                ),
+            )
             .where(PurchaseOrder.tenant_id == tenant_id)
         )
 
@@ -268,6 +295,29 @@ class PurchaseOrderSearchSource:
             stmt = stmt.where(or_(PurchaseOrder.id == exact_id, PurchaseOrder.purchase_request_id == exact_id))
         if "cancelled" in statuses:
             stmt = stmt.where(PurchaseOrder.cancelled_at.is_not(None))
+        if query.author_user_id is not None:
+            stmt = stmt.where(
+                or_(
+                    PurchaseOrder.created_by_user_id == query.author_user_id,
+                    PurchaseRequest.requested_by_user_id == query.author_user_id,
+                )
+            )
+        elif query.author_q:
+            author_pattern = f"%{query.author_q}%"
+            stmt = stmt.where(
+                or_(
+                    creator.email.ilike(author_pattern),
+                    creator.display_name.ilike(author_pattern),
+                    requester.email.ilike(author_pattern),
+                    requester.display_name.ilike(author_pattern),
+                )
+            )
+        stmt = apply_date_bounds(stmt, PurchaseOrder.created_at, query.created_bounds)
+        if query.deleted_presence is True:
+            stmt = stmt.where(PurchaseOrder.cancelled_at.is_not(None))
+        elif query.deleted_presence is False:
+            stmt = stmt.where(PurchaseOrder.cancelled_at.is_(None))
+        stmt = apply_date_bounds(stmt, PurchaseOrder.cancelled_at, query.deleted_bounds)
 
         for token in text_tokens:
             pattern = f"%{token}%"
@@ -392,6 +442,22 @@ class PurchaseRequestSearchSource:
             stmt = stmt.where(PurchaseRequest.id == exact_id)
         if statuses:
             stmt = stmt.where(PurchaseRequest.status.in_(sorted(set(statuses))))
+        if query.author_user_id is not None:
+            stmt = stmt.where(PurchaseRequest.requested_by_user_id == query.author_user_id)
+        elif query.author_q:
+            author_pattern = f"%{query.author_q}%"
+            stmt = stmt.where(
+                or_(
+                    requester.email.ilike(author_pattern),
+                    requester.display_name.ilike(author_pattern),
+                )
+            )
+        stmt = apply_date_bounds(stmt, PurchaseRequest.created_at, query.created_bounds)
+        if query.deleted_presence is True:
+            stmt = stmt.where(PurchaseRequest.cancelled_at.is_not(None))
+        elif query.deleted_presence is False:
+            stmt = stmt.where(PurchaseRequest.cancelled_at.is_(None))
+        stmt = apply_date_bounds(stmt, PurchaseRequest.cancelled_at, query.deleted_bounds)
 
         for token in text_tokens:
             pattern = f"%{token}%"
@@ -459,6 +525,9 @@ class ReplenishmentRequestSearchSource:
         """function search."""
         if query.site_ids is not None and not query.site_ids:
             return ()
+        # System drafts are never soft-deleted.
+        if query.deleted_bounds or query.deleted_presence is True:
+            return ()
         statuses, text_tokens, exact_id = _split_status_tokens(query.q)
         decider = aliased(AppUser)
 
@@ -511,6 +580,17 @@ class ReplenishmentRequestSearchSource:
             stmt = stmt.where(or_(ReplenishmentRequest.id == exact_id, StockPolicy.item_id == exact_id))
         if statuses:
             stmt = stmt.where(ReplenishmentRequest.status.in_(sorted(set(statuses))))
+        if query.author_user_id is not None:
+            stmt = stmt.where(ReplenishmentRequest.decided_by_user_id == query.author_user_id)
+        elif query.author_q:
+            author_pattern = f"%{query.author_q}%"
+            stmt = stmt.where(
+                or_(
+                    decider.email.ilike(author_pattern),
+                    decider.display_name.ilike(author_pattern),
+                )
+            )
+        stmt = apply_date_bounds(stmt, ReplenishmentRequest.created_at, query.created_bounds)
 
         for token in text_tokens:
             pattern = f"%{token}%"

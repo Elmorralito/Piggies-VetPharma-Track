@@ -68,3 +68,61 @@ def test_empty_query() -> None:
     parts = parse_global_search_query("   ")
     assert parts.kinds == ()
     assert parts.residual_q == ""
+    assert parts.author_q is None
+    assert parts.author_is_me is False
+
+
+def test_author_prefix_is_consumed() -> None:
+    parts = parse_global_search_query("author:jordan txn amox")
+    assert parts.kinds == (KIND_TRANSACTION,)
+    assert parts.residual_q == "amox"
+    assert parts.author_q == "jordan"
+    assert parts.author_is_me is False
+
+
+def test_by_and_owner_aliases() -> None:
+    parts = parse_global_search_query("by:jane@farm.test item")
+    assert parts.kinds == (KIND_ITEM,)
+    assert parts.author_q == "jane@farm.test"
+    assert parts.residual_q == ""
+
+    parts = parse_global_search_query("owner:me request")
+    assert set(parts.kinds) == {KIND_PURCHASE_REQUEST, KIND_REPLENISHMENT_REQUEST}
+    assert parts.author_is_me is True
+    assert parts.author_q is None
+
+
+def test_author_me_alone_is_valid() -> None:
+    parts = parse_global_search_query("author:me")
+    assert parts.kinds == ()
+    assert parts.residual_q == ""
+    assert parts.author_is_me is True
+
+
+def test_created_gte_filter() -> None:
+    parts = parse_global_search_query("created:>=2024-01-01 item")
+    assert parts.kinds == (KIND_ITEM,)
+    assert parts.residual_q == ""
+    assert len(parts.created_bounds) == 1
+    assert parts.created_bounds[0].op == ">="
+    assert parts.created_bounds[0].instant.year == 2024
+    assert parts.created_bounds[0].instant.month == 1
+    assert parts.created_bounds[0].instant.day == 1
+
+
+def test_created_at_without_colon_and_deleted_true() -> None:
+    parts = parse_global_search_query("created_at<=2024-06-30 deleted:true")
+    assert len(parts.created_bounds) == 1
+    assert parts.created_bounds[0].op == "<="
+    assert parts.created_bounds[0].instant.hour == 23
+    assert parts.deleted_presence is True
+    assert parts.residual_q == ""
+
+
+def test_deleted_bounds_and_range() -> None:
+    parts = parse_global_search_query("created:>=2024-01-01 created:<2025-01-01 deleted:>=2024-06-01")
+    assert len(parts.created_bounds) == 2
+    assert parts.created_bounds[0].op == ">="
+    assert parts.created_bounds[1].op == "<"
+    assert len(parts.deleted_bounds) == 1
+    assert parts.deleted_bounds[0].op == ">="

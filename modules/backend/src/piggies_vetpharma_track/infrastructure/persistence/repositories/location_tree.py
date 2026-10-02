@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -25,6 +26,17 @@ from piggies_vetpharma_track.domain.location.errors import (
     LocationNotFoundError,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
+
+
+def _mark_deleted(row: Site | Barn | Pen | Bin) -> None:
+    row.is_active = False
+    if row.deleted_at is None:
+        row.deleted_at = datetime.now(tz=UTC)
+
+
+def _mark_active(row: Site | Barn | Pen | Bin) -> None:
+    row.is_active = True
+    row.deleted_at = None
 
 
 def _site_node(row: Site, *, barns: tuple[BarnNode, ...] = ()) -> SiteNode:
@@ -169,6 +181,7 @@ class SqlAlchemyLocationWriter:
         name: str,
         timezone: str = "UTC",
         country_code: str | None = None,
+        created_by_user_id: UUID | None = None,
     ) -> SiteNode:
         """function create_site."""
         row = Site(
@@ -179,6 +192,7 @@ class SqlAlchemyLocationWriter:
             timezone=timezone,
             country_code=country_code,
             is_active=True,
+            created_by_user_id=created_by_user_id,
         )
         self._session.add(row)
         try:
@@ -194,6 +208,7 @@ class SqlAlchemyLocationWriter:
         site_id: UUID,
         code: str,
         name: str,
+        created_by_user_id: UUID | None = None,
     ) -> BarnNode:
         """function create_barn."""
         self._require_site(tenant_id=tenant_id, site_id=site_id)
@@ -204,6 +219,7 @@ class SqlAlchemyLocationWriter:
             code=code,
             name=name,
             is_active=True,
+            created_by_user_id=created_by_user_id,
         )
         self._session.add(row)
         try:
@@ -219,6 +235,7 @@ class SqlAlchemyLocationWriter:
         barn_id: UUID,
         code: str,
         name: str,
+        created_by_user_id: UUID | None = None,
     ) -> PenNode:
         """function create_pen."""
         self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
@@ -229,6 +246,7 @@ class SqlAlchemyLocationWriter:
             code=code,
             name=name,
             is_active=True,
+            created_by_user_id=created_by_user_id,
         )
         self._session.add(row)
         try:
@@ -246,6 +264,7 @@ class SqlAlchemyLocationWriter:
         name: str,
         capacity_quantity: Decimal | None = None,
         capacity_uom: str | None = None,
+        created_by_user_id: UUID | None = None,
     ) -> BinNode:
         """function create_bin."""
         self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
@@ -258,6 +277,7 @@ class SqlAlchemyLocationWriter:
             capacity_quantity=capacity_quantity,
             capacity_uom=capacity_uom,
             is_active=True,
+            created_by_user_id=created_by_user_id,
         )
         self._session.add(row)
         try:
@@ -276,7 +296,7 @@ class SqlAlchemyLocationWriter:
     def deactivate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
         """Soft-deactivate a site and cascade to descendant barns/pens/bins."""
         row = self._require_site(tenant_id=tenant_id, site_id=site_id)
-        row.is_active = False
+        _mark_deleted(row)
         barns = list(
             self._session.execute(select(Barn).where(Barn.tenant_id == tenant_id, Barn.site_id == site_id)).scalars()
         )
@@ -302,14 +322,14 @@ class SqlAlchemyLocationWriter:
     def deactivate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-deactivate a bin."""
         row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
-        row.is_active = False
+        _mark_deleted(row)
         self._session.flush()
         return _bin_node(row)
 
     def activate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
         """Soft-reactivate a site only (barns stay as-is)."""
         row = self._require_site(tenant_id=tenant_id, site_id=site_id)
-        row.is_active = True
+        _mark_active(row)
         self._session.flush()
         return _site_node(row)
 
@@ -321,7 +341,7 @@ class SqlAlchemyLocationWriter:
         the barn cannot be selected in the workbench top bar.
         """
         row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
-        row.is_active = True
+        _mark_active(row)
         self._restore_default_storage(tenant_id=tenant_id, barn_id=row.id)
         self._session.flush()
         return _barn_node(row)
@@ -329,7 +349,7 @@ class SqlAlchemyLocationWriter:
     def activate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
         """Soft-reactivate a pen and restore auto-managed default bin if present."""
         row = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
-        row.is_active = True
+        _mark_active(row)
         self._restore_default_bins(tenant_id=tenant_id, pen_id=row.id)
         self._session.flush()
         return _pen_node(row)
@@ -337,7 +357,7 @@ class SqlAlchemyLocationWriter:
     def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-reactivate a bin."""
         row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
-        row.is_active = True
+        _mark_active(row)
         self._session.flush()
         return _bin_node(row)
 
@@ -376,7 +396,7 @@ class SqlAlchemyLocationWriter:
             self._session.flush()
             return
         for pen in pens:
-            pen.is_active = True
+            _mark_active(pen)
             self._restore_default_bins(tenant_id=tenant_id, pen_id=pen.id)
 
     def _restore_default_bins(self, *, tenant_id: UUID, pen_id: UUID) -> None:
@@ -403,10 +423,10 @@ class SqlAlchemyLocationWriter:
             self._session.flush()
             return
         for bin_row in bins:
-            bin_row.is_active = True
+            _mark_active(bin_row)
 
     def _deactivate_barn_tree(self, *, tenant_id: UUID, barn: Barn) -> None:
-        barn.is_active = False
+        _mark_deleted(barn)
         pens = list(
             self._session.execute(select(Pen).where(Pen.tenant_id == tenant_id, Pen.barn_id == barn.id)).scalars()
         )
@@ -414,12 +434,12 @@ class SqlAlchemyLocationWriter:
             self._deactivate_pen_tree(tenant_id=tenant_id, pen=pen)
 
     def _deactivate_pen_tree(self, *, tenant_id: UUID, pen: Pen) -> None:
-        pen.is_active = False
+        _mark_deleted(pen)
         bins = list(
             self._session.execute(select(Bin).where(Bin.tenant_id == tenant_id, Bin.pen_id == pen.id)).scalars()
         )
         for bin_row in bins:
-            bin_row.is_active = False
+            _mark_deleted(bin_row)
 
     def _require_site(self, *, tenant_id: UUID, site_id: UUID) -> Site:
         row = self._session.get(Site, (tenant_id, site_id))

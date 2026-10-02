@@ -29,6 +29,7 @@ class CreateSupplierRequest:
 
     code: str
     name: str
+    created_by_user_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,7 @@ class CreatePurchaseOrderRequest:
     po_number: str
     lines: tuple[PurchaseOrderLineInput, ...]
     supplier_invoice_ref: str | None = None
+    created_by_user_id: UUID | None = None
 
 
 # pylint: disable-next=too-many-instance-attributes

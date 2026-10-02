@@ -90,8 +90,31 @@ def _interleave(buckets: Sequence[Sequence[GlobalSearchHit]], limit: int) -> tup
     return tuple(merged)
 
 
+def _hits_within_scope(
+    hits: Sequence[GlobalSearchHit],
+    *,
+    scope: SiteScope,
+) -> tuple[GlobalSearchHit, ...]:
+    """Defense in depth: drop any site-tagged hit outside the kind's access scope.
+
+    Catalog rows may omit ``site_id`` (tenant-wide masters); those pass. Structured
+    filters (``author:``, ``created:``, ``deleted:``) must never surface a row
+    the caller could not open on the dedicated screen for that kind.
+    """
+    if scope is None:
+        return tuple(hits)
+    allowed = set(scope)
+    return tuple(hit for hit in hits if hit.site_id is None or hit.site_id in allowed)
+
+
 class SearchEverythingHandler:
-    """Resolve scope from live grants, fan out to sources, merge results."""
+    """Resolve scope from *live* site-role grants, fan out to sources, merge results.
+
+    Authorization is never taken from JWT ``role_codes``: grants are re-loaded
+    per request so revoked access cannot linger in search. Empty kind scopes and
+    empty grant horizons fail closed (no source call). Author/date/deleted
+    filters only narrow residual text — they cannot widen site or kind access.
+    """
 
     def __init__(
         self,
@@ -125,10 +148,14 @@ class SearchEverythingHandler:
             return None
         return bin_id if is_site_within_scope(horizon, site_id=site_id) else None
 
-    def handle(self, context: AuthContext, command: SearchEverythingCommand) -> SearchEverythingResult:
+    def handle(  # pylint: disable=too-many-locals
+        self, context: AuthContext, command: SearchEverythingCommand
+    ) -> SearchEverythingResult:
         """function handle."""
         parts = parse_global_search_query(command.q)
-        if not parts.residual_q and parts.exact_id is None and not parts.kinds:
+        has_author = parts.author_is_me or bool(parts.author_q)
+        has_dates = bool(parts.created_bounds) or bool(parts.deleted_bounds) or parts.deleted_presence is not None
+        if not parts.residual_q and parts.exact_id is None and not parts.kinds and not has_author and not has_dates:
             return SearchEverythingResult(kinds=(), items=())
 
         requested = {kind for kind in command.kinds if kind in SEARCH_KINDS}
@@ -141,6 +168,7 @@ class SearchEverythingHandler:
         if not kinds:
             return SearchEverythingResult(kinds=(), items=())
 
+        # Live grants only — never AuthContext.role_codes (display / JWT cache).
         live: tuple[SiteRoleGrant, ...] = self._grants.list_for_user(
             tenant_id=context.tenant_id,
             user_id=context.user_id,
@@ -152,26 +180,33 @@ class SearchEverythingHandler:
 
         bin_id = self._safe_bin_id(tenant_id=context.tenant_id, bin_id=command.bin_id, horizon=horizon)
         limit = max(1, min(command.limit, 50))
+        author_user_id = context.user_id if parts.author_is_me else None
+        author_q = None if parts.author_is_me else parts.author_q
 
         buckets: list[Sequence[GlobalSearchHit]] = []
         for source in self._sources:
             if source.kind not in kinds:
                 continue
+            # Kind role matrix ∩ optional site filter; empty ⇒ skip (fail closed).
             scope = narrow_scope(site_scope_for_kind(live, kind=source.kind), site_id=command.site_id)
             if scope is not None and not scope:
                 continue
             # A kind-only query (e.g. "po") has an empty residual: sources list recent rows.
-            buckets.append(
-                source.search(
-                    tenant_id=context.tenant_id,
-                    query=GlobalSearchQuery(
-                        q=parts.residual_q,
-                        bin_id=bin_id,
-                        site_ids=scope,
-                        limit=limit,
-                    ),
-                )
+            raw_hits = source.search(
+                tenant_id=context.tenant_id,
+                query=GlobalSearchQuery(
+                    q=parts.residual_q,
+                    bin_id=bin_id,
+                    site_ids=scope,
+                    author_user_id=author_user_id,
+                    author_q=author_q,
+                    created_bounds=parts.created_bounds,
+                    deleted_bounds=parts.deleted_bounds,
+                    deleted_presence=parts.deleted_presence,
+                    limit=limit,
+                ),
             )
+            buckets.append(_hits_within_scope(raw_hits, scope=scope))
 
         return SearchEverythingResult(
             kinds=tuple(sorted(kinds)),

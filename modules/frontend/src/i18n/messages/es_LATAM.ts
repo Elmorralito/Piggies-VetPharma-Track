@@ -769,7 +769,7 @@ export const es_LATAM: MessageCatalog = {
 
   search: {
     label: "Buscar todo",
-    placeholder: "Busca artículos, movimientos, OC, solicitudes, personas… ( / )",
+    placeholder: "Busca… prueba author:me, created:>=2024-01-01 ( / )",
     searching: "Buscando…",
     noResults: "Sin coincidencias en las ubicaciones a las que tienes acceso.",
     scopeLabel: "Alcance de búsqueda",
@@ -786,7 +786,7 @@ export const es_LATAM: MessageCatalog = {
     alreadyCorrected: "Ya corregido",
     open: "Abrir",
     hint:
-      "Escribe texto libre (código de artículo, lote, correo, número de OC, proveedor) o añade una palabra de tipo para acotar (item, txn, po, request, replenishment). Combínalas: “consume north”, “po acme”, “item feed”. Los resultados se limitan a las ubicaciones que tienes concedidas; la ubicación de trabajo va primero.",
+      "Escribe texto libre (código de artículo, lote, correo, número de OC, proveedor) o acota con una palabra de tipo (item, txn, po, request, replenishment). Filtra por persona con author:/by:/owner: (p. ej. “author:me”). Filtra por tiempo con created:/deleted: y >= <= > < = (p. ej. “created:>=2024-01-01”, “deleted:true”, “created_at<=2024-06-30”). Los resultados se limitan a las ubicaciones que tienes concedidas; la ubicación de trabajo va primero.",
   },
 
   errors: {
