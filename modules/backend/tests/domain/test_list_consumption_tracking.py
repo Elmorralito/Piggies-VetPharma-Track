@@ -43,6 +43,7 @@ def _settings(**overrides: object) -> TenantSettings:
         tracking_lookback_periods=3,
         tracking_tolerance_mode="percent",
         tracking_tolerance_value=Decimal(25),
+        default_locale="en_US",
     )
     return replace(base, **overrides)  # type: ignore[arg-type]
 
@@ -201,3 +202,84 @@ def test_weekly_buckets_follow_site_timezone() -> None:
         date(2026, 9, 7),
         date(2026, 9, 14),
     ]
+
+
+def test_chart_preset_uses_its_own_buckets_and_keeps_the_alert_band() -> None:
+    scope = _scope("HOT")
+    months = [
+        *(_total(scope, date(2026, month, 1), 10) for month in (6, 7, 8)),
+        _total(scope, date(2026, 9, 1), 40),
+    ]
+    days = [
+        _total(scope, date(2026, 9, 26), 1),
+        _total(scope, date(2026, 9, 27), 2),
+        _total(scope, date(2026, 9, 28), 4),
+    ]
+
+    class _SplitQuery(_FakeQuery):
+        def period_totals(self, *, granularity: str, **_: object) -> tuple[TrackingPeriodTotal, ...]:
+            return tuple(days if granularity == "day" else months)
+
+    handler = ListConsumptionTrackingHandler(
+        query=_SplitQuery(months, {(scope.item_id, scope.site_id): date(2026, 6, 1)}),
+        settings=_FakeSettings(_settings()),
+    )
+    result = handler.handle(
+        tenant_id=TENANT_ID,
+        command=ListConsumptionTrackingCommand(as_of=AS_OF, chart_unit="day", chart_count=3),
+    )
+    row = result.items[0]
+    assert result.chart_unit == "day"
+    assert [point.period_start for point in row.chart] == [
+        date(2026, 9, 26),
+        date(2026, 9, 27),
+        date(2026, 9, 28),
+    ]
+    assert [point.consumed for point in row.chart] == [Decimal(1), Decimal(2), Decimal(4)]
+    assert row.consumed.evaluation.current == Decimal(40)
+    assert row.consumed.evaluation.status == TRACKING_STATUS_ABOVE
+
+
+def test_chart_bucket_finer_than_window_and_carries_rolling_bands() -> None:
+    scope = _scope("HOT")
+    months = [
+        *(_total(scope, date(2026, month, 1), 10) for month in (6, 7, 8)),
+        _total(scope, date(2026, 9, 1), 40),
+    ]
+    weeks = [
+        _total(scope, date(2026, 8, 3), 8),
+        _total(scope, date(2026, 8, 10), 9),
+        _total(scope, date(2026, 8, 17), 10),
+        _total(scope, date(2026, 8, 24), 11),
+        _total(scope, date(2026, 8, 31), 12),
+        _total(scope, date(2026, 9, 7), 13),
+        _total(scope, date(2026, 9, 14), 14),
+        _total(scope, date(2026, 9, 21), 15),
+        _total(scope, date(2026, 9, 28), 50),
+    ]
+
+    class _SplitQuery(_FakeQuery):
+        def period_totals(self, *, granularity: str, **_: object) -> tuple[TrackingPeriodTotal, ...]:
+            return tuple(weeks if granularity == "week" else months)
+
+    handler = ListConsumptionTrackingHandler(
+        query=_SplitQuery(months, {(scope.item_id, scope.site_id): date(2026, 6, 1)}),
+        settings=_FakeSettings(_settings()),
+    )
+    result = handler.handle(
+        tenant_id=TENANT_ID,
+        command=ListConsumptionTrackingCommand(
+            as_of=AS_OF,
+            chart_unit="month",
+            chart_count=3,
+            chart_bucket="week",
+        ),
+    )
+    row = result.items[0]
+    assert result.chart_unit == "week"
+    assert len(row.chart) >= 6
+    last = row.chart[-1]
+    assert last.consumed == Decimal(50)
+    assert last.consumed_band.baseline is not None
+    assert last.consumed_band.upper is not None
+    assert last.consumed > last.consumed_band.upper

@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -75,13 +74,10 @@ export default function GrantsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{t.admin.grantsTitle}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.grantsSubtitle}</p>
-        <Link href="/admin" className="inline-block mt-3 text-sm text-teal underline underline-offset-2">
-          {t.admin.backToConsole}
-        </Link>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}

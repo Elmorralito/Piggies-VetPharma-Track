@@ -170,7 +170,7 @@ export default function ConsumePage() {
     const occurredAt = optionalIsoDateTime(form.get("occurred_at"));
     try {
       const response = await apiFetch<{
-        legs: unknown[];
+        legs: { input_transaction_id: string }[];
         line_results?: unknown[];
       }>("stock/consume", {
         method: "POST",
@@ -186,10 +186,16 @@ export default function ConsumePage() {
           })),
         },
       });
+      const txnIds = (response.legs ?? [])
+        .map((leg) => leg.input_transaction_id)
+        .filter(Boolean);
+      const summaryMsg = m.consumedBulkSuccess
+        .replace("{lines}", String(response.line_results?.length ?? payloadLines.length))
+        .replace("{count}", String(response.legs?.length ?? 0));
       setResult(
-        m.consumedBulkSuccess
-          .replace("{lines}", String(response.line_results?.length ?? payloadLines.length))
-          .replace("{count}", String(response.legs?.length ?? 0)),
+        txnIds.length > 0
+          ? `${summaryMsg}\n${m.txnIdsLabel} ${txnIds.map((id) => `${m.txnIdPrefix} ${id}`).join(" · ")}`
+          : summaryMsg,
       );
       setLines([newLine()]);
       setIdempotencyKey(newIdempotencyKey());
@@ -210,7 +216,7 @@ export default function ConsumePage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{m.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{m.subtitle}</p>
@@ -233,7 +239,9 @@ export default function ConsumePage() {
           complianceHref={error.vfd}
         />
       ) : null}
-      {result ? <p className="vp-success text-sm font-medium">{result}</p> : null}
+      {result ? (
+        <p className="vp-success text-sm font-medium whitespace-pre-line">{result}</p>
+      ) : null}
 
       <form onSubmit={onSubmit} className="space-y-4 vp-panel">
         <FormField label="Occurred at (optional)" description="Leave blank to use server time (UTC now).">

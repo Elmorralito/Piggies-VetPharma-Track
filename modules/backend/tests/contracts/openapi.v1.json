@@ -704,6 +704,94 @@
         "title": "CancelStockTransferRequestBody",
         "type": "object"
       },
+      "ChartMetricBandResponse": {
+        "description": "Rolling moving-average band for one metric in one chart bucket.",
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          }
+        },
+        "title": "ChartMetricBandResponse",
+        "type": "object"
+      },
+      "ChartPointResponse": {
+        "description": "Ordered, received, and consumed quantity in one chart bucket.",
+        "properties": {
+          "consumed": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Consumed",
+            "type": "string"
+          },
+          "consumed_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          },
+          "ordered": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Ordered",
+            "type": "string"
+          },
+          "ordered_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "received": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Received",
+            "type": "string"
+          },
+          "received_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          }
+        },
+        "required": [
+          "period_start",
+          "ordered",
+          "received",
+          "consumed"
+        ],
+        "title": "ChartPointResponse",
+        "type": "object"
+      },
       "CloseInventoryCountRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/counts/{id}/close body.",
@@ -1286,8 +1374,48 @@
         "type": "object"
       },
       "ConsumptionTrackingListResponse": {
-        "description": "Tracker rows plus the tenant window that produced them.",
+        "description": "Tracker rows plus the tenant window that produced them.\n\n``chart_unit`` is the bucket periodicity when a display window was requested.\nAlerts still use ``granularity`` and ``lookback_periods``.",
         "properties": {
+          "chart_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart From"
+          },
+          "chart_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart To"
+          },
+          "chart_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Unit"
+          },
           "granularity": {
             "enum": [
               "week",
@@ -5011,6 +5139,14 @@
             "title": "Count Variance Tolerance",
             "type": "string"
           },
+          "default_locale": {
+            "enum": [
+              "en_US",
+              "es_LATAM"
+            ],
+            "title": "Default Locale",
+            "type": "string"
+          },
           "feed_mill_module_enabled": {
             "title": "Feed Mill Module Enabled",
             "type": "boolean"
@@ -5070,7 +5206,8 @@
           "tracking_granularity",
           "tracking_lookback_periods",
           "tracking_tolerance_mode",
-          "tracking_tolerance_value"
+          "tracking_tolerance_value",
+          "default_locale"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -5246,6 +5383,14 @@
       "TrackingRowResponse": {
         "description": "Ordered, received, and consumed evaluation for one item at one site.\n\n``ordered`` = lines on confirmed, non-cancelled POs bucketed by confirmation date at the destination site.\n``received`` = supplier receipts + transfers in from other sites; the breakdown covers the selected period.",
         "properties": {
+          "chart": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChartPointResponse"
+            },
+            "title": "Chart",
+            "type": "array"
+          },
           "consumed": {
             "$ref": "#/components/schemas/TrackedMetricResponse"
           },
@@ -5729,6 +5874,21 @@
               }
             ],
             "title": "Count Variance Tolerance"
+          },
+          "default_locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_US",
+                  "es_LATAM"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Locale"
           },
           "feed_mill_module_enabled": {
             "anyOf": [
@@ -7515,7 +7675,7 @@
     },
     "/api/v1/consumption-tracking": {
       "get": {
-        "description": "Ordered (confirmed POs), received, and consumed quantities per item/site against the rolling band.",
+        "description": "Ordered (confirmed POs), received, and consumed quantities per item/site against the rolling band.\n\n``chart_count`` + ``chart_unit`` selects the last 1, 3, or 6 days, weeks, or months.\n``chart_bucket`` may be finer (e.g. weeks inside a 6-month window).\n``chart_from`` + ``chart_to`` selects an inclusive date range instead. Alerts keep the tenant window.",
         "operationId": "list_consumption_tracking_api_v1_consumption_tracking_get",
         "parameters": [
           {
@@ -7586,6 +7746,103 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_unit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "day",
+                    "week",
+                    "month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Unit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_count",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    1,
+                    3,
+                    6
+                  ],
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Count"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "day",
+                    "week",
+                    "month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Bucket"
             }
           }
         ],

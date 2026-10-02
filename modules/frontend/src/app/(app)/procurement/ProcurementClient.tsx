@@ -488,7 +488,7 @@ export default function ProcurementClient() {
     const selected = receivableLines.find((entry) => entry.line.line_id === lineId);
     const item = selected ? itemById[selected.line.item_id] : undefined;
     try {
-      await apiFetch("procurement/receive-line", {
+      const received = await apiFetch<{ input_transaction_id: string }>("procurement/receive-line", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
@@ -502,10 +502,11 @@ export default function ProcurementClient() {
                     expiry_date: String(form.get("expiry_date") || "") || null,
         },
       });
+      const txnMsg = p.lineReceivedTxn.replace("{txnId}", received.input_transaction_id);
       if (item?.item_class === "medical_product" && !form.get("expiry_date")) {
-        setMessage(p.receivedMedicalExpiry);
+        setMessage(`${p.receivedMedicalExpiry} ${txnMsg}`);
       } else {
-        setMessage(p.lineReceived);
+        setMessage(txnMsg);
       }
       formEl.reset();
       await reload();
@@ -522,7 +523,7 @@ export default function ProcurementClient() {
     }`;
 
   return (
-    <div className="space-y-8 max-w-4xl">
+    <div className="space-y-8 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{p.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{p.subtitle}</p>

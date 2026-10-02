@@ -33,7 +33,7 @@ export default function CatalogItemDetailPage() {
   }, [itemId]);
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full min-w-0">
       <header className="space-y-2">
         <p className="text-sm">
           <Link href="/catalog" className="underline text-teal">
@@ -135,7 +135,7 @@ export default function CatalogItemDetailPage() {
 
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm border-t border-line pt-3">
             <Link
-              href={`/counts?item_id=${encodeURIComponent(item.id)}`}
+              href={`/?item_id=${encodeURIComponent(item.id)}`}
               className="underline text-teal"
             >
               {tt.viewItem}
@@ -143,7 +143,7 @@ export default function CatalogItemDetailPage() {
             <Link href="/catalog" className="underline text-teal">
               {cat.backToCatalog}
             </Link>
-            <Link href="/counts" className="underline text-teal">
+            <Link href="/" className="underline text-teal">
               {tt.title}
             </Link>
           </div>

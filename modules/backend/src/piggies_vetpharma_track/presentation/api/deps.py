@@ -1341,4 +1341,7 @@ def get_list_active_uom_units_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListActiveUomUnitsHandler:
     """function get_list_active_uom_units_handler."""
-    return ListActiveUomUnitsHandler(catalog=SqlAlchemyUomCatalogRepository(session))
+    return ListActiveUomUnitsHandler(
+        catalog=SqlAlchemyUomCatalogRepository(session),
+        uow=SqlAlchemyUnitOfWork(session, commit_mode="commit"),
+    )

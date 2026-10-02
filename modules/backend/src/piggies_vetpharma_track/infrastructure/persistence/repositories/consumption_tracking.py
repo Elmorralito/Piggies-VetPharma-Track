@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypeVarTuple
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Date, Select, and_, case, cast, exists, func, literal_column, or_, select
@@ -29,6 +29,8 @@ from piggies_vetpharma_track.infrastructure.persistence.models.transfers import 
 
 _DIRECT_MOVEMENT_TYPES = (MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_RECEIPT)
 _ZERO = Decimal(0)
+# SQLAlchemy 2.1 parameterizes Select by each column, so Select[Any] rejects a multi-column select.
+_SelectCols = TypeVarTuple("_SelectCols")
 
 _SCOPE_COLUMNS: dict[str, Any] = {
     "item_id": InventoryItem.id,
@@ -49,7 +51,7 @@ def _site_local(timestamp: InstrumentedAttribute[Any]) -> ColumnElement[Any]:
 
 
 def _period_bucket(granularity: str, timestamp: InstrumentedAttribute[Any]) -> ColumnElement[Any]:
-    if granularity not in TRACKING_GRANULARITIES:
+    if granularity not in TRACKING_GRANULARITIES and granularity != "day":
         raise ValueError(f"unknown tracking granularity: {granularity}")
     # Validated literal: a bound parameter would render differently in SELECT and GROUP BY.
     return cast(func.date_trunc(literal_column(f"'{granularity}'"), _site_local(timestamp)), Date)
@@ -121,12 +123,12 @@ class SqlAlchemyConsumptionTrackingQuery:
 
     @staticmethod
     def _ledger_scoped(
-        stmt: Select[Any],
+        stmt: Select[*_SelectCols],
         *,
         tenant_id: UUID,
         site_id: UUID | None,
         item_id: UUID | None,
-    ) -> Select[Any]:
+    ) -> Select[*_SelectCols]:
         stmt = (
             stmt.select_from(InputTransaction)
             .join(
@@ -149,12 +151,12 @@ class SqlAlchemyConsumptionTrackingQuery:
 
     @staticmethod
     def _orders_scoped(
-        stmt: Select[Any],
+        stmt: Select[*_SelectCols],
         *,
         tenant_id: UUID,
         site_id: UUID | None,
         item_id: UUID | None,
-    ) -> Select[Any]:
+    ) -> Select[*_SelectCols]:
         """Non-cancelled lines on confirmed, non-cancelled purchase orders."""
         stmt = (
             stmt.select_from(PurchaseOrderLine)

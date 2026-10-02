@@ -50,6 +50,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     tracking_lookback_periods: int | None = None
     tracking_tolerance_mode: str | None = None
     tracking_tolerance_value: Decimal | None = None
+    default_locale: str | None = None
 
 
 class UpdateTenantSettingsHandler:
@@ -90,6 +91,7 @@ class UpdateTenantSettingsHandler:
                 tracking_lookback_periods=command.tracking_lookback_periods,
                 tracking_tolerance_mode=command.tracking_tolerance_mode,
                 tracking_tolerance_value=command.tracking_tolerance_value,
+                default_locale=command.default_locale,
             )
             self._uow.commit()
         except Exception:

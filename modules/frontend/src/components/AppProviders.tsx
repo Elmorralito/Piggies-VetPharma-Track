@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { WorkbenchShell } from "@/components/WorkbenchShell";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { resolveLocale } from "@/i18n/locales";
 import { apiFetch, formatApiError } from "@/lib/api";
 import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
@@ -44,6 +45,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     tracking_lookback_periods: 3,
     tracking_tolerance_mode: "percent",
     tracking_tolerance_value: "25",
+    default_locale: "en_US",
   },
   selectBin: () => undefined,
   refreshSettings: async () => undefined,
@@ -56,6 +58,7 @@ export function useSelectedBin() {
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const t = useMessages();
+  const { applyTenantDefaultLocale } = useLocale();
   const [auth, setAuth] = useState<AuthContext | null>(null);
   const [sites, setSites] = useState<SiteNode[]>([]);
   const [settings, setSettings] = useState<TenantSettings>({
@@ -72,6 +75,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     tracking_lookback_periods: 3,
     tracking_tolerance_mode: "percent",
     tracking_tolerance_value: "25",
+    default_locale: "en_US",
   });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
@@ -81,6 +85,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   async function refreshSettings() {
     const body = await apiFetch<TenantSettings>("tenant/settings");
     setSettings(body);
+    applyTenantDefaultLocale(resolveLocale(body.default_locale));
   }
 
   async function refreshSites(): Promise<SiteNode[]> {
@@ -127,6 +132,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ]);
           setSites(tree.sites ?? []);
           setSettings(tenantSettings);
+          applyTenantDefaultLocale(resolveLocale(tenantSettings.default_locale));
         } catch {
           setSites([]);
         }

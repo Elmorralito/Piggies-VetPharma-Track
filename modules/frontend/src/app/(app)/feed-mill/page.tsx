@@ -124,7 +124,7 @@ export default function FeedMillPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{fm.title}</h2>
         <p className="text-ink-muted mt-1 border-l-4 border-warn pl-3">{fm.subtitle}</p>

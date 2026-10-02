@@ -140,6 +140,12 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("25"),
     )
+    # Default UI locale for users who have not chosen a personal preference.
+    default_locale: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        server_default=text("'en_US'"),
+    )
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")

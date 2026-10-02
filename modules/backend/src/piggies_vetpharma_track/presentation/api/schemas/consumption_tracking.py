@@ -12,6 +12,26 @@ from pydantic import BaseModel
 TrackingStatus = Literal["within", "above", "below", "insufficient_history"]
 
 
+class ChartMetricBandResponse(BaseModel):
+    """Rolling moving-average band for one metric in one chart bucket."""
+
+    baseline: Decimal | None = None
+    lower: Decimal | None = None
+    upper: Decimal | None = None
+
+
+class ChartPointResponse(BaseModel):
+    """Ordered, received, and consumed quantity in one chart bucket."""
+
+    period_start: date
+    ordered: Decimal
+    received: Decimal
+    consumed: Decimal
+    ordered_band: ChartMetricBandResponse = ChartMetricBandResponse()
+    received_band: ChartMetricBandResponse = ChartMetricBandResponse()
+    consumed_band: ChartMetricBandResponse = ChartMetricBandResponse()
+
+
 class TrackingHistoryPointResponse(BaseModel):
     """Quantity in one lookback period."""
 
@@ -53,14 +73,22 @@ class TrackingRowResponse(BaseModel):
     received: TrackedMetricResponse
     received_from_suppliers: Decimal
     received_from_transfers: Decimal
+    chart: list[ChartPointResponse] = []
 
 
 class ConsumptionTrackingListResponse(BaseModel):
-    """Tracker rows plus the tenant window that produced them."""
+    """Tracker rows plus the tenant window that produced them.
+
+    ``chart_unit`` is the bucket periodicity when a display window was requested.
+    Alerts still use ``granularity`` and ``lookback_periods``.
+    """
 
     granularity: Literal["week", "month"]
     lookback_periods: int
     tolerance_mode: Literal["percent", "stddev"]
     tolerance_value: Decimal
+    chart_unit: Literal["day", "week", "month"] | None = None
+    chart_from: date | None = None
+    chart_to: date | None = None
     items: list[TrackingRowResponse]
     limit: int

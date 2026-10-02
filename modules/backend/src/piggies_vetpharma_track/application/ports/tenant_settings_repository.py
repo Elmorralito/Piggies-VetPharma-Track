@@ -26,6 +26,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     tracking_lookback_periods: int
     tracking_tolerance_mode: str
     tracking_tolerance_value: Decimal
+    default_locale: str
 
 
 class TenantSettingsRepository(Protocol):
@@ -52,5 +53,6 @@ class TenantSettingsRepository(Protocol):
         tracking_lookback_periods: int | None = None,
         tracking_tolerance_mode: str | None = None,
         tracking_tolerance_value: Decimal | None = None,
+        default_locale: str | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

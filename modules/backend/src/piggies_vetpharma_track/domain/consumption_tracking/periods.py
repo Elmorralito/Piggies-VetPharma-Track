@@ -9,9 +9,13 @@ from piggies_vetpharma_track.domain.consumption_tracking.window import (
     TRACKING_GRANULARITY_WEEK,
 )
 
+DISPLAY_UNIT_DAY = "day"
+
 
 def period_start(day: date, granularity: str) -> date:
     """Return the first day of the period containing ``day``."""
+    if granularity == DISPLAY_UNIT_DAY:
+        return day
     if granularity == TRACKING_GRANULARITY_WEEK:
         return day - timedelta(days=day.weekday())
     if granularity == TRACKING_GRANULARITY_MONTH:
@@ -21,6 +25,8 @@ def period_start(day: date, granularity: str) -> date:
 
 def shift_period(start: date, granularity: str, offset: int) -> date:
     """Move a period start by ``offset`` whole periods (negative = back in time)."""
+    if granularity == DISPLAY_UNIT_DAY:
+        return start + timedelta(days=offset)
     if granularity == TRACKING_GRANULARITY_WEEK:
         return start + timedelta(weeks=offset)
     if granularity == TRACKING_GRANULARITY_MONTH:

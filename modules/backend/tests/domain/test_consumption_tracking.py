@@ -25,6 +25,7 @@ from piggies_vetpharma_track.domain.consumption_tracking import (
     period_start,
     shift_period,
 )
+from piggies_vetpharma_track.domain.consumption_tracking.span import preset_span, range_span
 
 
 def _window(**overrides: object) -> TrackingWindow:
@@ -38,6 +39,12 @@ def _window(**overrides: object) -> TrackingWindow:
     return TrackingWindow(**values)  # type: ignore[arg-type]
 
 
+def test_day_period_is_the_calendar_day() -> None:
+    assert period_start(date(2026, 10, 4), "day") == date(2026, 10, 4)
+    assert shift_period(date(2026, 10, 1), "day", -1) == date(2026, 9, 30)
+    assert shift_period(date(2026, 10, 1), "day", 6) == date(2026, 10, 7)
+
+
 def test_week_period_starts_on_iso_monday() -> None:
     assert period_start(date(2026, 10, 4), TRACKING_GRANULARITY_WEEK) == date(2026, 9, 28)
     assert period_start(date(2026, 9, 28), TRACKING_GRANULARITY_WEEK) == date(2026, 9, 28)
@@ -47,6 +54,41 @@ def test_month_period_start_and_year_rollover() -> None:
     assert period_start(date(2026, 9, 30), TRACKING_GRANULARITY_MONTH) == date(2026, 9, 1)
     assert shift_period(date(2026, 1, 1), TRACKING_GRANULARITY_MONTH, -1) == date(2025, 12, 1)
     assert shift_period(date(2026, 12, 1), TRACKING_GRANULARITY_MONTH, 1) == date(2027, 1, 1)
+
+
+def test_preset_span_ends_on_today_and_range_infers_days() -> None:
+    span = preset_span(date(2026, 10, 4), "day", 3)
+    assert span.starts == (date(2026, 10, 2), date(2026, 10, 3), date(2026, 10, 4))
+    ranged = range_span(date(2026, 10, 1), date(2026, 10, 3))
+    assert ranged.unit == "day"
+    assert ranged.starts == (date(2026, 10, 1), date(2026, 10, 2), date(2026, 10, 3))
+    with pytest.raises(ValueError):
+        range_span(date(2026, 10, 3), date(2026, 10, 1))
+
+
+def test_resolve_chart_span_allows_finer_bucket_inside_window() -> None:
+    from piggies_vetpharma_track.domain.consumption_tracking.span import resolve_chart_span
+
+    span = resolve_chart_span(
+        today=date(2026, 10, 1),
+        window_unit="month",
+        count=3,
+        start=None,
+        end=None,
+        bucket="week",
+    )
+    assert span.unit == "week"
+    assert span.first == date(2026, 8, 1) or span.first <= date(2026, 8, 3)
+    assert span.last == date(2026, 9, 28)
+    with pytest.raises(ValueError):
+        resolve_chart_span(
+            today=date(2026, 10, 1),
+            window_unit="week",
+            count=3,
+            start=None,
+            end=None,
+            bucket="month",
+        )
 
 
 def test_lookback_starts_are_oldest_first_and_exclude_current() -> None:

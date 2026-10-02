@@ -27,15 +27,17 @@ export const es_LATAM: MessageCatalog = {
     "Elige un galpón para usar su almacenamiento por defecto, o un corral/tolva para más detalle.",
   noLocations: "Aún no hay ubicaciones.",
   createSite: "Crear un sitio",
+  navExpand: "Expandir navegación",
+  navCollapse: "Contraer navegación",
 
   nav: {
-    siteHome: "Inicio del sitio",
+    siteHome: "Panel",
     locations: "Ubicaciones",
     catalog: "Catálogo",
     consume: "Consumir por FEFO",
     procurement: "Compras",
     transfers: "Transferencias",
-    counts: "Compras y consumos",
+    counts: "Balance",
     ledger: "Correcciones de libro",
     replenishment: "Reposición",
     compliance: "Cumplimiento",
@@ -120,6 +122,9 @@ export const es_LATAM: MessageCatalog = {
     assignSuccess:
       "Concesión asignada. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
     settingsTitle: "Configuración del inquilino",
+    defaultLocaleLabel: "Idioma predeterminado",
+    defaultLocaleHelp:
+      "Se usa para usuarios que aún no eligieron un idioma. Cualquiera puede seguir cambiando su idioma personal en cualquier momento desde el control de la barra lateral.",
     penBinToggle: "Habilitar jerarquía corral / tolva",
     penBinToggleHelp:
       "Desactivado por defecto. Sin esto, al crear un galpón se crea almacenamiento por defecto y la UI solo muestra sitio → galpón. Actívalo para gestionar corrales y tolvas manualmente.",
@@ -138,7 +143,7 @@ export const es_LATAM: MessageCatalog = {
     feedMillModuleToggle: "Habilitar módulo de Planta de alimento",
     feedMillModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Planta de alimento se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan raciones y lotes históricos.",
-    trackingTitle: "Seguimiento de compras, recepciones y consumos",
+    trackingTitle: "Ventana de balance",
     trackingHelp:
       "Se genera una alerta cuando lo pedido, recibido o consumido en un periodo sale de la banda alrededor del promedio móvil de los periodos anteriores.",
     trackingGranularityLabel: "Periodo",
@@ -152,7 +157,7 @@ export const es_LATAM: MessageCatalog = {
     trackingToleranceValueLabel: "Ancho de banda",
     trackingToleranceValueHelp:
       "Porcentaje (p. ej. 25 = ±25%) o número de desviaciones estándar (p. ej. 2 = ±2σ), según la regla de banda.",
-    trackingSave: "Guardar ventana de seguimiento",
+    trackingSave: "Guardar ventana de balance",
     settingsSaved: "Configuración guardada.",
     moduleDisabledTitle: "Módulo desactivado",
     complianceModuleDisabled:
@@ -234,21 +239,27 @@ export const es_LATAM: MessageCatalog = {
   },
 
   home: {
-    title: "Inicio del sitio",
-    subtitle:
-      "Existencias derivadas para la tolva seleccionada. Los saldos salen del libro append-only.",
+    title: "Panel",
+    subtitle: "Tendencias y alertas de balance del periodo frente al promedio móvil.",
+    stockAppearsWhenLocated:
+      "Las existencias de trabajo aparecen aquí cuando eliges una ubicación de trabajo en el encabezado (galpón, o tolva si la jerarquía está activa).",
     selectBinPrompt: "Selecciona un galpón (o tolva) en el encabezado para ver contenidos.",
-    duePromptTitle: "Alertas de compras, recepciones y consumos",
-    duePromptBody:
-      "{count} producto(s) están fuera de su banda de promedio móvil en este periodo.",
-    duePromptCta: "Revisar alertas",
-    binContents: "Contenido de la tolva",
+    stockSectionTitle: "Existencias de trabajo",
+    stockSectionSubtitle: "Existencia en la ubicación de trabajo según el libro.",
+    stockLineCount: "{count} línea(s)",
+    balanceLoading: "Cargando informe de balance…",
+    balanceRestricted:
+      "El informe de balance requiere rol de gestor de inventario o aprobador en un sitio.",
+    binContents: "En existencia",
     noPositiveLines:
-      "No hay líneas positivas en existencia. Recibe una línea de orden de compra para abastecer esta tolva.",
+      "No hay líneas positivas en existencia. Recibe una línea de orden de compra para abastecer esta ubicación.",
     lookupOnHand: "Consultar existencia",
+    lookupOnHandHelp: "Cantidad de un producto en esta ubicación de trabajo.",
+    selectItem: "Seleccionar artículo",
+    itemsLoading: "Cargando artículos…",
     onHandResult: "{code} @ tolva {binId} = {qty} {uom}",
     binRequiredGuidanceQuery:
-      "Selecciona un galpón o tolva en el encabezado antes de consultar existencia.",
+      "Selecciona una ubicación de trabajo en el encabezado antes de consultar existencia.",
     itemFallback: "Artículo",
   },
 
@@ -264,7 +275,11 @@ export const es_LATAM: MessageCatalog = {
     itemClassMedicalProduct: "Producto médico",
     baseUomPlaceholder: "UdM base",
     baseUomHelp:
-      "Unidad de inventario de este artículo (p. ej. kg, L, dosis). Todas las cantidades del libro usan esta UdM.",
+      "Unidad de inventario del catálogo de UdM del inquilino. Todas las cantidades del libro usan esta UdM.",
+    baseUomEmptyOption: "No hay unidades configuradas",
+    baseUomEmptyHint:
+      "Siembra o crea unidades estandarizadas en Admin → Unidades de medida antes de crear productos.",
+    baseUomManageLink: "Abrir catálogo de UdM",
     itemClassHelp:
       "Insumo, ingrediente de alimento o producto médico. Médico habilita campos de VFD y retiro.",
     requiresVfdHelp:
@@ -348,6 +363,8 @@ export const es_LATAM: MessageCatalog = {
     consumedSuccess: "Consumido. Movimientos registrados: {count}",
     consumedBulkSuccess:
       "Consumidas {lines} línea(s) de producto. Movimientos registrados: {count}",
+    txnIdPrefix: "txn",
+    txnIdsLabel: "Id(s) de txn del libro para correcciones:",
     selectItem: "Seleccionar artículo",
     vfdLabel: "VFD (obligatorio)",
     selectVfd: "Seleccionar VFD",
@@ -423,6 +440,7 @@ export const es_LATAM: MessageCatalog = {
       "Selecciona un galpón (o tolva) destino en el encabezado antes de recibir.",
     receivedMedicalExpiry: "Recibido — los lotes médicos deben incluir vencimiento.",
     lineReceived: "Línea recibida en la ubicación de trabajo.",
+    lineReceivedTxn: "Línea recibida en la ubicación de trabajo. txn {txnId}",
     supplierHelp:
       "Proveedor que cumplirá esta orden de compra. Registra nuevos proveedores en Catálogo.",
     noSuppliersHint: "Aún no hay proveedores.",
@@ -473,16 +491,26 @@ export const es_LATAM: MessageCatalog = {
     complete: "Completar",
     initiated: "Transferencia iniciada.",
     completed: "Transferencia completada (movimientos emparejados en el libro).",
+    completedTxn:
+      "Transferencia completada. txn salida {outboundId} · txn entrada {inboundId}",
     cancelled: "Transferencia cancelada.",
+    outboundTxnPrefix: "salida",
+    inboundTxnPrefix: "entrada",
     lotIdHelp: "UUID del lote a mover (desde recibo o detalle de existencia).",
     sourceBinHelp: "Tolva donde está el stock actualmente. Por defecto usa la selección del árbol.",
     destinationBinHelp: "Tolva que recibirá el lote al completar la transferencia.",
   },
 
   tracking: {
-    title: "Compras, recepciones y consumos",
+    title: "Balance",
     subtitle:
-      "Cantidades pedidas en órdenes de compra confirmadas, recibidas y consumidas por producto y sitio, comparadas con el promedio móvil de los periodos anteriores. Recibido = recepciones de proveedor + transferencias desde otros sitios.",
+      "Cantidades pedidas, recibidas y consumidas por producto y sitio, contra el promedio móvil de los periodos anteriores. Recibido es recepciones de proveedor más transferencias desde otros sitios. Las recepciones se registran en Compras.",
+    dashboardBlurb:
+      "Bandas de promedio móvil para pedidos, recepciones y consumo por producto y sitio.",
+    filtersAria: "Filtros de balance",
+    chartSectionAria: "Gráfico de balance",
+    tableSectionAria: "Tabla de detalle de balance",
+    tableSectionTitle: "Por producto y sitio",
     windowSummary: "Promedio móvil {granularity} de {lookback} periodos · banda {tolerance}",
     granularityWeek: "semanal",
     granularityMonth: "mensual",
@@ -491,6 +519,32 @@ export const es_LATAM: MessageCatalog = {
     periodPrevious: "Último cerrado",
     siteLabel: "Sitio",
     allSites: "Todos los sitios",
+    itemLabel: "Producto",
+    allItems: "Todos los productos",
+    windowLabel: "Ventana",
+    windowTenant: "Ventana de alertas",
+    windowAlert: "Alertas",
+    windowDays: "Días",
+    windowWeeks: "Semanas",
+    windowMonths: "Meses",
+    windowDates: "Fechas",
+    windowLast: "Últimos",
+    windowBucket: "Por",
+    window1Day: "Último día",
+    window3Days: "Últimos 3 días",
+    window6Days: "Últimos 6 días",
+    window1Week: "Última semana",
+    window3Weeks: "Últimas 3 semanas",
+    window6Weeks: "Últimas 6 semanas",
+    window1Month: "Último mes",
+    window3Months: "Últimos 3 meses",
+    window6Months: "Últimos 6 meses",
+    windowRange: "Rango de fechas",
+    windowFrom: "Desde",
+    windowTo: "Hasta",
+    windowHelp: "El gráfico usa esta ventana. Las alertas siguen el promedio móvil configurado.",
+    windowBand: "Banda del promedio móvil",
+    windowBandHelp: "La zona sombreada es la tolerancia ± alrededor del promedio móvil de periodos anteriores.",
     metricLabel: "Mostrar",
     metricAll: "Órdenes de compra, recibido y consumido",
     metricOrdered: "Solo órdenes de compra",
@@ -504,30 +558,11 @@ export const es_LATAM: MessageCatalog = {
     colReceived: "Recibido",
     fromSuppliers: "Proveedores",
     fromTransfers: "Transferencias",
-    receiveOpen: "Registrar recepción",
-    receiveClose: "Cerrar",
-    receiveTitle: "Registrar una recepción en un sitio",
-    receiveIntro:
-      "Las recepciones se registran contra una línea de OC confirmada para mantener trazables el costo, el lote y el proveedor. El stock que llega desde otro sitio se registra como transferencia.",
-    receiveLine: "Línea de OC",
-    receiveLineHelp: "Líneas confirmadas con cantidad pendiente. El sitio es el destino de la OC.",
-    receiveLineOption: "{po} · {item} · {pending} {uom} pendientes · {site}",
-    receiveQuantity: "Cantidad recibida",
-    receiveQuantityHelp: "Cantidad que llegó, en la unidad de medida de la línea.",
-    receiveBin: "Tolva / ubicación",
-    receiveBinHelp: "Ubicación del sitio destino donde se guarda el lote.",
-    receiveLot: "Código de lote",
-    receiveLotHelp: "Identificador de lote del proveedor o interno impreso en la entrega.",
-    receiveUnitCost: "Costo unitario",
-    receiveUnitCostHelp: "Por defecto el costo de la línea de OC; cámbialo si la factura difiere.",
-    receiveExpiry: "Fecha de vencimiento",
-    receiveExpiryHelp: "Práctica obligatoria para productos médicos.",
-    receiveSubmit: "Registrar recepción",
-    receiveDone: "Recepción registrada — la columna Recibido ya la incluye.",
-    receiveNoLines: "No hay líneas de OC confirmadas pendientes de recibir.",
-    receiveCreatePo: "Crear o confirmar una orden de compra",
-    receiveTransfer: "Registrar una transferencia desde otro sitio",
-    receiveNoBins: "El sitio destino no tiene ubicaciones activas. Agrega una en Ubicaciones primero.",
+    chartTitle: "A lo largo de la ventana",
+    chartCaption: "{product} en {site}",
+    chartAria: "Balance de {product} en {site} a lo largo de {count} periodos",
+    chartCurrent: "este periodo",
+    chartPick: "Selecciona una fila para graficar ese producto.",
     baseline: "Prom.",
     band: "Banda",
     history: "Anteriores",
@@ -543,7 +578,7 @@ export const es_LATAM: MessageCatalog = {
     empty: "No hay órdenes de compra, recepciones ni consumos registrados en esta ventana.",
     emptyFiltered: "Nada coincide con estos filtros.",
     configure: "Configurar ventana",
-    viewItem: "Compras, recepciones y consumos de este producto",
+    viewItem: "Balance de este producto",
     filteredByItem: "Mostrando",
     clearItemFilter: "Ver todos los productos",
   },
@@ -553,16 +588,16 @@ export const es_LATAM: MessageCatalog = {
     subtitle:
       "Inserta un ajuste inverso completo vinculado a una fila existente del libro. El hecho original permanece inmutable; el stock se corrige con una nueva transacción compensatoria.",
     correctionPosted: "Corrección registrada",
-    originalPrefix: "original",
-    correctionPrefix: "corrección",
+    originalPrefix: "txn original",
+    correctionPrefix: "txn corrección",
     qtyPrefix: "cant",
-    formTitle: "Corregir por id de transacción original",
+    formTitle: "Corregir por id de txn original",
     formHint:
-      "Usa un id de transacción del libro de recepción, consumo, transferencia o ajuste de conteo. Re-corregir el mismo original se rechaza.",
-    originalTxPlaceholder: "Id input_transaction original (UUID)",
+      "Pega un id de txn del libro mostrado tras recepción, consumo o completar transferencia. Re-corregir el mismo original se rechaza.",
+    originalTxPlaceholder: "Id de txn original",
     postCorrection: "Registrar corrección vinculada",
     originalTxHelp:
-      "UUID input_transaction de la fila original del libro a revertir por completo con una corrección vinculada.",
+      "Id de txn del libro de la fila original a revertir por completo. Cópialo del mensaje de éxito en recepción, consumo o transferencia.",
   },
 
   replenishment: {
@@ -680,7 +715,7 @@ export const es_LATAM: MessageCatalog = {
     insufficientStock:
       "Existencia insuficiente para asignación FEFO en esta tolva.",
     ledgerTransactionNotFound:
-      "Ninguna fila del libro coincide con ese id de transacción en tu inquilino. Pega el UUID input_transaction original.",
+      "Ninguna fila del libro coincide con ese id de txn en tu inquilino. Pega el id de txn original de recepción, consumo o transferencia.",
     ledgerAlreadyCorrected:
       "Esa fila del libro ya tiene una corrección vinculada. Las correcciones son únicas por original.",
     correctionQuantityMismatch:

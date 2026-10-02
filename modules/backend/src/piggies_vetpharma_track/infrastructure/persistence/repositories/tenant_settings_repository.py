@@ -45,6 +45,7 @@ class SqlAlchemyTenantSettingsRepository:
             tracking_lookback_periods=int(row.tracking_lookback_periods),
             tracking_tolerance_mode=str(row.tracking_tolerance_mode),
             tracking_tolerance_value=Decimal(str(row.tracking_tolerance_value)),
+            default_locale=str(row.default_locale),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
@@ -69,6 +70,7 @@ class SqlAlchemyTenantSettingsRepository:
         tracking_lookback_periods: int | None = None,
         tracking_tolerance_mode: str | None = None,
         tracking_tolerance_value: Decimal | None = None,
+        default_locale: str | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -100,5 +102,7 @@ class SqlAlchemyTenantSettingsRepository:
             row.tracking_tolerance_mode = tracking_tolerance_mode
         if tracking_tolerance_value is not None:
             row.tracking_tolerance_value = tracking_tolerance_value
+        if default_locale is not None:
+            row.default_locale = default_locale
         self._session.flush()
         return self._to_settings(row)

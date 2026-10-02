@@ -5,6 +5,7 @@ import { FormEvent, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
@@ -118,6 +119,25 @@ export default function AdminConsolePage() {
     }
   }
 
+  async function patchDefaultLocale(locale: Locale) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiFetch<TenantSettings>("tenant/settings", {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: { default_locale: locale },
+      });
+      await refreshSettings();
+      setMessage(t.admin.settingsSaved);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveTrackingWindow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -148,7 +168,7 @@ export default function AdminConsolePage() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{t.admin.consoleTitle}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.consoleSubtitle}</p>
@@ -159,6 +179,22 @@ export default function AdminConsolePage() {
 
       <section className="vp-panel text-sm space-y-4">
         <p className="font-medium">{t.admin.settingsTitle}</p>
+        <label className="block space-y-1">
+          <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
+          <select
+            className="w-full border border-line px-2.5 py-2"
+            value={settings.default_locale}
+            disabled={busy}
+            onChange={(event) => void patchDefaultLocale(event.target.value as Locale)}
+          >
+            {LOCALES.map((locale) => (
+              <option key={locale} value={locale}>
+                {LOCALE_LABELS[locale]}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-ink-muted">{t.admin.defaultLocaleHelp}</span>
+        </label>
         {MODULE_TOGGLES.map((item) => (
           <label key={item.flag} className="flex items-start gap-3">
             <input

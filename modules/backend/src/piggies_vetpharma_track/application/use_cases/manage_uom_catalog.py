@@ -307,9 +307,30 @@ class SeedUomDefaultsHandler:
 class ListActiveUomUnitsHandler:
     """Any authenticated user may list active units for form selects."""
 
-    def __init__(self, *, catalog: UomCatalogRepository) -> None:
+    def __init__(self, *, catalog: UomCatalogRepository, uow: UnitOfWork) -> None:
         self._catalog = catalog
+        self._uow = uow
 
     def handle(self, *, tenant_id: UUID, type_id: UUID | None = None) -> tuple[UomUnitRecord, ...]:
-        """function handle."""
-        return self._catalog.list_units(tenant_id=tenant_id, type_id=type_id, include_inactive=False)
+        """Return active units, seeding standard defaults when the catalog is empty."""
+        units = self._catalog.list_units(
+            tenant_id=tenant_id,
+            type_id=type_id,
+            include_inactive=False,
+        )
+        if units or type_id is not None:
+            return units
+        if self._catalog.list_units(tenant_id=tenant_id, include_inactive=True):
+            return units
+        try:
+            self._catalog.seed_defaults(tenant_id=tenant_id)
+            self._uow.commit_durable()
+            self._uow.rebind_tenant_rls(tenant_id)
+        except Exception:
+            self._uow.rollback()
+            raise
+        return self._catalog.list_units(
+            tenant_id=tenant_id,
+            type_id=type_id,
+            include_inactive=False,
+        )

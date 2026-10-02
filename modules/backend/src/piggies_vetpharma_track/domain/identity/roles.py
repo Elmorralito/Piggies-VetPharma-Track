@@ -28,3 +28,11 @@ SITE_SCOPED_ROLE_CODES: frozenset[str] = frozenset(
 KNOWN_ROLE_CODES: frozenset[str] = frozenset(
     {*SITE_SCOPED_ROLE_CODES, ROLE_TENANT_ADMIN},
 )
+
+# Display names for minimum tenant bootstrap (roles must exist before grants).
+ROLE_DISPLAY_NAMES: dict[str, str] = {
+    ROLE_TENANT_ADMIN: "Tenant administrator",
+    ROLE_DISPATCH: "Inventory manager",
+    ROLE_APPROVER: "Approver",
+    ROLE_VETERINARIAN: "Veterinarian",
+}
