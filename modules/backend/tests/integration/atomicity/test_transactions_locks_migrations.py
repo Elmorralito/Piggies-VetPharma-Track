@@ -48,10 +48,11 @@ def test_atomicity_migrations_upgrade_to_head() -> None:
                         text("SELECT column_name FROM information_schema.columns WHERE table_name = 'tenant'")
                     )
                 }
-            assert version == "0043_tenant_default_locale"
+            assert version == "0044_fefo_consume_flag"
             assert "idempotency_key" in names
             assert "correlation_id" in names
             assert "default_locale" in tenant_columns
+            assert "fefo_consume_enabled" in tenant_columns
         finally:
             if previous is None:
                 os.environ.pop("DATABASE_URL", None)

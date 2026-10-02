@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+
+/** Password input only — reveal button aria-label also contains "password". */
+function passwordField(page: Page): Locator {
+  return page.getByLabel("Password", { exact: true });
+}
 
 test.describe("login workbench", () => {
   test("login page shows brand and required fields", async ({ page }) => {
@@ -6,14 +11,14 @@ test.describe("login workbench", () => {
     await expect(page.getByRole("heading", { name: "VetPharma Track" })).toBeVisible();
     await expect(page.getByLabel("Tenant slug")).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(passwordField(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Hold to show password" })).toBeVisible();
   });
 
   test("password reveal button shows value only while pressed", async ({ page }) => {
     await page.goto("/login");
-    const password = page.getByLabel("Password");
+    const password = passwordField(page);
     const reveal = page.getByRole("button", { name: "Hold to show password" });
     await password.fill("secret-value");
     await expect(password).toHaveAttribute("type", "password");
@@ -104,7 +109,7 @@ test.describe("login workbench", () => {
     await page.goto("/login?next=https://evil.example");
     await page.getByLabel("Tenant slug").fill("missing-tenant");
     await page.getByLabel("Email").fill("nobody@example.com");
-    await page.getByLabel("Password").fill("wrong-password");
+    await passwordField(page).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("alert")).toBeVisible({ timeout: 15_000 });
     await expect(page).toHaveURL(/\/login/);
@@ -137,7 +142,7 @@ test.describe("login workbench", () => {
     await page.goto("/login");
     await page.getByLabel("Tenant slug").fill("missing-tenant");
     await page.getByLabel("Email").fill("nobody@example.com");
-    await page.getByLabel("Password").fill("wrong-password");
+    await passwordField(page).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
 
     // Without a live backend this may be LOGIN_FAILED / PROXY; with backend INVALID_CREDENTIALS.
