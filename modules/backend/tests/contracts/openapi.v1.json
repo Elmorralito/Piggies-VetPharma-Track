@@ -561,6 +561,87 @@
         "title": "BinDueForCountResponse",
         "type": "object"
       },
+      "BinLotOnHandResponse": {
+        "additionalProperties": false,
+        "description": "One purchased lot with positive on-hand quantity in a bin.",
+        "properties": {
+          "expiry_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry Date"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lot_code": {
+            "title": "Lot Code",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "quantity_on_hand": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity On Hand",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lot_id",
+          "item_id",
+          "lot_code",
+          "quantity_on_hand",
+          "received_at"
+        ],
+        "title": "BinLotOnHandResponse",
+        "type": "object"
+      },
+      "BinLotsResponse": {
+        "additionalProperties": false,
+        "description": "Purchased lots on hand for an item in a bin (for explicit-lot consume).",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/BinLotOnHandResponse"
+            },
+            "title": "Lots",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bin_id",
+          "item_id",
+          "lots"
+        ],
+        "title": "BinLotsResponse",
+        "type": "object"
+      },
       "BinResponse": {
         "additionalProperties": false,
         "description": "Bin node in tree / write responses.",
@@ -1051,7 +1132,7 @@
       },
       "ConsumeInventoryLineBody": {
         "additionalProperties": false,
-        "description": "One product line in a bulk FEFO consume.",
+        "description": "One product line in a bulk consume.",
         "properties": {
           "correlation_id": {
             "anyOf": [
@@ -1069,6 +1150,18 @@
             "format": "uuid",
             "title": "Item Id",
             "type": "string"
+          },
+          "lot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Id"
           },
           "quantity": {
             "anyOf": [
@@ -1110,7 +1203,7 @@
         "type": "object"
       },
       "ConsumeInventoryLineResultResponse": {
-        "description": "Per-line outcome for bulk FEFO consume.",
+        "description": "Per-line outcome for bulk consume.",
         "properties": {
           "dose_warning": {
             "anyOf": [
@@ -1156,7 +1249,7 @@
       },
       "ConsumeInventoryRequestBody": {
         "additionalProperties": false,
-        "description": "FEFO consume request.\n\nAccepts either a legacy single-item body or ``lines`` for bulk (all-or-nothing).\n``vfd_id`` is required per VFD-controlled item (enforced in domain).",
+        "description": "Consume request (FEFO or explicit purchased lot per tenant setting).\n\nAccepts either a legacy single-item body or ``lines`` for bulk (all-or-nothing).\n``vfd_id`` is required per VFD-controlled item (enforced in domain).\n``lot_id`` is required when the tenant has FEFO consume disabled.",
         "properties": {
           "bin_id": {
             "format": "uuid",
@@ -1201,6 +1294,18 @@
               }
             ],
             "title": "Lines"
+          },
+          "lot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Id"
           },
           "occurred_at": {
             "anyOf": [
@@ -2771,6 +2876,221 @@
         "title": "FeedBatchResponse",
         "type": "object"
       },
+      "GlobalSearchHitResponse": {
+        "additionalProperties": false,
+        "description": "One typed result; the client maps ``kind`` to a deep link or action.",
+        "properties": {
+          "actor_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Display Name"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Id"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurred_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurred At"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "subtitle": {
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "subtitle"
+        ],
+        "title": "GlobalSearchHitResponse",
+        "type": "object"
+      },
+      "GlobalSearchResponse": {
+        "additionalProperties": false,
+        "description": "Interleaved hits plus the kinds that were searched.",
+        "properties": {
+          "bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GlobalSearchHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "q": {
+            "title": "Q",
+            "type": "string"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          },
+          "site_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Ids"
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "title": "GlobalSearchResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -3230,6 +3550,181 @@
         "title": "InventoryItemResponse",
         "type": "object"
       },
+      "InventoryItemSearchHitResponse": {
+        "additionalProperties": false,
+        "description": "One catalog row candidate for working-stock / item typeahead.",
+        "properties": {
+          "active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Ingredient"
+          },
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "matched_lot_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Lot Code"
+          },
+          "product_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Code"
+          },
+          "product_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Name"
+          },
+          "quantity_on_hand": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity On Hand"
+          },
+          "quantity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Uom"
+          },
+          "supplier_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Code"
+          },
+          "supplier_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Name"
+          },
+          "supplier_sku": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Sku"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "item_class",
+          "base_uom"
+        ],
+        "title": "InventoryItemSearchHitResponse",
+        "type": "object"
+      },
+      "InventoryItemSearchResponse": {
+        "additionalProperties": false,
+        "description": "Bounded search results for holistic item typeahead.",
+        "properties": {
+          "bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bin Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InventoryItemSearchHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "q": {
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "title": "InventoryItemSearchResponse",
+        "type": "object"
+      },
       "IssueVfdRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/compliance/vfds body \u2014 authorize an item for an animal group.",
@@ -3296,6 +3791,160 @@
           "valid_to"
         ],
         "title": "IssueVfdRequestBody",
+        "type": "object"
+      },
+      "LedgerTransactionSearchHitResponse": {
+        "additionalProperties": false,
+        "description": "One ledger row candidate for correction picking.",
+        "properties": {
+          "actor_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Display Name"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "already_corrected": {
+            "default": false,
+            "title": "Already Corrected",
+            "type": "boolean"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "lot_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Code"
+          },
+          "lot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Id"
+          },
+          "movement_type": {
+            "title": "Movement Type",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "transaction_id": {
+            "format": "uuid",
+            "title": "Transaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "transaction_id",
+          "movement_type",
+          "quantity",
+          "quantity_uom",
+          "occurred_at",
+          "item_id",
+          "item_code",
+          "item_name",
+          "bin_id",
+          "bin_code"
+        ],
+        "title": "LedgerTransactionSearchHitResponse",
+        "type": "object"
+      },
+      "LedgerTransactionSearchResponse": {
+        "additionalProperties": false,
+        "description": "Bounded search results for the corrections typeahead.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LedgerTransactionSearchHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "q": {
+            "title": "Q",
+            "type": "string"
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "title": "LedgerTransactionSearchResponse",
         "type": "object"
       },
       "LocationScopeRequest": {
@@ -5151,6 +5800,10 @@
             "title": "Feed Mill Module Enabled",
             "type": "boolean"
           },
+          "fefo_consume_enabled": {
+            "title": "Fefo Consume Enabled",
+            "type": "boolean"
+          },
           "ledger_module_enabled": {
             "title": "Ledger Module Enabled",
             "type": "boolean"
@@ -5200,6 +5853,7 @@
           "transfers_module_enabled",
           "ledger_module_enabled",
           "feed_mill_module_enabled",
+          "fefo_consume_enabled",
           "count_variance_tolerance",
           "count_approver_threshold",
           "count_stale_days",
@@ -5900,6 +6554,17 @@
               }
             ],
             "title": "Feed Mill Module Enabled"
+          },
+          "fefo_consume_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fefo Consume Enabled"
           },
           "ledger_module_enabled": {
             "anyOf": [
@@ -9003,6 +9668,68 @@
         ]
       }
     },
+    "/api/v1/ledger/transactions": {
+      "get": {
+        "description": "Search recent ledger rows by product, actor, movement type, lot, or txn id.",
+        "operationId": "search_ledger_transactions_api_v1_ledger_transactions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerTransactionSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Ledger Transactions",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/locations/barns": {
       "post": {
         "description": "Create a barn under a site (inventory_manager at that site).",
@@ -11537,6 +12264,121 @@
         ]
       }
     },
+    "/api/v1/search": {
+      "get": {
+        "description": "Search txns, items, purchase orders, and requests with one free-text query.\n\nKind words in ``q`` (``txn``, ``item``, ``po``, ``request``, ``consume``\u2026)\nnarrow the kinds; ``kinds`` does the same explicitly. Results always stay\nwithin the caller's site grants: ``bin_id`` biases ordering toward the\nworking location and ``site_id`` narrows to one granted site.",
+        "operationId": "search_everything_api_v1_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kinds"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bin Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlobalSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Everything",
+        "tags": [
+          "search"
+        ]
+      }
+    },
     "/api/v1/stock/bins/{bin_id}/contents": {
       "get": {
         "description": "Return current positive on-hand lines for a bin (opaque cursor pages).",
@@ -11631,9 +12473,68 @@
         ]
       }
     },
+    "/api/v1/stock/bins/{bin_id}/lots": {
+      "get": {
+        "description": "List purchased lots with positive on-hand for an item in a bin.",
+        "operationId": "get_bin_lots_api_v1_stock_bins__bin_id__lots_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinLotsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Bin Lots",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
     "/api/v1/stock/consume": {
       "post": {
-        "description": "FEFO-consume one or more items from a bin (all-or-nothing bulk).",
+        "description": "Consume one or more items from a bin (all-or-nothing bulk).",
         "operationId": "consume_inventory_api_v1_stock_consume_post",
         "requestBody": {
           "content": {
@@ -11820,6 +12721,85 @@
           }
         ],
         "summary": "Get Stock On Hand",
+        "tags": [
+          "stock"
+        ]
+      }
+    },
+    "/api/v1/stock/search": {
+      "get": {
+        "description": "Search catalog rows by code, name, class, supplier, product, ingredient, or lot.",
+        "operationId": "search_inventory_items_api_v1_stock_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bin_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bin Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemSearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Inventory Items",
         "tags": [
           "stock"
         ]
