@@ -21,6 +21,73 @@ export type TenantSettings = {
   count_variance_tolerance: string;
   count_approver_threshold: string | null;
   count_stale_days: number;
+  tracking_granularity: TrackingGranularity;
+  tracking_lookback_periods: number;
+  tracking_tolerance_mode: TrackingToleranceMode;
+  tracking_tolerance_value: string;
+  default_locale: "en_US" | "es_LATAM";
+};
+
+export type TrackingGranularity = "week" | "month";
+export type ChartUnit = "day" | "week" | "month";
+export type TrackingToleranceMode = "percent" | "stddev";
+export type TrackingStatus = "within" | "above" | "below" | "insufficient_history";
+
+export type ChartMetricBand = {
+  baseline: string | null;
+  lower: string | null;
+  upper: string | null;
+};
+
+export type ChartPoint = {
+  period_start: string;
+  ordered: string;
+  received: string;
+  consumed: string;
+  ordered_band?: ChartMetricBand;
+  received_band?: ChartMetricBand;
+  consumed_band?: ChartMetricBand;
+};
+
+export type TrackedMetric = {
+  current: string;
+  baseline: string | null;
+  lower: string | null;
+  upper: string | null;
+  status: TrackingStatus;
+  history: Array<{ period_start: string; quantity: string }>;
+};
+
+export type TrackingRow = {
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  quantity_uom: string;
+  site_id: string;
+  site_code: string;
+  site_name: string;
+  period_start: string;
+  period_end: string;
+  period_complete: boolean;
+  has_alert: boolean;
+  consumed: TrackedMetric;
+  ordered: TrackedMetric;
+  received: TrackedMetric;
+  received_from_suppliers: string;
+  received_from_transfers: string;
+  chart: ChartPoint[];
+};
+
+export type ConsumptionTracking = {
+  granularity: TrackingGranularity;
+  lookback_periods: number;
+  tolerance_mode: TrackingToleranceMode;
+  tolerance_value: string;
+  chart_unit: ChartUnit | null;
+  chart_from: string | null;
+  chart_to: string | null;
+  items: TrackingRow[];
+  limit: number;
 };
 
 export type BinNode = {

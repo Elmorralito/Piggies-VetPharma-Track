@@ -156,6 +156,165 @@
         "title": "AssignSiteRoleGrantRequest",
         "type": "object"
       },
+      "AttachmentContentResponse": {
+        "description": "Metadata plus the file bytes as base64.",
+        "properties": {
+          "attachment_id": {
+            "format": "uuid",
+            "title": "Attachment Id",
+            "type": "string"
+          },
+          "content_base64": {
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "title": "Filename",
+            "type": "string"
+          },
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By User Id"
+          }
+        },
+        "required": [
+          "attachment_id",
+          "purchase_order_id",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "sha256",
+          "uploaded_by_user_id",
+          "created_at",
+          "content_base64"
+        ],
+        "title": "AttachmentContentResponse",
+        "type": "object"
+      },
+      "AttachmentDeletedResponse": {
+        "description": "Acknowledges a removed attachment.",
+        "properties": {
+          "attachment_id": {
+            "format": "uuid",
+            "title": "Attachment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachment_id"
+        ],
+        "title": "AttachmentDeletedResponse",
+        "type": "object"
+      },
+      "AttachmentListResponse": {
+        "description": "Attachments on one purchase order.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AttachmentListResponse",
+        "type": "object"
+      },
+      "AttachmentResponse": {
+        "description": "Attachment metadata.",
+        "properties": {
+          "attachment_id": {
+            "format": "uuid",
+            "title": "Attachment Id",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 255,
+            "title": "Filename",
+            "type": "string"
+          },
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "uploaded_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uploaded By User Id"
+          }
+        },
+        "required": [
+          "attachment_id",
+          "purchase_order_id",
+          "filename",
+          "content_type",
+          "size_bytes",
+          "sha256",
+          "uploaded_by_user_id",
+          "created_at"
+        ],
+        "title": "AttachmentResponse",
+        "type": "object"
+      },
       "AuthContextResponse": {
         "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.",
         "properties": {
@@ -543,6 +702,94 @@
           }
         },
         "title": "CancelStockTransferRequestBody",
+        "type": "object"
+      },
+      "ChartMetricBandResponse": {
+        "description": "Rolling moving-average band for one metric in one chart bucket.",
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          }
+        },
+        "title": "ChartMetricBandResponse",
+        "type": "object"
+      },
+      "ChartPointResponse": {
+        "description": "Ordered, received, and consumed quantity in one chart bucket.",
+        "properties": {
+          "consumed": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Consumed",
+            "type": "string"
+          },
+          "consumed_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          },
+          "ordered": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Ordered",
+            "type": "string"
+          },
+          "ordered_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "received": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Received",
+            "type": "string"
+          },
+          "received_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          }
+        },
+        "required": [
+          "period_start",
+          "ordered",
+          "received",
+          "consumed"
+        ],
+        "title": "ChartPointResponse",
         "type": "object"
       },
       "CloseInventoryCountRequestBody": {
@@ -1124,6 +1371,97 @@
           "duration_ms"
         ],
         "title": "ConsumptionResponse",
+        "type": "object"
+      },
+      "ConsumptionTrackingListResponse": {
+        "description": "Tracker rows plus the tenant window that produced them.\n\n``chart_unit`` is the bucket periodicity when a display window was requested.\nAlerts still use ``granularity`` and ``lookback_periods``.",
+        "properties": {
+          "chart_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart From"
+          },
+          "chart_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart To"
+          },
+          "chart_unit": {
+            "anyOf": [
+              {
+                "enum": [
+                  "day",
+                  "week",
+                  "month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chart Unit"
+          },
+          "granularity": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingRowResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "lookback_periods": {
+            "title": "Lookback Periods",
+            "type": "integer"
+          },
+          "tolerance_mode": {
+            "enum": [
+              "percent",
+              "stddev"
+            ],
+            "title": "Tolerance Mode",
+            "type": "string"
+          },
+          "tolerance_value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Tolerance Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granularity",
+          "lookback_periods",
+          "tolerance_mode",
+          "tolerance_value",
+          "items",
+          "limit"
+        ],
+        "title": "ConsumptionTrackingListResponse",
         "type": "object"
       },
       "ConvertLinePricingBody": {
@@ -4801,6 +5139,14 @@
             "title": "Count Variance Tolerance",
             "type": "string"
           },
+          "default_locale": {
+            "enum": [
+              "en_US",
+              "es_LATAM"
+            ],
+            "title": "Default Locale",
+            "type": "string"
+          },
           "feed_mill_module_enabled": {
             "title": "Feed Mill Module Enabled",
             "type": "boolean"
@@ -4817,6 +5163,31 @@
             "title": "Replenishment Module Enabled",
             "type": "boolean"
           },
+          "tracking_granularity": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Tracking Granularity",
+            "type": "string"
+          },
+          "tracking_lookback_periods": {
+            "title": "Tracking Lookback Periods",
+            "type": "integer"
+          },
+          "tracking_tolerance_mode": {
+            "enum": [
+              "percent",
+              "stddev"
+            ],
+            "title": "Tracking Tolerance Mode",
+            "type": "string"
+          },
+          "tracking_tolerance_value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Tracking Tolerance Value",
+            "type": "string"
+          },
           "transfers_module_enabled": {
             "title": "Transfers Module Enabled",
             "type": "boolean"
@@ -4831,7 +5202,12 @@
           "feed_mill_module_enabled",
           "count_variance_tolerance",
           "count_approver_threshold",
-          "count_stale_days"
+          "count_stale_days",
+          "tracking_granularity",
+          "tracking_lookback_periods",
+          "tracking_tolerance_mode",
+          "tracking_tolerance_value",
+          "default_locale"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -4908,6 +5284,200 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "TrackedMetricResponse": {
+        "description": "Current-period quantity against its rolling band (band fields null without enough history).",
+        "properties": {
+          "baseline": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "current": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Current",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingHistoryPointResponse"
+            },
+            "title": "History",
+            "type": "array"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "status": {
+            "enum": [
+              "within",
+              "above",
+              "below",
+              "insufficient_history"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          }
+        },
+        "required": [
+          "current",
+          "baseline",
+          "lower",
+          "upper",
+          "status",
+          "history"
+        ],
+        "title": "TrackedMetricResponse",
+        "type": "object"
+      },
+      "TrackingHistoryPointResponse": {
+        "description": "Quantity in one lookback period.",
+        "properties": {
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period_start",
+          "quantity"
+        ],
+        "title": "TrackingHistoryPointResponse",
+        "type": "object"
+      },
+      "TrackingRowResponse": {
+        "description": "Ordered, received, and consumed evaluation for one item at one site.\n\n``ordered`` = lines on confirmed, non-cancelled POs bucketed by confirmation date at the destination site.\n``received`` = supplier receipts + transfers in from other sites; the breakdown covers the selected period.",
+        "properties": {
+          "chart": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ChartPointResponse"
+            },
+            "title": "Chart",
+            "type": "array"
+          },
+          "consumed": {
+            "$ref": "#/components/schemas/TrackedMetricResponse"
+          },
+          "has_alert": {
+            "title": "Has Alert",
+            "type": "boolean"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "ordered": {
+            "$ref": "#/components/schemas/TrackedMetricResponse"
+          },
+          "period_complete": {
+            "title": "Period Complete",
+            "type": "boolean"
+          },
+          "period_end": {
+            "format": "date",
+            "title": "Period End",
+            "type": "string"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "received": {
+            "$ref": "#/components/schemas/TrackedMetricResponse"
+          },
+          "received_from_suppliers": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Received From Suppliers",
+            "type": "string"
+          },
+          "received_from_transfers": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Received From Transfers",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "quantity_uom",
+          "site_id",
+          "site_code",
+          "site_name",
+          "period_start",
+          "period_end",
+          "period_complete",
+          "has_alert",
+          "ordered",
+          "consumed",
+          "received",
+          "received_from_suppliers",
+          "received_from_transfers"
+        ],
+        "title": "TrackingRowResponse",
         "type": "object"
       },
       "UnadjustedVarianceExceptionListResponse": {
@@ -5305,6 +5875,21 @@
             ],
             "title": "Count Variance Tolerance"
           },
+          "default_locale": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en_US",
+                  "es_LATAM"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Locale"
+          },
           "feed_mill_module_enabled": {
             "anyOf": [
               {
@@ -5348,6 +5933,65 @@
               }
             ],
             "title": "Replenishment Module Enabled"
+          },
+          "tracking_granularity": {
+            "anyOf": [
+              {
+                "enum": [
+                  "week",
+                  "month"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Granularity"
+          },
+          "tracking_lookback_periods": {
+            "anyOf": [
+              {
+                "maximum": 24.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Lookback Periods"
+          },
+          "tracking_tolerance_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "percent",
+                  "stddev"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Tolerance Mode"
+          },
+          "tracking_tolerance_value": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tracking Tolerance Value"
           },
           "transfers_module_enabled": {
             "anyOf": [
@@ -5395,6 +6039,29 @@
           }
         },
         "title": "UpdateTenantUserRequestBody",
+        "type": "object"
+      },
+      "UploadAttachmentRequestBody": {
+        "description": "One file; the server sniffs the real type from the decoded bytes.",
+        "properties": {
+          "content_base64": {
+            "maxLength": 13981029,
+            "minLength": 1,
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content_base64"
+        ],
+        "title": "UploadAttachmentRequestBody",
         "type": "object"
       },
       "UpsertInventoryCountLineRequestBody": {
@@ -7003,6 +7670,212 @@
         "summary": "Revoke Vfd",
         "tags": [
           "compliance"
+        ]
+      }
+    },
+    "/api/v1/consumption-tracking": {
+      "get": {
+        "description": "Ordered (confirmed POs), received, and consumed quantities per item/site against the rolling band.\n\n``chart_count`` + ``chart_unit`` selects the last 1, 3, or 6 days, weeks, or months.\n``chart_bucket`` may be finer (e.g. weeks inside a 6-month window).\n``chart_from`` + ``chart_to`` selects an inclusive date range instead. Alerts keep the tenant window.",
+        "operationId": "list_consumption_tracking_api_v1_consumption_tracking_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "current",
+              "enum": [
+                "current",
+                "previous"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alerts_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Alerts Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_unit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "day",
+                    "week",
+                    "month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Unit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_count",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    1,
+                    3,
+                    6
+                  ],
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Count"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "chart_bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "day",
+                    "week",
+                    "month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Chart Bucket"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumptionTrackingListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Consumption Tracking",
+        "tags": [
+          "consumption-tracking"
         ]
       }
     },
@@ -9021,6 +9894,228 @@
           }
         ],
         "summary": "Update Draft Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/attachments": {
+      "get": {
+        "description": "Receipt / invoice files attached to a purchase order.",
+        "operationId": "list_purchase_order_attachments_api_v1_procurement_purchase_orders__purchase_order_id__attachments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Purchase Order Attachments",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "description": "Attach a PDF/JPEG/PNG/WebP (\u226410 MiB) to a purchase order (Idempotency-Key required).",
+        "operationId": "upload_purchase_order_attachment_api_v1_procurement_purchase_orders__purchase_order_id__attachments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadAttachmentRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Upload Purchase Order Attachment",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/attachments/{attachment_id}": {
+      "delete": {
+        "description": "Remove an attachment (Idempotency-Key required).",
+        "operationId": "delete_purchase_order_attachment_api_v1_procurement_purchase_orders__purchase_order_id__attachments__attachment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attachment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentDeletedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Purchase Order Attachment",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "get": {
+        "description": "Download one attachment (bytes as base64).",
+        "operationId": "get_purchase_order_attachment_api_v1_procurement_purchase_orders__purchase_order_id__attachments__attachment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attachment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentContentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Purchase Order Attachment",
         "tags": [
           "procurement"
         ]

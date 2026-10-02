@@ -29,6 +29,15 @@ cd modules/backend
 DATABASE_URL=postgresql+psycopg://… poetry run alembic upgrade head
 ```
 
+Bootstrap a tenant with minimum setup (known roles + standard UoM catalog),
+optionally with the first admin user:
+
+```bash
+DATABASE_URL=postgresql+psycopg://… \
+  python3 utils/bootstrap_tenant.py --slug demo --name Demo \
+  --admin-email admin@demo.test --admin-password '…'
+```
+
 Copy [`.env.example`](../../.env.example) for local secrets (`JWT_SECRET_KEY` must be ≥32 characters).
 
 Auth endpoints (FR-1.2):

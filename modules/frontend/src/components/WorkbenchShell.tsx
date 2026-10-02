@@ -2,9 +2,25 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ComponentType } from "react";
 
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { BackButtonIcon } from "@/components/icons/BackButtonIcon";
+import {
+  AdminIcon,
+  CatalogIcon,
+  ComplianceIcon,
+  ConsumeIcon,
+  FeedMillIcon,
+  HamburgerIcon,
+  HomeIcon,
+  LedgerIcon,
+  LocationsIcon,
+  ProcurementIcon,
+  ReplenishmentIcon,
+  SignOutIcon,
+  TransfersIcon,
+} from "@/components/icons/NavIcons";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { grantRoleCodes, ROLE_TENANT_ADMIN } from "@/lib/acl";
@@ -25,9 +41,12 @@ import type {
 } from "@/lib/types";
 import { apiFetch, newIdempotencyKey } from "@/lib/api";
 
+type NavIcon = ComponentType<{ className?: string }>;
+
 type NavItem = {
   href: string;
   labelKey: keyof MessageCatalog["nav"];
+  icon: NavIcon;
   roles: readonly string[] | null;
   /** When set, nav item is hidden unless the matching tenant settings flag is true. */
   moduleFlag?: keyof Pick<
@@ -41,44 +60,57 @@ type NavItem = {
 };
 
 const NAV: readonly NavItem[] = [
-  { href: "/", labelKey: "siteHome", roles: null },
-  { href: "/locations", labelKey: "locations", roles: ["inventory_manager"] },
-  { href: "/catalog", labelKey: "catalog", roles: ["inventory_manager"] },
-  { href: "/stock/consume", labelKey: "consume", roles: ["inventory_manager"] },
-  { href: "/procurement", labelKey: "procurement", roles: ["inventory_manager", "approver"] },
+  { href: "/", labelKey: "siteHome", icon: HomeIcon, roles: null },
+  { href: "/locations", labelKey: "locations", icon: LocationsIcon, roles: ["inventory_manager"] },
+  { href: "/catalog", labelKey: "catalog", icon: CatalogIcon, roles: ["inventory_manager"] },
+  { href: "/stock/consume", labelKey: "consume", icon: ConsumeIcon, roles: ["inventory_manager"] },
+  {
+    href: "/procurement",
+    labelKey: "procurement",
+    icon: ProcurementIcon,
+    roles: ["inventory_manager", "approver"],
+  },
   {
     href: "/transfers",
     labelKey: "transfers",
+    icon: TransfersIcon,
     roles: ["inventory_manager"],
     moduleFlag: "transfers_module_enabled",
   },
-  { href: "/counts", labelKey: "counts", roles: ["inventory_manager", "approver"] },
   {
     href: "/ledger",
     labelKey: "ledger",
+    icon: LedgerIcon,
     roles: ["inventory_manager"],
     moduleFlag: "ledger_module_enabled",
   },
   {
     href: "/replenishment",
     labelKey: "replenishment",
+    icon: ReplenishmentIcon,
     roles: ["inventory_manager", "approver"],
     moduleFlag: "replenishment_module_enabled",
   },
   {
     href: "/compliance",
     labelKey: "compliance",
+    icon: ComplianceIcon,
     roles: ["veterinarian", "inventory_manager"],
     moduleFlag: "compliance_module_enabled",
   },
   {
     href: "/feed-mill",
     labelKey: "feedMill",
+    icon: FeedMillIcon,
     roles: ["inventory_manager"],
     moduleFlag: "feed_mill_module_enabled",
   },
-  { href: "/admin", labelKey: "adminConsole", roles: [ROLE_TENANT_ADMIN] },
+  { href: "/admin", labelKey: "adminConsole", icon: AdminIcon, roles: [ROLE_TENANT_ADMIN] },
 ] as const;
+
+const NAV_COLLAPSED_KEY = "vp-nav-collapsed";
+const NAV_EXPANDED_COLS = "260px";
+const NAV_COLLAPSED_COLS = "72px";
 
 type Props = {
   auth: AuthContext;
@@ -152,6 +184,48 @@ export function WorkbenchShell({
   const isTenantAdmin = codes.has(ROLE_TENANT_ADMIN);
   const advanced = settings.pen_bin_hierarchy_enabled;
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  /** Icon rail only on desktop; mobile floating sheet always shows labels. */
+  const iconRail = navCollapsed;
+
+  useEffect(() => {
+    try {
+      setNavCollapsed(window.localStorage.getItem(NAV_COLLAPSED_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileNavOpen]);
+
+  function toggleNavCollapsed() {
+    setNavCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(NAV_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }
 
   const visibleNav = NAV.filter((item) => {
     if (item.moduleFlag && !settings[item.moduleFlag]) return false;
@@ -358,56 +432,172 @@ export function WorkbenchShell({
   const crumbs = pathParts(livePath, advanced);
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-[260px_1fr]">
-      <aside className="relative border-r border-line/80 bg-surface-raised/75 backdrop-blur-md px-4 py-6 flex flex-col gap-7 lg:sticky lg:top-0 lg:h-screen lg:overflow-hidden">
+    <div
+      className="min-h-screen lg:grid lg:grid-cols-[var(--nav-w)_1fr]"
+      style={
+        {
+          "--nav-w": navCollapsed ? NAV_COLLAPSED_COLS : NAV_EXPANDED_COLS,
+        } as CSSProperties
+      }
+    >
+      {/* Mobile: floating open control (desktop uses the in-rail hamburger). */}
+      {!mobileNavOpen ? (
+        <button
+          type="button"
+          className="lg:hidden fixed z-40 bottom-4 left-4 inline-flex h-11 w-11 items-center justify-center rounded-sm border border-line bg-surface-raised text-ink shadow-[var(--shadow-lift)]"
+          aria-expanded={false}
+          aria-controls="primary-nav"
+          aria-label={t.navOpenMenu}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <HamburgerIcon className="h-5 w-5" />
+        </button>
+      ) : null}
+
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className="lg:hidden fixed inset-0 z-40 bg-ink/45 backdrop-blur-[2px]"
+          aria-label={t.navCloseMenu}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
+
+      <aside
+        className={`z-50 border border-line/80 bg-surface-raised/95 backdrop-blur-md py-6 flex flex-col gap-7 transition-[width,padding,transform,opacity] duration-200
+          max-lg:fixed max-lg:inset-y-3 max-lg:left-3 max-lg:w-[min(18.5rem,calc(100vw-1.5rem))] max-lg:rounded-lg max-lg:shadow-[var(--shadow-lift)]
+          ${
+            mobileNavOpen
+              ? "max-lg:translate-x-0 max-lg:opacity-100"
+              : "max-lg:-translate-x-[115%] max-lg:opacity-0 max-lg:pointer-events-none"
+          }
+          lg:relative lg:z-20 lg:sticky lg:top-0 lg:h-screen lg:border-0 lg:border-r lg:rounded-none lg:shadow-none lg:bg-surface-raised/75
+          ${iconRail ? "lg:px-2" : "lg:px-4"}
+          px-4`}
+      >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70 rounded-[inherit]"
           style={{
             background:
               "radial-gradient(ellipse 80% 100% at 20% 0%, var(--teal-soft), transparent 70%)",
           }}
         />
-        <div className="relative">
-          <p className="text-[11px] tracking-[0.2em] text-teal-deep/80 font-medium">
-            {t.brand}
-          </p>
-          <h1 className="text-[1.65rem] font-bold text-ink mt-1.5 leading-[1.1] tracking-tight">
-            {t.workbenchTitle}
-          </h1>
-          <p className="text-sm text-ink-muted mt-2 code truncate" title={auth.email}>
-            {auth.email}
-          </p>
+        <div
+          className={`relative flex gap-2 ${
+            iconRail ? "lg:flex-col lg:items-center" : "items-start"
+          }`}
+        >
+          <button
+            type="button"
+            className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+            aria-expanded={mobileNavOpen}
+            aria-controls="primary-nav"
+            aria-label={t.navCloseMenu}
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <HamburgerIcon className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            className="hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+            aria-expanded={!navCollapsed}
+            aria-controls="primary-nav"
+            aria-label={navCollapsed ? t.navExpand : t.navCollapse}
+            title={navCollapsed ? t.navExpand : t.navCollapse}
+            onClick={toggleNavCollapsed}
+          >
+            <HamburgerIcon className="h-5 w-5" />
+          </button>
+          <div className={`min-w-0 flex-1 ${iconRail ? "lg:hidden" : ""}`}>
+            <p className="text-[11px] tracking-[0.2em] text-teal-deep/80 font-medium">
+              {t.brand}
+            </p>
+            <h1 className="text-[1.65rem] font-bold text-ink mt-1.5 leading-[1.1] tracking-tight">
+              {t.workbenchTitle}
+            </h1>
+            <p className="text-sm text-ink-muted mt-2 code truncate" title={auth.email}>
+              {auth.email}
+            </p>
+          </div>
+          {iconRail ? (
+            <p className="sr-only max-lg:hidden">
+              {t.brand} — {auth.email}
+            </p>
+          ) : null}
         </div>
 
-        <nav className="relative flex-1 flex flex-col gap-0.5 overflow-auto pr-1" aria-label="Primary">
+        <nav
+          id="primary-nav"
+          className={`relative flex-1 flex flex-col gap-0.5 pr-0.5 overflow-auto ${
+            iconRail ? "lg:overflow-visible" : ""
+          }`}
+          aria-label="Primary"
+        >
           {visibleNav.map((item) => {
             const active =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
+              item.href === "/"
+                ? pathname === "/"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const label = t.nav[item.labelKey];
+            const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative px-3 py-2.5 rounded text-sm transition-colors ${
+                aria-label={label}
+                onClick={() => setMobileNavOpen(false)}
+                className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors px-3 py-2.5 ${
+                  iconRail ? "lg:justify-center lg:px-2" : ""
+                } ${
                   active
                     ? "bg-teal text-surface-raised font-medium ring-1 ring-inset ring-teal-deep/40"
                     : "text-ink/90 hover:bg-teal-soft/80 hover:text-ink"
                 }`}
               >
-                {t.nav[item.labelKey]}
+                <Icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
+                <span className={`truncate ${iconRail ? "lg:hidden" : ""}`}>{label}</span>
+                {iconRail ? (
+                  <span
+                    role="tooltip"
+                    className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
+                  >
+                    {label}
+                  </span>
+                ) : null}
               </Link>
             );
           })}
         </nav>
 
-        <div className="relative space-y-3 pt-2 border-t border-line/70">
-          <LanguageSwitcher />
-          <form action="/api/auth/logout" method="post">
+        <div
+          className={`relative space-y-3 pt-2 border-t border-line/70 ${
+            iconRail ? "lg:flex lg:flex-col lg:items-center" : ""
+          }`}
+        >
+          <div className={iconRail ? "max-lg:block lg:hidden" : undefined}>
+            <LanguageSwitcher />
+          </div>
+          {iconRail ? (
+            <div className="hidden lg:block">
+              <LanguageSwitcher compact />
+            </div>
+          ) : null}
+          <form
+            action="/api/auth/logout"
+            method="post"
+            className={iconRail ? "lg:w-full lg:flex lg:justify-center" : undefined}
+          >
             <button
               type="submit"
-              className="w-full border border-line px-3 py-2 text-sm rounded-sm bg-surface-raised/60 hover:bg-block-soft hover:border-block/40 transition-colors"
+              title={t.signOut}
+              aria-label={t.signOut}
+              className={`border border-line text-sm rounded-sm bg-surface-raised/60 hover:bg-block-soft hover:border-block/40 transition-colors w-full px-3 py-2 ${
+                iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
+              }`}
             >
-              {t.signOut}
+              <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
+              <span className={iconRail ? "lg:hidden" : undefined}>{t.signOut}</span>
             </button>
           </form>
         </div>
@@ -416,6 +606,16 @@ export function WorkbenchShell({
       <div className="flex flex-col min-w-0 min-h-screen">
         <header className="sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]">
           <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex items-center gap-3 min-w-0">
+            {pathname.startsWith("/admin/") ? (
+              <Link
+                href="/admin"
+                aria-label={t.admin.backToConsole}
+                title={t.admin.backToConsole}
+                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
+              >
+                <BackButtonIcon className="h-8 w-8" />
+              </Link>
+            ) : null}
             <div className="min-w-0 flex-1">
               <p className="text-[10px] tracking-[0.16em] text-surface-raised/50 leading-none font-medium">
                 {t.locationPicker}

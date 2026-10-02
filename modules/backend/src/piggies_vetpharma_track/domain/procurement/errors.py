@@ -155,3 +155,26 @@ class PurchaseOrderAlreadyCancelledError(ProcurementDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class InvalidAttachmentError(ProcurementDomainError):
+    """Uploaded receipt is empty, too large, or not an allowed file type."""
+
+    error_code = "ATTACHMENT_INVALID"
+
+    def __init__(
+        self,
+        message: str = "Attachment is not valid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class AttachmentNotFoundError(ProcurementDomainError):
+    """Attachment does not exist on this purchase order in the tenant."""
+
+    error_code = "ATTACHMENT_NOT_FOUND"
+
+    def __init__(self, message: str = "Attachment not found on purchase order") -> None:
+        super().__init__(message)

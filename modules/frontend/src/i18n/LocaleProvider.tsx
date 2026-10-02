@@ -13,6 +13,7 @@ import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
   type Locale,
+  isLocale,
   resolveLocale,
 } from "@/i18n/locales";
 import { en_US, type MessageCatalog } from "@/i18n/messages/en_US";
@@ -38,12 +39,15 @@ type LocaleContextValue = {
   locale: Locale;
   messages: MessageCatalog;
   setLocale: (locale: Locale) => void;
+  /** Apply tenant default only when the user has no personal preference stored. */
+  applyTenantDefaultLocale: (locale: Locale) => void;
 };
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
   messages: en_US,
   setLocale: () => undefined,
+  applyTenantDefaultLocale: () => undefined,
 });
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
@@ -67,13 +71,20 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
   }, []);
 
+  const applyTenantDefaultLocale = useCallback((next: Locale) => {
+    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (stored && isLocale(stored)) return;
+    setLocaleState(next);
+  }, []);
+
   const value = useMemo(
     () => ({
       locale,
       messages: catalogs[locale],
       setLocale,
+      applyTenantDefaultLocale,
     }),
-    [locale, setLocale],
+    [locale, setLocale, applyTenantDefaultLocale],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

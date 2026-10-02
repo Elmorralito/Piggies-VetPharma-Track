@@ -183,7 +183,7 @@ export default function CatalogPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{cat.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{cat.subtitle}</p>
@@ -226,18 +226,29 @@ export default function CatalogPage() {
             </select>
           </FormField>
           <FormField label={cat.baseUomPlaceholder} description={cat.baseUomHelp}>
-            {units.length > 0 ? (
-              <select name="base_uom" required className="w-full border border-line px-2.5 py-2">
-                <option value="">{c.select}</option>
-                {units.map((unit) => (
-                  <option key={unit.code} value={unit.code}>
-                    {unit.code} ({unit.type_code}) — {unit.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input name="base_uom" required placeholder={cat.baseUomPlaceholder} className="w-full border border-line px-2.5 py-2" />
-            )}
+            <select
+              name="base_uom"
+              required
+              disabled={units.length === 0}
+              className="w-full border border-line px-2.5 py-2 disabled:opacity-60"
+            >
+              <option value="">
+                {units.length === 0 ? cat.baseUomEmptyOption : c.select}
+              </option>
+              {units.map((unit) => (
+                <option key={unit.code} value={unit.code}>
+                  {unit.code} ({unit.type_code}) — {unit.name}
+                </option>
+              ))}
+            </select>
+            {units.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                {cat.baseUomEmptyHint}{" "}
+                <Link href="/admin/uom" className="text-teal underline underline-offset-2">
+                  {cat.baseUomManageLink}
+                </Link>
+              </p>
+            ) : null}
           </FormField>
           <FormField label={cat.presentation} description={cat.presentationHelp}>
             <input name="presentation" placeholder={cat.presentationPlaceholder} className="w-full border border-line px-2.5 py-2" />
@@ -276,7 +287,11 @@ export default function CatalogPage() {
             </FormField>
           </div>
         ) : null}
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+        <button
+          type="submit"
+          disabled={units.length === 0}
+          className="bg-teal text-surface-raised px-4 py-2 disabled:opacity-60"
+        >
           {cat.createProductButton}
         </button>
       </form>

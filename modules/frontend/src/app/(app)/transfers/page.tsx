@@ -16,6 +16,8 @@ type Transfer = {
   item_id: string;
   source_bin_id: string;
   destination_bin_id: string;
+  outbound_transaction_id: string | null;
+  inbound_transaction_id: string | null;
 };
 
 export default function TransfersPage() {
@@ -77,12 +79,23 @@ export default function TransfersPage() {
 
   async function complete(id: string) {
     try {
-      await apiFetch(`transfers/${id}/complete`, {
+      const response = await apiFetch<{
+        outbound_transaction_id: string | null;
+        inbound_transaction_id: string | null;
+      }>(`transfers/${id}/complete`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {},
       });
-      setMessage(tr.completed);
+      if (response.outbound_transaction_id && response.inbound_transaction_id) {
+        setMessage(
+          tr.completedTxn
+            .replace("{outboundId}", response.outbound_transaction_id)
+            .replace("{inboundId}", response.inbound_transaction_id),
+        );
+      } else {
+        setMessage(tr.completed);
+      }
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -115,7 +128,7 @@ export default function TransfersPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{tr.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{tr.subtitle}</p>
@@ -166,7 +179,21 @@ export default function TransfersPage() {
       <ul className="vp-list divide-y divide-line">
         {transfers.map((transfer) => (
           <li key={transfer.transfer_id} className="px-4 py-3 flex flex-wrap gap-2 justify-between text-sm">
-            <span className="code text-xs">{transfer.transfer_id.slice(0, 8)} · {transfer.status}</span>
+            <span className="code text-xs space-y-1">
+              <span className="block">
+                {transfer.transfer_id.slice(0, 8)} · {transfer.status}
+              </span>
+              {transfer.outbound_transaction_id ? (
+                <span className="block text-ink-muted">
+                  {tr.outboundTxnPrefix} {transfer.outbound_transaction_id}
+                </span>
+              ) : null}
+              {transfer.inbound_transaction_id ? (
+                <span className="block text-ink-muted">
+                  {tr.inboundTxnPrefix} {transfer.inbound_transaction_id}
+                </span>
+              ) : null}
+            </span>
             {transfer.status === "initiated" ? (
               <span className="flex gap-3">
                 <button
