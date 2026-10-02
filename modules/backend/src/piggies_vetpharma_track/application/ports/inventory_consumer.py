@@ -11,7 +11,10 @@ from uuid import UUID
 
 @dataclass(frozen=True, slots=True)
 class ConsumeInventoryRequest:  # pylint: disable=too-many-instance-attributes
-    """Consume a positive quantity of an item from a bin via FEFO.
+    """Consume a positive quantity of an item from a bin.
+
+    When ``lot_id`` is set, only that purchased lot is drawn down. When omitted,
+    allocation uses FEFO (earliest expiry, then oldest receipt).
 
     ``vfd_id`` is required when the item's ``medical_product.requires_vfd`` is
     true (FR-8.1). Non-VFD items ignore a provided ``vfd_id``.
@@ -24,6 +27,7 @@ class ConsumeInventoryRequest:  # pylint: disable=too-many-instance-attributes
     occurred_at: datetime
     actor_user_id: UUID | None = None
     vfd_id: UUID | None = None
+    lot_id: UUID | None = None
     correlation_id: UUID | None = None
     dose_warning_threshold_ratio: Decimal = Decimal("0.8")
 

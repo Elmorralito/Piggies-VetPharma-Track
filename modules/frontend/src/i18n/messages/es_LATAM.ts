@@ -36,7 +36,7 @@ export const es_LATAM: MessageCatalog = {
     siteHome: "Panel",
     locations: "Ubicaciones",
     catalog: "Catálogo",
-    consume: "Consumir por FEFO",
+    consume: "Consumir",
     procurement: "Compras",
     transfers: "Transferencias",
     counts: "Balance",
@@ -55,7 +55,7 @@ export const es_LATAM: MessageCatalog = {
     subtitle:
       "El slug del inquilino delimita tu correo. La sesión queda en una cookie httpOnly.",
     tagline:
-      "Control trazable de alimento, medicamentos e insumos desde ingreso de cerdas hasta carga. El stock sale del libro — nunca de un saldo mutable.",
+      "Inventario que puedes defender: alimento, medicamentos e insumos, del ingreso de cerdas a la carga, con cada movimiento en un libro inmutable.",
     tenantSlug: "Slug del inquilino",
     email: "Correo",
     password: "Contraseña",
@@ -66,6 +66,7 @@ export const es_LATAM: MessageCatalog = {
     emailHelp: "Correo laboral registrado en este inquilino.",
     passwordHelp:
       "Contraseña de tu cuenta. Tras iniciar sesión la sesión queda en una cookie httpOnly.",
+    showPasswordHold: "Mantén pulsado para ver la contraseña",
   },
 
   admin: {
@@ -75,13 +76,36 @@ export const es_LATAM: MessageCatalog = {
     accessDeniedTitle: "Se requiere acceso de admin",
     accessDeniedGuidance:
       "Esta consola es solo para usuarios con el rol tenant_admin. Pide a un administrador existente que te otorgue acceso.",
-    yourGrants: "Tus concesiones en vivo",
-    aclTitle: "Modelo de control de acceso",
+    yourGrants: "Tus roles",
+    yourGrantsEmpty: "No hay roles cargados para esta sesión.",
+    yourGrantsHelp: "Estas concesiones en vivo autorizan la bancada — no las listas de claims del JWT.",
+    signedInAs: "Sesión iniciada como",
+    accessSectionTitle: "Tu acceso",
+    accessSectionHelp: "Qué puedes hacer en este inquilino y cómo aplican los roles.",
+    accessScopeSite: "Un sitio",
+    accessScopeTenant: "Todo el inquilino",
+    accessSiteRolesLabel: "Roles de sitio",
+    accessSiteRolesBody:
+      "Gestor de inventario, aprobador y veterinario autorizan acciones en una sola granja.",
+    accessTenantAdminLabel: "Admin del inquilino",
+    accessTenantAdminBody:
+      "Habilita esta consola, la gestión de usuarios y todas las funciones de la bancada en el inquilino.",
+    accessManageCta: "Gestionar asignación de roles",
+    roleTenantAdmin: "Admin del inquilino",
+    roleInventoryManager: "Gestor de inventario",
+    roleApprover: "Aprobador",
+    roleVeterinarian: "Veterinario",
+    roleAtSite: "{role} · {site}",
+    roleTenantWide: "{role} · todos los sitios",
+    aclTitle: "Cómo funcionan los roles",
     aclBody:
-      "Los roles de sitio (approver, inventory_manager, veterinarian) autorizan acciones en un sitio. tenant_admin es a nivel de inquilino: habilita la consola de admin, la gestión de usuarios y todas las funciones de la bancada dentro del inquilino.",
+      "Los roles de sitio autorizan el trabajo en una granja. El admin del inquilino habilita esta consola, la gestión de usuarios y todas las funciones de la bancada.",
     openGrants: "Gestionar asignación de roles",
     openUsers: "Gestionar usuarios",
     openUom: "Gestionar catálogo de UdM",
+    openUsersHelp: "Crear y actualizar usuarios de este inquilino.",
+    openUomHelp: "Definir tipos y unidades usados por las cantidades del catálogo.",
+    openGrantsHelp: "Asignar roles de sitio o admin del inquilino.",
     backToConsole: "Volver a la consola de admin",
     uomTitle: "Unidades de medida",
     uomSubtitle:
@@ -116,7 +140,7 @@ export const es_LATAM: MessageCatalog = {
     noUsers: "Aún no hay usuarios.",
     grantsTitle: "Asignación de roles",
     grantsSubtitle:
-      "Asigna roles de sitio o tenant_admin (solo admin). Los códigos de rol mostrados no son autoritativos.",
+      "Define quién puede trabajar dónde. Los roles de sitio aplican a una granja; el admin del inquilino es a nivel de todo el inquilino.",
     userId: "Id de usuario",
     roleCode: "Código de rol",
     site: "Sitio",
@@ -124,27 +148,38 @@ export const es_LATAM: MessageCatalog = {
     assignSuccess:
       "Concesión asignada. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
     settingsTitle: "Configuración del inquilino",
+    preferencesTitle: "Preferencias",
+    modulesTitle: "Módulos de la bancada",
+    modulesHelp: "Muestra u oculta áreas de la bancada. El orden coincide con la navegación lateral.",
+    manageTitle: "Administración",
+    manageHelp: "Abrir herramientas de administración del inquilino.",
     defaultLocaleLabel: "Idioma predeterminado",
     defaultLocaleHelp:
       "Se usa para usuarios que aún no eligieron un idioma. Cualquiera puede seguir cambiando su idioma personal en cualquier momento desde el control de la barra lateral.",
-    penBinToggle: "Habilitar jerarquía corral / tolva",
+    penBinToggle: "Jerarquía corral / tolva",
     penBinToggleHelp:
       "Desactivado por defecto. Sin esto, al crear un galpón se crea almacenamiento por defecto y la UI solo muestra sitio → galpón. Actívalo para gestionar corrales y tolvas manualmente.",
-    complianceModuleToggle: "Habilitar módulo de Cumplimiento",
+    complianceModuleToggle: "Cumplimiento",
     complianceModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Cumplimiento se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan los datos históricos de VFD.",
-    replenishmentModuleToggle: "Habilitar módulo de Reposición",
+    replenishmentModuleToggle: "Reposición",
     replenishmentModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Reposición se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan las solicitudes históricas.",
-    transfersModuleToggle: "Habilitar módulo de Transferencias",
+    transfersModuleToggle: "Transferencias",
     transfersModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Transferencias se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan las transferencias históricas.",
-    ledgerModuleToggle: "Habilitar módulo de Correcciones de libro",
+    ledgerModuleToggle: "Correcciones de libro",
     ledgerModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Correcciones de libro se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan las filas históricas del libro.",
-    feedMillModuleToggle: "Habilitar módulo de Planta de alimento",
+    feedMillModuleToggle: "Planta de alimento",
     feedMillModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Planta de alimento se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan raciones y lotes históricos.",
+    fefoConsumeTitle: "Consumo de existencias",
+    fefoConsumeSectionHelp:
+      "Controla cómo Consumir elige los lotes. No oculta la pantalla de Consumir.",
+    fefoConsumeToggle: "Consumir por FEFO",
+    fefoConsumeToggleHelp:
+      "Activado por defecto. Si está activo, el consumo elige lotes por vencimiento más próximo y luego recepción más antigua. Si está desactivado, cada línea debe elegir el lote comprado (recibo) a descontar.",
     trackingTitle: "Ventana de balance",
     trackingHelp:
       "Se genera una alerta cuando lo pedido, recibido o consumido en un periodo sale de la banda alrededor del promedio móvil de los periodos anteriores.",
@@ -255,13 +290,11 @@ export const es_LATAM: MessageCatalog = {
     binContents: "En existencia",
     noPositiveLines:
       "No hay líneas positivas en existencia. Recibe una línea de orden de compra para abastecer esta ubicación.",
-    lookupOnHand: "Consultar existencia",
-    lookupOnHandHelp: "Cantidad de un producto en esta ubicación de trabajo.",
-    selectItem: "Seleccionar artículo",
-    itemsLoading: "Cargando artículos…",
-    onHandResult: "{code} @ tolva {binId} = {qty} {uom}",
-    binRequiredGuidanceQuery:
-      "Selecciona una ubicación de trabajo en el encabezado antes de consultar existencia.",
+    filterStock: "Filtrar estas líneas…",
+    filterNoMatch: "Ninguna línea en existencia coincide con ese filtro.",
+    openInCatalog: "Abrir en el catálogo",
+    searchElsewhereHint:
+      "¿Buscas movimientos, órdenes o solicitudes? Usa la búsqueda del encabezado — cubre todas las ubicaciones a las que tienes acceso. Pulsa / para enfocarla.",
     itemFallback: "Artículo",
   },
 
@@ -343,9 +376,13 @@ export const es_LATAM: MessageCatalog = {
   },
 
   consume: {
-    title: "Consumir por FEFO",
-    subtitle:
+    title: "Consumir",
+    titleFefo: "Consumir por FEFO",
+    titleLot: "Consumir por lote comprado",
+    subtitleFefo:
       "Asigna varios productos en un solo envío. Cada línea usa vencimiento más próximo y luego recepción más antigua. Los productos médicos controlados requieren un VFD explícito por línea.",
+    subtitleLot:
+      "Asigna varios productos en un solo envío. Cada línea debe elegir el lote comprado (recibo) a descontar. Los productos médicos controlados requieren un VFD explícito por línea.",
     binPrefix: "Tolva",
     binRequiredGuidance: "Selecciona un galpón o tolva en el encabezado antes de consumir.",
     linesHeading: "Líneas de consumo",
@@ -354,6 +391,9 @@ export const es_LATAM: MessageCatalog = {
     removeLine: "Quitar",
     linesRequiredTitle: "Se requieren líneas",
     linesRequiredGuidance: "Agrega al menos un producto con cantidad.",
+    lotRequiredTitle: "Se requiere lote comprado",
+    lotRequiredGuidance:
+      "El consumo FEFO está desactivado para este inquilino. Elige el lote comprado en cada línea antes de enviar.",
     vfdRequiredTitle: "Se requiere VFD",
     vfdRequiredGuidance:
       "Los productos médicos que requieren VFD necesitan un id de VFD explícito en esa línea. Los VFD nunca se eligen solos.",
@@ -368,6 +408,11 @@ export const es_LATAM: MessageCatalog = {
     txnIdPrefix: "txn",
     txnIdsLabel: "Id(s) de txn del libro para correcciones:",
     selectItem: "Seleccionar artículo",
+    lotLabel: "Lote comprado (obligatorio)",
+    selectLot: "Seleccionar lote",
+    lotSelectHelp:
+      "El recibo a descontar. Con FEFO desactivado, el consumo es igual al lote que compraste — no abarca otros lotes.",
+    noLotsPrefix: "No hay lotes en existencia para este artículo en la tolva seleccionada.",
     vfdLabel: "VFD (obligatorio)",
     selectVfd: "Seleccionar VFD",
     noVfdsPrefix: "No hay VFD disponibles.",
@@ -593,13 +638,30 @@ export const es_LATAM: MessageCatalog = {
     originalPrefix: "txn original",
     correctionPrefix: "txn corrección",
     qtyPrefix: "cant",
-    formTitle: "Corregir por id de txn original",
+    formTitle: "Buscar y corregir un movimiento original",
     formHint:
-      "Pega un id de txn del libro mostrado tras recepción, consumo o completar transferencia. Re-corregir el mismo original se rechaza.",
+      "Cómo buscar: escribe texto libre y combina filtros — código de artículo/producto, correo del actor, tipo de movimiento (receive, consume, transfer, waste, adjust), lote o tolva. Pega un UUID de txn para coincidencia exacta. Elige un resultado para corregirlo; los originales ya corregidos se rechazan.",
+    searchLabel: "Buscar movimientos del libro",
+    searchHelp:
+      "Las palabras se combinan. Ejemplos: “consume FEED jordan@”, “lot L-FEED”, “transfer BIN1”, o pega un id de txn. Las filas en gris ya están corregidas.",
+    searchPlaceholder: "p. ej. consumir amoxicilina jordan@…",
+    searching: "Buscando…",
+    selectedTitle: "Original seleccionado",
+    clearSelection: "Limpiar",
+    showPasteUuid: "Pegar un UUID de txn",
+    hidePasteUuid: "Ocultar pegado de UUID",
+    alreadyCorrectedBadge: "Ya corregido — elige otra fila",
+    alreadyCorrectedTitle: "Ya corregido",
+    alreadyCorrectedGuidance:
+      "Esa fila del libro ya tiene una corrección vinculada. Elige otro movimiento original.",
+    searchRequiredTitle: "Se requiere movimiento original",
+    searchRequiredGuidance: "Selecciona un resultado de búsqueda o pega un UUID de txn antes de registrar.",
+    unknownActor: "actor desconocido",
+    lotPrefix: "lote",
     originalTxPlaceholder: "Id de txn original",
     postCorrection: "Registrar corrección vinculada",
     originalTxHelp:
-      "Id de txn del libro de la fila original a revertir por completo. Cópialo del mensaje de éxito en recepción, consumo o transferencia.",
+      "Id de txn del libro de la fila original a revertir por completo. Prefiere la búsqueda; pega solo si ya tienes el UUID.",
   },
 
   replenishment: {
@@ -703,6 +765,28 @@ export const es_LATAM: MessageCatalog = {
     rationSelectHelp: "Versión de ración usada para producir este lote de planta.",
     millLotCodeHelp:
       "Código de lote asignado en planta (no es inventario de granja hasta recibirlo).",
+  },
+
+  search: {
+    label: "Buscar todo",
+    placeholder: "Busca artículos, movimientos, OC, solicitudes, personas… ( / )",
+    searching: "Buscando…",
+    noResults: "Sin coincidencias en las ubicaciones a las que tienes acceso.",
+    scopeLabel: "Alcance de búsqueda",
+    scopeAll: "Todas mis ubicaciones",
+    scopeAllCount: "Todas mis ubicaciones ({count})",
+    scopeSiteTitle: "Solo la ubicación de trabajo: {site}",
+    scopeSiteNoAccess: "No tienes rol en {site}; la búsqueda cubre solo tus ubicaciones concedidas.",
+    shortcutHint: "Pulsa / para buscar",
+    kindItem: "Artículo",
+    kindTransaction: "Txn",
+    kindPurchaseOrder: "OC",
+    kindPurchaseRequest: "Solicitud",
+    kindReplenishmentRequest: "Reabasto",
+    alreadyCorrected: "Ya corregido",
+    open: "Abrir",
+    hint:
+      "Escribe texto libre (código de artículo, lote, correo, número de OC, proveedor) o añade una palabra de tipo para acotar (item, txn, po, request, replenishment). Combínalas: “consume north”, “po acme”, “item feed”. Los resultados se limitan a las ubicaciones que tienes concedidas; la ubicación de trabajo va primero.",
   },
 
   errors: {

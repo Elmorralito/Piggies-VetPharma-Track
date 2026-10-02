@@ -158,6 +158,15 @@ from piggies_vetpharma_track.application.use_cases.reject_replenishment_request 
     RejectReplenishmentRequestHandler,
 )
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
+from piggies_vetpharma_track.application.use_cases.search_everything import (
+    SearchEverythingHandler,
+)
+from piggies_vetpharma_track.application.use_cases.search_inventory_items import (
+    SearchInventoryItemsHandler,
+)
+from piggies_vetpharma_track.application.use_cases.search_ledger_transactions import (
+    SearchLedgerTransactionsHandler,
+)
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
     UpdateStockTransferHandler,
 )
@@ -183,14 +192,27 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.consumption
 from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
     SqlAlchemyFeedMillRepository,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.global_search import (
+    InventoryItemSearchSource,
+    LedgerTransactionSearchSource,
+    PurchaseOrderSearchSource,
+    PurchaseRequestSearchSource,
+    ReplenishmentRequestSearchSource,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_count import (
     SqlAlchemyInventoryCountWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_item_query import (
+    SqlAlchemyInventoryItemQuery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corrector import (
     SqlAlchemyLedgerCorrector,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_transaction_query import (
+    SqlAlchemyLedgerTransactionQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
@@ -503,6 +525,31 @@ def get_query_stock_handler(
     )
 
 
+def get_search_inventory_items_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SearchInventoryItemsHandler:
+    """Compose holistic catalog/stock search for typeahead picking."""
+    return SearchInventoryItemsHandler(items=SqlAlchemyInventoryItemQuery(session))
+
+
+def get_search_everything_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SearchEverythingHandler:
+    """Compose unified search over txns, items, POs, and requests (grant-scoped)."""
+    return SearchEverythingHandler(
+        sources=(
+            InventoryItemSearchSource(session),
+            LedgerTransactionSearchSource(session),
+            PurchaseOrderSearchSource(session),
+            PurchaseRequestSearchSource(session),
+            ReplenishmentRequestSearchSource(session),
+        ),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        locations=SqlAlchemyLocationSiteResolver(session),
+    )
+
+
 def get_list_inventory_items_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListInventoryItemsHandler:
@@ -605,11 +652,12 @@ def _uom_compatibility(session: Session) -> UomCompatibilityService:
 def get_consume_inventory_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ConsumeInventoryHandler:
-    """Compose FEFO consume with VFD/dose gating, site authZ, and Unit of Work."""
+    """Compose consume with VFD/dose gating, site authZ, tenant FEFO flag, and Unit of Work."""
     return ConsumeInventoryHandler(
         consumer=SqlAlchemyInventoryConsumer(session),
         authorizer=_authorizer(session),
         uom=_uom_compatibility(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 
@@ -635,6 +683,16 @@ def get_correct_ledger_entry_handler(
         authorizer=_authorizer(session),
         txn_bins=SqlAlchemyTransactionBinLookup(session),
         uow=_http_uow(session),
+    )
+
+
+def get_search_ledger_transactions_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SearchLedgerTransactionsHandler:
+    """Compose ledger search for correction typeahead (site-scoped grants)."""
+    return SearchLedgerTransactionsHandler(
+        ledger=SqlAlchemyLedgerTransactionQuery(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
     )
 
 

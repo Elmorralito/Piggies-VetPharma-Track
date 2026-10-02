@@ -28,6 +28,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_c
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
     SqlAlchemyLocationSiteResolver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -153,6 +156,7 @@ def test_consume_rejects_cross_type_uom(db_engine: Engine) -> None:
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         with pytest.raises(UomTypeMismatchError):
@@ -182,6 +186,7 @@ def test_consume_allows_same_type_doses(db_engine: Engine) -> None:
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         result = handler.handle(

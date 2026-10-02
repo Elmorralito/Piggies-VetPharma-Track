@@ -25,10 +25,16 @@ repos:
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
         exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$)'
 
-  - repo: https://github.com/koalaman/shellcheck-precommit
-    rev: v0.11.0
+  # System shellcheck: Docker-based shellcheck-precommit needs a Colima bind of the
+  # workspace; Desktop paths are often invisible to the VM, which yields
+  # openBinaryFile / "does not exist". Brew shellcheck matches CI bash-security.
+  - repo: local
     hooks:
       - id: shellcheck
+        name: ShellCheck
+        entry: shellcheck
+        language: system
+        types: [shell]
 
   # Ruff replaces black / isort / flake8 from the save-ma-money stack.
   - repo: https://github.com/astral-sh/ruff-pre-commit

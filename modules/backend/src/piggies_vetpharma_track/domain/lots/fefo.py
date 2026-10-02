@@ -69,3 +69,34 @@ def allocate_fefo(
             "quantity_available": str(available),
         },
     )
+
+
+def allocate_single_lot(
+    *,
+    lots: list[LotAvailability],
+    lot_id: UUID,
+    quantity_needed: Decimal,
+) -> list[FefoAllocation]:
+    """Allocate ``quantity_needed`` from one purchased lot only (no FEFO span)."""
+    if quantity_needed <= 0:
+        raise ValueError("quantity_needed must be positive")
+
+    match = next((lot for lot in lots if lot.lot_id == lot_id), None)
+    if match is None:
+        raise InsufficientStockError(
+            message="Selected lot is not available in this bin for the item",
+            details={
+                "lot_id": str(lot_id),
+                "quantity_needed": str(quantity_needed),
+                "quantity_available": "0",
+            },
+        )
+    if match.quantity_on_hand < quantity_needed:
+        raise InsufficientStockError(
+            details={
+                "lot_id": str(lot_id),
+                "quantity_needed": str(quantity_needed),
+                "quantity_available": str(match.quantity_on_hand),
+            },
+        )
+    return [FefoAllocation(lot_id=lot_id, quantity=quantity_needed)]

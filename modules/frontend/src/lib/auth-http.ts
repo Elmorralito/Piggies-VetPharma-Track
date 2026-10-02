@@ -1,0 +1,132 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+
+import { SESSION_COOKIE, sessionCookieSecure } from "@/lib/session";
+
+/** Max field sizes for login JSON (DoS / parser abuse). */
+export const LOGIN_FIELD_LIMITS = {
+  tenant_slug: 128,
+  email: 320,
+  password: 1024,
+  bodyBytes: 8_192,
+} as const;
+
+const MIN_SESSION_SECONDS = 60;
+const MAX_SESSION_SECONDS = 60 * 60 * 24 * 7; // 7d
+
+export function applyAuthResponseHeaders(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
+
+/**
+ * True when the request is a same-origin browser call (or typed/bookmark navigation).
+ * Blocks cross-site CSRF for state-changing auth endpoints.
+ */
+export function isTrustedSameOriginRequest(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site")?.toLowerCase();
+  if (site === "cross-site") return false;
+  if (site === "same-origin" || site === "none") return true;
+
+  const requestOrigin = new URL(request.url).origin;
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).origin === requestOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = request.headers.get("referer");
+  if (referer) {
+    try {
+      return new URL(referer).origin === requestOrigin;
+    } catch {
+      return false;
+    }
+  }
+
+  // No Origin / Referer / Sec-Fetch-Site → untrusted (blocks bare curl CSRF probes).
+  return false;
+}
+
+export function clampSessionMaxAge(expiresIn: unknown): number {
+  const raw = typeof expiresIn === "number" ? expiresIn : Number(expiresIn);
+  if (!Number.isFinite(raw)) return MIN_SESSION_SECONDS;
+  return Math.min(MAX_SESSION_SECONDS, Math.max(MIN_SESSION_SECONDS, Math.trunc(raw)));
+}
+
+export function setSessionCookie(
+  response: NextResponse,
+  token: string,
+  expiresIn: unknown,
+): void {
+  response.cookies.set({
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    secure: sessionCookieSecure(),
+    sameSite: "strict",
+    path: "/",
+    maxAge: clampSessionMaxAge(expiresIn),
+  });
+}
+
+export function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: SESSION_COOKIE,
+    value: "",
+    httpOnly: true,
+    secure: sessionCookieSecure(),
+    sameSite: "strict",
+    path: "/",
+    maxAge: 0,
+    expires: new Date(0),
+  });
+}
+
+/**
+ * Origin used in auth redirects. Prefer explicit PUBLIC_APP_ORIGIN.
+ * Never reflect untrusted Host headers (open-redirect / cache poisoning).
+ */
+export function publicRequestOrigin(request: Request): string {
+  const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through
+    }
+  }
+
+  const url = new URL(request.url);
+  if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
+    url.hostname = "127.0.0.1";
+  }
+  return url.origin;
+}
+
+export function redirectToLogin(
+  request: NextRequest,
+  options: { clearSession: boolean },
+): NextResponse {
+  const loginUrl = new URL("/login", publicRequestOrigin(request));
+  const response = NextResponse.redirect(loginUrl, 303);
+  if (options.clearSession) {
+    clearSessionCookie(response);
+  }
+  return applyAuthResponseHeaders(response);
+}
+
+export function jsonAuthError(
+  status: number,
+  error_code: string,
+  message: string,
+): NextResponse {
+  return applyAuthResponseHeaders(
+    NextResponse.json({ error: { error_code, message } }, { status }),
+  );
+}

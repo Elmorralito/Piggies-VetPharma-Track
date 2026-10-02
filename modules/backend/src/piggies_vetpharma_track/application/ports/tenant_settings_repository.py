@@ -19,6 +19,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     transfers_module_enabled: bool
     ledger_module_enabled: bool
     feed_mill_module_enabled: bool
+    fefo_consume_enabled: bool
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
     count_stale_days: int
@@ -45,6 +46,7 @@ class TenantSettingsRepository(Protocol):
         transfers_module_enabled: bool | None = None,
         ledger_module_enabled: bool | None = None,
         feed_mill_module_enabled: bool | None = None,
+        fefo_consume_enabled: bool | None = None,
         count_variance_tolerance: Decimal | None = None,
         count_approver_threshold: Decimal | None = None,
         clear_count_approver_threshold: bool = False,

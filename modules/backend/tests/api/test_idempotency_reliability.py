@@ -47,6 +47,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_or
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -561,6 +564,7 @@ def test_concurrent_same_key_consume_executes_once(db_engine: Engine) -> None:
                     catalog=SqlAlchemyUomCatalogRepository(session),
                     items=SqlAlchemyCatalogQuery(session),
                 ),
+                settings=SqlAlchemyTenantSettingsRepository(session),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 
@@ -642,6 +646,7 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
                 catalog=SqlAlchemyUomCatalogRepository(session),
                 items=SqlAlchemyCatalogQuery(session),
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
         )
         handler.handle(context=auth_context_for(tenant_id=tenant_id), command=command)
@@ -679,6 +684,7 @@ def test_consume_chaos_rollback_then_same_key_single_write(db_engine: Engine) ->
                     catalog=SqlAlchemyUomCatalogRepository(session),
                     items=SqlAlchemyCatalogQuery(session),
                 ),
+                settings=SqlAlchemyTenantSettingsRepository(session),
                 uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
             )
 

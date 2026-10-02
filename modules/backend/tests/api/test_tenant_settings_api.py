@@ -136,6 +136,7 @@ def test_module_flags_gate_compliance_and_replenishment(
     assert body["transfers_module_enabled"] is True
     assert body["ledger_module_enabled"] is True
     assert body["feed_mill_module_enabled"] is True
+    assert body["fefo_consume_enabled"] is True
     assert body["pen_bin_hierarchy_enabled"] is False
     assert body["count_variance_tolerance"] == "0.000000"
     assert body["count_approver_threshold"] is None

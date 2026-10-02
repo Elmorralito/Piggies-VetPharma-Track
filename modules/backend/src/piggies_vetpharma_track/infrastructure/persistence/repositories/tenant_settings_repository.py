@@ -36,6 +36,7 @@ class SqlAlchemyTenantSettingsRepository:
             transfers_module_enabled=bool(row.transfers_module_enabled),
             ledger_module_enabled=bool(row.ledger_module_enabled),
             feed_mill_module_enabled=bool(row.feed_mill_module_enabled),
+            fefo_consume_enabled=bool(row.fefo_consume_enabled),
             count_variance_tolerance=Decimal(str(row.count_variance_tolerance)),
             count_approver_threshold=(
                 Decimal(str(row.count_approver_threshold)) if row.count_approver_threshold is not None else None
@@ -62,6 +63,7 @@ class SqlAlchemyTenantSettingsRepository:
         transfers_module_enabled: bool | None = None,
         ledger_module_enabled: bool | None = None,
         feed_mill_module_enabled: bool | None = None,
+        fefo_consume_enabled: bool | None = None,
         count_variance_tolerance: Decimal | None = None,
         count_approver_threshold: Decimal | None = None,
         clear_count_approver_threshold: bool = False,
@@ -86,6 +88,8 @@ class SqlAlchemyTenantSettingsRepository:
             row.ledger_module_enabled = ledger_module_enabled
         if feed_mill_module_enabled is not None:
             row.feed_mill_module_enabled = feed_mill_module_enabled
+        if fefo_consume_enabled is not None:
+            row.fefo_consume_enabled = fefo_consume_enabled
         if count_variance_tolerance is not None:
             row.count_variance_tolerance = count_variance_tolerance
         if clear_count_approver_threshold:

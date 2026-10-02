@@ -34,7 +34,7 @@ export const en_US = {
     siteHome: "Dashboard",
     locations: "Locations",
     catalog: "Catalog",
-    consume: "Consume by FEFO",
+    consume: "Consume",
     procurement: "Procurement",
     transfers: "Transfers",
     counts: "Balance",
@@ -52,7 +52,7 @@ export const en_US = {
     title: "Sign in",
     subtitle: "Tenant slug scopes your email. Session stays in an httpOnly cookie.",
     tagline:
-      "Traceable feed, medication, and supply control across gilt intake to load-out. Stock comes from the ledger — never a mutable balance.",
+      "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
     tenantSlug: "Tenant slug",
     email: "Email",
     password: "Password",
@@ -62,6 +62,7 @@ export const en_US = {
       "Short tenant identifier from your administrator. It scopes login to the correct organization.",
     emailHelp: "Work email registered for this tenant.",
     passwordHelp: "Your account password. Sessions use an httpOnly cookie after sign-in.",
+    showPasswordHold: "Hold to show password",
   },
 
   admin: {
@@ -71,13 +72,34 @@ export const en_US = {
     accessDeniedTitle: "Admin access required",
     accessDeniedGuidance:
       "This console is limited to users with the tenant_admin role. Ask an existing tenant administrator to grant access.",
-    yourGrants: "Your live grants",
-    aclTitle: "Access control model",
+    yourGrants: "Your roles",
+    yourGrantsEmpty: "No role grants loaded for this session.",
+    yourGrantsHelp: "These live grants authorize the workbench — not JWT claim lists.",
+    signedInAs: "Signed in as",
+    accessSectionTitle: "Your access",
+    accessSectionHelp: "What you can do in this tenant, and how roles apply.",
+    accessScopeSite: "One site",
+    accessScopeTenant: "Whole tenant",
+    accessSiteRolesLabel: "Site roles",
+    accessSiteRolesBody: "Inventory manager, approver, and veterinarian authorize actions at a single farm.",
+    accessTenantAdminLabel: "Tenant admin",
+    accessTenantAdminBody: "Unlocks this console, user management, and every workbench feature across the tenant.",
+    accessManageCta: "Manage role grants",
+    roleTenantAdmin: "Tenant admin",
+    roleInventoryManager: "Inventory manager",
+    roleApprover: "Approver",
+    roleVeterinarian: "Veterinarian",
+    roleAtSite: "{role} · {site}",
+    roleTenantWide: "{role} · all sites",
+    aclTitle: "How roles work",
     aclBody:
-      "Site roles (approver, inventory_manager, veterinarian) authorize actions at one farm/site. tenant_admin is tenant-wide: it unlocks the admin console, user management, and every workbench feature within the tenant.",
+      "Site roles authorize work at one farm. Tenant admin unlocks this console, user management, and every workbench feature in the tenant.",
     openGrants: "Manage role grants",
     openUsers: "Manage users",
     openUom: "Manage UoM catalog",
+    openUsersHelp: "Create and update users in this tenant.",
+    openUomHelp: "Define unit types and units used by catalog quantities.",
+    openGrantsHelp: "Assign site roles or tenant admin.",
     backToConsole: "Back to admin console",
     uomTitle: "Units of measure",
     uomSubtitle:
@@ -111,7 +133,7 @@ export const en_US = {
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
     grantsSubtitle:
-      "Assign site-scoped roles or tenant_admin (admin only). Display role codes are not authoritative.",
+      "Assign who can work where. Site roles apply to one farm; tenant admin is tenant-wide.",
     userId: "User id",
     roleCode: "Role code",
     site: "Site",
@@ -119,27 +141,38 @@ export const en_US = {
     assignSuccess:
       "Role grant assigned. Authorization always reloads live grants — not JWT claims.",
     settingsTitle: "Tenant settings",
+    preferencesTitle: "Preferences",
+    modulesTitle: "Workbench modules",
+    modulesHelp: "Show or hide workbench areas. Order matches the sidebar navigation.",
+    manageTitle: "Management",
+    manageHelp: "Open tenant administration tools.",
     defaultLocaleLabel: "Default language",
     defaultLocaleHelp:
       "Used for users who have not chosen a language yet. Anyone can still change their personal language anytime from the sidebar control.",
-    penBinToggle: "Enable pen / bin hierarchy",
+    penBinToggle: "Pen / bin hierarchy",
     penBinToggleHelp:
       "Off by default. When off, creating a barn auto-creates default storage and the UI only shows site → barn. Turn on to manage pens and bins manually.",
-    complianceModuleToggle: "Enable Compliance module",
+    complianceModuleToggle: "Compliance",
     complianceModuleToggleHelp:
       "On by default. When off, Compliance is hidden from the workbench and related API calls are rejected. Historical VFD data is kept.",
-    replenishmentModuleToggle: "Enable Replenishment module",
+    replenishmentModuleToggle: "Replenishment",
     replenishmentModuleToggleHelp:
       "On by default. When off, Replenishment is hidden from the workbench and related API calls are rejected. Historical requests are kept.",
-    transfersModuleToggle: "Enable Transfers module",
+    transfersModuleToggle: "Transfers",
     transfersModuleToggleHelp:
       "On by default. When off, Transfers is hidden from the workbench and related API calls are rejected. Historical transfers are kept.",
-    ledgerModuleToggle: "Enable Ledger Corrections module",
+    ledgerModuleToggle: "Ledger corrections",
     ledgerModuleToggleHelp:
       "On by default. When off, Ledger Corrections is hidden from the workbench and related API calls are rejected. Historical ledger rows are kept.",
-    feedMillModuleToggle: "Enable Feed mill module",
+    feedMillModuleToggle: "Feed mill",
     feedMillModuleToggleHelp:
       "On by default. When off, Feed mill is hidden from the workbench and related API calls are rejected. Historical rations and batches are kept.",
+    fefoConsumeTitle: "Stock consume",
+    fefoConsumeSectionHelp:
+      "Controls how Consume picks inventory lots. This does not hide the Consume screen.",
+    fefoConsumeToggle: "Consume by FEFO",
+    fefoConsumeToggleHelp:
+      "On by default. When on, consume automatically picks lots by earliest expiry then oldest receipt. When off, each consume line must pick the purchased lot (receipt batch) to draw down.",
     trackingTitle: "Balance window",
     trackingHelp:
       "Alerts fire when a period's ordered, received or consumed quantity leaves the band around the moving average of previous periods.",
@@ -246,12 +279,11 @@ export const en_US = {
       "Balance report requires an inventory manager or approver role at a site.",
     binContents: "On hand",
     noPositiveLines: "No positive on-hand lines. Receive a purchase-order line to stock this location.",
-    lookupOnHand: "Lookup stock on-hand",
-    lookupOnHandHelp: "Quantity for one product at this working location.",
-    selectItem: "Select item",
-    itemsLoading: "Loading items…",
-    onHandResult: "{code} @ bin {binId} = {qty} {uom}",
-    binRequiredGuidanceQuery: "Select a working location in the header before querying on-hand.",
+    filterStock: "Filter these lines…",
+    filterNoMatch: "No on-hand line matches that filter.",
+    openInCatalog: "Open in catalog",
+    searchElsewhereHint:
+      "Looking for movements, orders, or requests? Use the search in the header — it covers every location you have access to. Press / to focus it.",
     itemFallback: "Item",
   },
 
@@ -330,9 +362,13 @@ export const en_US = {
   },
 
   consume: {
-    title: "Consume by FEFO",
-    subtitle:
+    title: "Consume",
+    titleFefo: "Consume by FEFO",
+    titleLot: "Consume by purchased lot",
+    subtitleFefo:
       "Allocate multiple products in one submit. Each line uses earliest expiry, then oldest receipt. Controlled medical products need an explicit VFD per line.",
+    subtitleLot:
+      "Allocate multiple products in one submit. Each line must pick the purchased lot (receipt batch) to draw down. Controlled medical products need an explicit VFD per line.",
     binPrefix: "Bin",
     binRequiredGuidance: "Select a barn or bin in the location header before consuming.",
     linesHeading: "Consumption lines",
@@ -341,6 +377,9 @@ export const en_US = {
     removeLine: "Remove",
     linesRequiredTitle: "Lines required",
     linesRequiredGuidance: "Add at least one product with a quantity.",
+    lotRequiredTitle: "Purchased lot required",
+    lotRequiredGuidance:
+      "FEFO consume is off for this tenant. Pick the purchased lot for each line before submitting.",
     vfdRequiredTitle: "VFD required",
     vfdRequiredGuidance:
       "Medical products that require a VFD need an explicit VFD id on that line. VFDs are never auto-picked.",
@@ -354,6 +393,11 @@ export const en_US = {
     txnIdPrefix: "txn",
     txnIdsLabel: "Ledger txn id(s) for corrections:",
     selectItem: "Select item",
+    lotLabel: "Purchased lot (required)",
+    selectLot: "Select lot",
+    lotSelectHelp:
+      "The receipt batch to draw down. With FEFO off, consume equals the lot you purchased — it will not span other lots.",
+    noLotsPrefix: "No lots on hand for this item in the selected bin.",
     vfdLabel: "VFD (required)",
     selectVfd: "Select VFD",
     noVfdsPrefix: "No VFDs available.",
@@ -575,13 +619,30 @@ export const en_US = {
     originalPrefix: "original txn",
     correctionPrefix: "correction txn",
     qtyPrefix: "qty",
-    formTitle: "Correct by original txn id",
+    formTitle: "Find and correct an original movement",
     formHint:
-      "Paste a ledger txn id shown after receive, consume, or transfer complete. Re-correcting the same original is rejected.",
+      "How to search: type free text and stack filters — item/product code, actor email, movement type (receive, consume, transfer, waste, adjust), lot, or bin. Paste a txn UUID for an exact match. Pick a result to correct it; already-corrected originals are rejected.",
+    searchLabel: "Search ledger movements",
+    searchHelp:
+      "Keywords stack. Examples: “consume FEED jordan@”, “lot L-FEED”, “transfer BIN1”, or paste a txn id. Grayed rows are already corrected.",
+    searchPlaceholder: "e.g. consume amoxicillin jordan@…",
+    searching: "Searching…",
+    selectedTitle: "Selected original",
+    clearSelection: "Clear",
+    showPasteUuid: "Paste a txn UUID instead",
+    hidePasteUuid: "Hide UUID paste",
+    alreadyCorrectedBadge: "Already corrected — pick another row",
+    alreadyCorrectedTitle: "Already corrected",
+    alreadyCorrectedGuidance:
+      "That ledger row already has a linked correction. Choose a different original movement.",
+    searchRequiredTitle: "Original movement required",
+    searchRequiredGuidance: "Select a search match or paste a ledger txn UUID before posting.",
+    unknownActor: "unknown actor",
+    lotPrefix: "lot",
     originalTxPlaceholder: "Original txn id",
     postCorrection: "Post linked correction",
     originalTxHelp:
-      "Ledger txn id of the original row to fully reverse. Copy it from the success message on receive, consume, or transfer.",
+      "Ledger txn id of the original row to fully reverse. Prefer search above; paste only when you already have the UUID.",
   },
 
   replenishment: {
@@ -677,6 +738,28 @@ export const en_US = {
     pctInclusionHelp: "Percent of this ingredient in the ration (all lines must total 100).",
     rationSelectHelp: "Ration version used to produce this mill batch.",
     millLotCodeHelp: "Lot code assigned at the mill (not barn inventory until received).",
+  },
+
+  search: {
+    label: "Search everything",
+    placeholder: "Search items, movements, POs, requests, people… ( / )",
+    searching: "Searching…",
+    noResults: "No matches in the locations you have access to.",
+    scopeLabel: "Search scope",
+    scopeAll: "All my locations",
+    scopeAllCount: "All my locations ({count})",
+    scopeSiteTitle: "Only the working location: {site}",
+    scopeSiteNoAccess: "You have no role at {site}; search covers your granted locations only.",
+    shortcutHint: "Press / to search",
+    kindItem: "Item",
+    kindTransaction: "Txn",
+    kindPurchaseOrder: "PO",
+    kindPurchaseRequest: "Request",
+    kindReplenishmentRequest: "Replenish",
+    alreadyCorrected: "Already corrected",
+    open: "Open",
+    hint:
+      "Type free text (item code, lot, email, PO number, supplier) or add a kind word to narrow (item, txn, po, request, replenishment). Combine them: “consume north”, “po acme”, “item feed”. Results stay within the locations you are granted; the working location ranks first.",
   },
 
   errors: {

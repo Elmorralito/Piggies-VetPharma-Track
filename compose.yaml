@@ -87,6 +87,7 @@ services:
     image: vp-frontend:local
     environment:
       API_ORIGIN: http://api:8000
+      PUBLIC_APP_ORIGIN: http://127.0.0.1:3000
       SESSION_COOKIE_NAME: vp_session
       SESSION_COOKIE_SECURE: "false"
     ports:

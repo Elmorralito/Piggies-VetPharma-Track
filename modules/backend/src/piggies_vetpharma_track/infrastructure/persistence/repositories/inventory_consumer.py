@@ -38,6 +38,7 @@ from piggies_vetpharma_track.domain.lots import (
     FefoAllocation,
     LotAvailability,
     allocate_fefo,
+    allocate_single_lot,
 )
 from piggies_vetpharma_track.infrastructure.observability.metric_names import METRIC_DOSE_WARNING
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
@@ -79,10 +80,18 @@ class SqlAlchemyInventoryConsumer:
             raise ValueError("consumption quantity must be positive")
 
         gate = self._authorize_vfd(tenant_id=tenant_id, request=request)
-        allocations = allocate_fefo(
-            lots=self.lock_lot_availability(tenant_id=tenant_id, request=request),
-            quantity_needed=request.quantity,
-        )
+        lots = self.lock_lot_availability(tenant_id=tenant_id, request=request)
+        if request.lot_id is not None:
+            allocations = allocate_single_lot(
+                lots=lots,
+                lot_id=request.lot_id,
+                quantity_needed=request.quantity,
+            )
+        else:
+            allocations = allocate_fefo(
+                lots=lots,
+                quantity_needed=request.quantity,
+            )
         legs = self._append_consumption_legs(
             tenant_id=tenant_id,
             request=request,

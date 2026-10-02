@@ -1,6 +1,6 @@
 name: Bash Security
 
-# Security gate for shell scripts under .github/scripts/.
+# Security gate for shell scripts under .github/scripts/ and deploy/scripts/.
 # ShellCheck: security-relevant codes only (not full style — that stays in pre-commit).
 # Semgrep: local bash-security rules + Trail of Bits multilang pack.
 
@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - ".github/scripts/**"
+      - "deploy/scripts/**"
       - ".github/semgrep/**"
       - ".github/workflows/bash-security.yml"
 
@@ -64,4 +65,5 @@ jobs:
             --error \
             --metrics=off \
             --include='*.sh' \
-            .github/scripts/
+            .github/scripts/ \
+            deploy/scripts/

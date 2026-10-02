@@ -14,12 +14,23 @@ import type { InventoryItem } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
 
+type LotOption = {
+  lot_id: string;
+  lot_code: string;
+  quantity_on_hand: string;
+  expiry_date: string | null;
+  received_at: string;
+};
+
 type ConsumeLine = {
   key: string;
   item_id: string;
   quantity: string;
   quantity_uom: string;
   vfd_id: string;
+  lot_id: string;
+  lots: LotOption[];
+  lotsLoading: boolean;
 };
 
 function newLine(): ConsumeLine {
@@ -29,14 +40,24 @@ function newLine(): ConsumeLine {
     quantity: "",
     quantity_uom: "",
     vfd_id: "",
+    lot_id: "",
+    lots: [],
+    lotsLoading: false,
   };
+}
+
+function formatLotLabel(lot: LotOption): string {
+  const qty = lot.quantity_on_hand;
+  const expiry = lot.expiry_date ? ` · exp ${lot.expiry_date}` : "";
+  return `${lot.lot_code} (${qty} on hand${expiry})`;
 }
 
 export default function ConsumePage() {
   const t = useMessages();
   const c = t.common;
   const m = t.consume;
-  const { selectedBinId } = useSelectedBin();
+  const { selectedBinId, settings } = useSelectedBin();
+  const fefoEnabled = settings.fefo_consume_enabled !== false;
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [units, setUnits] = useState<
     { code: string; name: string; type_id: string; type_code: string }[]
@@ -88,6 +109,34 @@ export default function ConsumePage() {
     return Boolean(item?.requires_vfd ?? item?.medical?.requires_vfd);
   }
 
+  async function loadLotsForLine(lineKey: string, itemId: string) {
+    if (!selectedBinId || !itemId || fefoEnabled) return;
+    setLines((prev) =>
+      prev.map((line) =>
+        line.key === lineKey ? { ...line, lotsLoading: true, lots: [], lot_id: "" } : line,
+      ),
+    );
+    try {
+      const data = await apiFetch<{ lots: LotOption[] }>(
+        `stock/bins/${selectedBinId}/lots`,
+        { searchParams: { item_id: itemId } },
+      );
+      setLines((prev) =>
+        prev.map((line) =>
+          line.key === lineKey
+            ? { ...line, lots: data.lots ?? [], lotsLoading: false }
+            : line,
+        ),
+      );
+    } catch {
+      setLines((prev) =>
+        prev.map((line) =>
+          line.key === lineKey ? { ...line, lots: [], lotsLoading: false } : line,
+        ),
+      );
+    }
+  }
+
   function updateLine(key: string, patch: Partial<ConsumeLine>) {
     setLines((prev) =>
       prev.map((line) => {
@@ -97,6 +146,8 @@ export default function ConsumePage() {
           const item = itemFor(patch.item_id);
           next.quantity_uom = item?.base_uom ?? "";
           next.vfd_id = "";
+          next.lot_id = "";
+          next.lots = [];
           void (async () => {
             if (!patch.item_id) return;
             try {
@@ -117,11 +168,23 @@ export default function ConsumePage() {
               // Server still enforces VFD on consume.
             }
           })();
+          void loadLotsForLine(key, patch.item_id);
         }
         return next;
       }),
     );
   }
+
+  useEffect(() => {
+    if (fefoEnabled || !selectedBinId) return;
+    for (const line of lines) {
+      if (line.item_id && line.lots.length === 0 && !line.lotsLoading) {
+        void loadLotsForLine(line.key, line.item_id);
+      }
+    }
+    // Reload lots when bin or FEFO mode changes; line keys handled inside.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBinId, fefoEnabled]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -145,6 +208,13 @@ export default function ConsumePage() {
     }
 
     for (const line of payloadLines) {
+      if (!fefoEnabled && !line.lot_id) {
+        setError({
+          title: m.lotRequiredTitle,
+          guidance: m.lotRequiredGuidance,
+        });
+        return;
+      }
       if (needsVfd(line.item_id) && !line.vfd_id) {
         setError({
           title: m.vfdRequiredTitle,
@@ -158,7 +228,12 @@ export default function ConsumePage() {
     const summary = payloadLines
       .map((line) => {
         const code = itemFor(line.item_id)?.code ?? "item";
-        return `${line.quantity} ${line.quantity_uom} ${code}`;
+        const lot = line.lot_id
+          ? line.lots.find((row) => row.lot_id === line.lot_id)?.lot_code
+          : null;
+        return lot
+          ? `${line.quantity} ${line.quantity_uom} ${code} [${lot}]`
+          : `${line.quantity} ${line.quantity_uom} ${code}`;
       })
       .join(", ");
     const confirmed = window.confirm(
@@ -183,6 +258,7 @@ export default function ConsumePage() {
             quantity: line.quantity,
             quantity_uom: line.quantity_uom,
             vfd_id: line.vfd_id || null,
+            ...(fefoEnabled ? {} : { lot_id: line.lot_id }),
           })),
         },
       });
@@ -215,11 +291,14 @@ export default function ConsumePage() {
     }
   }
 
+  const pageTitle = fefoEnabled ? m.titleFefo : m.titleLot;
+  const pageSubtitle = fefoEnabled ? m.subtitleFefo : m.subtitleLot;
+
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{m.title}</h2>
-        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{m.subtitle}</p>
+        <h2 className="text-3xl font-bold tracking-tight">{pageTitle}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{pageSubtitle}</p>
       </header>
 
       {!selectedBinId ? (
@@ -296,6 +375,31 @@ export default function ConsumePage() {
                   ))}
                 </select>
               </FormField>
+              {!fefoEnabled ? (
+                <div className="space-y-1">
+                  <FormField label={m.lotLabel} description={m.lotSelectHelp}>
+                    <select
+                      required
+                      value={line.lot_id}
+                      onChange={(e) => updateLine(line.key, { lot_id: e.target.value })}
+                      className="w-full border border-line px-2.5 py-2 code text-xs"
+                      disabled={!line.item_id || line.lotsLoading}
+                    >
+                      <option value="">
+                        {line.lotsLoading ? "…" : m.selectLot}
+                      </option>
+                      {line.lots.map((lot) => (
+                        <option key={lot.lot_id} value={lot.lot_id}>
+                          {formatLotLabel(lot)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                  {line.item_id && !line.lotsLoading && line.lots.length === 0 ? (
+                    <p className="text-xs text-block">{m.noLotsPrefix}</p>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="grid sm:grid-cols-2 gap-3">
                 <FormField label={c.quantity} description={c.quantityHelp}>
                   <input

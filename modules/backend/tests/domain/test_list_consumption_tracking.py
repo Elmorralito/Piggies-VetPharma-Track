@@ -36,6 +36,7 @@ def _settings(**overrides: object) -> TenantSettings:
         transfers_module_enabled=True,
         ledger_module_enabled=True,
         feed_mill_module_enabled=True,
+        fefo_consume_enabled=True,
         count_variance_tolerance=Decimal(0),
         count_approver_threshold=None,
         count_stale_days=7,

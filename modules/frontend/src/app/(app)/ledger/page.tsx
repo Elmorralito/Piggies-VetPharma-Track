@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -14,12 +14,78 @@ type CorrectionResult = {
   quantity: string;
 };
 
+type LedgerSearchHit = {
+  transaction_id: string;
+  movement_type: string;
+  quantity: string;
+  quantity_uom: string;
+  occurred_at: string;
+  item_code: string;
+  item_name: string;
+  bin_code: string;
+  lot_code: string | null;
+  actor_email: string | null;
+  actor_display_name: string | null;
+  already_corrected: boolean;
+};
+
 export default function LedgerCorrectionsPage() {
   const t = useMessages();
   const lg = t.ledger;
   const { settings } = useSelectedBin();
+  const listboxId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<LedgerSearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [selected, setSelected] = useState<LedgerSearchHit | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [manualTxnId, setManualTxnId] = useState("");
+
+  // Deep link from unified search: /ledger?txn=<uuid> prefills the typeahead
+  // so the exact row surfaces as the only hit for the user to confirm.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const txn = new URLSearchParams(window.location.search).get("txn");
+    if (txn) {
+      setQuery(txn);
+      searchRef.current?.focus();
+    }
+  }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length < 2) {
+      setHits([]);
+      setSearching(false);
+      return;
+    }
+    if (selected && trimmed === selected.transaction_id) {
+      return;
+    }
+
+    const handle = window.setTimeout(() => {
+      void (async () => {
+        setSearching(true);
+        try {
+          const data = await apiFetch<{ items: LedgerSearchHit[] }>("ledger/transactions", {
+            searchParams: { q: trimmed, limit: "20" },
+          });
+          setHits(data.items ?? []);
+          setError(null);
+        } catch (err) {
+          setHits([]);
+          setError(formatApiError(err));
+        } finally {
+          setSearching(false);
+        }
+      })();
+    }, 280);
+
+    return () => window.clearTimeout(handle);
+  }, [query, selected]);
 
   if (!settings.ledger_module_enabled) {
     return (
@@ -32,26 +98,72 @@ export default function LedgerCorrectionsPage() {
     );
   }
 
+  function pickHit(hit: LedgerSearchHit) {
+    if (hit.already_corrected) return;
+    setSelected(hit);
+    setQuery(hit.transaction_id);
+    setHits([]);
+    setManualTxnId("");
+    setShowAdvanced(false);
+  }
+
+  function clearSelection() {
+    setSelected(null);
+    setQuery("");
+    setHits([]);
+    setManualTxnId("");
+    searchRef.current?.focus();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setResult(null);
-    const formEl = event.currentTarget;
-    const form = new FormData(formEl);
+    const originalId = (
+      selected?.transaction_id ||
+      manualTxnId.trim() ||
+      query.trim()
+    ).trim();
+    if (!originalId) {
+      setError({
+        title: lg.searchRequiredTitle,
+        guidance: lg.searchRequiredGuidance,
+      });
+      return;
+    }
+    if (selected?.already_corrected) {
+      setError({
+        title: lg.alreadyCorrectedTitle,
+        guidance: lg.alreadyCorrectedGuidance,
+      });
+      return;
+    }
     try {
       const response = await apiFetch<CorrectionResult>("ledger/corrections", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          original_transaction_id: String(form.get("original_transaction_id")).trim(),
-                  },
+          original_transaction_id: originalId,
+        },
       });
       setResult(response);
-      formEl.reset();
+      clearSelection();
     } catch (err) {
       setError(formatApiError(err));
     }
   }
+
+  function formatHit(hit: LedgerSearchHit): string {
+    const when = hit.occurred_at ? new Date(hit.occurred_at).toLocaleString() : "";
+    const actor = hit.actor_display_name || hit.actor_email || lg.unknownActor;
+    const lot = hit.lot_code ? ` · ${lg.lotPrefix} ${hit.lot_code}` : "";
+    return `${hit.movement_type} · ${hit.item_code} ${hit.item_name} · ${hit.quantity} ${hit.quantity_uom} · ${hit.bin_code}${lot} · ${actor} · ${when}`;
+  }
+
+  const canSubmit =
+    Boolean(selected && !selected.already_corrected) ||
+    Boolean(manualTxnId.trim()) ||
+    (showAdvanced && Boolean(query.trim()));
 
   return (
     <div className="space-y-6 w-full min-w-0">
@@ -76,17 +188,114 @@ export default function LedgerCorrectionsPage() {
       ) : null}
 
       <form onSubmit={submit} className="grid gap-4 vp-panel">
-        <p className="font-medium">{lg.formTitle}</p>
-        <p className="text-sm text-ink-muted">{lg.formHint}</p>
-        <FormField label={lg.originalTxPlaceholder} description={lg.originalTxHelp}>
-          <input
-            name="original_transaction_id"
-            required
-            placeholder={lg.originalTxPlaceholder}
-            className="w-full border border-line px-2.5 py-2 code text-xs"
-          />
+        <div>
+          <p className="font-medium">{lg.formTitle}</p>
+          <p className="text-sm text-ink-muted mt-1">{lg.formHint}</p>
+        </div>
+
+        <FormField label={lg.searchLabel} description={lg.searchHelp}>
+          <div className="relative">
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSelected(null);
+              }}
+              placeholder={lg.searchPlaceholder}
+              autoComplete="off"
+              role="combobox"
+              aria-expanded={hits.length > 0}
+              aria-controls={listboxId}
+              aria-autocomplete="list"
+              className="w-full border border-line px-2.5 py-2"
+            />
+            {searching ? (
+              <p className="text-xs text-ink-muted mt-1.5">{lg.searching}</p>
+            ) : null}
+            {hits.length > 0 ? (
+              <ul
+                id={listboxId}
+                role="listbox"
+                className="absolute z-20 mt-1 max-h-72 w-full overflow-auto border border-line bg-surface-raised shadow-[var(--shadow-soft)]"
+              >
+                {hits.map((hit) => (
+                  <li key={hit.transaction_id} role="option" aria-selected={selected?.transaction_id === hit.transaction_id}>
+                    <button
+                      type="button"
+                      disabled={hit.already_corrected}
+                      onClick={() => pickHit(hit)}
+                      className={`w-full text-left px-3 py-2.5 text-sm border-b border-line/70 last:border-0 ${
+                        hit.already_corrected
+                          ? "opacity-50 cursor-not-allowed"
+                          : "hover:bg-teal-soft/60"
+                      }`}
+                    >
+                      <span className="font-medium block">
+                        {hit.movement_type} · {hit.item_code} — {hit.item_name}
+                      </span>
+                      <span className="text-xs text-ink-muted block mt-0.5">
+                        {formatHit(hit)}
+                      </span>
+                      {hit.already_corrected ? (
+                        <span className="text-xs text-block block mt-1">
+                          {lg.alreadyCorrectedBadge}
+                        </span>
+                      ) : null}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2 justify-self-start">
+
+        {selected ? (
+          <div className="rounded border border-teal/30 bg-teal-soft/30 px-3 py-2.5 text-sm space-y-1">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="font-medium">{lg.selectedTitle}</p>
+              <button
+                type="button"
+                className="text-xs underline text-ink-muted hover:text-ink"
+                onClick={clearSelection}
+              >
+                {lg.clearSelection}
+              </button>
+            </div>
+            <p>{formatHit(selected)}</p>
+            <p className="code text-xs text-ink-muted">{selected.transaction_id}</p>
+          </div>
+        ) : null}
+
+        <div className="space-y-2">
+          <button
+            type="button"
+            className="text-sm underline text-ink-muted hover:text-ink"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+          >
+            {showAdvanced ? lg.hidePasteUuid : lg.showPasteUuid}
+          </button>
+          {showAdvanced ? (
+            <FormField label={lg.originalTxPlaceholder} description={lg.originalTxHelp}>
+              <input
+                value={manualTxnId}
+                onChange={(event) => {
+                  setManualTxnId(event.target.value);
+                  setSelected(null);
+                }}
+                placeholder={lg.originalTxPlaceholder}
+                className="w-full border border-line px-2.5 py-2 code text-xs"
+              />
+            </FormField>
+          ) : null}
+        </div>
+
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="bg-teal text-surface-raised px-4 py-2 justify-self-start disabled:opacity-40"
+        >
           {lg.postCorrection}
         </button>
       </form>

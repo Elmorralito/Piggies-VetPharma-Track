@@ -1,23 +1,55 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useId, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { EyeIcon } from "@/components/icons/NavIcons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { formatApiError } from "@/lib/api";
+import { safePostLoginPath } from "@/lib/safe-path";
 
 export default function LoginClient() {
   const router = useRouter();
   const search = useSearchParams();
   const t = useMessages();
+  const passwordId = useId();
   const [busy, setBusy] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
+
+  function showPassword() {
+    setPasswordVisible(true);
+  }
+
+  function hidePassword() {
+    setPasswordVisible(false);
+  }
+
+  function onRevealPointerDown(event: PointerEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    showPassword();
+  }
+
+  function onRevealKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      showPassword();
+    }
+  }
+
+  function onRevealKeyUp(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      hidePassword();
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +79,7 @@ export default function LoginClient() {
           },
         });
       }
-      router.replace(search.get("next") || "/");
+      router.replace(safePostLoginPath(search.get("next")));
       router.refresh();
     } catch (err) {
       setError(formatApiError(err));
@@ -113,14 +145,37 @@ export default function LoginClient() {
               className="w-full border border-line bg-surface px-3 py-2.5"
             />
           </FormField>
-          <FormField label={t.login.password} description={t.login.passwordHelp}>
-            <input
-              name="password"
-              type="password"
-              required
-              autoComplete="current-password"
-              className="w-full border border-line bg-surface px-3 py-2.5"
-            />
+          <FormField
+            label={t.login.password}
+            description={t.login.passwordHelp}
+            controlId={passwordId}
+          >
+            <div className="relative">
+              <input
+                id={passwordId}
+                name="password"
+                type={passwordVisible ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                className="w-full border border-line bg-surface px-3 py-2.5 pr-11"
+              />
+              <button
+                type="button"
+                tabIndex={0}
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-muted transition-colors hover:text-teal-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
+                aria-label={t.login.showPasswordHold}
+                aria-pressed={passwordVisible}
+                onPointerDown={onRevealPointerDown}
+                onPointerUp={hidePassword}
+                onPointerCancel={hidePassword}
+                onLostPointerCapture={hidePassword}
+                onKeyDown={onRevealKeyDown}
+                onKeyUp={onRevealKeyUp}
+                onBlur={hidePassword}
+              >
+                <EyeIcon className="h-5 w-5" />
+              </button>
+            </div>
           </FormField>
 
           <button

@@ -3,39 +3,62 @@ import { NextResponse } from "next/server";
 import { backendFetch } from "@/lib/backend";
 import { ApiClientError } from "@/lib/errors";
 import {
-  SESSION_COOKIE,
-  sessionCookieSecure,
-} from "@/lib/session";
+  LOGIN_FIELD_LIMITS,
+  applyAuthResponseHeaders,
+  isTrustedSameOriginRequest,
+  jsonAuthError,
+  setSessionCookie,
+} from "@/lib/auth-http";
+
+type LoginBody = {
+  tenant_slug?: unknown;
+  email?: unknown;
+  password?: unknown;
+};
+
+function asBoundedString(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  if (value.length > max) return null;
+  return value;
+}
 
 export async function POST(request: Request) {
-  let body: { tenant_slug?: string; email?: string; password?: string };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return NextResponse.json(
-      {
-        error: {
-          error_code: "VALIDATION_ERROR",
-          message: "Invalid JSON body",
-        },
-      },
-      { status: 422 },
-    );
+  if (!isTrustedSameOriginRequest(request)) {
+    return jsonAuthError(403, "FORBIDDEN_ORIGIN", "Same-origin request required");
   }
 
-  const tenant_slug = body.tenant_slug?.trim() ?? "";
-  const email = body.email?.trim() ?? "";
-  const password = body.password ?? "";
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return jsonAuthError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json");
+  }
 
+  const raw = await request.text();
+  if (raw.length > LOGIN_FIELD_LIMITS.bodyBytes) {
+    return jsonAuthError(413, "PAYLOAD_TOO_LARGE", "Request body too large");
+  }
+
+  let body: LoginBody;
+  try {
+    body = JSON.parse(raw) as LoginBody;
+  } catch {
+    return jsonAuthError(422, "VALIDATION_ERROR", "Invalid JSON body");
+  }
+
+  const tenantRaw = asBoundedString(body.tenant_slug, LOGIN_FIELD_LIMITS.tenant_slug);
+  const emailRaw = asBoundedString(body.email, LOGIN_FIELD_LIMITS.email);
+  const password = asBoundedString(body.password, LOGIN_FIELD_LIMITS.password);
+
+  if (tenantRaw == null || emailRaw == null || password == null) {
+    return jsonAuthError(422, "VALIDATION_ERROR", "Invalid login fields");
+  }
+
+  const tenant_slug = tenantRaw.trim();
+  const email = emailRaw.trim();
   if (!tenant_slug || !email || !password) {
-    return NextResponse.json(
-      {
-        error: {
-          error_code: "VALIDATION_ERROR",
-          message: "tenant_slug, email, and password are required",
-        },
-      },
-      { status: 422 },
+    return jsonAuthError(
+      422,
+      "VALIDATION_ERROR",
+      "tenant_slug, email, and password are required",
     );
   }
 
@@ -50,41 +73,30 @@ export async function POST(request: Request) {
       token: null,
     });
 
-    const response = NextResponse.json({
-      ok: true,
-      expires_in: token.expires_in,
-    });
-    response.cookies.set({
-      name: SESSION_COOKIE,
-      value: token.access_token,
-      httpOnly: true,
-      secure: sessionCookieSecure(),
-      sameSite: "strict",
-      path: "/",
-      maxAge: token.expires_in,
-    });
+    if (!token.access_token || typeof token.access_token !== "string") {
+      return jsonAuthError(502, "LOGIN_FAILED", "Unable to sign in");
+    }
+
+    const response = applyAuthResponseHeaders(
+      NextResponse.json({
+        ok: true,
+        expires_in: token.expires_in,
+      }),
+    );
+    setSessionCookie(response, token.access_token, token.expires_in);
     return response;
   } catch (err) {
     if (err instanceof ApiClientError) {
-      return NextResponse.json(
-        {
-          error: {
-            error_code: err.errorCode,
-            message: err.message,
-            details: err.details,
-          },
-        },
-        { status: err.status },
+      // Uniform client message for auth failures — avoid account enumeration / detail leak.
+      if (err.status === 401 || err.status === 403) {
+        return jsonAuthError(401, "INVALID_CREDENTIALS", "Invalid credentials");
+      }
+      return jsonAuthError(
+        err.status >= 400 && err.status < 600 ? err.status : 502,
+        err.errorCode || "LOGIN_FAILED",
+        err.message || "Unable to sign in",
       );
     }
-    return NextResponse.json(
-      {
-        error: {
-          error_code: "LOGIN_FAILED",
-          message: "Unable to sign in",
-        },
-      },
-      { status: 502 },
-    );
+    return jsonAuthError(502, "LOGIN_FAILED", "Unable to sign in");
   }
 }

@@ -1,4 +1,4 @@
-"""Consume inventory from a bin using deterministic FEFO (FR-4.2 / FR-8.x / NFR-4.3)."""
+"""Consume inventory from a bin (FEFO or explicit purchased lot)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from piggies_vetpharma_track.application.ports.inventory_consumer import (
     InventoryConsumer,
 )
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
@@ -22,11 +23,12 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.lots import ExplicitLotNotAllowedError, ExplicitLotRequiredError
 
 
 @dataclass(frozen=True, slots=True)
 class ConsumeInventoryCommand:  # pylint: disable=too-many-instance-attributes
-    """Application command: FEFO-consume quantity of an item from a bin."""
+    """Application command: consume quantity of an item from a bin."""
 
     item_id: UUID
     bin_id: UUID
@@ -35,25 +37,27 @@ class ConsumeInventoryCommand:  # pylint: disable=too-many-instance-attributes
     occurred_at: datetime
     actor_user_id: UUID | None = None
     vfd_id: UUID | None = None
+    lot_id: UUID | None = None
     correlation_id: UUID | None = None
     dose_warning_threshold_ratio: Decimal = Decimal("0.8")
 
 
 @dataclass(frozen=True, slots=True)
 class BulkConsumeInventoryLineCommand:
-    """One product line inside a bulk FEFO consume."""
+    """One product line inside a bulk consume."""
 
     item_id: UUID
     quantity: Decimal
     quantity_uom: str
     vfd_id: UUID | None = None
+    lot_id: UUID | None = None
     correlation_id: UUID | None = None
     dose_warning_threshold_ratio: Decimal = Decimal("0.8")
 
 
 @dataclass(frozen=True, slots=True)
 class BulkConsumeInventoryCommand:
-    """Application command: FEFO-consume multiple items from one bin (all-or-nothing)."""
+    """Application command: consume multiple items from one bin (all-or-nothing)."""
 
     bin_id: UUID
     occurred_at: datetime
@@ -63,7 +67,7 @@ class BulkConsumeInventoryCommand:
 
 @dataclass(frozen=True, slots=True)
 class BulkConsumeLineResult:
-    """Per-line FEFO consume outcome."""
+    """Per-line consume outcome."""
 
     item_id: UUID
     legs: tuple[ConsumeInventoryLeg, ...]
@@ -92,11 +96,13 @@ class ConsumeInventoryHandler:
         consumer: InventoryConsumer,
         authorizer: AuthorizeSiteScopedActionHandler,
         uom: UomCompatibilityService,
+        settings: TenantSettingsRepository,
         uow: UnitOfWork,
     ) -> None:
         self._consumer = consumer
         self._authorizer = authorizer
         self._uom = uom
+        self._settings = settings
         self._uow = uow
 
     def handle(
@@ -118,6 +124,7 @@ class ConsumeInventoryHandler:
                         quantity=command.quantity,
                         quantity_uom=command.quantity_uom,
                         vfd_id=command.vfd_id,
+                        lot_id=command.lot_id,
                         correlation_id=command.correlation_id,
                         dose_warning_threshold_ratio=command.dose_warning_threshold_ratio,
                     ),
@@ -145,6 +152,7 @@ class ConsumeInventoryHandler:
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
         )
+        fefo_enabled = self._settings.get(tenant_id=context.tenant_id).fefo_consume_enabled
 
         try:
             line_results: list[BulkConsumeLineResult] = []
@@ -154,6 +162,14 @@ class ConsumeInventoryHandler:
                 uom = line.quantity_uom.strip()
                 if not uom:
                     raise ValueError("quantity_uom must be non-empty")
+                if fefo_enabled and line.lot_id is not None:
+                    raise ExplicitLotNotAllowedError(
+                        details={"item_id": str(line.item_id)},
+                    )
+                if not fefo_enabled and line.lot_id is None:
+                    raise ExplicitLotRequiredError(
+                        details={"item_id": str(line.item_id)},
+                    )
 
                 self._uom.assert_quantity_matches_item(
                     tenant_id=context.tenant_id,
@@ -171,6 +187,7 @@ class ConsumeInventoryHandler:
                         occurred_at=command.occurred_at,
                         actor_user_id=command.actor_user_id,
                         vfd_id=line.vfd_id,
+                        lot_id=line.lot_id,
                         correlation_id=line.correlation_id,
                         dose_warning_threshold_ratio=line.dose_warning_threshold_ratio,
                     ),

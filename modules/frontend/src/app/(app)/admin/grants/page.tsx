@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -62,6 +63,27 @@ export default function GrantsPage() {
     }
   }
 
+  function roleLabel(code: string): string {
+    switch (code) {
+      case "tenant_admin":
+        return t.admin.roleTenantAdmin;
+      case "inventory_manager":
+        return t.admin.roleInventoryManager;
+      case "approver":
+        return t.admin.roleApprover;
+      case "veterinarian":
+        return t.admin.roleVeterinarian;
+      default:
+        return code;
+    }
+  }
+
+  function siteLabel(siteId: string): string {
+    const site = sites.find((row) => row.id === siteId);
+    if (!site) return siteId.slice(0, 8);
+    return site.name || site.code;
+  }
+
   if (!canManage) {
     return (
       <div className="max-w-xl">
@@ -75,23 +97,52 @@ export default function GrantsPage() {
 
   return (
     <div className="space-y-6 w-full min-w-0">
-      <header>
+      <header className="space-y-2">
+        <p className="text-sm">
+          <Link href="/admin" className="underline text-ink-muted hover:text-ink">
+            {t.admin.backToConsole}
+          </Link>
+        </p>
         <h2 className="text-3xl font-bold tracking-tight">{t.admin.grantsTitle}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.grantsSubtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <div className="vp-panel text-sm">
-        <p className="font-medium mb-2">{t.admin.yourGrants}</p>
-        <ul className="space-y-1">
-          {auth.site_role_grants.map((g) => (
-            <li key={`${g.site_id}-${g.role_code}`} className="code text-xs">
-              {g.role_code} @ {g.site_id}
-            </li>
-          ))}
-        </ul>
-      </div>
+      <aside className="vp-panel text-sm space-y-1 max-w-3xl">
+        <p className="font-medium">{t.admin.aclTitle}</p>
+        <p className="text-ink-muted">{t.admin.aclBody}</p>
+      </aside>
+
+      <section className="vp-panel text-sm space-y-3">
+        <div>
+          <p className="font-medium">{t.admin.yourGrants}</p>
+          <p className="text-xs text-ink-muted mt-1">{t.admin.yourGrantsHelp}</p>
+        </div>
+        {auth.site_role_grants.length === 0 ? (
+          <p className="text-ink-muted text-xs">{t.admin.yourGrantsEmpty}</p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {auth.site_role_grants.map((grant) => {
+              const role = roleLabel(grant.role_code);
+              const label =
+                grant.role_code === "tenant_admin"
+                  ? t.admin.roleTenantWide.replace("{role}", role)
+                  : t.admin.roleAtSite
+                      .replace("{role}", role)
+                      .replace("{site}", siteLabel(grant.site_id));
+              return (
+                <li
+                  key={`${grant.site_id}-${grant.role_code}`}
+                  className="inline-flex items-center border border-line bg-surface-raised px-2.5 py-1 text-xs"
+                >
+                  {label}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <form onSubmit={assign} className="space-y-4 vp-panel">
         <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>

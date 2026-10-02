@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -61,8 +61,40 @@ class ConsumptionResponse(BaseModel):
     p95_ms: float | None = None
 
 
+class InventoryItemSearchHitResponse(BaseModel):
+    """One catalog row candidate for working-stock / item typeahead."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    base_uom: str
+    supplier_sku: str | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    product_code: str | None = None
+    product_name: str | None = None
+    active_ingredient: str | None = None
+    quantity_on_hand: Decimal | None = None
+    quantity_uom: str | None = None
+    matched_lot_code: str | None = None
+
+
+class InventoryItemSearchResponse(BaseModel):
+    """Bounded search results for holistic item typeahead."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: str
+    bin_id: UUID | None = None
+    items: list[InventoryItemSearchHitResponse] = Field(default_factory=list)
+    limit: int
+
+
 class ConsumeInventoryLineBody(BaseModel):
-    """One product line in a bulk FEFO consume."""
+    """One product line in a bulk consume."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -70,14 +102,16 @@ class ConsumeInventoryLineBody(BaseModel):
     quantity: Decimal = Field(gt=0)
     quantity_uom: str = Field(min_length=1)
     vfd_id: UUID | None = None
+    lot_id: UUID | None = None
     correlation_id: UUID | None = None
 
 
 class ConsumeInventoryRequestBody(BaseModel):
-    """FEFO consume request.
+    """Consume request (FEFO or explicit purchased lot per tenant setting).
 
     Accepts either a legacy single-item body or ``lines`` for bulk (all-or-nothing).
     ``vfd_id`` is required per VFD-controlled item (enforced in domain).
+    ``lot_id`` is required when the tenant has FEFO consume disabled.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -90,6 +124,7 @@ class ConsumeInventoryRequestBody(BaseModel):
     quantity: Decimal | None = Field(default=None, gt=0)
     quantity_uom: str | None = Field(default=None, min_length=1)
     vfd_id: UUID | None = None
+    lot_id: UUID | None = None
     correlation_id: UUID | None = None
 
     @model_validator(mode="after")
@@ -106,6 +141,7 @@ class ConsumeInventoryRequestBody(BaseModel):
                 quantity=self.quantity,
                 quantity_uom=self.quantity_uom,
                 vfd_id=self.vfd_id,
+                lot_id=self.lot_id,
                 correlation_id=self.correlation_id,
             ),
         ]
@@ -139,7 +175,7 @@ class DoseLimitApproachingResponse(BaseModel):
 
 
 class ConsumeInventoryLineResultResponse(BaseModel):
-    """Per-line outcome for bulk FEFO consume."""
+    """Per-line outcome for bulk consume."""
 
     item_id: UUID
     legs: list[ConsumeInventoryLegResponse]
@@ -154,3 +190,26 @@ class ConsumeInventoryResponse(BaseModel):
     line_results: list[ConsumeInventoryLineResultResponse] = Field(default_factory=list)
     vfd_id: UUID | None = None
     dose_warning: DoseLimitApproachingResponse | None = None
+
+
+class BinLotOnHandResponse(BaseModel):
+    """One purchased lot with positive on-hand quantity in a bin."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: UUID
+    item_id: UUID
+    lot_code: str
+    quantity_on_hand: Decimal
+    expiry_date: date | None = None
+    received_at: datetime
+
+
+class BinLotsResponse(BaseModel):
+    """Purchased lots on hand for an item in a bin (for explicit-lot consume)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bin_id: UUID
+    item_id: UUID
+    lots: list[BinLotOnHandResponse]

@@ -1,13 +1,16 @@
-"""Derived stock, bin-content, and FEFO consume HTTP routes (FR-4.4 / FR-8.x)."""
+"""Derived stock, bin-content, and consume HTTP routes (FR-4.4 / FR-8.x)."""
 
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.inventory_consumer import DoseLimitApproachingEvent
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
@@ -21,28 +24,83 @@ from piggies_vetpharma_track.application.use_cases.query_stock import (
     QueryStockHandler,
     QueryStockOnHandCommand,
 )
+from piggies_vetpharma_track.application.use_cases.search_inventory_items import (
+    SearchInventoryItemsCommand,
+    SearchInventoryItemsHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.infrastructure.persistence.lot_locks import lot_ledger_balances
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_consume_inventory_handler,
     get_idempotency_gate,
     get_query_stock_handler,
+    get_search_inventory_items_handler,
+    get_tenant_db_session,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
 from piggies_vetpharma_track.presentation.api.schemas.stock import (
     BinContentLineResponse,
     BinContentsResponse,
+    BinLotOnHandResponse,
+    BinLotsResponse,
     ConsumeInventoryLegResponse,
     ConsumeInventoryLineResultResponse,
     ConsumeInventoryRequestBody,
     ConsumeInventoryResponse,
     ConsumptionResponse,
     DoseLimitApproachingResponse,
+    InventoryItemSearchHitResponse,
+    InventoryItemSearchResponse,
     StockOnHandResponse,
 )
 
 router = APIRouter(prefix="/v1/stock", tags=["stock"])
+
+
+@router.get("/search", response_model=InventoryItemSearchResponse)
+def search_inventory_items(
+    *,
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        SearchInventoryItemsHandler,
+        Depends(get_search_inventory_items_handler),
+    ],
+    bin_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> InventoryItemSearchResponse:
+    """Search catalog rows by code, name, class, supplier, product, ingredient, or lot."""
+    hits = handler.handle(
+        context,
+        SearchInventoryItemsCommand(q=q, bin_id=bin_id, limit=limit),
+    )
+    return InventoryItemSearchResponse(
+        q=q.strip(),
+        bin_id=bin_id,
+        limit=limit,
+        items=[
+            InventoryItemSearchHitResponse(
+                item_id=hit.item_id,
+                item_code=hit.item_code,
+                item_name=hit.item_name,
+                item_class=hit.item_class,
+                base_uom=hit.base_uom,
+                supplier_sku=hit.supplier_sku,
+                supplier_code=hit.supplier_code,
+                supplier_name=hit.supplier_name,
+                product_code=hit.product_code,
+                product_name=hit.product_name,
+                active_ingredient=hit.active_ingredient,
+                quantity_on_hand=hit.quantity_on_hand,
+                quantity_uom=hit.quantity_uom,
+                matched_lot_code=hit.matched_lot_code,
+            )
+            for hit in hits
+        ],
+    )
 
 
 @router.get("/on-hand", response_model=StockOnHandResponse)
@@ -132,6 +190,57 @@ def get_consumption(
     )
 
 
+@router.get("/bins/{bin_id}/lots", response_model=BinLotsResponse)
+def get_bin_lots(
+    bin_id: UUID,
+    item_id: Annotated[UUID, Query()],
+    *,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> BinLotsResponse:
+    """List purchased lots with positive on-hand for an item in a bin."""
+    lots = list(
+        session.execute(
+            select(InventoryLot)
+            .where(
+                InventoryLot.tenant_id == context.tenant_id,
+                InventoryLot.bin_id == bin_id,
+                InventoryLot.item_id == item_id,
+            )
+            .order_by(
+                InventoryLot.expiry_date.asc().nulls_last(),
+                InventoryLot.received_at.asc(),
+                InventoryLot.id.asc(),
+            )
+        )
+        .scalars()
+        .all()
+    )
+    balances = lot_ledger_balances(
+        session,
+        tenant_id=context.tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        lot_ids=[lot.id for lot in lots],
+    )
+    return BinLotsResponse(
+        bin_id=bin_id,
+        item_id=item_id,
+        lots=[
+            BinLotOnHandResponse(
+                lot_id=lot.id,
+                item_id=lot.item_id,
+                lot_code=lot.lot_code,
+                quantity_on_hand=balances.get(lot.id, Decimal("0")),
+                expiry_date=lot.expiry_date,
+                received_at=lot.received_at,
+            )
+            for lot in lots
+            if balances.get(lot.id, Decimal("0")) > 0
+        ],
+    )
+
+
 @router.post("/consume", response_model=ConsumeInventoryResponse)
 def consume_inventory(
     body: ConsumeInventoryRequestBody,
@@ -139,7 +248,7 @@ def consume_inventory(
     handler: Annotated[ConsumeInventoryHandler, Depends(get_consume_inventory_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ConsumeInventoryResponse | JSONResponse:
-    """FEFO-consume one or more items from a bin (all-or-nothing bulk)."""
+    """Consume one or more items from a bin (all-or-nothing bulk)."""
 
     def _dose_warning(
         event: DoseLimitApproachingEvent | None,
@@ -169,6 +278,7 @@ def consume_inventory(
                         quantity=line.quantity,
                         quantity_uom=line.quantity_uom,
                         vfd_id=line.vfd_id,
+                        lot_id=line.lot_id,
                         correlation_id=line.correlation_id,
                     )
                     for line in lines

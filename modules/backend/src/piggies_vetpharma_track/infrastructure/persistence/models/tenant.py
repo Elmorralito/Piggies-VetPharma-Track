@@ -102,6 +102,12 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("true"),
     )
+    # When true, consume allocates by FEFO; when false, each line must name a lot.
+    fefo_consume_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
     # Soft-drift band: |variance| <= tolerance skips ledger adjustment.
     count_variance_tolerance: Mapped[Decimal] = mapped_column(
         Numeric(18, 6),

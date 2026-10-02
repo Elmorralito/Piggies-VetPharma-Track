@@ -33,6 +33,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_si
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
+    SqlAlchemyTenantSettingsRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -152,6 +155,7 @@ def test_outbox_written_in_same_transaction_as_consume(db_engine: Engine) -> Non
             uom=UomCompatibilityService(
                 catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(
@@ -311,6 +315,7 @@ def test_ledger_write_survives_broker_outage(db_engine: Engine) -> None:
             uom=UomCompatibilityService(
                 catalog=SqlAlchemyUomCatalogRepository(session), items=SqlAlchemyCatalogQuery(session)
             ),
+            settings=SqlAlchemyTenantSettingsRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
         )
         handler.handle(

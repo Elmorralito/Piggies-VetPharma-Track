@@ -12,6 +12,10 @@ from piggies_vetpharma_track.domain.catalog.medical_attributes import (
     STORAGE_CONDITION_REFRIGERATED,
     STORAGE_CONDITIONS,
 )
+from piggies_vetpharma_track.domain.catalog.search import (
+    item_classes_for_token,
+    parse_catalog_search_query,
+)
 from piggies_vetpharma_track.domain.catalog.stage_applicability import (
     STAGE_APPLICABILITIES,
     STAGE_APPLICABILITY_AMBOS,
@@ -32,4 +36,6 @@ __all__ = [
     "STORAGE_CONDITION_AMBIENT",
     "STORAGE_CONDITION_FROZEN",
     "STORAGE_CONDITION_REFRIGERATED",
+    "item_classes_for_token",
+    "parse_catalog_search_query",
 ]
