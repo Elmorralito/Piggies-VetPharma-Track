@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Protocol
+from uuid import UUID
 
 
 class UnitOfWork(Protocol):
@@ -21,3 +22,6 @@ class UnitOfWork(Protocol):
 
     def rollback(self) -> None:
         """Discard uncommitted changes."""
+
+    def rebind_tenant_rls(self, tenant_id: UUID) -> None:
+        """Re-apply RLS after a durable commit (``SET LOCAL`` is transaction-scoped)."""

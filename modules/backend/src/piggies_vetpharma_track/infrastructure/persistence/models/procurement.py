@@ -27,13 +27,14 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     UniqueConstraint,
     Uuid,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
@@ -273,3 +274,47 @@ class PurchaseOrderLineReceipt(TimestampMixin, Base):
         back_populates="purchase_order_line_receipt",
         uselist=False,
     )
+
+
+class PurchaseOrderAttachment(TimestampMixin, Base):
+    """Supplier receipt / invoice file (PDF or image) attached to a purchase order."""
+
+    __tablename__ = "purchase_order_attachment"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_order_id"],
+            ["purchase_order.tenant_id", "purchase_order.id"],
+            name="fk_po_attachment_purchase_order",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "uploaded_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_po_attachment_uploaded_by",
+        ),
+        CheckConstraint("char_length(trim(filename)) > 0", name="po_attachment_filename_nonempty"),
+        CheckConstraint(
+            "content_type IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')",
+            name="po_attachment_content_type_known",
+        ),
+        CheckConstraint(
+            "size_bytes > 0 AND size_bytes <= 10485760",
+            name="po_attachment_size_range",
+        ),
+        Index("ix_po_attachment_tenant_id_purchase_order_id", "tenant_id", "purchase_order_id"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    purchase_order_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

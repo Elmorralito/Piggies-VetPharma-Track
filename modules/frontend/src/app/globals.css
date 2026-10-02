@@ -10,6 +10,9 @@
   --ground-deep: #b7c4b4;
   --ink: #121c18;
   --ink-muted: #3a4a43;
+  /* Circular controls (back, etc.): lifted charcoal on ink, readable on surface. */
+  --control: #2f3a35;
+  --control-fg: #f4f7f3;
   --surface: #e8eee7;
   --surface-raised: #f4f7f3;
   --surface-sunken: #dfe6dd;
@@ -38,6 +41,8 @@
   --color-ground-deep: var(--ground-deep);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
+  --color-control: var(--control);
+  --color-control-fg: var(--control-fg);
   --color-surface: var(--surface);
   --color-surface-raised: var(--surface-raised);
   --color-surface-sunken: var(--surface-sunken);
@@ -107,6 +112,8 @@ a {
 /* —— Shared workbench primitives (behavior-safe class upgrades) —— */
 
 .vp-page {
+  width: 100%;
+  min-width: 0;
   animation: vp-fade-in 280ms ease-out;
 }
 

@@ -68,6 +68,7 @@ from piggies_vetpharma_track.domain.platform import (
     TenantModuleDisabledError,
 )
 from piggies_vetpharma_track.domain.procurement.errors import (
+    AttachmentNotFoundError,
     DuplicatePoNumberError,
     DuplicateSupplierCodeError,
     ProcurementDomainError,
@@ -659,6 +660,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_purchase_order_not_found(
         _request: Request,
         exc: PurchaseOrderNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(AttachmentNotFoundError)
+    async def handle_attachment_not_found(
+        _request: Request,
+        exc: AttachmentNotFoundError,
     ) -> JSONResponse:
         _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
         return _error_response(

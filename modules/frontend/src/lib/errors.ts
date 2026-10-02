@@ -80,6 +80,10 @@ function mappedGuidance(errorCode: string): string | null {
       return e.invalidCredentials;
     case "DUPLICATE_INVENTORY_ITEM_CODE":
       return e.duplicateInventoryItemCode;
+    case "ATTACHMENT_INVALID":
+      return e.attachmentInvalid;
+    case "ATTACHMENT_NOT_FOUND":
+      return e.attachmentNotFound;
     default:
       return null;
   }

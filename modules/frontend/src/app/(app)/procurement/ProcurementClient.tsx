@@ -16,6 +16,12 @@ import { itemOptionLabel } from "@/lib/itemLabel";
 import { locationLabel } from "@/lib/locationLabel";
 import type { InventoryItem, SiteNode } from "@/lib/types";
 
+import { PoReceipts } from "./PoReceipts";
+import { oversizedReceipt, RECEIPT_ACCEPT, uploadReceipts } from "./receipts";
+
+const RECEIPT_INPUT_CLASS =
+  "w-full border border-line px-2.5 py-1.5 text-sm file:mr-3 file:border-0 file:bg-teal-soft file:px-2.5 file:py-1 file:text-teal-deep";
+
 function siteForBin(sites: SiteNode[], binId: string | null): SiteNode | null {
   if (!binId) return null;
   for (const site of sites) {
@@ -224,6 +230,27 @@ export default function ProcurementClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filter-driven reload
   }, [requestFilter, tab]);
 
+  function selectedReceipts(form: FormData): File[] {
+    return form.getAll("receipts").filter((entry): entry is File => entry instanceof File && entry.size > 0);
+  }
+
+  function receiptsWithinLimit(files: File[]): boolean {
+    const tooLarge = oversizedReceipt(files);
+    if (!tooLarge) return true;
+    setError({ title: p.receipts, guidance: p.receiptTooLarge.replace("{name}", tooLarge.name) });
+    return false;
+  }
+
+  async function attachAfterSave(purchaseOrderId: string, files: File[]) {
+    if (files.length === 0) return;
+    try {
+      await uploadReceipts(purchaseOrderId, files);
+      setMessage(p.receiptsUploaded.replace("{count}", String(files.length)));
+    } catch (err) {
+      setError({ title: formatApiError(err).title, guidance: p.receiptUploadFailedAfterCreate });
+    }
+  }
+
   async function createPo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -236,8 +263,10 @@ export default function ProcurementClient() {
     }
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
+    const receiptFiles = selectedReceipts(form);
+    if (!receiptsWithinLimit(receiptFiles)) return;
     try {
-      await apiFetch("procurement/purchase-orders", {
+      const created = await apiFetch<{ id: string }>("procurement/purchase-orders", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
@@ -259,6 +288,7 @@ export default function ProcurementClient() {
       });
       formEl.reset();
       setMessage(p.poCreated);
+      await attachAfterSave(created.id, receiptFiles);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -363,15 +393,17 @@ export default function ProcurementClient() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const currency = String(form.get("currency") || "USD");
+    const receiptFiles = selectedReceipts(form);
+    if (!receiptsWithinLimit(receiptFiles)) return;
     try {
-      await apiFetch(`purchase-requests/${req.id}/convert`, {
+      const converted = await apiFetch<{ purchase_order_id: string | null }>(`purchase-requests/${req.id}/convert`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: req.version,
           supplier_id: String(form.get("supplier_id")),
           po_number: String(form.get("po_number")),
-                    supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
+          supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
           line_pricing: req.lines.map((line) => ({
             item_id: line.item_id,
             line_number: line.line_number,
@@ -383,6 +415,7 @@ export default function ProcurementClient() {
       formEl.reset();
       setConvertingId(null);
       setMessage(p.requestConverted);
+      if (converted.purchase_order_id) await attachAfterSave(converted.purchase_order_id, receiptFiles);
       await Promise.all([reloadRequests(), reloadOrdersAndCatalog()]);
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "STALE_VERSION") {
@@ -455,7 +488,7 @@ export default function ProcurementClient() {
     const selected = receivableLines.find((entry) => entry.line.line_id === lineId);
     const item = selected ? itemById[selected.line.item_id] : undefined;
     try {
-      await apiFetch("procurement/receive-line", {
+      const received = await apiFetch<{ input_transaction_id: string }>("procurement/receive-line", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
@@ -469,10 +502,11 @@ export default function ProcurementClient() {
                     expiry_date: String(form.get("expiry_date") || "") || null,
         },
       });
+      const txnMsg = p.lineReceivedTxn.replace("{txnId}", received.input_transaction_id);
       if (item?.item_class === "medical_product" && !form.get("expiry_date")) {
-        setMessage(p.receivedMedicalExpiry);
+        setMessage(`${p.receivedMedicalExpiry} ${txnMsg}`);
       } else {
-        setMessage(p.lineReceived);
+        setMessage(txnMsg);
       }
       formEl.reset();
       await reload();
@@ -489,7 +523,7 @@ export default function ProcurementClient() {
     }`;
 
   return (
-    <div className="space-y-8 max-w-4xl">
+    <div className="space-y-8 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{p.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{p.subtitle}</p>
@@ -702,6 +736,15 @@ export default function ProcurementClient() {
                           className="w-full border border-line px-2.5 py-2"
                         />
                       </FormField>
+                      <FormField label={p.receipts} description={p.receiptsHelp}>
+                        <input
+                          type="file"
+                          name="receipts"
+                          multiple
+                          accept={RECEIPT_ACCEPT}
+                          className={RECEIPT_INPUT_CLASS}
+                        />
+                      </FormField>
                       <FormField label={p.currency} description={c.currencyHelp}>
                         <CurrencySelect required />
                       </FormField>
@@ -777,6 +820,9 @@ export default function ProcurementClient() {
                 placeholder={p.supplierInvoiceRefPlaceholder}
                 className="w-full border border-line px-2.5 py-2"
               />
+            </FormField>
+            <FormField label={p.receipts} description={p.receiptsHelp}>
+              <input type="file" name="receipts" multiple accept={RECEIPT_ACCEPT} className={RECEIPT_INPUT_CLASS} />
             </FormField>
             <FormField label={c.item} description={c.itemHelp}>
               <select name="item_id" required className="w-full border border-line px-2.5 py-2">
@@ -885,6 +931,7 @@ export default function ProcurementClient() {
                       </li>
                     ))}
                   </ul>
+                  <PoReceipts purchaseOrderId={po.id} onError={setError} />
                 </li>
               ))}
             </ul>

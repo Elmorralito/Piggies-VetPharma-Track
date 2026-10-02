@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+  <!-- Dark charcoal disc + light rounded arrow (matches --control / --control-fg) -->
+  <circle cx="16" cy="16" r="16" fill="#2f3a35"/>
+  <path
+    d="M18.25 10.5 12 16l6.25 5.5M12 16h9"
+    stroke="#f4f7f3"
+    stroke-width="2.25"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

@@ -140,6 +140,15 @@ def test_module_flags_gate_compliance_and_replenishment(
     assert body["count_variance_tolerance"] == "0.000000"
     assert body["count_approver_threshold"] is None
     assert body["count_stale_days"] == 7
+    assert body["default_locale"] == "en_US"
+
+    locale = auth_client.patch(
+        "/api/v1/tenant/settings",
+        headers=bearer_headers(token, idempotency_key="set-locale-es"),
+        json={"default_locale": "es_LATAM"},
+    )
+    assert locale.status_code == 200
+    assert locale.json()["default_locale"] == "es_LATAM"
 
     disabled = auth_client.patch(
         "/api/v1/tenant/settings",

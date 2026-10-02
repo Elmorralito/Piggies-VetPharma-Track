@@ -160,7 +160,7 @@ export default function CompliancePage() {
   }
 
   return (
-    <div className="space-y-8 max-w-4xl">
+    <div className="space-y-8 w-full min-w-0">
       <header>
         <h2 className="text-3xl font-bold tracking-tight">{cp.title}</h2>
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{cp.subtitle}</p>
