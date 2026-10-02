@@ -27,6 +27,8 @@ export const en_US = {
   createSite: "Create a site",
   navExpand: "Expand navigation",
   navCollapse: "Collapse navigation",
+  navOpenMenu: "Open menu",
+  navCloseMenu: "Close menu",
 
   nav: {
     siteHome: "Dashboard",

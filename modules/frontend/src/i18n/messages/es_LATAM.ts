@@ -29,6 +29,8 @@ export const es_LATAM: MessageCatalog = {
   createSite: "Crear un sitio",
   navExpand: "Expandir navegación",
   navCollapse: "Contraer navegación",
+  navOpenMenu: "Abrir menú",
+  navCloseMenu: "Cerrar menú",
 
   nav: {
     siteHome: "Panel",

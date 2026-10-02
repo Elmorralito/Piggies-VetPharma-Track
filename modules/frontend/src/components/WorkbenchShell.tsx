@@ -185,6 +185,9 @@ export function WorkbenchShell({
   const advanced = settings.pen_bin_hierarchy_enabled;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  /** Icon rail only on desktop; mobile floating sheet always shows labels. */
+  const iconRail = navCollapsed;
 
   useEffect(() => {
     try {
@@ -193,6 +196,24 @@ export function WorkbenchShell({
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setMobileNavOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileNavOpen]);
 
   function toggleNavCollapsed() {
     setNavCollapsed((prev) => {
@@ -412,30 +433,74 @@ export function WorkbenchShell({
 
   return (
     <div
-      className="min-h-screen grid grid-cols-1 lg:grid-cols-[var(--nav-w)_1fr]"
+      className="min-h-screen lg:grid lg:grid-cols-[var(--nav-w)_1fr]"
       style={
         {
           "--nav-w": navCollapsed ? NAV_COLLAPSED_COLS : NAV_EXPANDED_COLS,
         } as CSSProperties
       }
     >
+      {/* Mobile: floating open control (desktop uses the in-rail hamburger). */}
+      {!mobileNavOpen ? (
+        <button
+          type="button"
+          className="lg:hidden fixed z-40 bottom-4 left-4 inline-flex h-11 w-11 items-center justify-center rounded-sm border border-line bg-surface-raised text-ink shadow-[var(--shadow-lift)]"
+          aria-expanded={false}
+          aria-controls="primary-nav"
+          aria-label={t.navOpenMenu}
+          onClick={() => setMobileNavOpen(true)}
+        >
+          <HamburgerIcon className="h-5 w-5" />
+        </button>
+      ) : null}
+
+      {mobileNavOpen ? (
+        <button
+          type="button"
+          className="lg:hidden fixed inset-0 z-40 bg-ink/45 backdrop-blur-[2px]"
+          aria-label={t.navCloseMenu}
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
+
       <aside
-        className={`relative z-20 border-r border-line/80 bg-surface-raised/75 backdrop-blur-md py-6 flex flex-col gap-7 lg:sticky lg:top-0 lg:h-screen transition-[width,padding] duration-200 ${
-          navCollapsed ? "px-2" : "px-4"
-        }`}
+        className={`z-50 border border-line/80 bg-surface-raised/95 backdrop-blur-md py-6 flex flex-col gap-7 transition-[width,padding,transform,opacity] duration-200
+          max-lg:fixed max-lg:inset-y-3 max-lg:left-3 max-lg:w-[min(18.5rem,calc(100vw-1.5rem))] max-lg:rounded-lg max-lg:shadow-[var(--shadow-lift)]
+          ${
+            mobileNavOpen
+              ? "max-lg:translate-x-0 max-lg:opacity-100"
+              : "max-lg:-translate-x-[115%] max-lg:opacity-0 max-lg:pointer-events-none"
+          }
+          lg:relative lg:z-20 lg:sticky lg:top-0 lg:h-screen lg:border-0 lg:border-r lg:rounded-none lg:shadow-none lg:bg-surface-raised/75
+          ${iconRail ? "lg:px-2" : "lg:px-4"}
+          px-4`}
       >
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70 rounded-[inherit]"
           style={{
             background:
               "radial-gradient(ellipse 80% 100% at 20% 0%, var(--teal-soft), transparent 70%)",
           }}
         />
-        <div className={`relative flex gap-2 ${navCollapsed ? "flex-col items-center" : "items-start"}`}>
+        <div
+          className={`relative flex gap-2 ${
+            iconRail ? "lg:flex-col lg:items-center" : "items-start"
+          }`}
+        >
           <button
             type="button"
-            className="shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+            className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+            aria-expanded={mobileNavOpen}
+            aria-controls="primary-nav"
+            aria-label={t.navCloseMenu}
+            onClick={() => setMobileNavOpen(false)}
+          >
+            <HamburgerIcon className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            className="hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
             aria-expanded={!navCollapsed}
             aria-controls="primary-nav"
             aria-label={navCollapsed ? t.navExpand : t.navCollapse}
@@ -444,29 +509,28 @@ export function WorkbenchShell({
           >
             <HamburgerIcon className="h-5 w-5" />
           </button>
-          {!navCollapsed ? (
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] tracking-[0.2em] text-teal-deep/80 font-medium">
-                {t.brand}
-              </p>
-              <h1 className="text-[1.65rem] font-bold text-ink mt-1.5 leading-[1.1] tracking-tight">
-                {t.workbenchTitle}
-              </h1>
-              <p className="text-sm text-ink-muted mt-2 code truncate" title={auth.email}>
-                {auth.email}
-              </p>
-            </div>
-          ) : (
-            <p className="sr-only">
+          <div className={`min-w-0 flex-1 ${iconRail ? "lg:hidden" : ""}`}>
+            <p className="text-[11px] tracking-[0.2em] text-teal-deep/80 font-medium">
+              {t.brand}
+            </p>
+            <h1 className="text-[1.65rem] font-bold text-ink mt-1.5 leading-[1.1] tracking-tight">
+              {t.workbenchTitle}
+            </h1>
+            <p className="text-sm text-ink-muted mt-2 code truncate" title={auth.email}>
+              {auth.email}
+            </p>
+          </div>
+          {iconRail ? (
+            <p className="sr-only max-lg:hidden">
               {t.brand} — {auth.email}
             </p>
-          )}
+          ) : null}
         </div>
 
         <nav
           id="primary-nav"
-          className={`relative flex-1 flex flex-col gap-0.5 pr-0.5 ${
-            navCollapsed ? "overflow-visible" : "overflow-auto"
+          className={`relative flex-1 flex flex-col gap-0.5 pr-0.5 overflow-auto ${
+            iconRail ? "lg:overflow-visible" : ""
           }`}
           aria-label="Primary"
         >
@@ -482,8 +546,9 @@ export function WorkbenchShell({
                 key={item.href}
                 href={item.href}
                 aria-label={label}
-                className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors ${
-                  navCollapsed ? "justify-center px-2 py-2.5" : "px-3 py-2.5"
+                onClick={() => setMobileNavOpen(false)}
+                className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors px-3 py-2.5 ${
+                  iconRail ? "lg:justify-center lg:px-2" : ""
                 } ${
                   active
                     ? "bg-teal text-surface-raised font-medium ring-1 ring-inset ring-teal-deep/40"
@@ -491,16 +556,15 @@ export function WorkbenchShell({
                 }`}
               >
                 <Icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
-                {!navCollapsed ? (
-                  <span className="truncate">{label}</span>
-                ) : (
+                <span className={`truncate ${iconRail ? "lg:hidden" : ""}`}>{label}</span>
+                {iconRail ? (
                   <span
                     role="tooltip"
-                    className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                    className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
                   >
                     {label}
                   </span>
-                )}
+                ) : null}
               </Link>
             );
           })}
@@ -508,26 +572,32 @@ export function WorkbenchShell({
 
         <div
           className={`relative space-y-3 pt-2 border-t border-line/70 ${
-            navCollapsed ? "flex flex-col items-center" : ""
+            iconRail ? "lg:flex lg:flex-col lg:items-center" : ""
           }`}
         >
-          {!navCollapsed ? (
+          <div className={iconRail ? "max-lg:block lg:hidden" : undefined}>
             <LanguageSwitcher />
-          ) : (
-            <LanguageSwitcher compact />
-          )}
-          <form action="/api/auth/logout" method="post" className={navCollapsed ? "w-full flex justify-center" : undefined}>
+          </div>
+          {iconRail ? (
+            <div className="hidden lg:block">
+              <LanguageSwitcher compact />
+            </div>
+          ) : null}
+          <form
+            action="/api/auth/logout"
+            method="post"
+            className={iconRail ? "lg:w-full lg:flex lg:justify-center" : undefined}
+          >
             <button
               type="submit"
               title={t.signOut}
               aria-label={t.signOut}
-              className={`border border-line text-sm rounded-sm bg-surface-raised/60 hover:bg-block-soft hover:border-block/40 transition-colors ${
-                navCollapsed
-                  ? "inline-flex h-9 w-9 items-center justify-center"
-                  : "w-full px-3 py-2"
+              className={`border border-line text-sm rounded-sm bg-surface-raised/60 hover:bg-block-soft hover:border-block/40 transition-colors w-full px-3 py-2 ${
+                iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
               }`}
             >
-              {navCollapsed ? <SignOutIcon className="h-5 w-5" /> : t.signOut}
+              <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
+              <span className={iconRail ? "lg:hidden" : undefined}>{t.signOut}</span>
             </button>
           </form>
         </div>
