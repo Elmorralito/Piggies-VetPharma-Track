@@ -22,6 +22,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import FEED_MILL_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +99,10 @@ class CreateRationHandler:
 
     def handle(self, *, context: AuthContext, command: CreateRationCommand) -> RationDetail:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            FEED_MILL_MANAGE,
+        )
         try:
             result = self._repo.create_ration(
                 tenant_id=context.tenant_id,
@@ -168,7 +172,10 @@ class CreateFeedBatchHandler:
 
     def handle(self, *, context: AuthContext, command: CreateFeedBatchCommand) -> FeedBatchSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            FEED_MILL_MANAGE,
+        )
         try:
             result = self._repo.create_batch(
                 tenant_id=context.tenant_id,

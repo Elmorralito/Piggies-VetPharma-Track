@@ -12,10 +12,12 @@ from piggies_vetpharma_track.application.ports.site_role_grant_repository import
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_has_role_at_site,
+    has_permission_at_site,
     has_role_at_site,
     has_tenant_admin,
 )
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.identity.permissions import GRANTS_ASSIGN
 from piggies_vetpharma_track.domain.identity.roles import ROLE_DISPATCH, ROLE_TENANT_ADMIN
 
 
@@ -71,11 +73,25 @@ class AssignSiteRoleGrantHandler:
                     details={"role_code": ROLE_TENANT_ADMIN},
                 )
         elif not caller_is_admin:
-            assert_has_role_at_site(
+            stored = {}
+            loader = getattr(self._grants, "stored_permissions", None)
+            if loader is not None:
+                stored = loader(tenant_id=context.tenant_id)
+            if not has_role_at_site(
                 caller_grants,
                 role_code=ROLE_DISPATCH,
                 site_id=command.site_id,
-            )
+            ) and not has_permission_at_site(
+                caller_grants,
+                permission=GRANTS_ASSIGN,
+                site_id=command.site_id,
+                stored=stored,
+            ):
+                assert_has_role_at_site(
+                    caller_grants,
+                    role_code=ROLE_DISPATCH,
+                    site_id=command.site_id,
+                )
 
         return self._writer.assign(
             tenant_id=context.tenant_id,

@@ -1,0 +1,292 @@
+"""Create a receipt import and attach its original PDF. No stock side effects."""
+
+from __future__ import annotations
+
+import hashlib
+from dataclasses import dataclass
+from uuid import UUID
+
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.receipt_intelligence import (
+    DocumentMetadata,
+    DocumentStore,
+    ReceiptImportRepository,
+    ReceiptImportSnapshot,
+    StoredDocument,
+)
+from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_INTAKE
+from piggies_vetpharma_track.domain.procurement.attachment import CONTENT_TYPE_PDF
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
+    IllegalImportTransitionError,
+    ReceiptImportNotFoundError,
+    ReceiptImportStateConflictError,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
+    STATE_CANCELLED,
+    STATE_EXTRACTING,
+    STATE_FAILED,
+    STATE_NEEDS_REVIEW,
+    STATE_UPLOADED,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.pdf_document import validate_receipt_pdf
+
+
+@dataclass(frozen=True, slots=True)
+class CreateReceiptImportCommand:
+    """Intake context that a PDF cannot safely supply."""
+
+    supplier_id: UUID
+    destination_site_id: UUID
+    destination_barn_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class AttachReceiptDocumentCommand:
+    """Original PDF bytes for an existing uploaded import."""
+
+    receipt_import_id: UUID
+    filename: str
+    content: bytes
+
+
+class CreateReceiptImportHandler:
+    """Open an ``uploaded`` draft after supplier, site, and barn checks."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: CreateReceiptImportCommand) -> ReceiptImportSnapshot:
+        """Create the draft. Does not store a PDF or any inventory fact."""
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=command.destination_site_id)),
+            RECEIPTS_INTAKE,
+        )
+        try:
+            self._repo.require_active_destination(
+                tenant_id=context.tenant_id,
+                supplier_id=command.supplier_id,
+                destination_site_id=command.destination_site_id,
+                destination_barn_id=command.destination_barn_id,
+            )
+            result = self._repo.add(
+                tenant_id=context.tenant_id,
+                supplier_id=command.supplier_id,
+                destination_site_id=command.destination_site_id,
+                destination_barn_id=command.destination_barn_id,
+                created_by_user_id=context.user_id,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+class GetReceiptImportHandler:
+    """Read one import for an inventory manager at its destination site."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Return the import after a live site-grant check."""
+        snapshot = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+            RECEIPTS_INTAKE,
+        )
+        return snapshot
+
+
+class AttachReceiptDocumentHandler:
+    """Store the original PDF and queue extraction. Does not post stock."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        documents: DocumentStore,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._documents = documents
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: AttachReceiptDocumentCommand) -> ReceiptImportSnapshot:
+        """Validate the PDF, persist bytes, and queue a pending extraction run."""
+        try:
+            current = self._repo.get_for_update(
+                tenant_id=context.tenant_id,
+                receipt_import_id=command.receipt_import_id,
+            )
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_INTAKE,
+            )
+            if current.state != STATE_UPLOADED or current.document is not None:
+                raise ReceiptImportStateConflictError(
+                    details={"state": current.state, "has_document": current.document is not None},
+                )
+            filename, page_count = validate_receipt_pdf(filename=command.filename, data=command.content)
+            stored = self._documents.put_pdf(
+                tenant_id=context.tenant_id,
+                content=command.content,
+                metadata=DocumentMetadata(
+                    original_filename=filename,
+                    mime_type=CONTENT_TYPE_PDF,
+                    byte_size=len(command.content),
+                    page_count=page_count,
+                    sha256=hashlib.sha256(command.content).hexdigest(),
+                    uploaded_by_user_id=context.user_id,
+                ),
+            )
+            self._repo.attach_bundle(
+                tenant_id=context.tenant_id,
+                receipt_import_id=command.receipt_import_id,
+                document=stored,
+            )
+            self._repo.queue_extraction(
+                tenant_id=context.tenant_id,
+                receipt_import_id=command.receipt_import_id,
+            )
+            result = self._repo.get(
+                tenant_id=context.tenant_id,
+                receipt_import_id=command.receipt_import_id,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+_REQUEUE_STATES = frozenset({STATE_NEEDS_REVIEW, STATE_FAILED, STATE_UPLOADED})
+
+
+class CancelReceiptImportHandler:
+    """Stop an import before it is finalized. Does not post stock."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Move the import to ``cancelled`` when the state machine allows it."""
+        try:
+            current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_INTAKE,
+            )
+            if current.state != STATE_CANCELLED:
+                try:
+                    self._repo.cancel(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+                except IllegalImportTransitionError as exc:
+                    raise ReceiptImportStateConflictError(details={"state": current.state}) from exc
+            result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+class GetReceiptDocumentContentHandler:
+    """Authorized download of the original PDF. The storage key is not returned."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        documents: DocumentStore,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._repo = repo
+        self._documents = documents
+        self._authorizer = authorizer
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> tuple[StoredDocument, bytes]:
+        """Return the original bytes after a live site-grant check."""
+        snapshot = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+            RECEIPTS_INTAKE,
+        )
+        if snapshot.document is None:
+            raise ReceiptImportNotFoundError("Receipt document not found")
+        content = self._documents.open(tenant_id=context.tenant_id, storage_key=snapshot.document.storage_key)
+        return snapshot.document, content
+
+
+class RequestExtractionHandler:
+    """Queue another read of a stored PDF. Does not post stock."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Re-queue from review or failure. An in-flight run returns the current snapshot."""
+        try:
+            current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_INTAKE,
+            )
+            if current.state == STATE_EXTRACTING:
+                result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+                self._uow.commit()
+                return result
+            if current.state not in _REQUEUE_STATES or current.document is None:
+                raise ReceiptImportStateConflictError(
+                    details={"state": current.state, "has_document": current.document is not None},
+                )
+            self._repo.queue_extraction(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result

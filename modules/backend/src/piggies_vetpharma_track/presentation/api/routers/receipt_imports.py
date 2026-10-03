@@ -1,0 +1,262 @@
+"""Receipt-import intake routes. Upload retains evidence and does not receive stock."""
+
+from __future__ import annotations
+
+import base64
+import binascii
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
+
+from piggies_vetpharma_track.application.ports.receipt_intelligence import (
+    ExtractionSummary,
+    ReceiptImportSnapshot,
+    StoredDocument,
+)
+from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
+    AttachReceiptDocumentCommand,
+    AttachReceiptDocumentHandler,
+    CancelReceiptImportHandler,
+    CreateReceiptImportCommand,
+    CreateReceiptImportHandler,
+    GetReceiptDocumentContentHandler,
+    GetReceiptImportHandler,
+    RequestExtractionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import InvalidReceiptPdfError
+from piggies_vetpharma_track.presentation.api.deps import (
+    get_attach_receipt_document_handler,
+    get_auth_context,
+    get_cancel_receipt_import_handler,
+    get_create_receipt_import_handler,
+    get_get_receipt_document_content_handler,
+    get_get_receipt_import_handler,
+    get_idempotency_gate,
+    get_request_receipt_extraction_handler,
+)
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
+from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+    AttachReceiptDocumentRequestBody,
+    CreateReceiptImportRequestBody,
+    ExtractionSummaryResponse,
+    InvoiceSegmentResponse,
+    LineFragmentResponse,
+    PageArtifactResponse,
+    ReceiptDocumentContentResponse,
+    ReceiptDocumentResponse,
+    ReceiptImportResponse,
+    TableSegmentResponse,
+    TextTokenResponse,
+    TotalComponentResponse,
+)
+
+router = APIRouter(prefix="/v1/procurement", tags=["procurement"])
+
+
+def _document_response(document: StoredDocument | None) -> ReceiptDocumentResponse | None:
+    if document is None:
+        return None
+    return ReceiptDocumentResponse(
+        bundle_id=document.bundle_id,
+        sha256=document.sha256,
+        mime_type=document.mime_type,
+        byte_size=document.byte_size,
+        page_count=document.page_count,
+        original_filename=document.original_filename,
+    )
+
+
+def _extraction_response(extraction: ExtractionSummary | None) -> ExtractionSummaryResponse | None:
+    if extraction is None:
+        return None
+    return ExtractionSummaryResponse(
+        status=extraction.status,
+        input_method=extraction.input_method,
+        blocking_codes=list(extraction.blocking_codes),
+        submission_blocked=extraction.submission_blocked,
+        invoice_numbers=list(extraction.invoice_numbers),
+        page_artifact_count=extraction.page_artifact_count,
+        pages=[
+            PageArtifactResponse(
+                page_number=page.page_number,
+                input_method=page.input_method,
+                extracted_text=page.extracted_text,
+                tokens=[TextTokenResponse(text=text, x=x, y=y) for text, x, y in page.tokens],
+            )
+            for page in extraction.pages
+        ],
+        invoices=[
+            InvoiceSegmentResponse(
+                invoice_number=segment.invoice_number,
+                start_page=segment.start_page,
+                end_page=segment.end_page,
+                status=segment.status,
+            )
+            for segment in extraction.invoices
+        ],
+        tables=[
+            TableSegmentResponse(
+                start_page=table.start_page,
+                end_page=table.end_page,
+                header_signature=table.header_signature,
+                continuation=table.continuation,
+            )
+            for table in extraction.tables
+        ],
+        lines=[
+            LineFragmentResponse(
+                page_number=line.page_number,
+                line_index=line.line_index,
+                raw_text=line.raw_text,
+                continuation=line.continuation,
+            )
+            for line in extraction.lines
+        ],
+        totals=[
+            TotalComponentResponse(
+                page_number=total.page_number,
+                label=total.label,
+                scope=total.scope,
+                amount_text=total.amount_text,
+            )
+            for total in extraction.totals
+        ],
+    )
+
+
+def _import_response(snapshot: ReceiptImportSnapshot) -> ReceiptImportResponse:
+    return ReceiptImportResponse(
+        id=snapshot.id,
+        supplier_id=snapshot.supplier_id,
+        destination_site_id=snapshot.destination_site_id,
+        destination_barn_id=snapshot.destination_barn_id,
+        state=snapshot.state,
+        document=_document_response(snapshot.document),
+        extraction=_extraction_response(snapshot.extraction),
+    )
+
+
+def _decode_pdf(content_base64: str) -> bytes:
+    try:
+        return base64.b64decode(content_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise InvalidReceiptPdfError("Receipt content is not valid base64") from exc
+
+
+@router.post(
+    "/receipt-imports",
+    response_model=ReceiptImportResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_receipt_import(
+    body: CreateReceiptImportRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[CreateReceiptImportHandler, Depends(get_create_receipt_import_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Open an uploaded draft for a supplier, site, and barn (Idempotency-Key required)."""
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(
+            context=context,
+            command=CreateReceiptImportCommand(
+                supplier_id=body.supplier_id,
+                destination_site_id=body.destination_site_id,
+                destination_barn_id=body.destination_barn_id,
+            ),
+        )
+        return status.HTTP_201_CREATED, _import_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.get("/receipt-imports/{receipt_import_id}", response_model=ReceiptImportResponse)
+def get_receipt_import(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[GetReceiptImportHandler, Depends(get_get_receipt_import_handler)],
+) -> ReceiptImportResponse:
+    """Return one import for an inventory manager at its destination site."""
+    result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+    return _import_response(result)
+
+
+@router.put("/receipt-imports/{receipt_import_id}/document", response_model=ReceiptImportResponse)
+def attach_receipt_document(
+    receipt_import_id: UUID,
+    body: AttachReceiptDocumentRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[AttachReceiptDocumentHandler, Depends(get_attach_receipt_document_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Store the original PDF and queue extraction. Does not post stock (Idempotency-Key required)."""
+    payload = {**body.model_dump(mode="json"), "receipt_import_id": str(receipt_import_id)}
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(
+            context=context,
+            command=AttachReceiptDocumentCommand(
+                receipt_import_id=receipt_import_id,
+                filename=body.filename,
+                content=_decode_pdf(body.content_base64),
+            ),
+        )
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.post("/receipt-imports/{receipt_import_id}/extract", response_model=ReceiptImportResponse)
+def request_receipt_extraction(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[RequestExtractionHandler, Depends(get_request_receipt_extraction_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Queue another read of the stored PDF. Does not post stock (Idempotency-Key required)."""
+    payload = {"receipt_import_id": str(receipt_import_id)}
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.get(
+    "/receipt-imports/{receipt_import_id}/document/content",
+    response_model=ReceiptDocumentContentResponse,
+)
+def get_receipt_document_content(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[GetReceiptDocumentContentHandler, Depends(get_get_receipt_document_content_handler)],
+) -> ReceiptDocumentContentResponse:
+    """Return the original PDF for an inventory manager at the destination site."""
+    document, content = handler.handle(context=context, receipt_import_id=receipt_import_id)
+    return ReceiptDocumentContentResponse(
+        bundle_id=document.bundle_id,
+        mime_type=document.mime_type,
+        original_filename=document.original_filename,
+        content_base64=base64.b64encode(content).decode("ascii"),
+    )
+
+
+@router.post("/receipt-imports/{receipt_import_id}/cancel", response_model=ReceiptImportResponse)
+def cancel_receipt_import(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[CancelReceiptImportHandler, Depends(get_cancel_receipt_import_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Cancel an import that has not been finalized (Idempotency-Key required)."""
+    payload = {"receipt_import_id": str(receipt_import_id), "action": "cancel"}
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(payload=payload, execute=execute)

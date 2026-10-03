@@ -8,6 +8,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.domain.search.filters import DateBound
+
 
 @dataclass(frozen=True, slots=True)
 class InventoryItemSearchHit:  # pylint: disable=too-many-instance-attributes
@@ -27,10 +29,12 @@ class InventoryItemSearchHit:  # pylint: disable=too-many-instance-attributes
     quantity_on_hand: Decimal | None
     quantity_uom: str | None
     matched_lot_code: str | None
+    actor_email: str | None = None
+    actor_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class InventoryItemSearchQuery:
+class InventoryItemSearchQuery:  # pylint: disable=too-many-instance-attributes
     """Free-text + optional bin scope for on-hand-aware item search."""
 
     q: str
@@ -39,6 +43,11 @@ class InventoryItemSearchQuery:
     # Sites whose bins may contribute on-hand / lot context when ``bin_id`` is
     # unset. ``None`` means tenant-wide; an empty tuple hides all balances.
     site_ids: tuple[UUID, ...] | None = None
+    author_user_id: UUID | None = None
+    author_q: str | None = None
+    created_bounds: tuple[DateBound, ...] = ()
+    deleted_bounds: tuple[DateBound, ...] = ()
+    deleted_presence: bool | None = None
     limit: int = 20
 
 

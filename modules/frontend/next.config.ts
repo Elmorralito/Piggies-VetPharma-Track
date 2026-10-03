@@ -17,6 +17,9 @@ const securityHeaders = [
       "font-src 'self' https://fonts.gstatic.com data:",
       "img-src 'self' data:",
       "connect-src 'self'",
+      // Receipt intake previews the stored PDF from an in-memory blob URL.
+      "frame-src 'self' blob:",
+      "object-src 'none'",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

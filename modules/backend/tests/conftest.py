@@ -46,7 +46,10 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
     with migrated_engine.begin() as conn:
         conn.execute(
             text(
-                "TRUNCATE TABLE idempotency_record, outbox_event, "
+                "TRUNCATE TABLE receipt_import_line_fragment, receipt_total_component, "
+                "receipt_table_segment, receipt_page_artifact, receipt_invoice_segment, "
+                "receipt_extraction_run, receipt_import, receipt_document_bundle, "
+                "idempotency_record, outbox_event, "
                 "read_model_stock_on_hand, projector_checkpoint, "
                 "dose_limit_alert, vfd_expiry_alert, "
                 "lot_expiry_alert, scheduled_job_run, stock_transfer, "

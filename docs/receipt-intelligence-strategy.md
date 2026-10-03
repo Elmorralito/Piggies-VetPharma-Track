@@ -1,0 +1,89 @@
+# Receipt Intelligence — Delivery Strategy
+
+## Outcome
+
+Turn a supplier PDF into inventory facts without letting the parser write stock. Receipt Intelligence is a Procurement subdomain inside the existing FastAPI service. It keeps the original document, extracts and reviews it, and only then calls the purchase-order and receiving handlers that already exist.
+
+Live symbols this plan must keep calling:
+
+- `CreatePurchaseOrderHandler` in `application/use_cases/manage_procurement.py`
+- `ReceivePurchaseOrderLineHandler` in `application/use_cases/receive_purchase_order_line.py`
+- `AuthorizeSiteScopedActionHandler.assert_ledger_write` for the `inventory_manager` who loads, reviews, and approves the import (DEC-RI-6)
+- `IdempotencyGate` plus flush-only `SqlAlchemyUnitOfWork` on mutating routes
+- Postgres RLS via `set_tenant_rls_context` (`app.tenant_id`, role `piggies_app`)
+
+A supplier invoice is an external document. It is not a purchase order and it is not a receipt. Off-PO receiving stays forbidden (DEC-5).
+
+## Where v1 storage differs from the architecture note
+
+The architecture allows object storage or a local volume behind `DocumentStore`. This codebase already stores purchase-order files as `bytea` on `purchase_order_attachment` so RLS and backups cover the bytes. Increment 1 does the same for `receipt_document_bundle.content`. `storage_key` is still server-generated (`ri/{tenant_id}/{bundle_id}`) and is not client input. A later adapter can move bytes out of Postgres without changing handlers.
+
+Increment 1 left the import in `uploaded`. Increment 2 queues extraction when the PDF is attached. The import moves to `extracting`. A worker reads embedded text, asks an OCR port when that text is thin, stores page artifacts, and stops in `needs_review`. It does not post stock. Ambiguous page or invoice boundaries set `submission_blocked` and do not create a child import.
+
+## State machine
+
+| State                | Next states                                       | Authoritative catalog / PO / lot / ledger effect                                   |
+| -------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `uploaded`           | `extracting`, `cancelled`                         | None                                                                               |
+| `extracting`         | `needs_review`, `failed`                          | None                                                                               |
+| `needs_review`       | `pending_approval`, `extracting`, `cancelled`     | None                                                                               |
+| `pending_approval`   | `approved_for_apply`, `needs_review`, `cancelled` | None                                                                               |
+| `approved_for_apply` | `finalized`, `needs_review`, `cancelled`          | None. Approval releases the snapshot.                                              |
+| `finalized`          | none                                              | Catalog drafts and aliases become active. PO, lots, receipt facts, ledger, outbox. |
+| `failed`             | `extracting`, `cancelled`                         | None                                                                               |
+| `cancelled`          | none                                              | None                                                                               |
+
+`inventory_manager` at the destination site loads the PDF, reviews it, and later finalizes. DEC-RI-6: auto-finalization stays off. The same user who loaded the receipt and is reviewing it must record an explicit approval before finalization. That choice overrides the architecture note's distinct-approver rule so one person can finish the import. `purchase_order.approved_by_user_id` and `approved_at` copy that user, not the OCR worker. Those columns are a later migration. Existing purchase orders stay null. Do not backfill from a guessed actor.
+
+## Increments
+
+| Increment                          | Deliverable                                                                                    | Exit criterion                                                                                                                   | Calls                                                           |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 1. Foundation                      | Import, bundle, extraction-run schema, RLS, state machine, PDF retain, intake form             | PDF stored tenant-safely. Zero rows in `purchase_order`, `inventory_lot`, `input_transaction`, `inventory_item`.                 | None of the receive path                                        |
+| 2. Extraction and assembly         | Text-first extractor, OCR fallback, page artifacts, generic parser                             | Unrecognized documents reach `needs_review` with evidence. Ambiguous page or invoice boundaries block.                           | Document store only                                             |
+| 3. Initial templates               | Template DSL, fixture runner, Bioaditivos and Ivanagro v1                                      | Four supplied PDFs parse to the approved field set                                                                               | Template compiler                                               |
+| 4. Catalog and money               | Aliases, catalog drafts, total components, reconciliation, Excel staging                       | No active item or alias before full approval                                                                                     | Catalog draft tables only                                       |
+| 5. Approval and finalization       | Snapshot hash, explicit approval by the loader/reviewer, PO approver columns, one Unit of Work | Upload and OCR do not post stock. Final PO stores that user's id and approval time. Injected failure leaves zero partial facts.  | `CreatePurchaseOrderHandler`, `ReceivePurchaseOrderLineHandler` |
+| 6. Substitution and correction     | Equivalence rules, PO-line substitution, correction cases                                      | Ordered and actual products stay distinct. History is compensated, not edited.                                                   | Existing receive and ledger correction handlers                 |
+| 7. Non-LLM learning and operations | Labels, model registry, shadow scoring, drift queue, admin retention control, runbook          | Suggestions can be turned off. Templates and human approval still run. Retention purge runs only after the tenant sets a period. | No generative model API                                         |
+
+## Product decisions (confirmed)
+
+OCR and templates do not invent these. Confirmed 2026-10-02.
+
+| Id       | Ruling                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DEC-RI-1 | One default receiving bin is configured **per barn**. When that barn has no active default bin, the reviewer picks a bin before approval.                                                                                                                                                                                                                                                                              |
+| DEC-RI-2 | `received_at` is finalization time. Invoice date stays a separate field.                                                                                                                                                                                                                                                                                                                                               |
+| DEC-RI-3 | PO number is `IMP-{supplier_code}-{normalized_external_document_number}`. The supplier invoice number stays in its own field.                                                                                                                                                                                                                                                                                          |
+| DEC-RI-4 | A noninventory line can be excluded only with a reason, and only when document totals still reconcile.                                                                                                                                                                                                                                                                                                                 |
+| DEC-RI-5 | A new medical product raises a compliance alert for regulated attributes and veterinary sign-off. Description text never fills those attributes. The gate follows the admin-console toggle `compliance_module_enabled`. When that toggle is on, the alert blocks approval until the attributes and sign-off are present. When the toggle is off, the import does not alert and does not block on that veterinary gate. |
+| DEC-RI-6 | Auto-finalization stays off. The user who loaded the receipt and is reviewing it must explicitly approve the snapshot before finalization.                                                                                                                                                                                                                                                                             |
+| DEC-RI-7 | The admin console will offer a tenant document-retention period. No period is hardcoded. Until a tenant sets one, source PDFs are kept.                                                                                                                                                                                                                                                                                |
+| DEC-RI-8 | COP reconciliation tolerance is 0 after integer normalization.                                                                                                                                                                                                                                                                                                                                                         |
+
+## Controls that later increments must keep
+
+- One uploaded PDF is a bundle. Invoice segmentation and multi-page assembly happen before review. A page break is not an invoice boundary and not a line close.
+- Reconciliation: merchandise line totals, plus tax, freight, charges, minus discounts and retentions, must explain the payable total. Unexplained variance blocks approval.
+- Matching order, when built: exact supplier-SKU alias, exact description/presentation alias, exact internal item code, approved normalized-name alias, human-accepted candidates, then a catalog draft. Normalization does not turn `50 ML` into `100 ML` or fold lot tokens into the item name.
+- Templates are validated JSON. No user Python, shell, SQL, or unbounded regular expressions.
+- Extraction and ranking stay non-LLM. If models are absent, templates plus review still work.
+- Substitutions and corrections add facts. They do not edit finalized imports, `purchase_order_line.item_id`, lots, receipts, or ledger rows.
+- Logs omit raw PDF bytes, full document text, and invoice identifiers.
+
+## Verification
+
+- Domain tests for the state machine and PDF limits.
+- Architecture import test stays green (no FastAPI, Pydantic, or SQLAlchemy in `domain/`).
+- Mutating routes use `IdempotencyGate`.
+- PostgreSQL test: checksum unique, other tenant gets 404, upload creates no purchase order, lot, or ledger row.
+- Later: the loader/reviewer must explicitly approve (DEC-RI-6), an edit after that approval returns the import to review, and fault injection rolls back the whole finalization. With `compliance_module_enabled` on, a medical draft missing regulated attributes cannot be approved. With it off, that veterinary gate is silent.
+
+## Risks
+
+- Duplicate business receipt if fingerprint checks slip past the checksum.
+- Partial commit if finalization opens a second transaction.
+- Cross-tenant PDF read if a storage URL is returned instead of an authorized download.
+- Template DSL becoming executable code.
+- Medical attributes inferred from words such as “iny” or “vaccine”.

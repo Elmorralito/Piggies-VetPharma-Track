@@ -19,6 +19,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import LEDGER_CORRECT
 
 
 class _TransactionBinLookup(Protocol):
@@ -76,6 +77,7 @@ class CorrectLedgerEntryHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=bin_id)),
+                LEDGER_CORRECT,
             )
             tenant_id = context.tenant_id
 

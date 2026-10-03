@@ -24,6 +24,9 @@ case "$role" in
   scans)
     exec python -m piggies_vetpharma_track.infrastructure.workers scans "$@"
     ;;
+  receipt-extract)
+    exec python -m piggies_vetpharma_track.infrastructure.workers receipt-extract "$@"
+    ;;
   *)
     exec "$role" "$@"
     ;;

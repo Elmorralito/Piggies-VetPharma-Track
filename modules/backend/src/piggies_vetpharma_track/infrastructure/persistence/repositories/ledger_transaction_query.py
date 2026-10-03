@@ -20,6 +20,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.identity import A
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.repositories.search_filters import (
+    apply_date_bounds,
+)
 
 
 class SqlAlchemyLedgerTransactionQuery:
@@ -121,6 +124,17 @@ class SqlAlchemyLedgerTransactionQuery:
             stmt = stmt.where(InputTransaction.id == exact_id)
         if movement_types:
             stmt = stmt.where(InputTransaction.movement_type.in_(sorted(movement_types)))
+        if query.author_user_id is not None:
+            stmt = stmt.where(InputTransaction.actor_user_id == query.author_user_id)
+        elif query.author_q:
+            author_pattern = f"%{query.author_q}%"
+            stmt = stmt.where(
+                or_(
+                    AppUser.email.ilike(author_pattern),
+                    AppUser.display_name.ilike(author_pattern),
+                )
+            )
+        stmt = apply_date_bounds(stmt, InputTransaction.created_at, query.created_bounds)
 
         for token in text_tokens:
             pattern = f"%{token}%"

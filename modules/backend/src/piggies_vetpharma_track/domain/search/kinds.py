@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
+from piggies_vetpharma_track.domain.search.filters import (
+    DateBound,
+    DeletedPresence,
+    parse_date_filter_token,
+)
 from piggies_vetpharma_track.domain.search.tokens import parse_uuid_token, split_search_tokens
+
+# Prefixed people filters: ``author:jordan``, ``by:me``, ``owner:jane@farm.test``.
+# Consumed from the residual so free-text does not also OR-match item names.
+_AUTHOR_PREFIXES: tuple[str, ...] = ("author:", "by:", "owner:")
 
 KIND_TRANSACTION = "transaction"
 KIND_ITEM = "item"
@@ -92,22 +101,42 @@ _HINT_KIND_ALIASES: dict[str, frozenset[str]] = {
 
 
 @dataclass(frozen=True, slots=True)
-class GlobalSearchParts:
+class GlobalSearchParts:  # pylint: disable=too-many-instance-attributes
     """Result of splitting a free-text query into kind hints and residual text."""
 
     kinds: tuple[str, ...]
     residual_q: str
     text_tokens: tuple[str, ...]
     exact_id: UUID | None
+    # Hard filter on the entity's author/actor (email or display name substring).
+    author_q: str | None = None
+    # When true, resolve to the caller's user id (``author:me`` / ``by:me``).
+    author_is_me: bool = False
+    created_bounds: tuple[DateBound, ...] = field(default_factory=tuple)
+    deleted_bounds: tuple[DateBound, ...] = field(default_factory=tuple)
+    # None = default (hide deleted); True/False from ``deleted:true`` / ``deleted:false``.
+    deleted_presence: bool | None = None
 
 
-def parse_global_search_query(raw: str) -> GlobalSearchParts:
+def _parse_author_token(token: str) -> str | None:
+    """Return the value after an author prefix, or ``None`` when not an author token."""
+    lower = token.lower()
+    for prefix in _AUTHOR_PREFIXES:
+        if lower.startswith(prefix):
+            value = token[len(prefix) :].strip()
+            return value or None
+    return None
+
+
+def parse_global_search_query(raw: str) -> GlobalSearchParts:  # pylint: disable=too-many-locals
     """Extract kind selectors from ``raw`` and keep the rest for per-kind parsers.
 
     Pure kind words (``txn``, ``item``, ``po``…) are consumed. Hint words
     (``consume``, ``medical``, ``approved``…) narrow kinds *and* stay in the
-    residual so the specialised parser can act on them. An exact UUID is kept
-    in the residual and also surfaced for id lookups.
+    residual so the specialised parser can act on them. Prefixed author filters
+    (``author:``, ``by:``, ``owner:``) and date filters (``created:>=…``,
+    ``deleted:<…``) are consumed. An exact UUID is kept in the residual and
+    also surfaced for id lookups.
     """
     tokens = split_search_tokens(raw)
     if not tokens:
@@ -117,9 +146,33 @@ def parse_global_search_query(raw: str) -> GlobalSearchParts:
     residual: list[str] = []
     text_tokens: list[str] = []
     exact_id: UUID | None = None
+    author_q: str | None = None
+    author_is_me = False
+    created_bounds: list[DateBound] = []
+    deleted_bounds: list[DateBound] = []
+    deleted_presence: bool | None = None
 
     for token in tokens:
         lower = token.lower()
+        author_value = _parse_author_token(token)
+        if author_value is not None:
+            if author_value.lower() == "me":
+                author_is_me = True
+                author_q = None
+            else:
+                author_is_me = False
+                author_q = author_value
+            continue
+        date_filter = parse_date_filter_token(token)
+        if isinstance(date_filter, DeletedPresence):
+            deleted_presence = date_filter.want_deleted
+            continue
+        if isinstance(date_filter, DateBound):
+            if date_filter.field == "created_at":
+                created_bounds.append(date_filter)
+            else:
+                deleted_bounds.append(date_filter)
+            continue
         parsed_id = parse_uuid_token(token)
         if parsed_id is not None:
             exact_id = parsed_id
@@ -142,4 +195,9 @@ def parse_global_search_query(raw: str) -> GlobalSearchParts:
         residual_q=" ".join(residual),
         text_tokens=tuple(text_tokens),
         exact_id=exact_id,
+        author_q=author_q,
+        author_is_me=author_is_me,
+        created_bounds=tuple(created_bounds),
+        deleted_bounds=tuple(deleted_bounds),
+        deleted_presence=deleted_presence,
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -55,5 +56,7 @@ class SqlAlchemyInventoryItemRepository:
         if item is None:
             return None
         item.is_active = False
+        if item.deleted_at is None:
+            item.deleted_at = datetime.now(tz=UTC)
         self._session.flush()
         return item

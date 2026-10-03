@@ -7,11 +7,12 @@ from application handlers).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
 from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
@@ -97,3 +98,61 @@ def assert_can_write_ledger_at_site(grants: Iterable[SiteRoleGrant], *, site_id:
 def assert_can_manage_vfd_at_site(grants: Iterable[SiteRoleGrant], *, site_id: UUID) -> None:
     """Gate VFD issue / revoke at a farm/site (veterinarian grant required)."""
     assert_has_role_at_site(grants, role_code=ROLE_VETERINARIAN, site_id=site_id)
+
+
+def has_permission_at_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permission: str,
+    site_id: UUID,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> bool:
+    """True when a grant at ``site_id`` bundles ``permission`` (or tenant_admin)."""
+    if has_tenant_admin(grants):
+        return True
+    return any(
+        grant.site_id == site_id and permission in permissions_for_role(grant.role_code, stored) for grant in grants
+    )
+
+
+def has_permission_at_any_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permission: str,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> bool:
+    """True when any grant bundles ``permission`` (or tenant_admin)."""
+    if has_tenant_admin(grants):
+        return True
+    return any(permission in permissions_for_role(grant.role_code, stored) for grant in grants)
+
+
+def assert_permission_at_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permission: str,
+    site_id: UUID,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> None:
+    """Require ``permission`` at ``site_id``; raise AuthorizationError when denied."""
+    if has_permission_at_site(grants, permission=permission, site_id=site_id, stored=stored):
+        return
+    raise AuthorizationError(
+        message="Permission is not granted at this farm/site",
+        details={"permission": permission, "site_id": str(site_id)},
+    )
+
+
+def assert_permission_at_any_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permission: str,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> None:
+    """Require ``permission`` on at least one grant; raise AuthorizationError when denied."""
+    if has_permission_at_any_site(grants, permission=permission, stored=stored):
+        return
+    raise AuthorizationError(
+        message="Permission is not granted",
+        details={"permission": permission},
+    )

@@ -40,6 +40,16 @@ from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request 
     PurchaseRequest,
     PurchaseRequestLine,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
+    ReceiptDocumentBundle,
+    ReceiptExtractionRun,
+    ReceiptImport,
+    ReceiptImportLineFragment,
+    ReceiptInvoiceSegment,
+    ReceiptPageArtifact,
+    ReceiptTableSegment,
+    ReceiptTotalComponent,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.reliability import (
     IdempotencyRecord,
     OutboxEvent,
@@ -83,6 +93,14 @@ __all__ = [
     "Ration",
     "RationLine",
     "ReadModelStockOnHand",
+    "ReceiptDocumentBundle",
+    "ReceiptExtractionRun",
+    "ReceiptImport",
+    "ReceiptImportLineFragment",
+    "ReceiptInvoiceSegment",
+    "ReceiptPageArtifact",
+    "ReceiptTableSegment",
+    "ReceiptTotalComponent",
     "ReferenceProduct",
     "ReplenishmentRequest",
     "Role",

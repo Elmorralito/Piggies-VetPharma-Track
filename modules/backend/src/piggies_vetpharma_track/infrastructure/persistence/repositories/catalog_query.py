@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
@@ -357,6 +358,7 @@ class SqlAlchemyCatalogRepository:
             unit_price=unit_price,
             currency=currency,
             reference_product_id=product.id,
+            created_by_user_id=request.created_by_user_id,
         )
         self._session.add(item)
 
@@ -400,6 +402,8 @@ class SqlAlchemyCatalogRepository:
         if row is None:
             raise InventoryItemNotFoundError()
         row.is_active = False
+        if row.deleted_at is None:
+            row.deleted_at = datetime.now(tz=UTC)
         self._session.flush()
         return _to_detail(row)
 

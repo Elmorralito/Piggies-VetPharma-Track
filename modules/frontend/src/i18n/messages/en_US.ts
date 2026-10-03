@@ -36,6 +36,7 @@ export const en_US = {
     catalog: "Catalog",
     consume: "Consume",
     procurement: "Procurement",
+    receiptIntake: "Receipt intake",
     transfers: "Transfers",
     counts: "Balance",
     ledger: "Ledger corrections",
@@ -138,6 +139,12 @@ export const en_US = {
     roleCode: "Role code",
     site: "Site",
     assign: "Assign grant",
+    customRoleTitle: "Custom role",
+    customRoleHelp: "A custom role bundles catalog permissions. Assign it at a site like any other role.",
+    customRoleCode: "Role code",
+    customRoleName: "Role name",
+    customRoleCreate: "Create role",
+    customRoleCreated: "Custom role created. Assign it below.",
     assignSuccess:
       "Role grant assigned. Authorization always reloads live grants — not JWT claims.",
     settingsTitle: "Tenant settings",
@@ -508,6 +515,34 @@ export const en_US = {
     currency: "Currency",
     uomFromItem: "UoM (from item)",
     uomFromItemHelp: "Taken from the catalog item base unit — not editable here.",
+    receiptIntakeTitle: "Receipt intake",
+    receiptIntakeSubtitle:
+      "Choose the supplier, site, and barn, then keep the original PDF. Extraction is queued after upload. This screen does not receive stock.",
+    receiptIntakeSupplier: "Supplier",
+    receiptIntakeSupplierHelp: "Supplier on the invoice. A name printed on the PDF does not replace this choice.",
+    receiptIntakeSite: "Site",
+    receiptIntakeSiteHelp: "Farm that will own the eventual purchase order.",
+    receiptIntakeBarn: "Barn",
+    receiptIntakeBarnHelp: "Barn context for receiving. A bin is chosen later, during review.",
+    receiptIntakePdf: "Supplier PDF",
+    receiptIntakePdfHelp: "One PDF, up to 10 MB and 40 pages. The original file is stored as evidence.",
+    receiptIntakeSubmit: "Keep PDF",
+    receiptIntakeWorking: "Saving…",
+    receiptIntakeResult: "Stored evidence",
+    receiptIntakeState: "State",
+    receiptIntakePages: "Pages",
+    receiptIntakeChecksum: "SHA-256",
+    receiptIntakeTooLarge: "That PDF is larger than 10 MB.",
+    receiptIntakeQueued: "Extraction queued. A worker reads the PDF next. Stock is not updated.",
+    receiptIntakeBlocked: "Review stays blocked until the page or invoice boundary is clear.",
+    receiptIntakeCodes: "Blocking codes",
+    receiptIntakeInvoices: "Invoice numbers",
+    receiptIntakeLines: "Extracted lines",
+    receiptIntakeTotals: "Totals",
+    receiptIntakePreview: "Original PDF",
+    receiptIntakeCancel: "Cancel import",
+    receiptIntakeCancelling: "Cancelling…",
+    receiptIntakeReading: "Reading the PDF. Stock is not updated.",
   },
 
   transfers: {
@@ -742,7 +777,7 @@ export const en_US = {
 
   search: {
     label: "Search everything",
-    placeholder: "Search items, movements, POs, requests, people… ( / )",
+    placeholder: "Search… try author:me, created:>=2024-01-01 ( / )",
     searching: "Searching…",
     noResults: "No matches in the locations you have access to.",
     scopeLabel: "Search scope",
@@ -759,7 +794,7 @@ export const en_US = {
     alreadyCorrected: "Already corrected",
     open: "Open",
     hint:
-      "Type free text (item code, lot, email, PO number, supplier) or add a kind word to narrow (item, txn, po, request, replenishment). Combine them: “consume north”, “po acme”, “item feed”. Results stay within the locations you are granted; the working location ranks first.",
+      "Type free text (item code, lot, email, PO number, supplier) or narrow with a kind word (item, txn, po, request, replenishment). Filter by person with author:/by:/owner: (e.g. “author:me”). Filter by time with created:/deleted: and >= <= > < = (e.g. “created:>=2024-01-01”, “deleted:true”, “created_at<=2024-06-30”). Results stay within locations you are granted; the working location ranks first.",
   },
 
   errors: {

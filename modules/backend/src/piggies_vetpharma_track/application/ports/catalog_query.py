@@ -75,6 +75,7 @@ class CreateInventoryItemRequest:
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    created_by_user_id: UUID | None = None
 
 
 class CatalogQuery(Protocol):

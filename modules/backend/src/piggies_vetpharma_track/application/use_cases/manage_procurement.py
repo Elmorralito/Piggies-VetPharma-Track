@@ -25,6 +25,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -74,11 +75,18 @@ class CreateSupplierHandler:
 
     def handle(self, *, context: AuthContext, command: CreateSupplierCommand) -> SupplierSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            PROCUREMENT_ORDERS,
+        )
         try:
             result = self._repo.create_supplier(
                 tenant_id=context.tenant_id,
-                request=CreateSupplierRequest(code=command.code, name=command.name),
+                request=CreateSupplierRequest(
+                    code=command.code,
+                    name=command.name,
+                    created_by_user_id=context.user_id,
+                ),
             )
             self._uow.commit()
         except Exception:
@@ -112,7 +120,10 @@ class UpdateSupplierHandler:
 
     def handle(self, *, context: AuthContext, command: UpdateSupplierCommand) -> SupplierSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            PROCUREMENT_ORDERS,
+        )
         try:
             result = self._repo.update_supplier(
                 tenant_id=context.tenant_id,
@@ -213,6 +224,7 @@ class CreatePurchaseOrderHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=command.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         lines = tuple(
             PurchaseOrderLineInput(
@@ -234,6 +246,7 @@ class CreatePurchaseOrderHandler:
                     po_number=command.po_number,
                     lines=lines,
                     supplier_invoice_ref=command.supplier_invoice_ref,
+                    created_by_user_id=context.user_id,
                 ),
             )
             self._uow.commit()
@@ -276,6 +289,7 @@ class UpdateDraftPurchaseOrderHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=existing.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         try:
             result = self._repo.update_draft_purchase_order(
@@ -323,6 +337,7 @@ class ConfirmPurchaseOrderHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=existing.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         try:
             result = self._repo.confirm_purchase_order(
@@ -371,6 +386,7 @@ class CancelPurchaseOrderLineHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=existing.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         try:
             result = self._repo.cancel_purchase_order_line(
@@ -419,6 +435,7 @@ class CancelPurchaseOrderHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=existing.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         try:
             result = self._repo.cancel_purchase_order(

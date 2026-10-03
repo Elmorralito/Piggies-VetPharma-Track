@@ -21,7 +21,9 @@ class PresenceLedgerAuthorizer:
         self,
         context: AuthContext,
         command: AuthorizeSiteActionCommand,
+        permission: str | None = None,
     ) -> UUID:
+        _ = permission
         return self._locations.resolve_site_id(
             tenant_id=context.tenant_id,
             location=command.location,
@@ -34,9 +36,13 @@ class PresenceLedgerAuthorizer:
     ) -> UUID:
         return self.assert_ledger_write(context, command)
 
-    def assert_any_site_ledger_write(self, context: AuthContext) -> None:
+    def assert_any_site_ledger_write(
+        self,
+        context: AuthContext,
+        permission: str | None = None,
+    ) -> None:
         """No-op for persistence suites (role checks covered elsewhere)."""
-        _ = context
+        _ = context, permission
 
     def assert_user_can_approve(
         self,

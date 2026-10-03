@@ -11,3 +11,11 @@ export function hasTenantAdmin(auth: AuthContext): boolean {
 export function grantRoleCodes(auth: AuthContext): Set<string> {
   return new Set(auth.site_role_grants.map((g) => g.role_code));
 }
+
+/** True when a grant at ``siteId`` (or any site, when omitted) bundles ``permission``. */
+export function hasPermission(auth: AuthContext, permission: string, siteId?: string | null): boolean {
+  if (hasTenantAdmin(auth)) return true;
+  return (auth.site_permissions ?? []).some(
+    (row) => (siteId ? row.site_id === siteId : true) && row.permissions.includes(permission),
+  );
+}

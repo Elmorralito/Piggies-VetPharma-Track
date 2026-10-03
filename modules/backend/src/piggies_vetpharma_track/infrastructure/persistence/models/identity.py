@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -109,12 +110,35 @@ class Role(TimestampMixin, Base):
     )
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
 
     tenant: Mapped[Tenant] = relationship(back_populates="roles")
+    permissions: Mapped[list[RolePermission]] = relationship(
+        back_populates="role",
+        foreign_keys="RolePermission.role_id",
+    )
     user_assignments: Mapped[list[UserRole]] = relationship(
         back_populates="role",
         overlaps="role_assignments,user,site",
     )
+
+
+class RolePermission(Base):
+    """One catalog permission bundled into a tenant role."""
+
+    __tablename__ = "role_permission"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "role_id"],
+            ["role.tenant_id", "role.id"],
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    role_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    permission_code: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+    role: Mapped[Role] = relationship(back_populates="permissions")
 
 
 class UserRole(Base):

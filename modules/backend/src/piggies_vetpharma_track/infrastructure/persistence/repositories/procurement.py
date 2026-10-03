@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -190,6 +190,7 @@ class SqlAlchemyProcurementRepository:
             code=request.code.strip(),
             name=request.name.strip(),
             is_active=True,
+            created_by_user_id=request.created_by_user_id,
         )
         self._session.add(row)
         try:
@@ -218,6 +219,10 @@ class SqlAlchemyProcurementRepository:
             row.name = request.name.strip()
         if request.is_active is not None:
             row.is_active = request.is_active
+            if request.is_active:
+                row.deleted_at = None
+            elif row.deleted_at is None:
+                row.deleted_at = datetime.now(tz=UTC)
         self._session.flush()
         return _supplier_snapshot(row)
 
@@ -298,6 +303,7 @@ class SqlAlchemyProcurementRepository:
             po_number=request.po_number.strip(),
             confirmed_at=None,
             supplier_invoice_ref=invoice_ref,
+            created_by_user_id=request.created_by_user_id,
         )
         self._session.add(po)
         for line in request.lines:

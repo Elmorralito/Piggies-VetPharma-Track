@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import (
@@ -14,14 +15,18 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, Si
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_any_grant_at_site,
     assert_can_approve_at_site,
-    assert_can_dispatch_at_site,
-    assert_can_manage_vfd_at_site,
     assert_can_write_ledger_at_site,
     assert_has_role_at_site,
+    assert_permission_at_any_site,
+    assert_permission_at_site,
     has_tenant_admin,
 )
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER, ROLE_VETERINARIAN
+from piggies_vetpharma_track.domain.identity.permissions import (
+    COMPLIANCE_MANAGE,
+    REPLENISHMENT_MANAGE,
+)
+from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +69,12 @@ class AuthorizeSiteScopedActionHandler:
             user_id=context.user_id,
         )
 
+    def _stored(self, context: AuthContext) -> dict[str, frozenset[str]]:
+        loader = getattr(self._grants, "stored_permissions", None)
+        if loader is None:
+            return {}
+        return cast(dict[str, frozenset[str]], loader(tenant_id=context.tenant_id))
+
     def _resolve_site(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
         return self._locations.resolve_site_id(
             tenant_id=context.tenant_id,
@@ -93,15 +104,40 @@ class AuthorizeSiteScopedActionHandler:
 
     def assert_dispatch(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
         """Reject cross-scope dispatch with AuthorizationError (→ HTTP 403)."""
+        return self.assert_permission(context, command, REPLENISHMENT_MANAGE)
+
+    def assert_permission(
+        self,
+        context: AuthContext,
+        command: AuthorizeSiteActionCommand,
+        permission: str,
+    ) -> UUID:
+        """Require ``permission`` at the resolved site (built-in role or custom role)."""
         site_id = self._resolve_site(context, command)
         live_grants = self._live_grants(context)
         if has_tenant_admin(live_grants):
             return site_id
-        assert_can_dispatch_at_site(live_grants, site_id=site_id)
+        assert_permission_at_site(
+            live_grants,
+            permission=permission,
+            site_id=site_id,
+            stored=self._stored(context),
+        )
         return site_id
 
-    def assert_ledger_write(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
-        """Reject cross-scope ledger writes with AuthorizationError (→ HTTP 403)."""
+    def assert_ledger_write(
+        self,
+        context: AuthContext,
+        command: AuthorizeSiteActionCommand,
+        permission: str | None = None,
+    ) -> UUID:
+        """Reject cross-scope ledger writes with AuthorizationError (→ HTTP 403).
+
+        ``permission`` narrows the gate to one catalog capability. Omit it to
+        keep the historical inventory_manager check.
+        """
+        if permission is not None:
+            return self.assert_permission(context, command, permission)
         site_id = self._resolve_site(context, command)
         live_grants = self._live_grants(context)
         if has_tenant_admin(live_grants):
@@ -120,17 +156,19 @@ class AuthorizeSiteScopedActionHandler:
 
     def assert_vfd_manage(self, context: AuthContext, command: AuthorizeSiteActionCommand) -> UUID:
         """Reject cross-scope VFD issue/revoke with AuthorizationError (→ HTTP 403)."""
-        site_id = self._resolve_site(context, command)
-        live_grants = self._live_grants(context)
-        if has_tenant_admin(live_grants):
-            return site_id
-        assert_can_manage_vfd_at_site(live_grants, site_id=site_id)
-        return site_id
+        return self.assert_permission(context, command, COMPLIANCE_MANAGE)
 
-    def assert_any_site_ledger_write(self, context: AuthContext) -> None:
-        """Require inventory_manager at any site (tenant-wide job triggers)."""
+    def assert_any_site_ledger_write(self, context: AuthContext, permission: str | None = None) -> None:
+        """Require a capability at any site (tenant-wide job triggers and catalogs)."""
         live_grants = self._live_grants(context)
         if has_tenant_admin(live_grants):
+            return
+        if permission is not None:
+            assert_permission_at_any_site(
+                live_grants,
+                permission=permission,
+                stored=self._stored(context),
+            )
             return
         if any(grant.role_code == ROLE_LEDGER_WRITER for grant in live_grants):
             return
@@ -140,15 +178,14 @@ class AuthorizeSiteScopedActionHandler:
         )
 
     def assert_any_site_vfd_manage(self, context: AuthContext) -> None:
-        """Require veterinarian at any site (tenant-scoped VFD listing helpers)."""
+        """Require compliance capability at any site (tenant-scoped VFD listing)."""
         live_grants = self._live_grants(context)
         if has_tenant_admin(live_grants):
             return
-        if any(grant.role_code == ROLE_VETERINARIAN for grant in live_grants):
-            return
-        raise AuthorizationError(
-            message="Role is not authorized for VFD operations",
-            details={"role_code": ROLE_VETERINARIAN},
+        assert_permission_at_any_site(
+            live_grants,
+            permission=COMPLIANCE_MANAGE,
+            stored=self._stored(context),
         )
 
     def assert_user_can_approve(

@@ -55,9 +55,19 @@ class Supplier(TimestampMixin, Base):
     __tablename__ = "supplier"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_supplier_created_by",
+        ),
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(code)) > 0", name="code_nonempty"),
         CheckConstraint("char_length(trim(name)) > 0", name="name_nonempty"),
+        Index(
+            "ix_supplier_tenant_id_created_by_user_id",
+            "tenant_id",
+            "created_by_user_id",
+        ),
         Index(
             "ix_supplier_tenant_id_active",
             "tenant_id",
@@ -74,6 +84,8 @@ class Supplier(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="suppliers")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="supplier")
@@ -99,6 +111,11 @@ class PurchaseOrder(TimestampMixin, Base):
             ["purchase_request.tenant_id", "purchase_request.id"],
             name="fk_purchase_order_purchase_request",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_purchase_order_created_by",
+        ),
         UniqueConstraint("tenant_id", "po_number"),
         CheckConstraint("char_length(trim(po_number)) > 0", name="po_number_nonempty"),
         CheckConstraint(
@@ -116,6 +133,11 @@ class PurchaseOrder(TimestampMixin, Base):
             "tenant_id",
             "purchase_request_id",
         ),
+        Index(
+            "ix_purchase_order_tenant_id_created_by_user_id",
+            "tenant_id",
+            "created_by_user_id",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -132,6 +154,7 @@ class PurchaseOrder(TimestampMixin, Base):
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     purchase_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="purchase_orders")
     supplier: Mapped[Supplier] = relationship(back_populates="purchase_orders")

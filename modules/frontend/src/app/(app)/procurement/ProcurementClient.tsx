@@ -10,7 +10,7 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
-import { grantRoleCodes, hasTenantAdmin } from "@/lib/acl";
+import { hasPermission } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { itemOptionLabel } from "@/lib/itemLabel";
 import { locationLabel } from "@/lib/locationLabel";
@@ -118,10 +118,13 @@ export default function ProcurementClient() {
     () => siteForBin(sites, selectedBinId),
     [sites, selectedBinId],
   );
-  const roleCodes = useMemo(() => grantRoleCodes(auth), [auth]);
-  const isAdmin = hasTenantAdmin(auth);
-  const canApprove = isAdmin || roleCodes.has("approver");
-  const canConvert = isAdmin || roleCodes.has("inventory_manager");
+  const siteId = destinationSite?.id ?? null;
+  const canRequests =
+    hasPermission(auth, "procurement.requests", siteId) || hasPermission(auth, "procurement.approve", siteId);
+  const canOrders = hasPermission(auth, "procurement.orders", siteId);
+  const canReceive = hasPermission(auth, "procurement.receive", siteId);
+  const canApprove = hasPermission(auth, "procurement.approve", siteId);
+  const canConvert = canOrders;
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [orders, setOrders] = useState<PurchaseOrderDetail[]>([]);
@@ -151,6 +154,22 @@ export default function ProcurementClient() {
         })),
     );
   }, [orders, itemById]);
+
+  const search = searchParams.toString();
+  useEffect(() => {
+    const allowed = (["requests", "orders", "receive"] as const).filter((name) => {
+      if (name === "requests") return canRequests;
+      if (name === "orders") return canOrders;
+      return canReceive;
+    });
+    if (allowed.length === 0 || allowed.includes(tab)) return;
+    const next = allowed[0];
+    const params = new URLSearchParams(search);
+    if (next === "orders") params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    router.replace(qs ? `/procurement?${qs}` : "/procurement");
+  }, [canRequests, canOrders, canReceive, tab, router, search]);
 
   function setTab(next: Tab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -530,6 +549,7 @@ export default function ProcurementClient() {
       </header>
 
       <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.title}>
+        {canRequests ? (
         <button
           type="button"
           role="tab"
@@ -539,6 +559,8 @@ export default function ProcurementClient() {
         >
           {p.tabRequests}
         </button>
+        ) : null}
+        {canOrders ? (
         <button
           type="button"
           role="tab"
@@ -548,6 +570,8 @@ export default function ProcurementClient() {
         >
           {p.tabOrders}
         </button>
+        ) : null}
+        {canReceive ? (
         <button
           type="button"
           role="tab"
@@ -557,12 +581,13 @@ export default function ProcurementClient() {
         >
           {p.tabReceive}
         </button>
+        ) : null}
       </div>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      {tab === "requests" ? (
+      {tab === "requests" && canRequests ? (
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.requestsIntro}</p>
 
@@ -777,7 +802,7 @@ export default function ProcurementClient() {
         </div>
       ) : null}
 
-      {tab === "orders" ? (
+      {tab === "orders" && canOrders ? (
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.ordersIntro}</p>
 
@@ -939,7 +964,7 @@ export default function ProcurementClient() {
         </div>
       ) : null}
 
-      {tab === "receive" ? (
+      {tab === "receive" && canReceive ? (
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.receiveIntro}</p>
 

@@ -9,6 +9,8 @@ from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
+from piggies_vetpharma_track.domain.search.filters import DateBound
+
 
 @dataclass(frozen=True, slots=True)
 class LedgerTransactionHit:  # pylint: disable=too-many-instance-attributes
@@ -33,7 +35,7 @@ class LedgerTransactionHit:  # pylint: disable=too-many-instance-attributes
 
 
 @dataclass(frozen=True, slots=True)
-class LedgerTransactionSearchQuery:
+class LedgerTransactionSearchQuery:  # pylint: disable=too-many-instance-attributes
     """Free-text + optional structured filters for ledger search."""
 
     q: str
@@ -43,6 +45,9 @@ class LedgerTransactionSearchQuery:
     prefer_bin_id: UUID | None = None
     # Correction rows are excluded for correction picking; global search includes them.
     include_corrections: bool = False
+    author_user_id: UUID | None = None
+    author_q: str | None = None
+    created_bounds: tuple[DateBound, ...] = ()
     limit: int = 20
 
 

@@ -18,13 +18,14 @@ import {
   LedgerIcon,
   LocationsIcon,
   ProcurementIcon,
+  ReceiptIntakeIcon,
   ReplenishmentIcon,
   SignOutIcon,
   TransfersIcon,
 } from "@/components/icons/NavIcons";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { grantRoleCodes, ROLE_TENANT_ADMIN } from "@/lib/acl";
+import { grantRoleCodes, hasPermission, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import { locationLabel } from "@/lib/locationLabel";
 import {
   DEFAULT_BIN_CODE,
@@ -49,6 +50,8 @@ type NavItem = {
   labelKey: keyof MessageCatalog["nav"];
   icon: NavIcon;
   roles: readonly string[] | null;
+  /** Shown when the caller holds any of these permissions, including via a custom role. */
+  permissions?: readonly string[];
   /** When set, nav item is hidden unless the matching tenant settings flag is true. */
   moduleFlag?: keyof Pick<
     TenantSettings,
@@ -62,20 +65,29 @@ type NavItem = {
 
 const NAV: readonly NavItem[] = [
   { href: "/", labelKey: "siteHome", icon: HomeIcon, roles: null },
-  { href: "/locations", labelKey: "locations", icon: LocationsIcon, roles: ["inventory_manager"] },
-  { href: "/catalog", labelKey: "catalog", icon: CatalogIcon, roles: ["inventory_manager"] },
-  { href: "/stock/consume", labelKey: "consume", icon: ConsumeIcon, roles: ["inventory_manager"] },
+  { href: "/locations", labelKey: "locations", icon: LocationsIcon, roles: ["inventory_manager"], permissions: ["locations.manage"] },
+  { href: "/catalog", labelKey: "catalog", icon: CatalogIcon, roles: ["inventory_manager"], permissions: ["catalog.manage"] },
+  { href: "/stock/consume", labelKey: "consume", icon: ConsumeIcon, roles: ["inventory_manager"], permissions: ["stock.consume"] },
   {
     href: "/procurement",
     labelKey: "procurement",
     icon: ProcurementIcon,
     roles: ["inventory_manager", "approver"],
+    permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+  },
+  {
+    href: "/procurement/receipt-intake",
+    labelKey: "receiptIntake",
+    icon: ReceiptIntakeIcon,
+    roles: ["inventory_manager"],
+    permissions: ["receipts.intake"],
   },
   {
     href: "/transfers",
     labelKey: "transfers",
     icon: TransfersIcon,
     roles: ["inventory_manager"],
+    permissions: ["transfers.manage"],
     moduleFlag: "transfers_module_enabled",
   },
   {
@@ -83,6 +95,7 @@ const NAV: readonly NavItem[] = [
     labelKey: "ledger",
     icon: LedgerIcon,
     roles: ["inventory_manager"],
+    permissions: ["ledger.correct"],
     moduleFlag: "ledger_module_enabled",
   },
   {
@@ -90,6 +103,7 @@ const NAV: readonly NavItem[] = [
     labelKey: "replenishment",
     icon: ReplenishmentIcon,
     roles: ["inventory_manager", "approver"],
+    permissions: ["replenishment.manage", "replenishment.approve"],
     moduleFlag: "replenishment_module_enabled",
   },
   {
@@ -97,6 +111,7 @@ const NAV: readonly NavItem[] = [
     labelKey: "compliance",
     icon: ComplianceIcon,
     roles: ["veterinarian", "inventory_manager"],
+    permissions: ["compliance.manage"],
     moduleFlag: "compliance_module_enabled",
   },
   {
@@ -104,10 +119,27 @@ const NAV: readonly NavItem[] = [
     labelKey: "feedMill",
     icon: FeedMillIcon,
     roles: ["inventory_manager"],
+    permissions: ["feed_mill.manage"],
     moduleFlag: "feed_mill_module_enabled",
   },
   { href: "/admin", labelKey: "adminConsole", icon: AdminIcon, roles: [ROLE_TENANT_ADMIN] },
 ] as const;
+
+function navHrefMatches(href: string, pathname: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** A nav item is active only when no other item is a more specific match (e.g. `/procurement` vs `/procurement/receipt-intake`). */
+function isNavActive(item: NavItem, pathname: string, items: readonly NavItem[]): boolean {
+  if (!navHrefMatches(item.href, pathname)) return false;
+  return !items.some(
+    (other) =>
+      other.href !== item.href &&
+      other.href.length > item.href.length &&
+      navHrefMatches(other.href, pathname),
+  );
+}
 
 const NAV_COLLAPSED_KEY = "vp-nav-collapsed";
 const NAV_EXPANDED_COLS = "260px";
@@ -232,7 +264,8 @@ export function WorkbenchShell({
     if (item.moduleFlag && !settings[item.moduleFlag]) return false;
     if (item.roles === null) return true;
     if (isTenantAdmin) return true;
-    return item.roles.some((role) => codes.has(role));
+    if (item.roles.some((role) => codes.has(role))) return true;
+    return (item.permissions ?? []).some((permission) => hasPermission(auth, permission));
   });
 
   const activeSites = useMemo(
@@ -536,10 +569,7 @@ export function WorkbenchShell({
           aria-label="Primary"
         >
           {visibleNav.map((item) => {
-            const active =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const active = isNavActive(item, pathname, NAV);
             const label = t.nav[item.labelKey];
             const Icon = item.icon;
             return (

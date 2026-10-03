@@ -30,6 +30,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     email: "",
     role_codes: [],
     site_role_grants: [],
+    site_permissions: [],
   },
   settings: {
     pen_bin_hierarchy_enabled: false,

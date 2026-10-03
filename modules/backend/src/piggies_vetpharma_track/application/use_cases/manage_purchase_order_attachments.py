@@ -20,6 +20,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
 from piggies_vetpharma_track.domain.procurement.attachment import validate_attachment
 
 
@@ -76,6 +77,7 @@ class _AttachmentWriteHandlerBase(_AttachmentHandlerBase):  # pylint: disable=to
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=site_id)),
+            PROCUREMENT_ORDERS,
         )
 
 

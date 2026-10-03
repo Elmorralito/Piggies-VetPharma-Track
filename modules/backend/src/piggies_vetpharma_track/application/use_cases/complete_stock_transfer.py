@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import TRANSFERS_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,12 +60,14 @@ class CompleteStockTransferHandler:
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(bin_id=current.route.source_bin_id),
             ),
+            TRANSFERS_MANAGE,
         )
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(bin_id=current.route.destination_bin_id),
             ),
+            TRANSFERS_MANAGE,
         )
         try:
             result = self._writer.complete(

@@ -3,12 +3,18 @@ export type SiteRoleGrant = {
   site_id: string;
 };
 
+export type SitePermissions = {
+  site_id: string;
+  permissions: string[];
+};
+
 export type AuthContext = {
   tenant_id: string;
   user_id: string;
   email: string;
   role_codes: string[];
   site_role_grants: SiteRoleGrant[];
+  site_permissions?: SitePermissions[];
 };
 
 export type TenantSettings = {

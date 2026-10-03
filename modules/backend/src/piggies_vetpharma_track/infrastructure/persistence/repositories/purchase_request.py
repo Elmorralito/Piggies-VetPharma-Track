@@ -288,6 +288,7 @@ class SqlAlchemyPurchaseRequestRepository:
             cancelled_at=None,
             supplier_invoice_ref=invoice_ref,
             purchase_request_id=row.id,
+            created_by_user_id=request.converted_by_user_id,
         )
         self._session.add(po)
         for line in lines:

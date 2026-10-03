@@ -14,12 +14,13 @@ from piggies_vetpharma_track.application.ports.reorder_policy_evaluator import (
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import REPLENISHMENT_MANAGE
 
 
 class _TenantLedgerAuthorizer(Protocol):
     """Authorizer that gates reorder evaluation on any-site ledger write."""
 
-    def assert_any_site_ledger_write(self, context: AuthContext) -> None:
+    def assert_any_site_ledger_write(self, context: AuthContext, permission: str | None = None) -> None:
         """Require ledger-write permission at some site."""
 
 
@@ -60,7 +61,10 @@ class EvaluateReorderPoliciesHandler:
             if context is None:
                 msg = "AuthContext is required when authorizer is configured"
                 raise ValueError(msg)
-            self._authorizer.assert_any_site_ledger_write(context)
+            self._authorizer.assert_any_site_ledger_write(
+                context,
+                REPLENISHMENT_MANAGE,
+            )
         try:
             result = self._evaluator.evaluate(
                 tenant_id=tenant_id,

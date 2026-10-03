@@ -11,6 +11,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import CATALOG_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,7 +42,10 @@ class DeactivateInventoryItemHandler:
         command: DeactivateInventoryItemCommand,
     ) -> InventoryItemDetail:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            CATALOG_MANAGE,
+        )
         try:
             result = self._writer.deactivate_item(
                 tenant_id=context.tenant_id,

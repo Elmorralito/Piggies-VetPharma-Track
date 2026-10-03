@@ -16,12 +16,26 @@ type DirectoryUser = {
   display_name: string;
 };
 
+type RoleDefinition = {
+  code: string;
+  name: string;
+  is_system: boolean;
+  permissions: string[];
+};
+
+type PermissionItem = {
+  code: string;
+  label: string;
+};
+
 export default function GrantsPage() {
   const { sites, auth } = useSelectedBin();
   const t = useMessages();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [users, setUsers] = useState<DirectoryUser[]>([]);
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
+  const [catalog, setCatalog] = useState<PermissionItem[]>([]);
 
   const codes = grantRoleCodes(auth);
   const isAdmin = hasTenantAdmin(auth);
@@ -37,9 +51,48 @@ export default function GrantsPage() {
     }
   }, [isAdmin]);
 
+  const loadRoles = useCallback(async () => {
+    try {
+      const [roleRows, permissionRows] = await Promise.all([
+        apiFetch<RoleDefinition[]>("authorization/roles"),
+        apiFetch<PermissionItem[]>("authorization/permissions"),
+      ]);
+      setRoles(roleRows);
+      setCatalog(permissionRows);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }, []);
+
   useEffect(() => {
     void loadUsers();
-  }, [loadUsers]);
+    void loadRoles();
+  }, [loadUsers, loadRoles]);
+
+  async function createRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const permissions = catalog.map((item) => item.code).filter((code) => data.get(`perm-${code}`) === "on");
+    try {
+      await apiFetch("authorization/roles", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          code: String(data.get("code")),
+          name: String(data.get("name")),
+          permissions,
+        },
+      });
+      setMessage(t.admin.customRoleCreated);
+      setError(null);
+      form.reset();
+      await loadRoles();
+    } catch (err) {
+      setError(formatApiError(err));
+      setMessage(null);
+    }
+  }
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -144,6 +197,32 @@ export default function GrantsPage() {
         )}
       </section>
 
+      {isAdmin ? (
+        <form onSubmit={createRole} className="space-y-4 vp-panel">
+          <div>
+            <p className="font-medium">{t.admin.customRoleTitle}</p>
+            <p className="text-xs text-ink-muted mt-1">{t.admin.customRoleHelp}</p>
+          </div>
+          <FormField label={t.admin.customRoleCode} description={t.admin.customRoleHelp}>
+            <input name="code" required pattern="[a-z][a-z0-9_]+" className="w-full border border-line px-2.5 py-2 code text-sm" />
+          </FormField>
+          <FormField label={t.admin.customRoleName} description={t.admin.customRoleHelp}>
+            <input name="name" required className="w-full border border-line px-2.5 py-2" />
+          </FormField>
+          <fieldset className="grid gap-2 sm:grid-cols-2">
+            {catalog.map((item) => (
+              <label key={item.code} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name={`perm-${item.code}`} />
+                <span>{item.label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+            {t.admin.customRoleCreate}
+          </button>
+        </form>
+      ) : null}
+
       <form onSubmit={assign} className="space-y-4 vp-panel">
         <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
           {isAdmin && users.length > 0 ? (
@@ -166,12 +245,20 @@ export default function GrantsPage() {
         </FormField>
         <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
           <select name="role_code" required className="w-full border border-line px-2.5 py-2">
-            <option value="inventory_manager">inventory_manager</option>
-            <option value="approver">approver</option>
-            <option value="veterinarian">veterinarian</option>
-            {isAdmin || codes.has("inventory_manager") ? (
-              <option value={ROLE_TENANT_ADMIN}>{ROLE_TENANT_ADMIN}</option>
-            ) : null}
+            {(roles.length > 0
+              ? roles
+              : [
+                  { code: "inventory_manager", name: "Inventory manager", is_system: true, permissions: [] },
+                  { code: "approver", name: "Approver", is_system: true, permissions: [] },
+                  { code: "veterinarian", name: "Veterinarian", is_system: true, permissions: [] },
+                ]
+            )
+              .filter((role) => role.code !== ROLE_TENANT_ADMIN || isAdmin || codes.has("inventory_manager"))
+              .map((role) => (
+                <option key={role.code} value={role.code}>
+                  {role.name} ({role.code})
+                </option>
+              ))}
           </select>
         </FormField>
         <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>

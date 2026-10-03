@@ -88,6 +88,12 @@ from piggies_vetpharma_track.domain.purchase_request.errors import (
 from piggies_vetpharma_track.domain.purchase_request.errors import (
     StaleVersionError as PurchaseRequestStaleVersionError,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
+    DuplicateReceiptDocumentError,
+    ReceiptImportNotFoundError,
+    ReceiptImportStateConflictError,
+    ReceiptIntelligenceError,
+)
 from piggies_vetpharma_track.domain.replenishment.errors import (
     DispatchNotApprovedError,
     ReplenishmentDomainError,
@@ -729,6 +735,58 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReceiptImportNotFoundError)
+    async def handle_receipt_import_not_found(
+        _request: Request,
+        exc: ReceiptImportNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DuplicateReceiptDocumentError)
+    async def handle_duplicate_receipt_document(
+        _request: Request,
+        exc: DuplicateReceiptDocumentError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReceiptImportStateConflictError)
+    async def handle_receipt_import_state_conflict(
+        _request: Request,
+        exc: ReceiptImportStateConflictError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReceiptIntelligenceError)
+    async def handle_receipt_intelligence(
+        _request: Request,
+        exc: ReceiptIntelligenceError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
