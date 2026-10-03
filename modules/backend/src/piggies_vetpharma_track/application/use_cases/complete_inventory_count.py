@@ -28,6 +28,7 @@ from piggies_vetpharma_track.domain.counts.policy import (
     requires_distinct_approver,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import COUNTS_MANAGE
 
 DEFAULT_COUNT_REASON = "PHYSICAL_COUNT"
 
@@ -96,7 +97,11 @@ class CompleteInventoryCountHandler:
         location = AuthorizeSiteActionCommand(
             location=LocationScopeRef(bin_id=command.bin_id),
         )
-        self._authorizer.assert_ledger_write(context, location)
+        self._authorizer.assert_ledger_write(
+            context,
+            location,
+            COUNTS_MANAGE,
+        )
 
         policy = self._settings.get(tenant_id=context.tenant_id)
         approved_by = command.approved_by_user_id or command.actor_user_id

@@ -1,0 +1,390 @@
+"""Generic multi-page invoice assembly. No template and no stock write.
+
+A page break does not close an invoice or a line. A new invoice number without
+a prior final-total block is ambiguous and is not split into a child import.
+A repeated table header without a new invoice number is a continuation.
+The generic parser never authorizes ``pending_approval`` while a boundary is ambiguous.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from dataclasses import dataclass, replace
+
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptSubmissionBlockedError
+
+SEGMENT_BOUNDARY_AMBIGUOUS = "SEGMENT_BOUNDARY_AMBIGUOUS"
+TABLE_BOUNDARY_AMBIGUOUS = "TABLE_BOUNDARY_AMBIGUOUS"
+PAGE_OWNERSHIP_UNRESOLVED = "PAGE_OWNERSHIP_UNRESOLVED"
+INVOICE_NUMBER_MISSING = "INVOICE_NUMBER_MISSING"
+TEXT_NOT_EXTRACTED = "TEXT_NOT_EXTRACTED"
+
+BLOCKING_CODES: frozenset[str] = frozenset(
+    {
+        SEGMENT_BOUNDARY_AMBIGUOUS,
+        TABLE_BOUNDARY_AMBIGUOUS,
+        PAGE_OWNERSHIP_UNRESOLVED,
+        INVOICE_NUMBER_MISSING,
+        TEXT_NOT_EXTRACTED,
+    }
+)
+
+SEGMENT_PROPOSED = "proposed"
+SEGMENT_AMBIGUOUS = "ambiguous"
+
+SCOPE_FINAL_PAYABLE = "final_payable"
+SCOPE_PAGE_SUBTOTAL = "page_subtotal"
+SCOPE_MERCHANDISE_SUBTOTAL = "merchandise_subtotal"
+SCOPE_ADJUSTMENT = "adjustment"
+
+_LABELED_INVOICE = re.compile(
+    r"\bNo\.?\s*:?\s*([A-Za-z]{2,12})\s*(\d{4,})\b",
+    re.IGNORECASE,
+)
+_RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
+_AMOUNT_ONLY = re.compile(r"\d[\d.,]*")
+_FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
+_TOTAL_LINE = re.compile(
+    r"(valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|iva|retenci[oó]n|descuento|flete|cargo)",
+    re.IGNORECASE,
+)
+_AMOUNT = re.compile(r"\d[\d.,]*")
+_HEADER_TOKENS: tuple[tuple[str, str], ...] = (
+    ("CÓDIGO", "CODIGO"),
+    ("CODIGO", "CODIGO"),
+    ("DESCRIPCIÓN", "DESCRIPCION"),
+    ("DESCRIPCION", "DESCRIPCION"),
+    ("CANT", "CANT"),
+    ("VALOR", "VALOR"),
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PageText:
+    """One page of text already chosen by the extractor or an OCR port."""
+
+    page_number: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceSegment:
+    """A proposed invoice span. Ambiguous spans are not split into child imports."""
+
+    invoice_number: str | None
+    start_page: int
+    end_page: int
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class TableSegment:
+    """A table region. ``continuation`` means the header repeated on a later page."""
+
+    start_page: int
+    end_page: int
+    header_signature: str
+    continuation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LineFragment:
+    """One physical line. ``continuation`` means a page break did not close the prior line."""
+
+    page_number: int
+    line_index: int
+    raw_text: str
+    continuation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TotalComponent:
+    """A labeled total. Amount stays text so this parser does not invent money."""
+
+    page_number: int
+    label: str
+    scope: str
+    amount_text: str
+
+
+@dataclass(frozen=True, slots=True)
+class AssemblyResult:
+    """Evidence for review. Blocking codes stop a later submit; they do not post stock."""
+
+    invoice_segments: tuple[InvoiceSegment, ...]
+    table_segments: tuple[TableSegment, ...]
+    line_fragments: tuple[LineFragment, ...]
+    totals: tuple[TotalComponent, ...]
+    blocking_codes: tuple[str, ...]
+    invoice_numbers: tuple[str, ...]
+
+    @property
+    def submission_blocked(self) -> bool:
+        return any(code in BLOCKING_CODES for code in self.blocking_codes)
+
+
+@dataclass(frozen=True, slots=True)
+class _Span:
+    invoice: str | None
+    start_page: int
+    end_page: int
+    saw_final: bool
+
+
+def assemble(
+    pages: tuple[PageText, ...] | list[PageText],
+    *,
+    page_ownership_unresolved: bool = False,
+) -> AssemblyResult:
+    """Group pages into invoice and table spans and record boundary blocks."""
+    ordered = tuple(sorted(pages, key=lambda page: page.page_number))
+    codes: list[str] = []
+    if page_ownership_unresolved:
+        codes.append(PAGE_OWNERSHIP_UNRESOLVED)
+    spans, ambiguous = _invoice_spans(ordered)
+    if ambiguous:
+        codes.append(SEGMENT_BOUNDARY_AMBIGUOUS)
+    numbers = tuple(dict.fromkeys(number for number in (_span_numbers(ordered)) if number))
+    if ordered and not numbers:
+        codes.append(INVOICE_NUMBER_MISSING)
+    invoices = _invoice_segments(ordered, spans, ambiguous=ambiguous)
+    cut_pages = set() if ambiguous else {span.start_page for span in invoices[1:]}
+    tables, table_blocked = _table_segments(ordered, cut_pages)
+    if table_blocked:
+        codes.append(TABLE_BOUNDARY_AMBIGUOUS)
+    lines, totals = _lines_and_totals(ordered)
+    return AssemblyResult(
+        invoice_segments=invoices,
+        table_segments=tables,
+        line_fragments=lines,
+        totals=totals,
+        blocking_codes=tuple(dict.fromkeys(codes)),
+        invoice_numbers=numbers,
+    )
+
+
+def assert_submission_allowed(blocking_codes: tuple[str, ...] | list[str]) -> None:
+    """Refuse ``pending_approval`` while a boundary is ambiguous.
+
+    An empty code list does not authorize finalization. The generic parser still
+    stops in ``needs_review`` until a later, explicit approval command.
+    """
+    blocked = [code for code in blocking_codes if code in BLOCKING_CODES]
+    if blocked:
+        raise ReceiptSubmissionBlockedError(details={"blocking_codes": blocked})
+
+
+def _page_header_signature(text: str) -> str:
+    """First column-header line. A sentence that mentions ``código`` and ``valor`` is not a header."""
+    for line in _lines(text):
+        if "." in line:
+            continue
+        signature = header_signature(line)
+        if signature:
+            return signature
+    return ""
+
+
+def header_signature(text: str) -> str:
+    """Stable token set for a table header. One token is not a header.
+
+    Tokens must be whole words. ``CANTIDAD`` is not the column ``CANT``.
+    """
+    words = {_fold_word(word) for word in re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+", text)}
+    unique: list[str] = []
+    for raw, normalized in _HEADER_TOKENS:
+        if _fold_word(raw) in words and normalized not in unique:
+            unique.append(normalized)
+    if len(unique) < 2:
+        return ""
+    return "|".join(sorted(unique))
+
+
+def _fold_word(word: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", word.upper())
+    return "".join(character for character in decomposed if not unicodedata.combining(character))
+
+
+def _invoice_spans(pages: tuple[PageText, ...]) -> tuple[tuple[_Span, ...], bool]:
+    if not pages:
+        return (), False
+    current = _Span(None, pages[0].page_number, pages[0].page_number, False)
+    spans: list[_Span] = []
+    ambiguous = False
+    for page in pages:
+        for line in _lines(page.text):
+            for invoice in _invoice_ids(line):
+                if current.invoice is None:
+                    current = replace(current, invoice=invoice)
+                elif invoice != current.invoice:
+                    if current.saw_final:
+                        spans.append(current)
+                        current = _Span(invoice, page.page_number, page.page_number, False)
+                    else:
+                        ambiguous = True
+            if _FINAL_TOTAL.search(line):
+                current = replace(current, saw_final=True)
+        current = replace(current, end_page=page.page_number)
+    spans.append(current)
+    return tuple(spans), ambiguous
+
+
+def _invoice_segments(
+    pages: tuple[PageText, ...],
+    spans: tuple[_Span, ...],
+    *,
+    ambiguous: bool,
+) -> tuple[InvoiceSegment, ...]:
+    if not pages:
+        return ()
+    if ambiguous:
+        return (
+            InvoiceSegment(
+                invoice_number=None,
+                start_page=pages[0].page_number,
+                end_page=pages[-1].page_number,
+                status=SEGMENT_AMBIGUOUS,
+            ),
+        )
+    return tuple(
+        InvoiceSegment(
+            invoice_number=span.invoice,
+            start_page=span.start_page,
+            end_page=span.end_page,
+            status=SEGMENT_PROPOSED,
+        )
+        for span in spans
+    )
+
+
+def _table_segments(
+    pages: tuple[PageText, ...],
+    cut_pages: set[int],
+) -> tuple[tuple[TableSegment, ...], bool]:
+    tables: list[TableSegment] = []
+    blocked = False
+    open_segment: TableSegment | None = None
+    for page in pages:
+        signature = _page_header_signature(page.text)
+        if page.page_number in cut_pages and open_segment is not None:
+            tables.append(open_segment)
+            open_segment = None
+        if not signature:
+            if open_segment is not None:
+                open_segment = replace(open_segment, end_page=page.page_number, continuation=True)
+            continue
+        if open_segment is None:
+            open_segment = TableSegment(page.page_number, page.page_number, signature, False)
+            continue
+        if signature == open_segment.header_signature:
+            open_segment = replace(
+                open_segment,
+                end_page=page.page_number,
+                continuation=page.page_number != open_segment.start_page,
+            )
+            continue
+        blocked = True
+        tables.append(open_segment)
+        open_segment = TableSegment(page.page_number, page.page_number, signature, False)
+    if open_segment is not None:
+        tables.append(open_segment)
+    return tuple(tables), blocked
+
+
+def _lines_and_totals(
+    pages: tuple[PageText, ...],
+) -> tuple[tuple[LineFragment, ...], tuple[TotalComponent, ...]]:
+    fragments: list[LineFragment] = []
+    totals: list[TotalComponent] = []
+    previous_page: int | None = None
+    for page in pages:
+        line_index = 0
+        physical = _lines(page.text)
+        cursor = 0
+        while cursor < len(physical):
+            line = physical[cursor]
+            following = physical[cursor + 1] if cursor + 1 < len(physical) else ""
+            total = _total_component(page.page_number, line)
+            if total is not None:
+                if not total.amount_text and _AMOUNT_ONLY.fullmatch(following.strip()):
+                    total = replace(total, amount_text=following.strip())
+                    cursor += 1
+                totals.append(total)
+                cursor += 1
+                continue
+            if _is_header_line(line) or not line.strip():
+                cursor += 1
+                continue
+            wrapped = previous_page is not None and previous_page != page.page_number
+            continuation = wrapped and not re.search(r"\d", line)
+            fragments.append(
+                LineFragment(
+                    page_number=page.page_number,
+                    line_index=line_index,
+                    raw_text=line.strip(),
+                    continuation=bool(continuation),
+                )
+            )
+            line_index += 1
+            previous_page = page.page_number
+            cursor += 1
+    return tuple(fragments), tuple(totals)
+
+
+def _total_component(page_number: int, line: str) -> TotalComponent | None:
+    match = _TOTAL_LINE.search(line)
+    if match is None:
+        return None
+    label = re.sub(r"\s+", " ", match.group(1)).strip().lower()
+    amount = _AMOUNT.findall(line)
+    return TotalComponent(
+        page_number=page_number,
+        label=label,
+        scope=_scope(label),
+        amount_text=amount[-1] if amount else "",
+    )
+
+
+def _scope(label: str) -> str:
+    if "valor total" in label or "total a pagar" in label:
+        return SCOPE_FINAL_PAYABLE
+    if "página" in label or "pagina" in label:
+        return SCOPE_PAGE_SUBTOTAL
+    if label.startswith("subtotal"):
+        return SCOPE_MERCHANDISE_SUBTOTAL
+    return SCOPE_ADJUSTMENT
+
+
+def _is_header_line(line: str) -> bool:
+    signature = header_signature(line)
+    if not signature:
+        return False
+    words = re.findall(r"[A-Za-zÁÉÍÓÚÜáéíóúü]+", line)
+    return len(words) <= signature.count("|") + 2
+
+
+def _lines(text: str) -> tuple[str, ...]:
+    return tuple(line.strip() for line in text.splitlines() if line.strip())
+
+
+def _invoice_ids(text: str) -> tuple[str, ...]:
+    """Invoice numbers that sit on a ``No`` label. Authorization ranges are not invoices."""
+    if _RANGE_LINE.search(text):
+        return ()
+    found: list[str] = []
+    for match in _LABELED_INVOICE.finditer(text):
+        normalized = f"{match.group(1)}{match.group(2)}".upper()
+        if normalized not in found:
+            found.append(normalized)
+    return tuple(found)
+
+
+def _span_numbers(pages: tuple[PageText, ...]) -> tuple[str, ...]:
+    found: list[str] = []
+    for page in pages:
+        for line in _lines(page.text):
+            for invoice in _invoice_ids(line):
+                if invoice not in found:
+                    found.append(invoice)
+    return tuple(found)

@@ -156,6 +156,29 @@
         "title": "AssignSiteRoleGrantRequest",
         "type": "object"
       },
+      "AttachReceiptDocumentRequestBody": {
+        "description": "One PDF, base64, matching the existing attachment JSON boundary.",
+        "properties": {
+          "content_base64": {
+            "maxLength": 13981029,
+            "minLength": 1,
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "filename": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "filename",
+          "content_base64"
+        ],
+        "title": "AttachReceiptDocumentRequestBody",
+        "type": "object"
+      },
       "AttachmentContentResponse": {
         "description": "Metadata plus the file bytes as base64.",
         "properties": {
@@ -316,7 +339,7 @@
         "type": "object"
       },
       "AuthContextResponse": {
-        "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.",
+        "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.\n``site_permissions`` is the catalog each grant bundles, for the workbench.",
         "properties": {
           "email": {
             "title": "Email",
@@ -328,6 +351,13 @@
               "type": "string"
             },
             "title": "Role Codes",
+            "type": "array"
+          },
+          "site_permissions": {
+            "items": {
+              "$ref": "#/components/schemas/SitePermissionsResponse"
+            },
+            "title": "Site Permissions",
             "type": "array"
           },
           "site_role_grants": {
@@ -1961,6 +1991,39 @@
         "title": "CreateBinRequest",
         "type": "object"
       },
+      "CreateCustomRoleRequest": {
+        "description": "Tenant-admin request to add a role from the catalog.",
+        "properties": {
+          "code": {
+            "maxLength": 63,
+            "minLength": 2,
+            "pattern": "^[a-z][a-z0-9_]+$",
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "permissions"
+        ],
+        "title": "CreateCustomRoleRequest",
+        "type": "object"
+      },
       "CreateFeedBatchRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/feed-mill/batches body.",
@@ -2357,6 +2420,33 @@
           "lines"
         ],
         "title": "CreateRationRequestBody",
+        "type": "object"
+      },
+      "CreateReceiptImportRequestBody": {
+        "description": "Supplier, site, and barn chosen before the PDF is uploaded.",
+        "properties": {
+          "destination_barn_id": {
+            "format": "uuid",
+            "title": "Destination Barn Id",
+            "type": "string"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id",
+          "destination_site_id",
+          "destination_barn_id"
+        ],
+        "title": "CreateReceiptImportRequestBody",
         "type": "object"
       },
       "CreateReferenceProductRequestBody": {
@@ -2794,6 +2884,93 @@
           "drafts_created"
         ],
         "title": "EvaluateReorderPoliciesResponse",
+        "type": "object"
+      },
+      "ExtractionSummaryResponse": {
+        "description": "Latest extraction, including reviewable page and line evidence.",
+        "properties": {
+          "blocking_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocking Codes",
+            "type": "array"
+          },
+          "input_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Method"
+          },
+          "invoice_numbers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invoice Numbers",
+            "type": "array"
+          },
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceSegmentResponse"
+            },
+            "title": "Invoices",
+            "type": "array"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineFragmentResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "page_artifact_count": {
+            "title": "Page Artifact Count",
+            "type": "integer"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageArtifactResponse"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "submission_blocked": {
+            "title": "Submission Blocked",
+            "type": "boolean"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableSegmentResponse"
+            },
+            "title": "Tables",
+            "type": "array"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/TotalComponentResponse"
+            },
+            "title": "Totals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "input_method",
+          "blocking_codes",
+          "submission_blocked",
+          "invoice_numbers",
+          "page_artifact_count"
+        ],
+        "title": "ExtractionSummaryResponse",
         "type": "object"
       },
       "FeedBatchListResponse": {
@@ -3725,6 +3902,42 @@
         "title": "InventoryItemSearchResponse",
         "type": "object"
       },
+      "InvoiceSegmentResponse": {
+        "description": "Proposed invoice span. Ambiguous spans are not a second import.",
+        "properties": {
+          "end_page": {
+            "title": "End Page",
+            "type": "integer"
+          },
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
+          },
+          "start_page": {
+            "title": "Start Page",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice_number",
+          "start_page",
+          "end_page",
+          "status"
+        ],
+        "title": "InvoiceSegmentResponse",
+        "type": "object"
+      },
       "IssueVfdRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/compliance/vfds body \u2014 authorize an item for an animal group.",
@@ -3945,6 +4158,35 @@
           "limit"
         ],
         "title": "LedgerTransactionSearchResponse",
+        "type": "object"
+      },
+      "LineFragmentResponse": {
+        "description": "One physical line of evidence.",
+        "properties": {
+          "continuation": {
+            "title": "Continuation",
+            "type": "boolean"
+          },
+          "line_index": {
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "line_index",
+          "raw_text",
+          "continuation"
+        ],
+        "title": "LineFragmentResponse",
         "type": "object"
       },
       "LocationScopeRequest": {
@@ -4177,6 +4419,38 @@
         "title": "OpenInventoryCountRequestBody",
         "type": "object"
       },
+      "PageArtifactResponse": {
+        "description": "Page text and the tokens it was built from.",
+        "properties": {
+          "extracted_text": {
+            "title": "Extracted Text",
+            "type": "string"
+          },
+          "input_method": {
+            "title": "Input Method",
+            "type": "string"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/TextTokenResponse"
+            },
+            "title": "Tokens",
+            "type": "array"
+          }
+        },
+        "required": [
+          "page_number",
+          "input_method",
+          "extracted_text",
+          "tokens"
+        ],
+        "title": "PageArtifactResponse",
+        "type": "object"
+      },
       "PenResponse": {
         "additionalProperties": false,
         "description": "Pen node with optional nested bins.",
@@ -4213,6 +4487,25 @@
           "is_active"
         ],
         "title": "PenResponse",
+        "type": "object"
+      },
+      "PermissionCatalogItem": {
+        "description": "One assignable capability.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "label"
+        ],
+        "title": "PermissionCatalogItem",
         "type": "object"
       },
       "PurchaseOrderDetailResponse": {
@@ -4898,6 +5191,138 @@
         "title": "RationSummaryResponse",
         "type": "object"
       },
+      "ReceiptDocumentContentResponse": {
+        "description": "Original PDF for an authorized reviewer. Not a storage URL.",
+        "properties": {
+          "bundle_id": {
+            "format": "uuid",
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "content_base64": {
+            "title": "Content Base64",
+            "type": "string"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "original_filename": {
+            "maxLength": 255,
+            "title": "Original Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundle_id",
+          "mime_type",
+          "original_filename",
+          "content_base64"
+        ],
+        "title": "ReceiptDocumentContentResponse",
+        "type": "object"
+      },
+      "ReceiptDocumentResponse": {
+        "description": "Evidence metadata. Bytes and storage keys stay off this payload.",
+        "properties": {
+          "bundle_id": {
+            "format": "uuid",
+            "title": "Bundle Id",
+            "type": "string"
+          },
+          "byte_size": {
+            "title": "Byte Size",
+            "type": "integer"
+          },
+          "mime_type": {
+            "title": "Mime Type",
+            "type": "string"
+          },
+          "original_filename": {
+            "maxLength": 255,
+            "title": "Original Filename",
+            "type": "string"
+          },
+          "page_count": {
+            "title": "Page Count",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundle_id",
+          "sha256",
+          "mime_type",
+          "byte_size",
+          "page_count",
+          "original_filename"
+        ],
+        "title": "ReceiptDocumentResponse",
+        "type": "object"
+      },
+      "ReceiptImportResponse": {
+        "description": "Import draft, optional PDF metadata, and the latest extraction.",
+        "properties": {
+          "destination_barn_id": {
+            "format": "uuid",
+            "title": "Destination Barn Id",
+            "type": "string"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptDocumentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "supplier_id",
+          "destination_site_id",
+          "destination_barn_id",
+          "state",
+          "document",
+          "extraction"
+        ],
+        "title": "ReceiptImportResponse",
+        "type": "object"
+      },
       "ReceivePurchaseOrderLineRequestBody": {
         "additionalProperties": false,
         "description": "Receive quantity of a confirmed PO line into a bin as a new lot.",
@@ -5291,6 +5716,38 @@
         "title": "RevokeVfdRequestBody",
         "type": "object"
       },
+      "RoleDefinitionResponse": {
+        "description": "A built-in or custom role and the permissions it bundles.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "is_system": {
+            "title": "Is System",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "is_system",
+          "permissions"
+        ],
+        "title": "RoleDefinitionResponse",
+        "type": "object"
+      },
       "SetUomActiveRequestBody": {
         "additionalProperties": false,
         "description": "Activate or deactivate a UoM type or unit.",
@@ -5319,6 +5776,29 @@
           "site_id"
         ],
         "title": "SiteAuthorizationResponse",
+        "type": "object"
+      },
+      "SitePermissionsResponse": {
+        "description": "Catalog permissions the caller holds at one site, from their grants.",
+        "properties": {
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "permissions"
+        ],
+        "title": "SitePermissionsResponse",
         "type": "object"
       },
       "SiteResponse": {
@@ -5760,6 +6240,35 @@
         "title": "SupplierResponse",
         "type": "object"
       },
+      "TableSegmentResponse": {
+        "description": "Detected table region.",
+        "properties": {
+          "continuation": {
+            "title": "Continuation",
+            "type": "boolean"
+          },
+          "end_page": {
+            "title": "End Page",
+            "type": "integer"
+          },
+          "header_signature": {
+            "title": "Header Signature",
+            "type": "string"
+          },
+          "start_page": {
+            "title": "Start Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "start_page",
+          "end_page",
+          "header_signature",
+          "continuation"
+        ],
+        "title": "TableSegmentResponse",
+        "type": "object"
+      },
       "TenantSettingsResponse": {
         "description": "Tenant feature toggles and count policy.",
         "properties": {
@@ -5916,6 +6425,30 @@
         "title": "TenantUserResponse",
         "type": "object"
       },
+      "TextTokenResponse": {
+        "description": "One positioned text run on a page.",
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "text",
+          "x",
+          "y"
+        ],
+        "title": "TextTokenResponse",
+        "type": "object"
+      },
       "TokenResponse": {
         "description": "Issued bearer token plus expiry metadata.",
         "properties": {
@@ -5938,6 +6471,35 @@
           "expires_in"
         ],
         "title": "TokenResponse",
+        "type": "object"
+      },
+      "TotalComponentResponse": {
+        "description": "Labeled total kept as text.",
+        "properties": {
+          "amount_text": {
+            "title": "Amount Text",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "label",
+          "scope",
+          "amount_text"
+        ],
+        "title": "TotalComponentResponse",
         "type": "object"
       },
       "TrackedMetricResponse": {
@@ -7658,7 +8220,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "Return the tenant, user, and display role context from a valid JWT.",
+        "description": "Return identity, grants, and the permissions those grants bundle.",
         "operationId": "read_me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -7814,6 +8376,113 @@
           }
         ],
         "summary": "Authorize Dispatch",
+        "tags": [
+          "authorization"
+        ]
+      }
+    },
+    "/api/v1/authorization/permissions": {
+      "get": {
+        "description": "Catalog of capabilities a custom role can bundle.",
+        "operationId": "list_permissions_api_v1_authorization_permissions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PermissionCatalogItem"
+                  },
+                  "title": "Response List Permissions Api V1 Authorization Permissions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Permissions",
+        "tags": [
+          "authorization"
+        ]
+      }
+    },
+    "/api/v1/authorization/roles": {
+      "get": {
+        "description": "Built-in and custom roles with the permissions each one bundles.",
+        "operationId": "list_roles_api_v1_authorization_roles_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleDefinitionResponse"
+                  },
+                  "title": "Response List Roles Api V1 Authorization Roles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Roles",
+        "tags": [
+          "authorization"
+        ]
+      },
+      "post": {
+        "description": "Create a custom role. Caller must be tenant_admin.",
+        "operationId": "create_role_api_v1_authorization_roles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCustomRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleDefinitionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Role",
         "tags": [
           "authorization"
         ]
@@ -11035,6 +11704,308 @@
         ]
       }
     },
+    "/api/v1/procurement/receipt-imports": {
+      "post": {
+        "description": "Open an uploaded draft for a supplier, site, and barn (Idempotency-Key required).",
+        "operationId": "create_receipt_import_api_v1_procurement_receipt_imports_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReceiptImportRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}": {
+      "get": {
+        "description": "Return one import for an inventory manager at its destination site.",
+        "operationId": "get_receipt_import_api_v1_procurement_receipt_imports__receipt_import_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/cancel": {
+      "post": {
+        "description": "Cancel an import that has not been finalized (Idempotency-Key required).",
+        "operationId": "cancel_receipt_import_api_v1_procurement_receipt_imports__receipt_import_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/document": {
+      "put": {
+        "description": "Store the original PDF and queue extraction. Does not post stock (Idempotency-Key required).",
+        "operationId": "attach_receipt_document_api_v1_procurement_receipt_imports__receipt_import_id__document_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachReceiptDocumentRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Attach Receipt Document",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/document/content": {
+      "get": {
+        "description": "Return the original PDF for an inventory manager at the destination site.",
+        "operationId": "get_receipt_document_content_api_v1_procurement_receipt_imports__receipt_import_id__document_content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDocumentContentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Receipt Document Content",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/extract": {
+      "post": {
+        "description": "Queue another read of the stored PDF. Does not post stock (Idempotency-Key required).",
+        "operationId": "request_receipt_extraction_api_v1_procurement_receipt_imports__receipt_import_id__extract_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Receipt Extraction",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/receive-line": {
       "post": {
         "description": "Receive a PO line into a lot + ledger entry (site-scoped ledger write).",
@@ -12266,7 +13237,7 @@
     },
     "/api/v1/search": {
       "get": {
-        "description": "Search txns, items, purchase orders, and requests with one free-text query.\n\nKind words in ``q`` (``txn``, ``item``, ``po``, ``request``, ``consume``\u2026)\nnarrow the kinds; ``kinds`` does the same explicitly. Results always stay\nwithin the caller's site grants: ``bin_id`` biases ordering toward the\nworking location and ``site_id`` narrows to one granted site.",
+        "description": "Search txns, items, purchase orders, and requests with one free-text query.\n\nKind words in ``q`` (``txn``, ``item``, ``po``, ``request``, ``consume``\u2026)\nnarrow the kinds; ``kinds`` does the same explicitly. Structured filters\n(``author:``, ``created:``, ``deleted:``) only narrow further \u2014 they never\nwiden access. Results always stay within the caller's *live* site-role\ngrants (reloaded per request, not JWT role_codes): ``bin_id`` biases\nordering toward the working location and ``site_id`` narrows to one\ngranted site. Empty grants or empty kind scopes fail closed.",
         "operationId": "search_everything_api_v1_search_get",
         "parameters": [
           {

@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import CATALOG_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +86,10 @@ class CreateReferenceProductHandler:
         command: CreateReferenceProductCommand,
     ) -> ReferenceProductSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            CATALOG_MANAGE,
+        )
         self._uom.assert_base_uom(tenant_id=context.tenant_id, base_uom=command.base_uom)
         try:
             result = self._repo.create_product(

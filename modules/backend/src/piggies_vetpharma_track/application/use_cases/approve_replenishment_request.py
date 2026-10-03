@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import REPLENISHMENT_APPROVE
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,9 +56,10 @@ class ApproveReplenishmentRequestHandler:
                 tenant_id=context.tenant_id,
                 request_id=command.request_id,
             )
-            self._authorizer.assert_approval(
+            self._authorizer.assert_permission(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id)),
+                REPLENISHMENT_APPROVE,
             )
             result = self._writer.approve(
                 tenant_id=context.tenant_id,

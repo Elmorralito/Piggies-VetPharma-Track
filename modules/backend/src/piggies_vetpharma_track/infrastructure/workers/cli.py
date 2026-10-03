@@ -23,6 +23,9 @@ from piggies_vetpharma_track.infrastructure.workers.lot_expiry_scan import (
 from piggies_vetpharma_track.infrastructure.workers.outbox_relay import (
     run_outbox_relay_all_tenants,
 )
+from piggies_vetpharma_track.infrastructure.workers.receipt_extraction import (
+    run_receipt_extraction_all_tenants,
+)
 from piggies_vetpharma_track.infrastructure.workers.reorder_policy_eval import (
     run_reorder_policy_eval_all_tenants,
 )
@@ -144,6 +147,20 @@ def run_scans(*, once: bool) -> int:
     return _run_loop(name="scans", once=once, interval_seconds=interval, tick=tick)
 
 
+def run_receipt_extract(*, once: bool) -> int:
+    """Read queued supplier PDFs. Does not post stock."""
+    settings = get_settings()
+    factory = _session_factory(settings)
+    interval = _poll_seconds("RECEIPT_EXTRACT_POLL_SECONDS", 2.0)
+
+    def tick() -> None:
+        processed = run_receipt_extraction_all_tenants(session_factory=factory)
+        if processed:
+            logger.info("receipt extraction cycle processed=%s", processed)
+
+    return _run_loop(name="receipt-extract", once=once, interval_seconds=interval, tick=tick)
+
+
 def main(argv: list[str] | None = None) -> int:
     """function main."""
     logging.basicConfig(
@@ -153,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="VetPharma Track background workers")
     parser.add_argument(
         "role",
-        choices=("outbox", "projector", "scans"),
+        choices=("outbox", "projector", "scans", "receipt-extract"),
         help="Worker role to run",
     )
     parser.add_argument(
@@ -166,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         "outbox": run_outbox,
         "projector": run_projector,
         "scans": run_scans,
+        "receipt-extract": run_receipt_extract,
     }
     return runners[args.role](once=args.once)
 

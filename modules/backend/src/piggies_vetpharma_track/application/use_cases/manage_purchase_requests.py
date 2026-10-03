@@ -25,6 +25,11 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import (
+    PROCUREMENT_APPROVE,
+    PROCUREMENT_ORDERS,
+    PROCUREMENT_REQUESTS,
+)
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -63,11 +68,12 @@ class CreatePurchaseRequestHandler:
 
     def handle(self, *, context: AuthContext, command: CreatePurchaseRequestCommand) -> PurchaseRequestSnapshot:
         """function handle."""
-        self._authorizer.assert_site_access(
+        self._authorizer.assert_permission(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=command.destination_site_id),
             ),
+            PROCUREMENT_REQUESTS,
         )
         if not command.lines:
             raise ValueError("At least one request line is required")
@@ -164,11 +170,12 @@ class ApprovePurchaseRequestHandler:
     def handle(self, *, context: AuthContext, command: DecidePurchaseRequestCommand) -> PurchaseRequestSnapshot:
         """function handle."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
-        self._authorizer.assert_approval(
+        self._authorizer.assert_permission(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
+            PROCUREMENT_APPROVE,
         )
         try:
             result = self._repo.approve(
@@ -204,11 +211,12 @@ class RejectPurchaseRequestHandler:
     def handle(self, *, context: AuthContext, command: DecidePurchaseRequestCommand) -> PurchaseRequestSnapshot:
         """function handle."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
-        self._authorizer.assert_approval(
+        self._authorizer.assert_permission(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
+            PROCUREMENT_APPROVE,
         )
         try:
             result = self._repo.reject(
@@ -254,11 +262,12 @@ class CancelPurchaseRequestHandler:
         """function handle."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
         # Requester, approver, or inventory_manager at site may cancel.
-        self._authorizer.assert_site_access(
+        self._authorizer.assert_permission(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
+            PROCUREMENT_REQUESTS,
         )
         try:
             result = self._repo.cancel(
@@ -317,11 +326,12 @@ class ConvertPurchaseRequestHandler:
     def handle(self, *, context: AuthContext, command: ConvertPurchaseRequestCommand) -> PurchaseRequestSnapshot:
         """function handle."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
-        self._authorizer.assert_ledger_write(
+        self._authorizer.assert_permission(
             context,
             AuthorizeSiteActionCommand(
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
+            PROCUREMENT_ORDERS,
         )
         try:
             result = self._repo.convert_to_purchase_order(

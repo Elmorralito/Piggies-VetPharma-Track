@@ -30,10 +30,18 @@ class SiteRoleGrantResponse(BaseModel):
     site_id: UUID
 
 
+class SitePermissionsResponse(BaseModel):
+    """Catalog permissions the caller holds at one site, from their grants."""
+
+    site_id: UUID
+    permissions: list[str]
+
+
 class AuthContextResponse(BaseModel):
     """Caller identity exposed by protected routes after JWT validation.
 
     ``role_codes`` is display-only; authorization uses live site grants.
+    ``site_permissions`` is the catalog each grant bundles, for the workbench.
     """
 
     tenant_id: UUID
@@ -43,6 +51,7 @@ class AuthContextResponse(BaseModel):
         description="Display-only distinct role codes; do not authorize from this alone.",
     )
     site_role_grants: list[SiteRoleGrantResponse]
+    site_permissions: list[SitePermissionsResponse] = Field(default_factory=list)
 
 
 class LocationScopeRequest(BaseModel):
@@ -69,6 +78,30 @@ class AssignSiteRoleGrantRequest(BaseModel):
     user_id: UUID
     role_code: str = Field(min_length=1, max_length=64)
     site_id: UUID
+
+
+class PermissionCatalogItem(BaseModel):
+    """One assignable capability."""
+
+    code: str
+    label: str
+
+
+class RoleDefinitionResponse(BaseModel):
+    """A built-in or custom role and the permissions it bundles."""
+
+    code: str
+    name: str
+    is_system: bool
+    permissions: list[str]
+
+
+class CreateCustomRoleRequest(BaseModel):
+    """Tenant-admin request to add a role from the catalog."""
+
+    code: str = Field(min_length=2, max_length=63, pattern=r"^[a-z][a-z0-9_]+$")
+    name: str = Field(min_length=1, max_length=255)
+    permissions: list[str] = Field(min_length=1)
 
 
 class SiteAuthorizationResponse(BaseModel):

@@ -30,6 +30,9 @@
   `test_concurrent_projectors_do_not_double_process`).
 - Scheduled scans open one short-lived DB session per tenant and commit/close
   before the next tenant — no in-memory cross-request sessions.
+- Receipt extraction (`worker-receipt-extract`, command `receipt-extract`)
+  leases one pending run with `FOR UPDATE SKIP LOCKED`. A missing PDF fails
+  that run so the queue moves on. Replicas do not share an in-memory job.
 
 ## Withdrawal clearance exception
 

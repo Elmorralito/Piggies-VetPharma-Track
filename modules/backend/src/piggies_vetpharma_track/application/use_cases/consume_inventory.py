@@ -23,6 +23,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import STOCK_CONSUME
 from piggies_vetpharma_track.domain.lots import ExplicitLotNotAllowedError, ExplicitLotRequiredError
 
 
@@ -151,6 +152,7 @@ class ConsumeInventoryHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+            STOCK_CONSUME,
         )
         fefo_enabled = self._settings.get(tenant_id=context.tenant_id).fefo_consume_enabled
 

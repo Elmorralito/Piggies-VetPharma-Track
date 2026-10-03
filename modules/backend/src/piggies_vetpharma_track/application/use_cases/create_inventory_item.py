@@ -16,6 +16,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import CATALOG_MANAGE
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -53,7 +54,10 @@ class CreateInventoryItemHandler:
         command: CreateInventoryItemCommand,
     ) -> InventoryItemDetail:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(context)
+        self._authorizer.assert_any_site_ledger_write(
+            context,
+            CATALOG_MANAGE,
+        )
         currency = require_currency(command.currency) if command.currency else None
         try:
             result = self._writer.create_item(

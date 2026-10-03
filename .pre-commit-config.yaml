@@ -71,14 +71,15 @@ repos:
         pass_filenames: false
         files: ^\.cursor/mcp\.json$
 
-  - repo: https://github.com/econchick/interrogate
-    rev: 1.7.0
-    hooks:
       - id: interrogate
+        name: interrogate
+        entry: poetry run interrogate
+        language: system
         args: ["-c", "pyproject.toml"]
         files: "^modules/backend/src/"
         pass_filenames: false
         always_run: true
+        require_serial: true
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.49.1

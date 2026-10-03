@@ -81,6 +81,16 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  worker-receipt-extract:
+    image: vp-backend:local
+    command: ["receipt-extract"]
+    environment:
+      <<: *backend-env
+      RECEIPT_EXTRACT_POLL_SECONDS: "2"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   frontend:
     build:
       context: ./modules/frontend

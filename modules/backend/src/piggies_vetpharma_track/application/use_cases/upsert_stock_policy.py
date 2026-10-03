@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import REPLENISHMENT_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +58,7 @@ class UpsertStockPolicyHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+            REPLENISHMENT_MANAGE,
         )
         try:
             result = self._writer.upsert(

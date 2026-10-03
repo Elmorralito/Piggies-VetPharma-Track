@@ -76,6 +76,7 @@ from piggies_vetpharma_track.application.use_cases.manage_compliance import (
     RevokeVfdHandler,
     UpdateAnimalGroupHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_custom_roles import ManageCustomRolesHandler
 from piggies_vetpharma_track.application.use_cases.manage_feed_mill import (
     CreateFeedBatchHandler,
     CreateRationHandler,
@@ -119,6 +120,14 @@ from piggies_vetpharma_track.application.use_cases.manage_purchase_requests impo
     GetPurchaseRequestHandler,
     ListPurchaseRequestsHandler,
     RejectPurchaseRequestHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
+    AttachReceiptDocumentHandler,
+    CancelReceiptImportHandler,
+    CreateReceiptImportHandler,
+    GetReceiptDocumentContentHandler,
+    GetReceiptImportHandler,
+    RequestExtractionHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
     CreateReferenceProductHandler,
@@ -232,6 +241,10 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_or
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_request import (
     SqlAlchemyPurchaseRequestRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
+    SqlAlchemyReceiptDocumentStore,
+    SqlAlchemyReceiptImportRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
     SqlAlchemyReorderPolicyEvaluator,
@@ -398,6 +411,13 @@ def _authorizer(session: Session) -> AuthorizeSiteScopedActionHandler:
         grants=SqlAlchemySiteRoleGrantRepository(session),
         locations=SqlAlchemyLocationSiteResolver(session),
     )
+
+
+def get_manage_custom_roles_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ManageCustomRolesHandler:
+    """Compose custom-role list and create."""
+    return ManageCustomRolesHandler(grants=SqlAlchemySiteRoleGrantRepository(session))
 
 
 def get_assign_site_role_grant_handler(
@@ -1402,4 +1422,70 @@ def get_list_active_uom_units_handler(
     return ListActiveUomUnitsHandler(
         catalog=SqlAlchemyUomCatalogRepository(session),
         uow=SqlAlchemyUnitOfWork(session, commit_mode="commit"),
+    )
+
+
+def get_create_receipt_import_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateReceiptImportHandler:
+    """Compose receipt-import create with site ledger write and flush-only UoW."""
+    return CreateReceiptImportHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_get_receipt_import_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetReceiptImportHandler:
+    """Compose receipt-import read with a live site grant check."""
+    return GetReceiptImportHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+    )
+
+
+def get_attach_receipt_document_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> AttachReceiptDocumentHandler:
+    """Compose PDF attach. Queues extraction and does not receive stock."""
+    return AttachReceiptDocumentHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        documents=SqlAlchemyReceiptDocumentStore(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_request_receipt_extraction_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> RequestExtractionHandler:
+    """Compose a re-queue of extraction. Does not receive stock."""
+    return RequestExtractionHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_cancel_receipt_import_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CancelReceiptImportHandler:
+    """Compose import cancellation. Does not receive stock."""
+    return CancelReceiptImportHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_get_receipt_document_content_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetReceiptDocumentContentHandler:
+    """Compose an authorized read of the original PDF bytes."""
+    return GetReceiptDocumentContentHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        documents=SqlAlchemyReceiptDocumentStore(session),
+        authorizer=_authorizer(session),
     )

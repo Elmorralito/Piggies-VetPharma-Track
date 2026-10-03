@@ -24,6 +24,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import LOCATIONS_MANAGE
 from piggies_vetpharma_track.domain.location.errors import (
     DEFAULT_BIN_CODE,
     DEFAULT_PEN_CODE,
@@ -128,6 +129,7 @@ class CreateBarnHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=command.site_id)),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._writer.create_barn(
@@ -192,6 +194,7 @@ class CreatePenHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(barn_id=command.barn_id)),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._writer.create_pen(
@@ -242,6 +245,7 @@ class CreateBinHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(pen_id=command.pen_id)),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._writer.create_bin(
@@ -291,6 +295,7 @@ class EnsureBarnDefaultStorageHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(barn_id=command.barn_id)),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._writer.ensure_barn_default_storage(
@@ -346,6 +351,7 @@ class DeactivateLocationHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=location),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._deactivate(tenant_id=context.tenant_id, command=command)
@@ -407,6 +413,7 @@ class ActivateLocationHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=location),
+            LOCATIONS_MANAGE,
         )
         try:
             result = self._activate(tenant_id=context.tenant_id, command=command)

@@ -14,6 +14,7 @@ In scope:
 
 - Catalog management for feed ingredients, medical products, vaccines, and supplies.
 - Supplier purchasing, partial receipts, inventory lots, and receipt-time valuation.
+- Receipt Intelligence intake drafts: original supplier PDFs and review state. Authoritative stock still comes only from a purchase-order receipt. See [receipt-intelligence-strategy.md](receipt-intelligence-strategy.md).
 - Location-aware receipts, consumption, waste, transfers, and physical counts.
 - FEFO lot allocation and expiry monitoring.
 - Replenishment policies with mandatory human approval.

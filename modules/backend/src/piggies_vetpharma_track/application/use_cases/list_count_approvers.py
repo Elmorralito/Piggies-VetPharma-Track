@@ -12,6 +12,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import COUNTS_MANAGE
 from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER
 
 
@@ -53,6 +54,7 @@ class ListCountApproversHandler:
         site_id = self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+            COUNTS_MANAGE,
         )
         rows = self._grants.list_users_with_role_at_site(
             tenant_id=context.tenant_id,

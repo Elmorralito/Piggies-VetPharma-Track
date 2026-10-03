@@ -90,6 +90,18 @@ export function ProcurementIcon(props: IconProps) {
   );
 }
 
+export function ReceiptIntakeIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M6 3.5h9l4 4v13l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5-1-.75V3.5Z" />
+      <path d="M15 3.5v4h4" />
+      <path d="M9 11h6" />
+      <path d="M9 14.5h6" />
+    </>,
+    props,
+  );
+}
+
 export function TransfersIcon(props: IconProps) {
   return strokeIcon(
     <>

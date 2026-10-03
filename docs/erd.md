@@ -442,6 +442,24 @@ erDiagram
     }
 ```
 
+## Receipt Intelligence foundation (0047)
+
+Evidence and workflow only. Increment 1 has no purchase-order, lot, or ledger columns.
+
+```mermaid
+erDiagram
+    supplier ||--o{ receipt_import : selected_for
+    site ||--o{ receipt_import : destination
+    barn ||--o{ receipt_import : context
+    receipt_document_bundle ||--o{ receipt_import : evidence
+    receipt_import ||--o{ receipt_extraction_run : extracts
+```
+
+- `receipt_document_bundle`: original PDF bytes (`content`), server `storage_key`, unique `(tenant_id, sha256)`, RLS.
+- `receipt_import`: `uploaded` draft plus the full state-machine check. `source_bundle_id` is null until the PDF is stored. Several imports may reference one bundle (0049 drops the one-import unique key). Finalization columns are not in this revision.
+- `receipt_extraction_run`: pending, running, succeeded, or failed. Increment 2 fills `blocking_codes`, `invoice_numbers`, and `submission_blocked`.
+- `receipt_page_artifact`, `receipt_invoice_segment`, `receipt_table_segment`, `receipt_import_line_fragment`, `receipt_total_component` (0048): evidence for one run. Page artifacts store positioned `tokens` (0049). An ambiguous span is one segment, not a second `receipt_import`.
+
 ## Notes
 
 - Tenant-owned tables use composite PK `(tenant_id, id)` and composite FKs that include `tenant_id` (FR-1.1).

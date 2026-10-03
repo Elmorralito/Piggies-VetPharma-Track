@@ -1,0 +1,202 @@
+"""Application ports for receipt-import evidence. No catalog or ledger writes."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Protocol
+from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentMetadata:
+    """Server-derived facts about one uploaded PDF."""
+
+    original_filename: str
+    mime_type: str
+    byte_size: int
+    page_count: int
+    sha256: str
+    uploaded_by_user_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
+class StoredDocument:
+    """Locator for a tenant-partitioned PDF. The key is never client-supplied."""
+
+    bundle_id: UUID
+    storage_key: str
+    sha256: str
+    mime_type: str
+    byte_size: int
+    page_count: int
+    original_filename: str
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractionSummary:  # pylint: disable=too-many-instance-attributes
+    """Latest extraction attempt, including the evidence a reviewer can read."""
+
+    run_id: UUID
+    status: str
+    input_method: str | None
+    blocking_codes: tuple[str, ...]
+    submission_blocked: bool
+    invoice_numbers: tuple[str, ...]
+    page_artifact_count: int
+    pages: tuple[PageArtifactWrite, ...] = ()
+    invoices: tuple[InvoiceSegmentWrite, ...] = ()
+    tables: tuple[TableSegmentWrite, ...] = ()
+    lines: tuple[LineFragmentWrite, ...] = ()
+    totals: tuple[TotalComponentWrite, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PageArtifactWrite:
+    """One page of evidence written by the extractor."""
+
+    page_number: int
+    input_method: str
+    extracted_text: str
+    tokens: tuple[tuple[str, float, float], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceSegmentWrite:
+    """Proposed or ambiguous invoice span. Not a child import."""
+
+    invoice_number: str | None
+    start_page: int
+    end_page: int
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class TableSegmentWrite:
+    """Table region, including a repeated header that continues a prior page."""
+
+    start_page: int
+    end_page: int
+    header_signature: str
+    continuation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LineFragmentWrite:
+    """One physical line. Continuation means the page break did not close it."""
+
+    page_number: int
+    line_index: int
+    raw_text: str
+    continuation: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TotalComponentWrite:
+    """Labeled total kept as text."""
+
+    page_number: int
+    label: str
+    scope: str
+    amount_text: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompletedExtraction:  # pylint: disable=too-many-instance-attributes
+    """Assembly evidence for one succeeded run. No catalog or ledger rows."""
+
+    engine_version: str
+    input_method: str
+    blocking_codes: tuple[str, ...]
+    submission_blocked: bool
+    invoice_numbers: tuple[str, ...]
+    pages: tuple[PageArtifactWrite, ...]
+    invoices: tuple[InvoiceSegmentWrite, ...]
+    tables: tuple[TableSegmentWrite, ...]
+    lines: tuple[LineFragmentWrite, ...]
+    totals: tuple[TotalComponentWrite, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class LeasedExtractionRun:
+    """A pending run locked for this worker. The PDF key is server-generated."""
+
+    run_id: UUID
+    receipt_import_id: UUID
+    storage_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class LeaseResult:
+    """One lease attempt. ``abandoned`` means a pending run had no PDF and was failed."""
+
+    run: LeasedExtractionRun | None = None
+    abandoned: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptImportSnapshot:
+    """Read model for one import, its PDF metadata, and the latest extraction."""
+
+    id: UUID
+    supplier_id: UUID
+    destination_site_id: UUID
+    destination_barn_id: UUID
+    state: str
+    document: StoredDocument | None
+    extraction: ExtractionSummary | None = None
+
+
+class DocumentStore(Protocol):
+    """Persist and reopen original PDF bytes for one tenant."""
+
+    def put_pdf(self, *, tenant_id: UUID, content: bytes, metadata: DocumentMetadata) -> StoredDocument:
+        """Store ``content`` under a server-generated key."""
+
+    def open(self, *, tenant_id: UUID, storage_key: str) -> bytes:
+        """Return the original bytes for ``storage_key``."""
+
+
+class ReceiptImportRepository(Protocol):
+    """Receipt-import workflow rows. Not a purchase order or a ledger."""
+
+    def require_active_destination(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        destination_site_id: UUID,
+        destination_barn_id: UUID,
+    ) -> None:
+        """Reject a missing supplier or a barn that is not an active child of the site."""
+
+    def add(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        destination_site_id: UUID,
+        destination_barn_id: UUID,
+        created_by_user_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Insert an ``uploaded`` import with no document."""
+
+    def get(self, *, tenant_id: UUID, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Load one import."""
+
+    def get_for_update(self, *, tenant_id: UUID, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Load one import under a row lock."""
+
+    def attach_bundle(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        document: StoredDocument,
+    ) -> ReceiptImportSnapshot:
+        """Point the import at a stored bundle. State stays ``uploaded`` until queued."""
+
+    def queue_extraction(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Move ``uploaded``, ``needs_review``, or ``failed`` to ``extracting`` and insert a pending run."""
+
+    def cancel(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Move the import to ``cancelled`` when that transition is legal."""

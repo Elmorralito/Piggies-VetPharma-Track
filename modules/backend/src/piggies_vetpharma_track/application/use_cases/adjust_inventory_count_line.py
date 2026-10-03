@@ -28,6 +28,7 @@ from piggies_vetpharma_track.domain.counts.policy import (
     requires_distinct_approver,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import COUNTS_MANAGE
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +72,11 @@ class AdjustInventoryCountLineHandler:
             count_id=command.count_id,
         )
         location = AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id))
-        self._authorizer.assert_ledger_write(context, location)
+        self._authorizer.assert_ledger_write(
+            context,
+            location,
+            COUNTS_MANAGE,
+        )
 
         line = next((row for row in current.lines if row.line_id == command.line_id), None)
         if line is None or line.variance is None:
