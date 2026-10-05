@@ -186,7 +186,7 @@ def list_vfds(
 ) -> VfdListResponse:
     """List VFDs, optionally filtered by animal group or site."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListVfdsCommand(animal_group_id=animal_group_id, site_id=site_id),
     )
     return VfdListResponse(items=[_vfd_response(item) for item in result])

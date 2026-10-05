@@ -156,3 +156,61 @@ def assert_permission_at_any_site(
         message="Permission is not granted",
         details={"permission": permission},
     )
+
+
+def has_any_permission_at_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permissions: Iterable[str],
+    site_id: UUID,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> bool:
+    """True when any catalog code in ``permissions`` is granted at ``site_id``."""
+    wanted = tuple(permissions)
+    return any(
+        has_permission_at_site(grants, permission=permission, site_id=site_id, stored=stored) for permission in wanted
+    )
+
+
+def has_any_permission_at_any_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permissions: Iterable[str],
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> bool:
+    """True when any catalog code in ``permissions`` is granted at some site."""
+    wanted = tuple(permissions)
+    return any(has_permission_at_any_site(grants, permission=permission, stored=stored) for permission in wanted)
+
+
+def assert_any_permission_at_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permissions: Iterable[str],
+    site_id: UUID,
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> None:
+    """Require at least one of ``permissions`` at ``site_id``."""
+    wanted = tuple(permissions)
+    if has_any_permission_at_site(grants, permissions=wanted, site_id=site_id, stored=stored):
+        return
+    raise AuthorizationError(
+        message="Permission is not granted at this farm/site",
+        details={"permissions": list(wanted), "site_id": str(site_id)},
+    )
+
+
+def assert_any_permission_at_any_site(
+    grants: Iterable[SiteRoleGrant],
+    *,
+    permissions: Iterable[str],
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> None:
+    """Require at least one of ``permissions`` on some grant."""
+    wanted = tuple(permissions)
+    if has_any_permission_at_any_site(grants, permissions=wanted, stored=stored):
+        return
+    raise AuthorizationError(
+        message="Permission is not granted",
+        details={"permissions": list(wanted)},
+    )

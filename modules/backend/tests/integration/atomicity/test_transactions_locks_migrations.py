@@ -48,7 +48,7 @@ def test_atomicity_migrations_upgrade_to_head() -> None:
                         text("SELECT column_name FROM information_schema.columns WHERE table_name = 'tenant'")
                     )
                 }
-            assert version == "0050_role_permissions"
+            assert version == "0051_isolated_procurement_roles"
             assert "idempotency_key" in names
             assert "correlation_id" in names
             assert "default_locale" in tenant_columns

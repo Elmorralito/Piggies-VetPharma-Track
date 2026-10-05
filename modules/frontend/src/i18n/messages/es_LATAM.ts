@@ -87,7 +87,7 @@ export const es_LATAM: MessageCatalog = {
     accessScopeTenant: "Todo el inquilino",
     accessSiteRolesLabel: "Roles de sitio",
     accessSiteRolesBody:
-      "Gestor de inventario, aprobador y veterinario autorizan acciones en una sola granja.",
+      "Gestor de inventario, aprobador, veterinario y roles aislados de compras (solicitudes, órdenes, recepción) autorizan acciones en una sola granja.",
     accessTenantAdminLabel: "Admin del inquilino",
     accessTenantAdminBody:
       "Habilita esta consola, la gestión de usuarios y todas las funciones de la bancada en el inquilino.",
@@ -96,6 +96,9 @@ export const es_LATAM: MessageCatalog = {
     roleInventoryManager: "Gestor de inventario",
     roleApprover: "Aprobador",
     roleVeterinarian: "Veterinario",
+    rolePurchaseRequests: "Solicitudes de compra",
+    rolePurchaseOrders: "Órdenes de compra",
+    roleReceiveAtSite: "Recepción en sitio",
     roleAtSite: "{role} · {site}",
     roleTenantWide: "{role} · todos los sitios",
     aclTitle: "Cómo funcionan los roles",
@@ -222,7 +225,7 @@ export const es_LATAM: MessageCatalog = {
     grantUserHelp:
       "Usuario que recibe el rol. Elige del directorio o pega el UUID del usuario.",
     grantRoleHelp:
-      "Rol de sitio (inventory_manager, approver, veterinarian) o tenant_admin para acceso total al inquilino.",
+      "Rol de sitio (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) o tenant_admin para acceso total al inquilino.",
     grantSiteHelp:
       "Granja/sitio donde aplica el rol. tenant_admin igual requiere un id de sitio en el registro de concesión.",
   },

@@ -181,8 +181,25 @@ class AttachReceiptDocumentHandler:
             self._uow.commit()
         except Exception:
             self._uow.rollback()
+            self._cancel_empty_draft(
+                tenant_id=context.tenant_id,
+                receipt_import_id=command.receipt_import_id,
+            )
             raise
         return result
+
+    def _cancel_empty_draft(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Drop an uploaded import that never received a PDF so a failed attach cannot linger."""
+        try:
+            self._uow.rebind_tenant_rls(tenant_id)
+            current = self._repo.get(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+            if current.state != STATE_UPLOADED or current.document is not None:
+                return
+            self._repo.cancel(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+            self._uow.commit_durable()
+            self._uow.rebind_tenant_rls(tenant_id)
+        except Exception:
+            self._uow.rollback()
 
 
 _REQUEUE_STATES = frozenset({STATE_NEEDS_REVIEW, STATE_FAILED, STATE_UPLOADED})

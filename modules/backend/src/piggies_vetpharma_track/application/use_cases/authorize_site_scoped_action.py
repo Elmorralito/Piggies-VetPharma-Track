@@ -14,6 +14,8 @@ from piggies_vetpharma_track.application.ports.site_role_grant_repository import
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.authorization import (
     assert_any_grant_at_site,
+    assert_any_permission_at_any_site,
+    assert_any_permission_at_site,
     assert_can_approve_at_site,
     assert_can_write_ledger_at_site,
     assert_has_role_at_site,
@@ -124,6 +126,36 @@ class AuthorizeSiteScopedActionHandler:
             stored=self._stored(context),
         )
         return site_id
+
+    def assert_any_permission(
+        self,
+        context: AuthContext,
+        command: AuthorizeSiteActionCommand,
+        permissions: tuple[str, ...],
+    ) -> UUID:
+        """Require any one of ``permissions`` at the resolved site."""
+        site_id = self._resolve_site(context, command)
+        live_grants = self._live_grants(context)
+        if has_tenant_admin(live_grants):
+            return site_id
+        assert_any_permission_at_site(
+            live_grants,
+            permissions=permissions,
+            site_id=site_id,
+            stored=self._stored(context),
+        )
+        return site_id
+
+    def assert_any_permission_any_site(self, context: AuthContext, permissions: tuple[str, ...]) -> None:
+        """Require any one of ``permissions`` at some site (tenant-wide list reads)."""
+        live_grants = self._live_grants(context)
+        if has_tenant_admin(live_grants):
+            return
+        assert_any_permission_at_any_site(
+            live_grants,
+            permissions=permissions,
+            stored=self._stored(context),
+        )
 
     def assert_ledger_write(
         self,

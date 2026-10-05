@@ -21,6 +21,9 @@ from piggies_vetpharma_track.domain.identity.errors import LocationScopeError
 from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
+    ROLE_PROCUREMENT_ORDERS,
+    ROLE_PROCUREMENT_RECEIVE,
+    ROLE_PROCUREMENT_REQUESTS,
     ROLE_TENANT_ADMIN,
     ROLE_VETERINARIAN,
 )
@@ -69,6 +72,19 @@ def test_veterinarian_sees_items_only() -> None:
     assert site_scope_for_kind(grants, kind=KIND_PURCHASE_ORDER) == ()
     assert site_scope_for_kind(grants, kind=KIND_PURCHASE_REQUEST) == ()
     assert site_scope_for_kind(grants, kind=KIND_REPLENISHMENT_REQUEST) == ()
+
+
+def test_isolated_procurement_roles_scope_their_kinds() -> None:
+    orders = (SiteRoleGrant(role_code=ROLE_PROCUREMENT_ORDERS, site_id=SITE_A),)
+    receive = (SiteRoleGrant(role_code=ROLE_PROCUREMENT_RECEIVE, site_id=SITE_B),)
+    requests = (SiteRoleGrant(role_code=ROLE_PROCUREMENT_REQUESTS, site_id=SITE_C),)
+    assert site_scope_for_kind(orders, kind=KIND_PURCHASE_ORDER) == (SITE_A,)
+    assert site_scope_for_kind(orders, kind=KIND_PURCHASE_REQUEST) == ()
+    assert site_scope_for_kind(receive, kind=KIND_PURCHASE_ORDER) == (SITE_B,)
+    assert site_scope_for_kind(receive, kind=KIND_PURCHASE_REQUEST) == ()
+    assert site_scope_for_kind(requests, kind=KIND_PURCHASE_REQUEST) == (SITE_C,)
+    assert site_scope_for_kind(requests, kind=KIND_PURCHASE_ORDER) == ()
+    assert site_scope_for_kind(orders, kind=KIND_ITEM) == (SITE_A,)
 
 
 def test_no_grants_means_nothing() -> None:

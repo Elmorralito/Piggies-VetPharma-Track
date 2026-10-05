@@ -303,6 +303,14 @@ def test_frontend_support_apis_smoke(api_client: TestClient, db_engine: Engine) 
     assert api_client.get("/api/v1/procurement/suppliers", headers=auth).status_code == 200
     assert (
         api_client.get(
+            "/api/v1/compliance/vfds",
+            headers=auth,
+            params={"site_id": str(site_id)},
+        ).status_code
+        == 200
+    )
+    assert (
+        api_client.get(
             f"/api/v1/compliance/animal-groups?site_id={site_id}",
             headers=auth,
         ).status_code

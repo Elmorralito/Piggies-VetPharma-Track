@@ -237,6 +237,12 @@ export default function AdminConsolePage() {
         return t.admin.roleApprover;
       case "veterinarian":
         return t.admin.roleVeterinarian;
+      case "procurement_requests":
+        return t.admin.rolePurchaseRequests;
+      case "procurement_orders":
+        return t.admin.rolePurchaseOrders;
+      case "procurement_receive":
+        return t.admin.roleReceiveAtSite;
       default:
         return code;
     }

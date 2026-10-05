@@ -9,6 +9,15 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from piggies_vetpharma_track.domain.identity.roles import (
+    ROLE_APPROVER,
+    ROLE_DISPATCH,
+    ROLE_PROCUREMENT_ORDERS,
+    ROLE_PROCUREMENT_RECEIVE,
+    ROLE_PROCUREMENT_REQUESTS,
+    ROLE_VETERINARIAN,
+)
+
 LOCATIONS_MANAGE = "locations.manage"
 CATALOG_MANAGE = "catalog.manage"
 STOCK_CONSUME = "stock.consume"
@@ -48,6 +57,12 @@ PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
 
 PERMISSION_CODES: frozenset[str] = frozenset(code for code, _label in PERMISSION_CATALOG)
 
+# Reads that several independent write caps share. List/get use any-of these.
+PROCUREMENT_PO_READ: frozenset[str] = frozenset({PROCUREMENT_ORDERS, PROCUREMENT_RECEIVE})
+PROCUREMENT_SUPPLIER_READ: frozenset[str] = frozenset({PROCUREMENT_ORDERS, PROCUREMENT_RECEIVE, RECEIPTS_INTAKE})
+PROCUREMENT_REQUEST_READ: frozenset[str] = frozenset({PROCUREMENT_REQUESTS, PROCUREMENT_APPROVE})
+VFD_READ: frozenset[str] = frozenset({COMPLIANCE_MANAGE, STOCK_CONSUME})
+
 # inventory_manager keeps every operational module it already reached, including
 # all three procurement sections. Approval stays with the approver role.
 _INVENTORY_MANAGER: frozenset[str] = frozenset(
@@ -81,9 +96,12 @@ _APPROVER: frozenset[str] = frozenset(
 _VETERINARIAN: frozenset[str] = frozenset({COMPLIANCE_MANAGE})
 
 BUILTIN_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
-    "inventory_manager": _INVENTORY_MANAGER,
-    "approver": _APPROVER,
-    "veterinarian": _VETERINARIAN,
+    ROLE_DISPATCH: _INVENTORY_MANAGER,
+    ROLE_APPROVER: _APPROVER,
+    ROLE_VETERINARIAN: _VETERINARIAN,
+    ROLE_PROCUREMENT_REQUESTS: frozenset({PROCUREMENT_REQUESTS}),
+    ROLE_PROCUREMENT_ORDERS: frozenset({PROCUREMENT_ORDERS}),
+    ROLE_PROCUREMENT_RECEIVE: frozenset({PROCUREMENT_RECEIVE}),
 }
 
 

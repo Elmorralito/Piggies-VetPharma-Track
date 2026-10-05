@@ -126,6 +126,12 @@ export default function GrantsPage() {
         return t.admin.roleApprover;
       case "veterinarian":
         return t.admin.roleVeterinarian;
+      case "procurement_requests":
+        return t.admin.rolePurchaseRequests;
+      case "procurement_orders":
+        return t.admin.rolePurchaseOrders;
+      case "procurement_receive":
+        return t.admin.roleReceiveAtSite;
       default:
         return code;
     }
@@ -251,6 +257,9 @@ export default function GrantsPage() {
                   { code: "inventory_manager", name: "Inventory manager", is_system: true, permissions: [] },
                   { code: "approver", name: "Approver", is_system: true, permissions: [] },
                   { code: "veterinarian", name: "Veterinarian", is_system: true, permissions: [] },
+                  { code: "procurement_requests", name: "Purchase requests", is_system: true, permissions: [] },
+                  { code: "procurement_orders", name: "Purchase orders", is_system: true, permissions: [] },
+                  { code: "procurement_receive", name: "Receive at site", is_system: true, permissions: [] },
                 ]
             )
               .filter((role) => role.code !== ROLE_TENANT_ADMIN || isAdmin || codes.has("inventory_manager"))

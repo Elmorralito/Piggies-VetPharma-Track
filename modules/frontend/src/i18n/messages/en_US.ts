@@ -82,7 +82,8 @@ export const en_US = {
     accessScopeSite: "One site",
     accessScopeTenant: "Whole tenant",
     accessSiteRolesLabel: "Site roles",
-    accessSiteRolesBody: "Inventory manager, approver, and veterinarian authorize actions at a single farm.",
+    accessSiteRolesBody:
+      "Inventory manager, approver, veterinarian, and isolated procurement roles (purchase requests, purchase orders, receive) authorize actions at a single farm.",
     accessTenantAdminLabel: "Tenant admin",
     accessTenantAdminBody: "Unlocks this console, user management, and every workbench feature across the tenant.",
     accessManageCta: "Manage role grants",
@@ -90,6 +91,9 @@ export const en_US = {
     roleInventoryManager: "Inventory manager",
     roleApprover: "Approver",
     roleVeterinarian: "Veterinarian",
+    rolePurchaseRequests: "Purchase requests",
+    rolePurchaseOrders: "Purchase orders",
+    roleReceiveAtSite: "Receive at site",
     roleAtSite: "{role} · {site}",
     roleTenantWide: "{role} · all sites",
     aclTitle: "How roles work",
@@ -213,7 +217,7 @@ export const en_US = {
     newPasswordHelp: "Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
     grantUserHelp: "User who receives the role. Pick from the directory or paste the user UUID.",
     grantRoleHelp:
-      "Site-scoped role (inventory_manager, approver, veterinarian) or tenant_admin for full tenant access.",
+      "Site-scoped role (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full tenant access.",
     grantSiteHelp: "Farm/site where the role applies. tenant_admin still requires a site id in the grant record.",
   },
 

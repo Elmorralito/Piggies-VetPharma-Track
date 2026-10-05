@@ -56,6 +56,29 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
 )
 
 
+def _duplicate_details(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    bundle_id: UUID,
+    sha256: str,
+) -> dict[str, str]:
+    """Identify the first import that already owns this checksum."""
+    import_id = session.scalar(
+        select(ReceiptImport.id)
+        .where(
+            ReceiptImport.tenant_id == tenant_id,
+            ReceiptImport.source_bundle_id == bundle_id,
+        )
+        .order_by(ReceiptImport.created_at)
+        .limit(1)
+    )
+    details = {"sha256": sha256, "bundle_id": str(bundle_id)}
+    if import_id is not None:
+        details["receipt_import_id"] = str(import_id)
+    return details
+
+
 def _stored(row: ReceiptDocumentBundle) -> StoredDocument:
     return StoredDocument(
         bundle_id=row.id,
@@ -126,7 +149,14 @@ class SqlAlchemyReceiptDocumentStore:
             )
         )
         if existing is not None:
-            raise DuplicateReceiptDocumentError(details={"sha256": metadata.sha256})
+            raise DuplicateReceiptDocumentError(
+                details=_duplicate_details(
+                    self._session,
+                    tenant_id=tenant_id,
+                    bundle_id=existing,
+                    sha256=metadata.sha256,
+                )
+            )
         bundle_id = uuid4()
         row = ReceiptDocumentBundle(
             tenant_id=tenant_id,

@@ -213,6 +213,15 @@ def test_upload_requires_site_ledger_write_and_existing_po(api_client: TestClien
         json=body,
     )
     assert forbidden.status_code == 403, forbidden.text
+    assert api_client.get("/api/v1/procurement/purchase-orders", headers=viewer).status_code == 403
+    assert api_client.get(f"/api/v1/procurement/purchase-orders/{po_id}", headers=viewer).status_code == 403
+    assert (
+        api_client.get(
+            f"/api/v1/procurement/purchase-orders/{po_id}/attachments",
+            headers=viewer,
+        ).status_code
+        == 403
+    )
 
     missing = api_client.post(
         f"/api/v1/procurement/purchase-orders/{uuid.uuid4()}/attachments",
