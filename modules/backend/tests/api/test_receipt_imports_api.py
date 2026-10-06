@@ -280,6 +280,13 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     )
     assert duplicate.status_code == 409, duplicate.text
     assert duplicate.json()["error"]["error_code"] == "DUPLICATE_RECEIPT_DOCUMENT"
+    assert duplicate.json()["error"]["details"]["receipt_import_id"] == import_id
+    orphan = api_client.get(
+        f"/api/v1/procurement/receipt-imports/{second.json()['id']}",
+        headers=manager,
+    )
+    assert orphan.status_code == 200, orphan.text
+    assert orphan.json()["state"] == "cancelled"
     assert _count(db_engine, "receipt_document_bundle") == 1
     assert _count(db_engine, "purchase_order") == before["purchase_order"]
 
@@ -324,6 +331,12 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     )
     assert rejected.status_code == 422
     assert rejected.json()["error"]["error_code"] == "RECEIPT_PDF_INVALID"
+    invalid_draft = api_client.get(
+        f"/api/v1/procurement/receipt-imports/{not_pdf.json()['id']}",
+        headers=manager,
+    )
+    assert invalid_draft.status_code == 200
+    assert invalid_draft.json()["state"] == "cancelled"
     assert len(ONE_PAGE_PDF) < MAX_RECEIPT_PDF_BYTES
 
     content = api_client.get(

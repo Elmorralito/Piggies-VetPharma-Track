@@ -170,6 +170,7 @@ export function ReceiptIntakeClient() {
       return;
     }
     setBusy(true);
+    let draftId: string | null = null;
     try {
       const created = await apiFetch<ReceiptImport>("procurement/receipt-imports", {
         method: "POST",
@@ -180,6 +181,7 @@ export function ReceiptIntakeClient() {
           destination_barn_id: barnId,
         },
       });
+      draftId = created.id;
       const content_base64 = await fileToBase64(file);
       const attached = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${created.id}/document`, {
         method: "PUT",
@@ -188,6 +190,16 @@ export function ReceiptIntakeClient() {
       });
       setResult(attached);
     } catch (err) {
+      if (draftId) {
+        try {
+          await apiFetch<ReceiptImport>(`procurement/receipt-imports/${draftId}/cancel`, {
+            method: "POST",
+            idempotencyKey: newIdempotencyKey(),
+          });
+        } catch {
+          /* attach failure already cancelled an empty draft */
+        }
+      }
       setError(formatApiError(err));
     } finally {
       setBusy(false);

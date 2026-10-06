@@ -75,7 +75,7 @@ def list_purchase_order_attachments(
     ],
 ) -> AttachmentListResponse:
     """Receipt / invoice files attached to a purchase order."""
-    items = handler.handle(tenant_id=context.tenant_id, purchase_order_id=purchase_order_id)
+    items = handler.handle(context=context, purchase_order_id=purchase_order_id)
     return AttachmentListResponse(items=[_to_response(item) for item in items])
 
 
@@ -124,7 +124,7 @@ def get_purchase_order_attachment(
 ) -> AttachmentContentResponse:
     """Download one attachment (bytes as base64)."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=PurchaseOrderAttachmentRef(purchase_order_id=purchase_order_id, attachment_id=attachment_id),
     )
     return AttachmentContentResponse(

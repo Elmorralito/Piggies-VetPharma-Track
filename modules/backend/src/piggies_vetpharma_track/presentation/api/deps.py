@@ -953,7 +953,10 @@ def get_list_suppliers_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListSuppliersHandler:
     """Compose paginated supplier listing."""
-    return ListSuppliersHandler(repo=SqlAlchemyProcurementRepository(session))
+    return ListSuppliersHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_supplier_handler(
@@ -982,14 +985,20 @@ def get_list_purchase_orders_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListPurchaseOrdersHandler:
     """Compose paginated purchase-order listing."""
-    return ListPurchaseOrdersHandler(repo=SqlAlchemyProcurementRepository(session))
+    return ListPurchaseOrdersHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_get_purchase_order_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetPurchaseOrderHandler:
     """Compose purchase-order detail get."""
-    return GetPurchaseOrderHandler(repo=SqlAlchemyProcurementRepository(session))
+    return GetPurchaseOrderHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_purchase_order_handler(
@@ -1045,6 +1054,7 @@ def get_list_purchase_order_attachments_handler(
     return ListPurchaseOrderAttachmentsHandler(
         attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
         procurement=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -1055,6 +1065,7 @@ def get_get_purchase_order_attachment_handler(
     return GetPurchaseOrderAttachmentHandler(
         attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
         procurement=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -1095,14 +1106,20 @@ def get_list_purchase_requests_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListPurchaseRequestsHandler:
     """function get_list_purchase_requests_handler."""
-    return ListPurchaseRequestsHandler(repo=SqlAlchemyPurchaseRequestRepository(session))
+    return ListPurchaseRequestsHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_get_purchase_request_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetPurchaseRequestHandler:
     """function get_get_purchase_request_handler."""
-    return GetPurchaseRequestHandler(repo=SqlAlchemyPurchaseRequestRepository(session))
+    return GetPurchaseRequestHandler(
+        repo=SqlAlchemyPurchaseRequestRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_purchase_request_handler(
@@ -1193,7 +1210,10 @@ def get_list_vfds_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListVfdsHandler:
     """Compose VFD listing by animal group or site."""
-    return ListVfdsHandler(repo=SqlAlchemyComplianceRepository(session))
+    return ListVfdsHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_issue_vfd_handler(

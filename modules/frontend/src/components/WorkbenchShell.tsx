@@ -72,7 +72,13 @@ const NAV: readonly NavItem[] = [
     href: "/procurement",
     labelKey: "procurement",
     icon: ProcurementIcon,
-    roles: ["inventory_manager", "approver"],
+    roles: [
+      "inventory_manager",
+      "approver",
+      "procurement_requests",
+      "procurement_orders",
+      "procurement_receive",
+    ],
     permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
   },
   {

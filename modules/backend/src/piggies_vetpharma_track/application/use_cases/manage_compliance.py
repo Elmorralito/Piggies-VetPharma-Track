@@ -22,6 +22,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import VFD_READ
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,17 +148,38 @@ class ListVfdsCommand:
 
 
 class ListVfdsHandler:
-    """class ListVfdsHandler."""
+    """List VFDs for callers who manage compliance or consume at the site."""
 
-    def __init__(self, *, repo: ComplianceRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: ComplianceRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListVfdsCommand) -> tuple[VfdSnapshotView, ...]:
-        """function handle."""
+    def handle(self, *, context: AuthContext, command: ListVfdsCommand) -> tuple[VfdSnapshotView, ...]:
+        """Require consume or compliance at the requested site (or the group's site)."""
         if command.animal_group_id is None and command.site_id is None:
             raise ValueError("animal_group_id or site_id is required")
+        if command.site_id is None:
+            if command.animal_group_id is None:
+                raise ValueError("animal_group_id or site_id is required")
+            group = self._repo.get_animal_group(
+                tenant_id=context.tenant_id,
+                animal_group_id=command.animal_group_id,
+            )
+            site_id = group.site_id
+        else:
+            site_id = command.site_id
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=site_id)),
+            tuple(VFD_READ),
+        )
         return self._repo.list_vfds(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             animal_group_id=command.animal_group_id,
             site_id=command.site_id,
         )

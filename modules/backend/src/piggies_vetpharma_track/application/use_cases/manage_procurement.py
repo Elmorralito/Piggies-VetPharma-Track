@@ -25,7 +25,11 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
+from piggies_vetpharma_track.domain.identity.permissions import (
+    PROCUREMENT_ORDERS,
+    PROCUREMENT_PO_READ,
+    PROCUREMENT_SUPPLIER_READ,
+)
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -38,15 +42,22 @@ class ListSuppliersCommand:
 
 
 class ListSuppliersHandler:
-    """class ListSuppliersHandler."""
+    """List suppliers for callers who order, receive, or intake receipts."""
 
-    def __init__(self, *, repo: ProcurementRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListSuppliersCommand) -> PageResult[SupplierSnapshot]:
-        """function handle."""
+    def handle(self, *, context: AuthContext, command: ListSuppliersCommand) -> PageResult[SupplierSnapshot]:
+        """Reject callers with no procurement or receipt-intake grant."""
+        self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_SUPPLIER_READ))
         return self._repo.list_suppliers(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
         )
 
@@ -146,15 +157,22 @@ class ListPurchaseOrdersCommand:
 
 
 class ListPurchaseOrdersHandler:
-    """class ListPurchaseOrdersHandler."""
+    """List POs for callers who place orders or receive at a site."""
 
-    def __init__(self, *, repo: ProcurementRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListPurchaseOrdersCommand) -> PageResult[PurchaseOrderSummary]:
-        """function handle."""
+    def handle(self, *, context: AuthContext, command: ListPurchaseOrdersCommand) -> PageResult[PurchaseOrderSummary]:
+        """Reject callers with neither orders nor receive permission."""
+        self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_PO_READ))
         return self._repo.list_purchase_orders(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
         )
 
@@ -167,17 +185,29 @@ class GetPurchaseOrderCommand:
 
 
 class GetPurchaseOrderHandler:
-    """class GetPurchaseOrderHandler."""
+    """Return one PO when the caller can order or receive at its destination site."""
 
-    def __init__(self, *, repo: ProcurementRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetPurchaseOrderCommand) -> PurchaseOrderDetail:
-        """function handle."""
-        return self._repo.get_purchase_order(
-            tenant_id=tenant_id,
+    def handle(self, *, context: AuthContext, command: GetPurchaseOrderCommand) -> PurchaseOrderDetail:
+        """Load the PO, then require orders or receive at the destination site."""
+        detail = self._repo.get_purchase_order(
+            tenant_id=context.tenant_id,
             purchase_order_id=command.purchase_order_id,
         )
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=detail.destination_site_id)),
+            tuple(PROCUREMENT_PO_READ),
+        )
+        return detail
 
 
 @dataclass(frozen=True, slots=True)

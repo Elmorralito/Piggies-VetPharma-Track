@@ -20,7 +20,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
+from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS, PROCUREMENT_PO_READ
 from piggies_vetpharma_track.domain.procurement.attachment import validate_attachment
 
 
@@ -81,6 +81,26 @@ class _AttachmentWriteHandlerBase(_AttachmentHandlerBase):  # pylint: disable=to
         )
 
 
+class _AttachmentReadHandlerBase(_AttachmentHandlerBase):  # pylint: disable=too-few-public-methods
+    def __init__(
+        self,
+        *,
+        attachments: PurchaseOrderAttachmentRepository,
+        procurement: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        super().__init__(attachments=attachments, procurement=procurement)
+        self._authorizer = authorizer
+
+    def _authorize_read(self, context: AuthContext, *, purchase_order_id: UUID) -> None:
+        site_id = self._assert_po_exists(tenant_id=context.tenant_id, purchase_order_id=purchase_order_id)
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=site_id)),
+            tuple(PROCUREMENT_PO_READ),
+        )
+
+
 class UploadPurchaseOrderAttachmentHandler(_AttachmentWriteHandlerBase):
     """Validate type/size from the bytes and store the file (site ledger writers only)."""
 
@@ -125,22 +145,26 @@ class DeletePurchaseOrderAttachmentHandler(_AttachmentWriteHandlerBase):
             raise
 
 
-class ListPurchaseOrderAttachmentsHandler(_AttachmentHandlerBase):
-    """List attachment metadata for a purchase order in the caller's tenant."""
+class ListPurchaseOrderAttachmentsHandler(_AttachmentReadHandlerBase):
+    """List attachment metadata for a purchase order the caller may order or receive."""
 
-    def handle(self, *, tenant_id: UUID, purchase_order_id: UUID) -> tuple[AttachmentMetadata, ...]:
-        """function handle."""
-        self._assert_po_exists(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
-        return self._attachments.list_for_purchase_order(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
+    def handle(self, *, context: AuthContext, purchase_order_id: UUID) -> tuple[AttachmentMetadata, ...]:
+        """Require orders or receive at the PO destination site."""
+        self._authorize_read(context, purchase_order_id=purchase_order_id)
+        return self._attachments.list_for_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=purchase_order_id,
+        )
 
 
-class GetPurchaseOrderAttachmentHandler(_AttachmentHandlerBase):
+class GetPurchaseOrderAttachmentHandler(_AttachmentReadHandlerBase):
     """Load one attachment with its bytes."""
 
-    def handle(self, *, tenant_id: UUID, command: PurchaseOrderAttachmentRef) -> AttachmentContent:
-        """function handle."""
+    def handle(self, *, context: AuthContext, command: PurchaseOrderAttachmentRef) -> AttachmentContent:
+        """Require orders or receive at the PO destination site before returning bytes."""
+        self._authorize_read(context, purchase_order_id=command.purchase_order_id)
         return self._attachments.get(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             purchase_order_id=command.purchase_order_id,
             attachment_id=command.attachment_id,
         )

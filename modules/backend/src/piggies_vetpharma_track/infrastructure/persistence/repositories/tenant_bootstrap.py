@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.tenant_bootstrap import TenantBootstrapResult
+from piggies_vetpharma_track.domain.identity.permissions import BUILTIN_ROLE_PERMISSIONS
 from piggies_vetpharma_track.domain.identity.roles import KNOWN_ROLE_CODES, ROLE_DISPLAY_NAMES
-from piggies_vetpharma_track.infrastructure.persistence.models.identity import Role
+from piggies_vetpharma_track.infrastructure.persistence.models.identity import Role, RolePermission
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
 )
@@ -32,14 +33,24 @@ class SqlAlchemyTenantBootstrapRepository:
         for code in sorted(KNOWN_ROLE_CODES):
             if code in existing:
                 continue
+            role_id = uuid.uuid4()
             self._session.add(
                 Role(
                     tenant_id=tenant_id,
-                    id=uuid.uuid4(),
+                    id=role_id,
                     code=code,
                     name=ROLE_DISPLAY_NAMES.get(code, code),
+                    is_system=True,
                 )
             )
+            for permission in sorted(BUILTIN_ROLE_PERMISSIONS.get(code, ())):
+                self._session.add(
+                    RolePermission(
+                        tenant_id=tenant_id,
+                        role_id=role_id,
+                        permission_code=permission,
+                    )
+                )
             created.append(code)
         if created:
             self._session.flush()

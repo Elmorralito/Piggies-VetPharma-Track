@@ -204,6 +204,11 @@ def test_purchase_request_approve_convert_and_stale_version(
     request = created.json()
     assert request["status"] == "draft"
     version = request["version"]
+    listed = api_client.get("/api/v1/purchase-requests", headers=worker)
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["items"][0]["id"] == request["id"]
+    fetched = api_client.get(f"/api/v1/purchase-requests/{request['id']}", headers=approver)
+    assert fetched.status_code == 200, fetched.text
 
     bad = api_client.post(
         f"/api/v1/purchase-requests/{request['id']}/convert",

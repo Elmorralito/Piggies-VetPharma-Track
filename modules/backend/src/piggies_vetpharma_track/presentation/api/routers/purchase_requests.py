@@ -91,7 +91,7 @@ def list_purchase_requests(
 ) -> PurchaseRequestListResponse:
     """List purchase requests, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListPurchaseRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
     )
     return PurchaseRequestListResponse(
@@ -110,7 +110,7 @@ def get_purchase_request(
     """Get a purchase request with its lines."""
     return _response(
         handler.handle(
-            tenant_id=context.tenant_id,
+            context=context,
             command=GetPurchaseRequestCommand(request_id=request_id),
         )
     )

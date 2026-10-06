@@ -116,7 +116,7 @@ def list_suppliers(
 ) -> SupplierListResponse:
     """List suppliers, cursor-paginated."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListSuppliersCommand(limit=limit, cursor=cursor),
     )
     return SupplierListResponse(
@@ -197,7 +197,7 @@ def list_purchase_orders(
 ) -> PurchaseOrderListResponse:
     """List purchase order summaries, cursor-paginated."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListPurchaseOrdersCommand(limit=limit, cursor=cursor),
     )
     return PurchaseOrderListResponse(
@@ -228,7 +228,7 @@ def get_purchase_order(
 ) -> PurchaseOrderDetailResponse:
     """Get a purchase order with its lines."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=GetPurchaseOrderCommand(purchase_order_id=purchase_order_id),
     )
     return _po_detail_response(result)

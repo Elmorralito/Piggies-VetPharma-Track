@@ -2,9 +2,11 @@
 
 Search is a read, but it must not reveal rows a caller could not reach through
 the dedicated screens. The matrix below mirrors the navigation gates: ledger
-rows need an inventory_manager grant, procurement and replenishment need
-inventory_manager or approver, and catalog items are visible to anyone holding
-any grant (their on-hand/lot context is still limited to granted sites).
+rows need an inventory_manager grant, purchase orders need inventory_manager,
+approver, or the isolated PO/receive roles, purchase requests need
+inventory_manager, approver, or procurement_requests, and catalog items are
+visible to anyone holding any grant (their on-hand/lot context is still
+limited to granted sites).
 
 Structured query filters (``author:``, ``created:>=…``, ``deleted:…``) are
 orthogonal to this matrix: they narrow residual predicates only and must never
@@ -23,6 +25,9 @@ from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
     ROLE_LEDGER_WRITER,
+    ROLE_PROCUREMENT_ORDERS,
+    ROLE_PROCUREMENT_RECEIVE,
+    ROLE_PROCUREMENT_REQUESTS,
     ROLE_VETERINARIAN,
 )
 from piggies_vetpharma_track.domain.search.kinds import (
@@ -33,14 +38,23 @@ from piggies_vetpharma_track.domain.search.kinds import (
     KIND_TRANSACTION,
 )
 
-_ANY_SITE_ROLE: frozenset[str] = frozenset({ROLE_DISPATCH, ROLE_APPROVER, ROLE_VETERINARIAN})
+_ANY_SITE_ROLE: frozenset[str] = frozenset(
+    {
+        ROLE_DISPATCH,
+        ROLE_APPROVER,
+        ROLE_VETERINARIAN,
+        ROLE_PROCUREMENT_REQUESTS,
+        ROLE_PROCUREMENT_ORDERS,
+        ROLE_PROCUREMENT_RECEIVE,
+    }
+)
 
 # Role codes whose site grants unlock each kind.
 KIND_ROLE_MATRIX: dict[str, frozenset[str]] = {
     KIND_ITEM: _ANY_SITE_ROLE,
     KIND_TRANSACTION: frozenset({ROLE_LEDGER_WRITER}),
-    KIND_PURCHASE_ORDER: frozenset({ROLE_DISPATCH, ROLE_APPROVER}),
-    KIND_PURCHASE_REQUEST: frozenset({ROLE_DISPATCH, ROLE_APPROVER}),
+    KIND_PURCHASE_ORDER: frozenset({ROLE_DISPATCH, ROLE_APPROVER, ROLE_PROCUREMENT_ORDERS, ROLE_PROCUREMENT_RECEIVE}),
+    KIND_PURCHASE_REQUEST: frozenset({ROLE_DISPATCH, ROLE_APPROVER, ROLE_PROCUREMENT_REQUESTS}),
     KIND_REPLENISHMENT_REQUEST: frozenset({ROLE_DISPATCH, ROLE_APPROVER}),
 }
 

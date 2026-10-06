@@ -28,6 +28,7 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_APPROVE,
     PROCUREMENT_ORDERS,
+    PROCUREMENT_REQUEST_READ,
     PROCUREMENT_REQUESTS,
 )
 from piggies_vetpharma_track.reference import require_currency
@@ -112,15 +113,27 @@ class ListPurchaseRequestsCommand:
 
 
 class ListPurchaseRequestsHandler:
-    """class ListPurchaseRequestsHandler."""
+    """List requests for callers who raise or approve them."""
 
-    def __init__(self, *, repo: PurchaseRequestRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: PurchaseRequestRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListPurchaseRequestsCommand) -> PageResult[PurchaseRequestSnapshot]:
-        """function handle."""
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: ListPurchaseRequestsCommand,
+    ) -> PageResult[PurchaseRequestSnapshot]:
+        """Reject callers with neither requests nor approve permission."""
+        self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_REQUEST_READ))
         return self._repo.list(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
         )
@@ -134,14 +147,26 @@ class GetPurchaseRequestCommand:
 
 
 class GetPurchaseRequestHandler:
-    """class GetPurchaseRequestHandler."""
+    """Return one request when the caller can raise or approve at its site."""
 
-    def __init__(self, *, repo: PurchaseRequestRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: PurchaseRequestRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetPurchaseRequestCommand) -> PurchaseRequestSnapshot:
-        """function handle."""
-        return self._repo.get(tenant_id=tenant_id, request_id=command.request_id)
+    def handle(self, *, context: AuthContext, command: GetPurchaseRequestCommand) -> PurchaseRequestSnapshot:
+        """Load the request, then require requests or approve at the destination site."""
+        snapshot = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+            tuple(PROCUREMENT_REQUEST_READ),
+        )
+        return snapshot
 
 
 @dataclass(frozen=True, slots=True)
