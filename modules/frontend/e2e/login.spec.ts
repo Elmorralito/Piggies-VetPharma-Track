@@ -5,6 +5,11 @@ function passwordField(page: Page): Locator {
   return page.getByLabel("Password", { exact: true });
 }
 
+/** Login ErrorPanel — exclude Next.js route announcer (also role=alert since 16.3.8). */
+function loginErrorAlert(page: Page): Locator {
+  return page.locator('[role="alert"]:not(#__next-route-announcer__)');
+}
+
 test.describe("login workbench", () => {
   test("login page shows brand and required fields", async ({ page }) => {
     await page.goto("/login");
@@ -111,7 +116,7 @@ test.describe("login workbench", () => {
     await page.getByLabel("Email").fill("nobody@example.com");
     await passwordField(page).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    await expect(loginErrorAlert(page)).toBeVisible({ timeout: 15_000 });
     await expect(page).toHaveURL(/\/login/);
   });
 
@@ -146,7 +151,7 @@ test.describe("login workbench", () => {
     await page.getByRole("button", { name: "Sign in" }).click();
 
     // Without a live backend this may be LOGIN_FAILED / PROXY; with backend INVALID_CREDENTIALS.
-    await expect(page.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    await expect(loginErrorAlert(page)).toBeVisible({ timeout: 15_000 });
 
     const localToken = await page.evaluate(() => window.localStorage.getItem("access_token"));
     expect(localToken).toBeNull();
