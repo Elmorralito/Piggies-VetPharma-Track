@@ -1,6 +1,6 @@
 # Platform identity (Cognito) vs Piggies login (PR #131)
 
-Status: **decision recorded** (2026-10-22)
+Status: **decision recorded** (2026-10-22; audit corrections 2026-10-22)
 Related: [PR #131](https://github.com/Elmorralito/Piggies-VetPharma-Track/pull/131), lab edge
 `papita-terraform-proxmox-lab` (`stacks/aws-edge`, Envoy `SecurityPolicy` OIDC).
 
@@ -67,7 +67,36 @@ sequenceDiagram
 
 No Piggies password/social form on public origins — only tenant chooser when needed.
 
-## 4. Invitation / user creation — evaluation
+## 4. Implementation prerequisites (blocking)
+
+Ship these **before** treating Cognito as a first-class `external_identity` provider
+or enabling federated IdPs on the shared pool:
+
+1. **Schema / API widen for `cognito`.** Today #131 constrains
+   `external_identity.provider` to `google`|`github` (Alembic `0052`, SQLAlchemy
+   CHECK, request schemas `^(google|github)$`). Add a migration + schema/API
+   update for `cognito` **before** any code path inserts
+   `provider=cognito`. Prefer storing Cognito `sub` (not the Google/GitHub
+   federated subject) so one row covers password and federated Hosted UI logins.
+2. **PreSignUp (or equivalent allowlist) in the same change as Google/GitHub
+   IdPs.** Do not enable federated IdPs on the pool alone: uninvited Google/GitHub
+   accounts would still receive an Envoy OIDC platform session. Lab Terraform
+   currently has `supported_identity_providers = ["COGNITO"]` only — keep it that
+   way until PreSignUp ships with the IdP resources.
+3. **Public cutover is atomic with Cognito-only proof.** In the same release that
+   declares Cognito the public auth SoT:
+   - Hide password + direct Google/GitHub UI on public origins.
+   - Ingress/Gateway deny (or no-op) `POST /api/auth/login`,
+     `/api/auth/oauth/{google,github}/*` on those hosts; allow only Cognito
+     identity exchange → ticket → tenant select → JWT.
+   - Until cutover, Envoy OIDC alone does **not** stop parallel Piggies password
+     / direct OAuth from minting `vp_session` (and `CreateTenantUser` still
+     always stores a password hash, including a random one when password is
+     omitted).
+4. **Invite IAM is not on the app Deployment role.** See §8 decision on who may
+   call `AdminCreateUser`.
+
+## 5. Invitation / user creation — evaluation
 
 Two directories must stay aligned or users bounce at the wrong layer:
 
@@ -82,20 +111,20 @@ gap this section closes.
 
 ### Alternatives
 
-| Option                             | Flow                                                                                                                                                                                                                                        | Pros                                                                      | Cons                                                                                        | Verdict                            |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------- |
-| **A. Dual manual create**          | Operator creates Cognito user (console/`AdminCreateUser`) **and** Piggies `app_user` with same email                                                                                                                                        | Zero new code; matches current pools                                      | Drift; two UIs; easy to forget one side                                                     | **Bridge only**                    |
-| **B. Piggies-orchestrated invite** | Tenant admin creates `app_user` + roles as today; same command (or outbox job) calls Cognito `AdminCreateUser` (invite email / temp password). Social: federate via Cognito; **PreSignUp** (or equivalent allowlist) rejects unknown emails | One admin UX; keeps “IdP ≠ source of roles”; works for password + socials | Needs IAM from API/worker → Cognito; email delivery; multi-tenant same email across tenants | **Recommended**                    |
-| **C. Cognito-first invite**        | Invite only in Cognito; first login auto-creates `app_user`                                                                                                                                                                                 | Fast for ops who live in AWS                                              | Breaks #131 rule (IdP creates users); roles/sites undefined                                 | **Reject**                         |
-| **D. Allowlist-only socials**      | No Cognito native users; PreSignUp allows Google/GitHub only if email ∈ allowlist synced from `app_user`                                                                                                                                    | No temp passwords                                                         | No Cognito password path; sync lag; noreply emails                                          | **Optional add-on**, not sole path |
-| **E. Full self-service sign-up**   | Cognito public sign-up + auto provision                                                                                                                                                                                                     | Low friction                                                              | Violates admin-create / compliance posture                                                  | **Reject** for now                 |
+| Option                           | Flow                                                                                                                                                                                                                       | Pros                                                                      | Cons                                                                               | Verdict                            |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------- |
+| **A. Dual manual create**        | Operator creates Cognito user (console/`AdminCreateUser`) **and** Piggies `app_user` with same email                                                                                                                       | Zero new code; matches current pools                                      | Drift; two UIs; easy to forget one side                                            | **Bridge only**                    |
+| **B. Orchestrated invite**       | Tenant admin creates `app_user` + roles as today; an invite job (via **platform invite principal**, not broad app IAM) calls Cognito `AdminCreateUser`. Social: federate via Cognito; **PreSignUp** rejects unknown emails | One admin UX; keeps “IdP ≠ source of roles”; works for password + socials | Needs platform invite path; email delivery; multi-tenant same email across tenants | **Recommended**                    |
+| **C. Cognito-first invite**      | Invite only in Cognito; first login auto-creates `app_user`                                                                                                                                                                | Fast for ops who live in AWS                                              | Breaks #131 rule (IdP creates users); roles/sites undefined                        | **Reject**                         |
+| **D. Allowlist-only socials**    | No Cognito native users; PreSignUp allows Google/GitHub only if email ∈ allowlist synced from `app_user`                                                                                                                   | No temp passwords                                                         | No Cognito password path; sync lag; noreply emails                                 | **Optional add-on**, not sole path |
+| **E. Full self-service sign-up** | Cognito public sign-up + auto provision                                                                                                                                                                                    | Low friction                                                              | Violates admin-create / compliance posture                                         | **Reject** for now                 |
 
 ### Recommended model (B)
 
 ```text
 tenant_admin → Create user in Piggies (email, display name, site roles)
-            → persist app_user (password_hash null for public users)
-            → AdminCreateUser(email) in Cognito [invite / FORCE_CHANGE_PASSWORD]
+            → persist app_user (no usable public password; hash null or unusable)
+            → enqueue invite → platform invite principal AdminCreateUser(email)
             → user opens Cognito Hosted UI (password invite OR Google/GitHub)
             → edge session → Piggies ticket → tenant select → JWT
             → external_identity(provider=cognito, subject=sub) linked at select
@@ -106,16 +135,19 @@ tenant_admin → Create user in Piggies (email, display name, site roles)
 1. **Piggies remains SoT for authorization** — no Cognito groups for site roles.
 2. **Cognito remains SoT for authentication** — no public Piggies password UI.
 3. **Email is the join key until `sub` is linked** — verified email must match an
-   existing `app_user` in at least one tenant (same as #131 social rules).
+   existing `app_user` in at least one tenant (same as #131 social rules). Admin UI
+   must warn that a mistyped email is an operational account-takeover risk until
+   `sub` is bound.
 4. **Federation without prior Cognito user:** Hosted UI + Google can create a
    Cognito federated user on first login. Guard with **PreSignUp** (deny unless
    email is already invited / in allowlist derived from known `app_user` emails)
-   so random Google accounts cannot mint platform sessions.
+   so random Google accounts cannot mint platform sessions. Ship PreSignUp **with**
+   IdP enablement (§4.2).
 5. **Same person, many tenants:** one Cognito user; many `app_user` rows (per
    tenant) sharing email — ticket lists all eligible tenants (already #131).
-6. **Disable / offboard:** deactivate or delete Cognito user (blocks login) **and**
-   revoke Piggies grants (blocks JWT usefulness). Prefer automate both from the
-   same admin action later.
+6. **Disable / offboard:** deactivate Cognito user (blocks login) **and** revoke
+   Piggies grants; clear Envoy OIDC cookie and `vp_session` on logout (dual
+   session — see open Q5).
 7. **Local/dev:** skip Cognito; keep optional Argon2 password on `app_user`.
 
 ### What changes in admin UX
@@ -124,60 +156,81 @@ tenant_admin → Create user in Piggies (email, display name, site roles)
 | ----------------------------------- | ---------------------------------------------- | -------------------------------- |
 | Create user email + display + roles | Required (unchanged)                           | Same                             |
 | Set Piggies password                | **Remove / ignore** on public                  | Optional                         |
-| “Send platform invite”              | Default on → Cognito `AdminCreateUser`         | N/A                              |
+| “Send platform invite”              | Default on → enqueue Cognito invite            | N/A                              |
 | “Allow Google/GitHub”               | Implicit if federated IdPs enabled + allowlist | Direct OAuth only if Cognito off |
 
 ### Failure modes to design for
 
-- Cognito invite sent, `app_user` missing → user logs in, ticket empty / 403 — bad UX; **create app_user first**, Cognito second (or transactional outbox).
+- Cognito invite sent, `app_user` missing → user logs in, ticket empty / 403 — bad UX; **create app_user first**, Cognito second (outbox).
 - `app_user` created, Cognito invite fails → retry from admin; user cannot reach portal.
 - Google email ≠ invited email → PreSignUp or ticket eligibility fails closed (good).
 - GitHub `noreply` — reject (same as #131).
 
-## 5. Module boundaries
+## 6. Module boundaries
 
 **Platform (lab / Cognito)**
 
 - User pool, MFA, admin-create / invite emails.
-- Hosted UI; Google + GitHub as Cognito IdPs.
+- Hosted UI; Google + GitHub as Cognito IdPs **only with** PreSignUp.
 - PreSignUp (or allowlist) to block unknown federated sign-ups.
 - Envoy `SecurityPolicy` OIDC (`SameSite=None`).
+- **Platform invite principal** (worker/Lambda/small service): least-privilege
+  Cognito admin APIs; rate limits + audit. Not the Piggies pod role.
 
 **Piggies**
 
-- Tenant admin user + grant APIs (extend create to trigger Cognito invite).
+- Tenant admin user + grant APIs (create enqueues invite; does not hold
+  `cognito-idp:*`).
 - Cognito identity → same ticket → tenant select → JWT.
-- `external_identity` for `cognito`.
+- `external_identity` for `cognito` (after §4.1 migration).
 - Public UI: no password/social buttons; tenant chooser only.
+- Public ingress: Cognito exchange + select only (§4.3).
 
-## 6. Phased rollout
+## 7. Phased rollout
 
-1. Merge #131 (ticket + tenant select + `external_identity`).
-2. Lab: federate Google/GitHub into Cognito; keep Envoy OIDC.
-3. Piggies: Cognito proof → existing ticket flow; hide public password/social UI.
-4. Wire **orchestrated invite** (option B) from `CreateTenantUser` (+ retry/admin “resend invite”).
-5. PreSignUp allowlist for federated-first logins.
-6. Deprecate public use of Piggies `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` / password forms.
-7. Other agroinversiones apps: same Cognito portal + their own RP ticket/session.
+Order is intentional — do not skip or invert steps 2–4.
 
-## 7. Non-goals
+1. **Merge #131** (ticket + tenant select + `external_identity` for google/github).
+2. **Schema prerequisite (§4.1):** migration + API allow `provider=cognito`.
+3. **Lab — federation + PreSignUp together:** add Google/GitHub IdPs **and**
+   PreSignUp/allowlist in one change; keep Envoy OIDC. Do not enable IdPs first.
+4. **Piggies Cognito adapter + public cutover (§4.3):** Cognito proof → ticket
+   flow; hide public password/social UI; ingress deny parallel auth paths on
+   public hosts.
+5. **Orchestrated invite (option B):** `CreateTenantUser` → outbox → platform
+   invite principal `AdminCreateUser` (+ admin “resend invite”).
+6. **Deprecate** public use of Piggies `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` /
+   password forms (env may remain for LAN/compose).
+7. **Other agroinversiones apps:** same Cognito portal + their own RP
+   ticket/session; share the invite principal where possible.
+
+Bridge until step 5: option A (manual Cognito + matching `app_user` email).
+
+## 8. Non-goals
 
 - Replacing owned JWT with Cognito access tokens in handlers.
 - Cognito groups as site RBAC.
 - Self-service Cognito sign-up.
 - Auto-creating `app_user` / tenants from Cognito.
+- Attaching broad `cognito-idp:*` to the Piggies Deployment role.
 
-## 8. Remaining open questions
+## 9. Open questions and decisions
 
-1. Single-tenant match: keep mandatory chooser (#131) or auto-select?
-2. Envoy OIDC long-term vs origin-verify-only once app always requires Cognito proof?
-3. One Cognito app client per hostname vs shared Envoy + BFF client?
-4. Who may call `AdminCreateUser` — Piggies API role, or a small platform invite service used by all apps?
-5. Offboard: soft-disable Cognito + revoke grants in one admin action in v1?
+| #   | Topic                                                                              | Status                                                                                                                                                                                                                                                                                                                         |
+| --- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Single-tenant match: keep mandatory chooser (#131) or auto-select?                 | **Open**                                                                                                                                                                                                                                                                                                                       |
+| 2   | Envoy OIDC long-term vs origin-verify-only once app always requires Cognito proof? | **Open**                                                                                                                                                                                                                                                                                                                       |
+| 3   | One Cognito app client per hostname vs shared Envoy + BFF client?                  | **Open**                                                                                                                                                                                                                                                                                                                       |
+| 4   | Who may call `AdminCreateUser`?                                                    | **Decided:** a **platform invite principal** (shared worker/service with least-privilege IAM, rate limits, audit). Tenant admins create `app_user` + enqueue invite; they do **not** receive Cognito admin credentials on the app role. Platform operators may still use console/`AdminCreateUser` during the option-A bridge. |
+| 5   | Offboard: soft-disable Cognito + revoke grants in one admin action in v1?          | **Open** — until then document dual logout (Envoy + `vp_session`)                                                                                                                                                                                                                                                              |
 
-## 9. Edge / Terraform touchpoints (lab)
+## 10. Edge / Terraform touchpoints (lab)
 
-- `stacks/aws-edge/infra/cognito.tf` — Google/GitHub IdPs; invite email config; PreSignUp Lambda hook.
+- `stacks/aws-edge/infra/cognito.tf` — Google/GitHub IdPs **with** PreSignUp
+  Lambda; invite email config; keep `allow_admin_create_user_only`.
 - Envoy OIDC policy — keep `SameSite=None`.
-- IAM for invite principal (API/worker) with least privilege: `AdminCreateUser`,
-  `AdminDisableUser`, `AdminResetUserPassword` (resend), not broad user-pool `*`.
+- IAM for **platform invite principal** only:
+  `cognito-idp:AdminCreateUser`, `AdminDisableUser`,
+  `AdminResetUserPassword` (resend), scoped to the edge user pool ARN — not
+  `cognito-idp:*` on the app Deployment.
+- Gateway/HTTPRoute or Envoy policy for public cutover denylists (§4.3).

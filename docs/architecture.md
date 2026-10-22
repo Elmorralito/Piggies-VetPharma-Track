@@ -219,14 +219,19 @@ Creatable masters (`inventory_item`, `supplier`, `purchase_order`, `site`, `barn
 `modules/frontend` is a Next.js App Router workbench. The browser calls same-origin Next routes only.
 
 ```text
-login form → POST /api/auth/login → API POST /api/v1/auth/token
-                                  → Set-Cookie httpOnly session (SameSite=Strict)
+password login → POST /api/auth/login → API POST /api/v1/auth/token
+                                       → short-lived tenant-selection ticket (no session)
+                                       → select tenant → Set-Cookie httpOnly session
 Google/GitHub → POST /api/auth/oauth/{provider}/start
              → API POST /api/v1/auth/oauth/authorize
              → IdP (authorization code + PKCE)
              → GET /api/auth/oauth/{provider}/callback
              → API POST /api/v1/auth/oauth/callback
-             → same session cookie
+             → short-lived tenant-selection ticket (no session)
+             → select tenant → Set-Cookie httpOnly session
+Public edge (Cognito): Envoy OIDC first; BFF exchanges Cognito identity for the
+same ticket → select → session. No second password/social portal. See
+platform-identity-cognito.md.
 The PKCE transaction cookie is httpOnly, SameSite=Lax, and limited to `/api/auth/oauth`.
 subsequent fetches → /api/v1/* rewrite/proxy → API, cookie → Authorization
 mutations attach Idempotency-Key
