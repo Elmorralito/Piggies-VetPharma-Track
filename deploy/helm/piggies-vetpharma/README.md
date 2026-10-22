@@ -1,6 +1,6 @@
 # piggies-vetpharma Helm chart
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
 
@@ -65,7 +65,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | backend.replicas | int | `1` | Backend Deployment replicas. |
 | backend.port | int | `8000` | Backend container / Service port. |
 | backend.resources | object | `{}` | Backend container resource requests/limits. |
-| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL and JWT_* (misc-core Postgres). |
+| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, and optional GOOGLE_OAUTH_* / GITHUB_OAUTH_* keys. |
 | backend.env | object | `{}` | Extra backend environment variables (name → value). |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
 | frontend.image.tag | string | `"1.0.0"` |  |
@@ -74,6 +74,8 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | frontend.port | int | `3000` | Frontend container / Service port. |
 | frontend.resources | object | `{}` | Frontend container resource requests/limits. |
 | frontend.apiOrigin | string | `"http://piggies-vetpharma-backend:8000"` | Backend origin for the Next BFF (browser → BFF → in-cluster backend Service). |
+| frontend.publicOrigin | string | `""` | Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset. |
+| frontend.oauthStateSecretName | string | `""` | Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons. |
 | ingress.enabled | bool | `true` | Create the Ingress. |
 | ingress.className | string | `"nginx"` | IngressClass name. |
 | ingress.host | string | `"piggies.lab.papita"` | Public host for the frontend. |

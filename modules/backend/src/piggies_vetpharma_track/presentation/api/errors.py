@@ -44,9 +44,12 @@ from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
     AuthorizationError,
     DuplicateUserEmailError,
+    ExternalLoginRejectedError,
+    ExternalLoginTenantRequiredError,
     InvalidCredentialsError,
     InvalidTokenError,
     LocationScopeError,
+    OAuthProviderDisabledError,
     TokenExpiredError,
     UserNotFoundError,
 )
@@ -175,6 +178,34 @@ def _log_api_error(*, status_code: int, error_code: str, message: str) -> None:
 
 def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-many-locals,too-many-statements
     """Map domain authentication and authorization errors to HTTP responses."""
+
+    @app.exception_handler(ExternalLoginRejectedError)
+    async def handle_external_login_rejected(
+        _request: Request,
+        exc: ExternalLoginRejectedError,
+    ) -> JSONResponse:
+        _log_api_error(
+            status_code=401,
+            error_code=exc.error_code,
+            message=f"reason={exc.reason}",
+        )
+        return _error_response(status_code=401, error_code=exc.error_code, message="Invalid credentials")
+
+    @app.exception_handler(ExternalLoginTenantRequiredError)
+    async def handle_external_login_tenant_required(
+        _request: Request,
+        exc: ExternalLoginTenantRequiredError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(OAuthProviderDisabledError)
+    async def handle_oauth_provider_disabled(
+        _request: Request,
+        exc: OAuthProviderDisabledError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=404, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(InvalidCredentialsError)
     async def handle_invalid_credentials(

@@ -57,13 +57,14 @@ export default function AdminUsersPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     try {
+      const password = String(form.get("password") ?? "");
       await apiFetch("admin/users", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           email: String(form.get("email") ?? "").trim(),
           display_name: String(form.get("display_name") ?? "").trim(),
-          password: String(form.get("password") ?? ""),
+          ...(password ? { password } : {}),
         },
       });
       setMessage(t.admin.userCreated);
@@ -134,7 +135,6 @@ export default function AdminUsersPage() {
             <input
               name="password"
               type="password"
-              required
               minLength={8}
               className="w-full border border-line px-2.5 py-2"
             />

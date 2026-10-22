@@ -16,6 +16,7 @@ from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from support.http_headers import bearer_headers, with_fresh_idempotency
+from support.password_session import access_token
 
 PASSWORD = "CorrectHorseBatteryStaple1!"
 PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
@@ -99,12 +100,7 @@ def _seed(engine: Engine) -> tuple[str, dict[str, uuid.UUID]]:
 
 
 def _login(client: TestClient, slug: str, user: str) -> dict[str, str]:
-    response = client.post(
-        "/api/v1/auth/token",
-        json={"tenant_slug": slug, "email": f"{user}@ex.test", "password": PASSWORD},
-    )
-    assert response.status_code == 200, response.text
-    return bearer_headers(response.json()["access_token"])
+    return bearer_headers(access_token(client, tenant_slug=slug, email=f"{user}@ex.test", password=PASSWORD))
 
 
 def _create_po(client: TestClient, headers: dict[str, str], ids: dict[str, uuid.UUID]) -> str:

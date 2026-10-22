@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -53,7 +54,7 @@ class CreateTenantUserCommand:
 
     email: str
     display_name: str
-    password: str
+    password: str | None = None
 
 
 class CreateTenantUserHandler:
@@ -81,7 +82,7 @@ class CreateTenantUserHandler:
                 request=CreateTenantUserRequest(
                     email=command.email,
                     display_name=command.display_name,
-                    password_hash=self._passwords.hash(command.password),
+                    password_hash=self._passwords.hash(command.password or secrets.token_urlsafe(32)),
                 ),
             )
             self._uow.commit()

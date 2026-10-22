@@ -5,7 +5,10 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from piggies_vetpharma_track.application.ports.user_auth_repository import AuthenticatedUserRecord
+from piggies_vetpharma_track.application.ports.user_auth_repository import (
+    AuthenticatedUserRecord,
+    TenantCredential,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
@@ -51,22 +54,49 @@ class SqlAlchemyUserAuthRepository:
             return None
 
         user, is_tenant_active = row
-        grants = tuple(
-            sorted(
-                (
-                    SiteRoleGrant(role_code=assignment.role.code, site_id=assignment.site_id)
-                    for assignment in user.role_assignments
-                ),
-                key=lambda grant: (grant.role_code, str(grant.site_id)),
+        return authenticated_user_record(user, is_tenant_active=bool(is_tenant_active))
+
+    def list_credentials_by_email(self, *, email: str) -> tuple[TenantCredential, ...]:
+        """Load every tenant for this email before RLS hides the other tenants."""
+        rows = (
+            self._session.execute(
+                select(AppUser, Tenant.slug, Tenant.name, Tenant.is_active)
+                .join(Tenant, Tenant.id == AppUser.tenant_id)
+                .where(func.lower(AppUser.email) == func.lower(email))
+                .options(selectinload(AppUser.role_assignments).selectinload(UserRole.role))
+                .order_by(Tenant.slug),
+            )
+            .unique()
+            .all()
+        )
+        return tuple(
+            TenantCredential(
+                user=authenticated_user_record(user, is_tenant_active=bool(is_active)),
+                tenant_slug=slug,
+                tenant_name=name,
+            )
+            for user, slug, name, is_active in rows
+        )
+
+
+def authenticated_user_record(user: AppUser, *, is_tenant_active: bool) -> AuthenticatedUserRecord:
+    """Project a loaded user and site grants into the login record."""
+    grants = tuple(
+        sorted(
+            (
+                SiteRoleGrant(role_code=assignment.role.code, site_id=assignment.site_id)
+                for assignment in user.role_assignments
             ),
-        )
-        role_codes = tuple(sorted({grant.role_code for grant in grants}))
-        return AuthenticatedUserRecord(
-            tenant_id=user.tenant_id,
-            user_id=user.id,
-            email=user.email,
-            password_hash=user.password_hash,
-            role_codes=role_codes,
-            site_role_grants=grants,
-            is_tenant_active=bool(is_tenant_active),
-        )
+            key=lambda grant: (grant.role_code, str(grant.site_id)),
+        ),
+    )
+    role_codes = tuple(sorted({grant.role_code for grant in grants}))
+    return AuthenticatedUserRecord(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        email=user.email,
+        password_hash=user.password_hash,
+        role_codes=role_codes,
+        site_role_grants=grants,
+        is_tenant_active=is_tenant_active,
+    )

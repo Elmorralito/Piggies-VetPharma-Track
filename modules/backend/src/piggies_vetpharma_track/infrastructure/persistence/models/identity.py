@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -91,6 +92,53 @@ class AppUser(TimestampMixin, Base):
         foreign_keys="ReplenishmentRequest.dispatched_by_user_id",
     )
     issued_vfds: Mapped[list[Vfd]] = relationship(back_populates="issued_by")
+
+
+class ExternalIdentity(TimestampMixin, Base):
+    """Provider subject bound to one existing user inside one tenant.
+
+    The same provider account may be linked in several tenants, one row each.
+    Login lists those rows and lets the person choose. The row does not grant
+    roles and does not replace ``password_hash``.
+    """
+
+    __tablename__ = "external_identity"
+    __table_args__ = (
+        CheckConstraint(
+            "provider IN ('google', 'github')",
+            name="ck_external_identity_provider_known",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_external_identity_app_user_tenant_id_user_id",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "provider",
+            "issuer",
+            "subject",
+            name="uq_external_identity_provider_subject",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "user_id",
+            "provider",
+            name="uq_external_identity_user_provider",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    provider: Mapped[str] = mapped_column(String(16), nullable=False)
+    issuer: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    email_at_link: Mapped[str] = mapped_column(String(320), nullable=False)
 
 
 class Role(TimestampMixin, Base):

@@ -36,6 +36,13 @@ services:
     command: ["api"]
     environment:
       <<: *backend-env
+      # All three blank keeps the provider off. A partial set refuses to boot.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_OAUTH_REDIRECT_URIS: ${GOOGLE_OAUTH_REDIRECT_URIS:-}
+      GITHUB_OAUTH_CLIENT_ID: ${GITHUB_OAUTH_CLIENT_ID:-}
+      GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
+      GITHUB_OAUTH_REDIRECT_URIS: ${GITHUB_OAUTH_REDIRECT_URIS:-}
     ports:
       - "8000:8000"
     depends_on:
@@ -100,6 +107,8 @@ services:
       PUBLIC_APP_ORIGIN: http://127.0.0.1:3000
       SESSION_COOKIE_NAME: vp_session
       SESSION_COOKIE_SECURE: "false"
+      # Blank keeps the social buttons hidden. Min 32 characters when set.
+      OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:-}
     ports:
       - "3000:3000"
     depends_on:

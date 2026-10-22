@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { clearTenantChoiceCookie } from "@/lib/oauth-server";
 import { SESSION_COOKIE, sessionCookieSecure } from "@/lib/session";
 
 /** Max field sizes for login JSON (DoS / parser abuse). */
@@ -117,6 +118,7 @@ export function redirectToLogin(
   const response = NextResponse.redirect(loginUrl, 303);
   if (options.clearSession) {
     clearSessionCookie(response);
+    clearTenantChoiceCookie(response);
   }
   return applyAuthResponseHeaders(response);
 }

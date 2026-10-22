@@ -51,7 +51,7 @@ export const en_US = {
 
   login: {
     title: "Sign in",
-    subtitle: "Tenant slug scopes your email. Session stays in an httpOnly cookie.",
+    subtitle: "Enter your email, or continue with a social account. You choose the tenant after sign-in.",
     tagline:
       "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
     tenantSlug: "Tenant slug",
@@ -59,11 +59,24 @@ export const en_US = {
     password: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
+    continue: "Continue",
+    back: "Back",
+    logout: "Log out",
     tenantSlugHelp:
       "Short tenant identifier from your administrator. It scopes login to the correct organization.",
-    emailHelp: "Work email registered for this tenant.",
-    passwordHelp: "Your account password. Sessions use an httpOnly cookie after sign-in.",
+    emailHelp: "Work email for your account.",
+    passwordHelp: "Your account password. The session is created after you choose a tenant.",
     showPasswordHold: "Hold to show password",
+    orDivider: "or",
+    continueWithGoogle: "Continue with Google",
+    continueWithGithub: "Continue with GitHub",
+    tenantRequiredTitle: "Tenant slug required",
+    tenantRequiredGuidance:
+      "Enter the tenant slug from your administrator the first time you use this account in that tenant.",
+    chooseTenantTitle: "Choose a tenant",
+    chooseTenantGuidance: "Choose the tenant to enter, or log out.",
+    oauthFailedTitle: "Sign-in did not complete",
+    oauthFailedGuidance: "Try again, or sign in with your password.",
   },
 
   admin: {
@@ -213,7 +226,8 @@ export const en_US = {
       "Feed mill is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
     emailHelp: "Unique login email within this tenant.",
     displayNameHelp: "Name shown in the workbench and user lists.",
-    passwordHelp: "Initial password (minimum 8 characters). The user can change it later.",
+    passwordHelp:
+      "Optional. Leave blank so this person signs in with Google or GitHub only. Otherwise, minimum 8 characters.",
     newPasswordHelp: "Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
     grantUserHelp: "User who receives the role. Pick from the directory or paste the user UUID.",
     grantRoleHelp:

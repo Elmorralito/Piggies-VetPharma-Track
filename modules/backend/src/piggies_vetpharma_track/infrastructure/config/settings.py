@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1"})
 
 
 class Settings(BaseSettings):
@@ -35,6 +38,14 @@ class Settings(BaseSettings):
     vfd_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
     reorder_policy_eval_interval_seconds: int = Field(default=86400, ge=60)
 
+    # Social login stays off until client id, secret, and redirect allowlist are all set.
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uris: str = ""
+    github_oauth_client_id: str = ""
+    github_oauth_client_secret: str = ""
+    github_oauth_redirect_uris: str = ""
+
     @field_validator("jwt_secret_key")
     @classmethod
     def require_strong_secret(cls, value: str) -> str:
@@ -44,6 +55,56 @@ class Settings(BaseSettings):
             msg = "JWT_SECRET_KEY must be at least 32 characters"
             raise ValueError(msg)
         return cleaned
+
+    @model_validator(mode="after")
+    def oauth_providers_fail_closed(self) -> Settings:
+        """A half-configured provider must not boot. All blank means the provider is disabled."""
+        _require_complete_oauth(
+            "Google",
+            self.google_oauth_client_id,
+            self.google_oauth_client_secret,
+            self.google_oauth_redirect_uris,
+        )
+        _require_complete_oauth(
+            "GitHub",
+            self.github_oauth_client_id,
+            self.github_oauth_client_secret,
+            self.github_oauth_redirect_uris,
+        )
+        return self
+
+
+def parse_redirect_allowlist(raw: str) -> tuple[str, ...]:
+    """Split a comma-separated allowlist. Empty input is an empty tuple."""
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _require_complete_oauth(label: str, client_id: str, client_secret: str, redirect_uris: str) -> None:
+    parts = (client_id.strip(), client_secret.strip(), redirect_uris.strip())
+    if not any(parts):
+        return
+    if not all(parts):
+        msg = f"{label} OAuth requires client id, client secret, and redirect URI allowlist together"
+        raise ValueError(msg)
+    uris = parse_redirect_allowlist(redirect_uris)
+    if not uris:
+        msg = f"{label} OAuth redirect allowlist is empty"
+        raise ValueError(msg)
+    for uri in uris:
+        _require_exact_redirect_uri(label, uri)
+
+
+def _require_exact_redirect_uri(label: str, uri: str) -> None:
+    parsed = urlsplit(uri)
+    host = (parsed.hostname or "").lower()
+    allowed_http = parsed.scheme == "http" and host in _LOCAL_HTTP_HOSTS
+    if parsed.scheme == "https" or allowed_http:
+        if parsed.username or parsed.password or parsed.fragment or parsed.query or not parsed.path.startswith("/"):
+            msg = f"{label} OAuth redirect URI must be an absolute URL without userinfo, query, or fragment"
+            raise ValueError(msg)
+        return
+    msg = f"{label} OAuth redirect URI must be https, or http on localhost"
+    raise ValueError(msg)
 
 
 @lru_cache(maxsize=1)

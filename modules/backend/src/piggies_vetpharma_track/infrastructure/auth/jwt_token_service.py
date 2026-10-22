@@ -1,4 +1,4 @@
-"""Owned JWT access-token adapter (no external IdP)."""
+"""Owned JWT access-token adapter. External IdPs never become this session token."""
 
 from __future__ import annotations
 

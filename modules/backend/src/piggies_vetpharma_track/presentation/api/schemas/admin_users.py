@@ -29,7 +29,7 @@ class CreateTenantUserRequestBody(BaseModel):
 
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     display_name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8, max_length=1024)
+    password: str | None = Field(default=None, min_length=8, max_length=1024)
 
 
 class UpdateTenantUserRequestBody(BaseModel):

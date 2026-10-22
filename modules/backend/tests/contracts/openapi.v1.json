@@ -2577,16 +2577,22 @@
             "type": "string"
           },
           "password": {
-            "maxLength": 1024,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
           }
         },
         "required": [
           "email",
-          "display_name",
-          "password"
+          "display_name"
         ],
         "title": "CreateTenantUserRequestBody",
         "type": "object"
@@ -4224,7 +4230,7 @@
         "type": "object"
       },
       "LoginRequest": {
-        "description": "Owned credential login \u2014 tenant slug scopes the email uniqueness domain.",
+        "description": "Password proof. The tenant is chosen after this succeeds.",
         "properties": {
           "email": {
             "maxLength": 320,
@@ -4238,16 +4244,9 @@
             "minLength": 1,
             "title": "Password",
             "type": "string"
-          },
-          "tenant_slug": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Tenant Slug",
-            "type": "string"
           }
         },
         "required": [
-          "tenant_slug",
           "email",
           "password"
         ],
@@ -4350,6 +4349,167 @@
           "storage_condition"
         ],
         "title": "MedicalProductAttributesResponse",
+        "type": "object"
+      },
+      "OAuthAuthorizeRequest": {
+        "description": "Start a provider redirect. An empty slug is allowed once the account is already linked.",
+        "properties": {
+          "code_challenge": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Challenge",
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Nonce",
+            "type": "string"
+          },
+          "provider": {
+            "pattern": "^(google|github)$",
+            "title": "Provider",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "State",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "redirect_uri",
+          "state",
+          "nonce",
+          "code_challenge"
+        ],
+        "title": "OAuthAuthorizeRequest",
+        "type": "object"
+      },
+      "OAuthAuthorizeResponse": {
+        "description": "Browser redirect target. Never includes the client secret.",
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "title": "OAuthAuthorizeResponse",
+        "type": "object"
+      },
+      "OAuthCallbackRequest": {
+        "description": "Authorization code plus the PKCE verifier from the httpOnly transaction cookie.",
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "code_verifier": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Verifier",
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Nonce",
+            "type": "string"
+          },
+          "provider": {
+            "pattern": "^(google|github)$",
+            "title": "Provider",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "State",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "redirect_uri",
+          "code",
+          "code_verifier",
+          "nonce",
+          "state"
+        ],
+        "title": "OAuthCallbackRequest",
+        "type": "object"
+      },
+      "OAuthProvidersResponse": {
+        "description": "Which social providers are fully configured. Secrets are not included.",
+        "properties": {
+          "github": {
+            "title": "Github",
+            "type": "boolean"
+          },
+          "google": {
+            "title": "Google",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google",
+          "github"
+        ],
+        "title": "OAuthProvidersResponse",
+        "type": "object"
+      },
+      "OAuthSelectTenantRequest": {
+        "description": "Exchange a tenant-choice ticket for the session of one allowed tenant.",
+        "properties": {
+          "selection_token": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Selection Token",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selection_token",
+          "tenant_slug"
+        ],
+        "title": "OAuthSelectTenantRequest",
         "type": "object"
       },
       "OpenInventoryCountRequestBody": {
@@ -6213,6 +6373,52 @@
           "continuation"
         ],
         "title": "TableSegmentResponse",
+        "type": "object"
+      },
+      "TenantChoiceResponse": {
+        "description": "One tenant a social account may enter.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ],
+        "title": "TenantChoiceResponse",
+        "type": "object"
+      },
+      "TenantSelectionResponse": {
+        "description": "A choice ticket. This is not a session and has no access token.",
+        "properties": {
+          "selection_required": {
+            "default": true,
+            "title": "Selection Required",
+            "type": "boolean"
+          },
+          "selection_token": {
+            "title": "Selection Token",
+            "type": "string"
+          },
+          "tenants": {
+            "items": {
+              "$ref": "#/components/schemas/TenantChoiceResponse"
+            },
+            "title": "Tenants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "selection_token",
+          "tenants"
+        ],
+        "title": "TenantSelectionResponse",
         "type": "object"
       },
       "TenantSettingsResponse": {
@@ -8167,9 +8373,157 @@
         ]
       }
     },
+    "/api/v1/auth/oauth/authorize": {
+      "post": {
+        "description": "Return the provider authorize URL. Unknown tenants are not disclosed here.",
+        "operationId": "start_oauth_api_v1_auth_oauth_authorize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthAuthorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Oauth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/callback": {
+      "post": {
+        "description": "Prove the provider account and name the tenants the person may enter.",
+        "operationId": "complete_oauth_api_v1_auth_oauth_callback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Oauth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/providers": {
+      "get": {
+        "description": "Report which providers are fully configured. Does not reveal secrets.",
+        "operationId": "list_oauth_providers_api_v1_auth_oauth_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthProvidersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Oauth Providers",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/select-tenant": {
+      "post": {
+        "description": "Issue the session for one tenant named on a tenant-choice ticket.",
+        "operationId": "select_oauth_tenant_api_v1_auth_oauth_select_tenant_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthSelectTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Oauth Tenant",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/token": {
       "post": {
-        "description": "Authenticate with owned credentials and issue a signed JWT.",
+        "description": "Prove email and password. The session is issued only after a tenant is chosen.",
         "operationId": "issue_token_api_v1_auth_token_post",
         "requestBody": {
           "content": {
@@ -8186,7 +8540,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
                 }
               }
             },

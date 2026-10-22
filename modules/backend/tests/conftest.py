@@ -61,7 +61,7 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
                 "vfd, animal_group, "
                 "uom_conversion, uom_unit, uom_type, medical_product, feed_ingredient, inventory_item, "
                 "reference_product, bin, pen, barn, "
-                "site, user_role, role, app_user, tenant CASCADE"
+                "site, user_role, external_identity, role, app_user, tenant CASCADE"
             )
         )
     yield migrated_engine

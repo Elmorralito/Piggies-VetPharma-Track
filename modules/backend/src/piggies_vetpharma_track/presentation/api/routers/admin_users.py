@@ -73,7 +73,7 @@ def create_tenant_user(
             CreateTenantUserCommand(
                 email=body.email,
                 display_name=body.display_name,
-                password=body.password,
+                password=body.password or None,
             ),
         )
         return status.HTTP_201_CREATED, _to_response(record)

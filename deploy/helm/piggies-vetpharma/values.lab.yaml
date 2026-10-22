@@ -12,6 +12,9 @@ frontend:
   replicas: 1
   image:
     pullPolicy: Always
+  # Browser origin behind the lab Ingress; OAuth redirect URIs are built from it.
+  # Social buttons stay hidden until oauthStateSecretName points at a Secret.
+  publicOrigin: http://piggies.lab.papita
 
 ingress:
   enabled: true

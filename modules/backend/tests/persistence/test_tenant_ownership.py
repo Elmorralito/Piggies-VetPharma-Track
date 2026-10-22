@@ -15,7 +15,7 @@ from testcontainers.community.postgres import PostgresContainer
 from piggies_vetpharma_track.infrastructure.persistence.models import Base
 from support.alembic_config import make_alembic_config, psycopg_url
 
-EXPECTED_TABLES = frozenset({"tenant", "app_user", "role", "user_role"})
+EXPECTED_TABLES = frozenset({"tenant", "app_user", "role", "user_role", "external_identity"})
 
 
 def _insert_tenant(engine: Engine, *, name: str, slug: str) -> uuid.UUID:

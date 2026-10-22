@@ -54,7 +54,7 @@ export const es_LATAM: MessageCatalog = {
   login: {
     title: "Iniciar sesión",
     subtitle:
-      "El slug del inquilino delimita tu correo. La sesión queda en una cookie httpOnly.",
+      "Escribe tu correo o continúa con una cuenta social. El inquilino se elige después.",
     tagline:
       "Inventario que puedes defender: alimento, medicamentos e insumos, del ingreso de cerdas a la carga, con cada movimiento en un libro inmutable.",
     tenantSlug: "Slug del inquilino",
@@ -62,12 +62,24 @@ export const es_LATAM: MessageCatalog = {
     password: "Contraseña",
     submit: "Iniciar sesión",
     submitting: "Iniciando sesión…",
+    continue: "Continuar",
+    back: "Volver",
+    logout: "Cerrar sesión",
     tenantSlugHelp:
       "Identificador corto del inquilino que te dio tu administrador. Delimita el inicio de sesión a la organización correcta.",
-    emailHelp: "Correo laboral registrado en este inquilino.",
-    passwordHelp:
-      "Contraseña de tu cuenta. Tras iniciar sesión la sesión queda en una cookie httpOnly.",
+    emailHelp: "Correo laboral de tu cuenta.",
+    passwordHelp: "Contraseña de tu cuenta. La sesión se crea después de elegir el inquilino.",
     showPasswordHold: "Mantén pulsado para ver la contraseña",
+    orDivider: "o",
+    continueWithGoogle: "Continuar con Google",
+    continueWithGithub: "Continuar con GitHub",
+    tenantRequiredTitle: "Falta el slug del inquilino",
+    tenantRequiredGuidance:
+      "Escribe el slug del inquilino que te dio tu administrador la primera vez que uses esta cuenta en ese inquilino.",
+    chooseTenantTitle: "Elige un inquilino",
+    chooseTenantGuidance: "Elige el inquilino al que quieres entrar, o cierra sesión.",
+    oauthFailedTitle: "No se completó el inicio de sesión",
+    oauthFailedGuidance: "Inténtalo de nuevo o inicia sesión con tu contraseña.",
   },
 
   admin: {
@@ -219,7 +231,8 @@ export const es_LATAM: MessageCatalog = {
       "Planta de alimento está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
     emailHelp: "Correo de acceso único dentro de este inquilino.",
     displayNameHelp: "Nombre que aparece en la bancada y en listas de usuarios.",
-    passwordHelp: "Contraseña inicial (mínimo 8 caracteres). El usuario puede cambiarla después.",
+    passwordHelp:
+      "Opcional. Déjala vacía para que esta persona entre solo con Google o GitHub. Si la defines, mínimo 8 caracteres.",
     newPasswordHelp:
       "Déjalo vacío para mantener la contraseña actual; de lo contrario define una nueva (mín. 8 caracteres).",
     grantUserHelp:

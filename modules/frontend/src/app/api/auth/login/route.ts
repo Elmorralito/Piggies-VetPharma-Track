@@ -7,13 +7,19 @@ import {
   applyAuthResponseHeaders,
   isTrustedSameOriginRequest,
   jsonAuthError,
-  setSessionCookie,
 } from "@/lib/auth-http";
+import { setTenantChoiceCookie } from "@/lib/oauth-server";
+import { safePostLoginPath } from "@/lib/safe-path";
 
 type LoginBody = {
-  tenant_slug?: unknown;
   email?: unknown;
   password?: unknown;
+  next?: unknown;
+};
+
+type SelectionBody = {
+  selection_token?: string;
+  tenants?: { slug: string; name: string }[];
 };
 
 function asBoundedString(value: unknown, max: number): string | null {
@@ -44,46 +50,37 @@ export async function POST(request: Request) {
     return jsonAuthError(422, "VALIDATION_ERROR", "Invalid JSON body");
   }
 
-  const tenantRaw = asBoundedString(body.tenant_slug, LOGIN_FIELD_LIMITS.tenant_slug);
   const emailRaw = asBoundedString(body.email, LOGIN_FIELD_LIMITS.email);
   const password = asBoundedString(body.password, LOGIN_FIELD_LIMITS.password);
+  const nextRaw = asBoundedString(body.next, 512);
 
-  if (tenantRaw == null || emailRaw == null || password == null) {
+  if (emailRaw == null || password == null) {
     return jsonAuthError(422, "VALIDATION_ERROR", "Invalid login fields");
   }
 
-  const tenant_slug = tenantRaw.trim();
   const email = emailRaw.trim();
-  if (!tenant_slug || !email || !password) {
-    return jsonAuthError(
-      422,
-      "VALIDATION_ERROR",
-      "tenant_slug, email, and password are required",
-    );
+  if (!email || !password) {
+    return jsonAuthError(422, "VALIDATION_ERROR", "email and password are required");
   }
 
   try {
-    const token = await backendFetch<{
-      access_token: string;
-      token_type: string;
-      expires_in: number;
-    }>("/api/v1/auth/token", {
+    const selection = await backendFetch<SelectionBody>("/api/v1/auth/token", {
       method: "POST",
-      body: { tenant_slug, email, password },
+      body: { email, password },
       token: null,
     });
 
-    if (!token.access_token || typeof token.access_token !== "string") {
+    if (!selection.selection_token || !selection.tenants || selection.tenants.length === 0) {
       return jsonAuthError(502, "LOGIN_FAILED", "Unable to sign in");
     }
 
-    const response = applyAuthResponseHeaders(
-      NextResponse.json({
-        ok: true,
-        expires_in: token.expires_in,
-      }),
-    );
-    setSessionCookie(response, token.access_token, token.expires_in);
+    const response = applyAuthResponseHeaders(NextResponse.json({ ok: true, next: "/login/select-tenant" }));
+    setTenantChoiceCookie(response, {
+      selectionToken: selection.selection_token,
+      tenants: selection.tenants,
+      nextPath: safePostLoginPath(nextRaw),
+      exp: Math.floor(Date.now() / 1000) + 5 * 60,
+    });
     return response;
   } catch (err) {
     if (err instanceof ApiClientError) {

@@ -17,6 +17,7 @@ from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from support.http_headers import bearer_headers
+from support.password_session import access_token
 
 
 @pytest.fixture
@@ -111,16 +112,7 @@ def _seed_user(engine: Engine) -> dict[str, object]:
 
 
 def _login(client: TestClient, world: dict[str, object]) -> str:
-    response = client.post(
-        "/api/v1/auth/token",
-        json={
-            "tenant_slug": world["tenant_slug"],
-            "email": world["email"],
-            "password": world["password"],
-        },
-    )
-    assert response.status_code == 200, response.text
-    return response.json()["access_token"]
+    return access_token(client, tenant_slug=world["tenant_slug"], email=world["email"], password=world["password"])
 
 
 def test_frontend_support_apis_smoke(api_client: TestClient, db_engine: Engine) -> None:

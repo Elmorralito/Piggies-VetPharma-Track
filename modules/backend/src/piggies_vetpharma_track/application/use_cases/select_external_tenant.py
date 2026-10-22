@@ -1,0 +1,132 @@
+"""Turn a tenant-choice ticket into the owned session for the chosen tenant."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from piggies_vetpharma_track.application.ports.external_identity_repository import (
+    ExternalIdentityConflictError,
+    ExternalIdentityRepository,
+    NewExternalIdentity,
+)
+from piggies_vetpharma_track.application.ports.tenant_selection_token import (
+    TenantChoice,
+    TenantSelection,
+    TenantSelectionTokenService,
+)
+from piggies_vetpharma_track.application.ports.token_service import AccessTokenService
+from piggies_vetpharma_track.application.ports.user_auth_repository import AuthenticatedUserRecord
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken
+from piggies_vetpharma_track.domain.identity.errors import (
+    ExternalLoginRejectedError,
+    InvalidTokenError,
+    TokenExpiredError,
+)
+from piggies_vetpharma_track.domain.identity.external_login import normalize_email
+from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import PROOF_OAUTH, PROOF_PASSWORD
+
+
+@dataclass(frozen=True, slots=True)
+class SelectExternalTenantCommand:
+    """The ticket from the proof plus the tenant the person picked."""
+
+    selection_token: str
+    tenant_slug: str
+
+
+class SelectExternalTenantHandler:
+    """Issue a session only for a tenant named on the ticket and still eligible."""
+
+    def __init__(
+        self,
+        *,
+        identities: ExternalIdentityRepository,
+        tokens: AccessTokenService,
+        selection_tokens: TenantSelectionTokenService,
+    ) -> None:
+        self._identities = identities
+        self._tokens = tokens
+        self._selection_tokens = selection_tokens
+
+    def handle(self, command: SelectExternalTenantCommand) -> IssuedAccessToken:
+        """Re-check the proof, link a social account on first entry, then issue the JWT."""
+        try:
+            selection = self._selection_tokens.read(command.selection_token)
+        except (InvalidTokenError, TokenExpiredError) as exc:
+            raise ExternalLoginRejectedError("bad_selection") from exc
+        slug = command.tenant_slug.strip()
+        choice = next((item for item in selection.tenants if item.slug == slug), None)
+        if choice is None:
+            raise ExternalLoginRejectedError("tenant_mismatch")
+        if selection.proof == PROOF_PASSWORD:
+            return self._issue(self._password_user(selection, choice))
+        if selection.proof == PROOF_OAUTH:
+            return self._issue(self._oauth_user(selection, choice))
+        raise ExternalLoginRejectedError("bad_selection")
+
+    def _password_user(self, selection: TenantSelection, choice: TenantChoice) -> AuthenticatedUserRecord:
+        user = self._identities.find_by_tenant_slug_and_email(
+            tenant_slug=choice.slug,
+            email=selection.email,
+        )
+        if user is None or user.user_id != choice.user_id or not user.is_tenant_active:
+            raise ExternalLoginRejectedError("unknown_user")
+        if normalize_email(user.email) != normalize_email(selection.email):
+            raise ExternalLoginRejectedError("unknown_user")
+        return user
+
+    def _oauth_user(self, selection: TenantSelection, choice: TenantChoice) -> AuthenticatedUserRecord:
+        bound = self._identities.list_bound_accounts(
+            provider=selection.provider,
+            issuer=selection.issuer,
+            subject=selection.subject,
+        )
+        match = next((item for item in bound if item.tenant_slug == choice.slug), None)
+        if match is not None:
+            if match.user.user_id != choice.user_id or not match.user.is_tenant_active:
+                raise ExternalLoginRejectedError("unknown_user")
+            return match.user
+        return self._link_email_match(selection, choice)
+
+    def _link_email_match(self, selection: TenantSelection, choice: TenantChoice) -> AuthenticatedUserRecord:
+        user = self._identities.find_by_tenant_slug_and_email(
+            tenant_slug=choice.slug,
+            email=selection.email,
+        )
+        if user is None or user.user_id != choice.user_id or not user.is_tenant_active:
+            raise ExternalLoginRejectedError("unknown_user")
+        existing = self._identities.user_provider_subject(
+            tenant_id=user.tenant_id,
+            user_id=user.user_id,
+            provider=selection.provider,
+        )
+        if existing not in (None, selection.subject):
+            raise ExternalLoginRejectedError("subject_taken")
+        if existing is None:
+            self._link(selection, user)
+        return user
+
+    def _link(self, selection: TenantSelection, user: AuthenticatedUserRecord) -> None:
+        try:
+            self._identities.link(
+                NewExternalIdentity(
+                    tenant_id=user.tenant_id,
+                    user_id=user.user_id,
+                    provider=selection.provider,
+                    issuer=selection.issuer,
+                    subject=selection.subject,
+                    email_at_link=normalize_email(selection.email),
+                ),
+            )
+        except ExternalIdentityConflictError as exc:
+            raise ExternalLoginRejectedError("link_conflict") from exc
+
+    def _issue(self, record: AuthenticatedUserRecord) -> IssuedAccessToken:
+        context = AuthContext(
+            tenant_id=record.tenant_id,
+            user_id=record.user_id,
+            email=record.email,
+            role_codes=record.role_codes,
+            site_role_grants=record.site_role_grants,
+        )
+        return self._tokens.issue(context)

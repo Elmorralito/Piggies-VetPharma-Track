@@ -51,6 +51,11 @@ def test_redact_secrets_masks_jwt_password_and_db_url() -> None:
     assert "***" in redact_secrets("JWT_SECRET_KEY=super-secret-value-here")
     assert "***" in redact_secrets("password=hunter2")
     assert "***" in redact_secrets("Authorization: Bearer abc.def.ghi")
+    assert "***" in redact_secrets("client_secret=super-secret-value")
+    assert "***" in redact_secrets("code_verifier=pkce-verifier-value")
+    assert "***" in redact_secrets("id_token=header.payload.sig")
+    assert "***" in redact_secrets("code=auth-code-should-not-appear")
+    assert "INVALID_CREDENTIALS" in redact_secrets("error_code=INVALID_CREDENTIALS")
     redacted_url = redact_secrets("postgresql+psycopg://user:s3cret@localhost:5432/db")
     assert "s3cret" not in redacted_url
     assert "***" in redacted_url

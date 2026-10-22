@@ -20,7 +20,7 @@ backend:
   port: 8000
   # -- Backend container resource requests/limits.
   resources: {}
-  # -- Existing Secret with DATABASE_URL and JWT_* (misc-core Postgres).
+  # -- Existing Secret with DATABASE_URL, JWT_*, and optional GOOGLE_OAUTH_* / GITHUB_OAUTH_* keys.
   existingSecret: piggies-vetpharma-app
   # -- Extra backend environment variables (name → value).
   env: {}
@@ -39,6 +39,10 @@ frontend:
   resources: {}
   # -- Backend origin for the Next BFF (browser → BFF → in-cluster backend Service).
   apiOrigin: http://piggies-vetpharma-backend:8000
+  # -- Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset.
+  publicOrigin: ""
+  # -- Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons.
+  oauthStateSecretName: ""
 
 ingress:
   # -- Create the Ingress.
