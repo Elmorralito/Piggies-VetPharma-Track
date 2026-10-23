@@ -119,6 +119,8 @@ Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite f
 
 The API issues its own HS256 JWTs. Password login is email + Argon2 password, checked in every tenant before any session exists. Google and GitHub, when fully configured, prove identity for an **existing** user. Either proof returns a short-lived choice ticket and no session, even when only one tenant is eligible. The person picks a tenant or logs out. Choosing a tenant issues the owned JWT. Social login links the provider subject to the pre-created user in that tenant only. A verified email may enter every active tenant that already has that user and is not linked to a different subject. The providers do not create tenants, users, or role grants, and they are not the session token. Unverified emails and GitHub noreply addresses are rejected. The signing secret is `JWT_SECRET_KEY` (≥ 32 characters) and fails closed when missing. OAuth client secrets and redirect allowlists fail closed when only partly set. `AuthContext` carries `tenant_id`, `user_id`, email, display role codes, and the grants embedded at issue time.
 
+Public edge (`*.agroinversionesrbsas.com`): **Cognito** owns interactive login (password + federated Google/GitHub + MFA). Piggies keeps only prove → tenant-selection ticket → owned JWT; it does not show a second portal. User creation stays admin-driven in Piggies (`app_user` + grants), with Cognito invites orchestrated from that create path. See [platform-identity-cognito.md](platform-identity-cognito.md).
+
 **Authorization does not trust JWT role codes.** Handlers reload `user_role` rows from the database. `AuthContext.role_codes` is display-only. Architecture tests reject reading `role_codes` inside authorization helpers and inside unified search.
 
 ### Site scope
@@ -217,14 +219,19 @@ Creatable masters (`inventory_item`, `supplier`, `purchase_order`, `site`, `barn
 `modules/frontend` is a Next.js App Router workbench. The browser calls same-origin Next routes only.
 
 ```text
-login form → POST /api/auth/login → API POST /api/v1/auth/token
-                                  → Set-Cookie httpOnly session (SameSite=Strict)
+password login → POST /api/auth/login → API POST /api/v1/auth/token
+                                       → short-lived tenant-selection ticket (no session)
+                                       → select tenant → Set-Cookie httpOnly session
 Google/GitHub → POST /api/auth/oauth/{provider}/start
              → API POST /api/v1/auth/oauth/authorize
              → IdP (authorization code + PKCE)
              → GET /api/auth/oauth/{provider}/callback
              → API POST /api/v1/auth/oauth/callback
-             → same session cookie
+             → short-lived tenant-selection ticket (no session)
+             → select tenant → Set-Cookie httpOnly session
+Public edge (Cognito): Envoy OIDC first; BFF exchanges Cognito identity for the
+same ticket → select → session. No second password/social portal. See
+platform-identity-cognito.md.
 The PKCE transaction cookie is httpOnly, SameSite=Lax, and limited to `/api/auth/oauth`.
 subsequent fetches → /api/v1/* rewrite/proxy → API, cookie → Authorization
 mutations attach Idempotency-Key
