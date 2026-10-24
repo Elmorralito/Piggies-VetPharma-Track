@@ -103,8 +103,11 @@ def _seed_user(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:t, :id, :email, 'Lead', :hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:t, :id, :email, 'Lead', 'Lead', false, :hash)
                 """
             ),
             {

@@ -41,6 +41,7 @@ class JwtTenantSelectionTokenService:
         provider: str = "",
         issuer: str = "",
         subject: str = "",
+        profile_name: str | None = None,
     ) -> str:
         """Return a 5-minute ticket naming the tenants this proof may enter."""
         if proof not in {PROOF_PASSWORD, PROOF_OAUTH} or not tenants:
@@ -58,6 +59,8 @@ class JwtTenantSelectionTokenService:
             "exp": now + _TTL,
             "iss": self._issuer,
         }
+        if profile_name and profile_name.strip():
+            payload["profile_name"] = profile_name.strip()[:255]
         return str(jwt.encode(payload, self._secret, algorithm=self._algorithm))
 
     def read(self, token: str) -> TenantSelection:
@@ -88,6 +91,8 @@ class JwtTenantSelectionTokenService:
         if not isinstance(provider, str) or not isinstance(issuer, str) or not isinstance(subject, str):
             raise InvalidTokenError()
         self._require_proof(proof, provider, issuer, subject)
+        raw_profile = payload.get("profile_name")
+        profile_name = raw_profile.strip()[:255] if isinstance(raw_profile, str) and raw_profile.strip() else None
         return TenantSelection(
             proof=proof,
             email=email,
@@ -95,6 +100,7 @@ class JwtTenantSelectionTokenService:
             issuer=issuer,
             subject=subject,
             tenants=self._tenants(payload.get("tenants")),
+            profile_name=profile_name,
         )
 
     def _require_proof(self, proof: str, provider: str, issuer: str, subject: str) -> None:

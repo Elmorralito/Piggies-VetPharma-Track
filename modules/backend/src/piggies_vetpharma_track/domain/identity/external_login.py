@@ -4,11 +4,16 @@ from __future__ import annotations
 
 GOOGLE_PROVIDER = "google"
 GITHUB_PROVIDER = "github"
-PROVIDERS: frozenset[str] = frozenset({GOOGLE_PROVIDER, GITHUB_PROVIDER})
+COGNITO_PROVIDER = "cognito"
+# Direct browser OAuth (LAN / pre-cutover). Cognito Hosted UI is separate.
+DIRECT_OAUTH_PROVIDERS: frozenset[str] = frozenset({GOOGLE_PROVIDER, GITHUB_PROVIDER})
+# All providers that may be stored on external_identity / selection tickets.
+PROVIDERS: frozenset[str] = frozenset({GOOGLE_PROVIDER, GITHUB_PROVIDER, COGNITO_PROVIDER})
 
 GOOGLE_ISSUER = "https://accounts.google.com"
 GITHUB_ISSUER = "https://github.com"
 _GOOGLE_ISSUERS = frozenset({GOOGLE_ISSUER, "accounts.google.com"})
+_COGNITO_ISSUER_PREFIX = "https://cognito-idp."
 
 _GITHUB_NOREPLY_DOMAIN = "@users.noreply.github.com"
 
@@ -19,6 +24,8 @@ def canonical_issuer(provider: str, issuer: str) -> str | None:
         return GOOGLE_ISSUER
     if provider == GITHUB_PROVIDER and issuer == GITHUB_ISSUER:
         return GITHUB_ISSUER
+    if provider == COGNITO_PROVIDER and issuer.startswith(_COGNITO_ISSUER_PREFIX) and ".amazonaws.com/" in issuer:
+        return issuer.rstrip("/")
     return None
 
 

@@ -26,6 +26,7 @@ class TenantSelection:
     issuer: str
     subject: str
     tenants: tuple[TenantChoice, ...]
+    profile_name: str | None = None
 
 
 class TenantSelectionTokenService(Protocol):
@@ -40,6 +41,7 @@ class TenantSelectionTokenService(Protocol):
         provider: str = "",
         issuer: str = "",
         subject: str = "",
+        profile_name: str | None = None,
     ) -> str:
         """Return a short-lived ticket naming the tenants this proof may enter."""
 

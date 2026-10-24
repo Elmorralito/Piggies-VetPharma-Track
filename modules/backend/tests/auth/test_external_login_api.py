@@ -79,8 +79,11 @@ def _seed_user(engine: Engine, *, tenant_slug: str, email: str, password: str) -
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, 'User', :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, 'User', 'User', false, :password_hash)
                 """
             ),
             {"tenant_id": tenant_id, "id": user_id, "email": email, "password_hash": password_hash},
@@ -386,8 +389,54 @@ def test_disabled_provider_and_redirect_mismatch(db_engine: Engine) -> None:
                 "code_challenge": CHALLENGE,
             },
         )
-    assert providers.json() == {"google": False, "github": False}
+    assert providers.json() == {
+        "google": False,
+        "github": False,
+        "cognito": False,
+        "direct_portal": True,
+    }
     assert start.status_code == 404
+    assert verifier.calls == 0
+
+
+def test_public_direct_auth_cutover_hides_portal(
+    db_engine: Engine,
+    oauth_settings: Settings,
+) -> None:
+    """PUBLIC_DIRECT_AUTH=false hides Google/GitHub and rejects password + OAuth APIs."""
+    cutover = oauth_settings.model_copy(
+        update={
+            "public_direct_auth": False,
+            "cognito_issuer_url": "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_test",
+            "cognito_app_client_id": "test-client",
+        },
+    )
+    verifier = ScriptedVerifier(_identity("google", email="lead@example.com", subject="sub"))
+    with _client(db_engine, cutover, verifier) as client:
+        providers = client.get("/api/v1/auth/oauth/providers")
+        start = client.post(
+            "/api/v1/auth/oauth/authorize",
+            json={
+                "provider": "google",
+                "tenant_slug": "north-barn",
+                "redirect_uri": REDIRECT,
+                "state": STATE,
+                "nonce": NONCE,
+                "code_challenge": CHALLENGE,
+            },
+        )
+        password = client.post(
+            "/api/v1/auth/token",
+            json={"email": "lead@example.com", "password": "s3cret-password"},
+        )
+    assert providers.json() == {
+        "google": False,
+        "github": False,
+        "cognito": True,
+        "direct_portal": False,
+    }
+    assert start.status_code == 404
+    assert password.status_code == 404
     assert verifier.calls == 0
 
 

@@ -19,6 +19,15 @@ class OAuthProvidersResponse(BaseModel):
 
     google: bool
     github: bool
+    cognito: bool = False
+    # False on public cutover: hide password + direct Google/GitHub UI.
+    direct_portal: bool = True
+
+
+class CognitoExchangeRequest(BaseModel):
+    """Cognito ID token after Hosted UI / Envoy OIDC. Tenant is chosen next."""
+
+    id_token: str = Field(min_length=20, max_length=8192)
 
 
 class OAuthAuthorizeRequest(BaseModel):

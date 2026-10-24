@@ -14,6 +14,7 @@ from piggies_vetpharma_track.application.ports.tenant_selection_token import (
     TenantSelection,
     TenantSelectionTokenService,
 )
+from piggies_vetpharma_track.application.ports.tenant_user_repository import TenantUserRepository
 from piggies_vetpharma_track.application.ports.token_service import AccessTokenService
 from piggies_vetpharma_track.application.ports.user_auth_repository import AuthenticatedUserRecord
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, IssuedAccessToken
@@ -41,10 +42,12 @@ class SelectExternalTenantHandler:
         self,
         *,
         identities: ExternalIdentityRepository,
+        users: TenantUserRepository,
         tokens: AccessTokenService,
         selection_tokens: TenantSelectionTokenService,
     ) -> None:
         self._identities = identities
+        self._users = users
         self._tokens = tokens
         self._selection_tokens = selection_tokens
 
@@ -59,10 +62,13 @@ class SelectExternalTenantHandler:
         if choice is None:
             raise ExternalLoginRejectedError("tenant_mismatch")
         if selection.proof == PROOF_PASSWORD:
-            return self._issue(self._password_user(selection, choice))
-        if selection.proof == PROOF_OAUTH:
-            return self._issue(self._oauth_user(selection, choice))
-        raise ExternalLoginRejectedError("bad_selection")
+            user = self._password_user(selection, choice)
+        elif selection.proof == PROOF_OAUTH:
+            user = self._oauth_user(selection, choice)
+        else:
+            raise ExternalLoginRejectedError("bad_selection")
+        self._adopt_profile_name(selection, user)
+        return self._issue(user)
 
     def _password_user(self, selection: TenantSelection, choice: TenantChoice) -> AuthenticatedUserRecord:
         user = self._identities.find_by_tenant_slug_and_email(
@@ -120,6 +126,15 @@ class SelectExternalTenantHandler:
             )
         except ExternalIdentityConflictError as exc:
             raise ExternalLoginRejectedError("link_conflict") from exc
+
+    def _adopt_profile_name(self, selection: TenantSelection, user: AuthenticatedUserRecord) -> None:
+        if not selection.profile_name:
+            return
+        self._users.adopt_idp_display_name(
+            tenant_id=user.tenant_id,
+            user_id=user.user_id,
+            display_name=selection.profile_name,
+        )
 
     def _issue(self, record: AuthenticatedUserRecord) -> IssuedAccessToken:
         context = AuthContext(

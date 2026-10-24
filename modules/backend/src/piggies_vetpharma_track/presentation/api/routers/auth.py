@@ -8,6 +8,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
+    CompleteCognitoLoginCommand,
+    CompleteCognitoLoginHandler,
+)
 from piggies_vetpharma_track.application.use_cases.complete_external_login import (
     CompleteExternalLoginCommand,
     CompleteExternalLoginHandler,
@@ -27,6 +31,7 @@ from piggies_vetpharma_track.application.use_cases.start_external_login import (
     StartExternalLoginHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.errors import OAuthProviderDisabledError
 from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
 from piggies_vetpharma_track.infrastructure.auth.oauth_flow import oauth_provider_configs
 from piggies_vetpharma_track.infrastructure.config.settings import Settings
@@ -36,6 +41,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_g
 from piggies_vetpharma_track.presentation.api.deps import (
     get_app_settings,
     get_auth_context,
+    get_complete_cognito_login_handler,
     get_complete_external_login_handler,
     get_db_session,
     get_issue_access_token_handler,
@@ -45,6 +51,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
 )
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AuthContextResponse,
+    CognitoExchangeRequest,
     LoginRequest,
     OAuthAuthorizeRequest,
     OAuthAuthorizeResponse,
@@ -61,12 +68,20 @@ from piggies_vetpharma_track.presentation.api.schemas.auth import (
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
 
+def _require_direct_portal(settings: Settings) -> None:
+    """Public cutover: password + direct Google/GitHub must not mint sessions."""
+    if not settings.public_direct_auth:
+        raise OAuthProviderDisabledError()
+
+
 @router.post("/token", response_model=TenantSelectionResponse)
 def issue_token(
     body: LoginRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     handler: Annotated[IssueAccessTokenHandler, Depends(get_issue_access_token_handler)],
 ) -> TenantSelectionResponse:
     """Prove email and password. The session is issued only after a tenant is chosen."""
+    _require_direct_portal(settings)
     outcome = handler.handle(IssueAccessTokenCommand(email=str(body.email), password=body.password))
     return _selection_response(outcome)
 
@@ -76,16 +91,34 @@ def list_oauth_providers(
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> OAuthProvidersResponse:
     """Report which providers are fully configured. Does not reveal secrets."""
-    enabled = oauth_provider_configs(settings)
-    return OAuthProvidersResponse(google="google" in enabled, github="github" in enabled)
+    # When public_direct_auth is false, hide password/social buttons even if OAuth apps exist (LAN-only).
+    enabled = oauth_provider_configs(settings) if settings.public_direct_auth else {}
+    return OAuthProvidersResponse(
+        google="google" in enabled,
+        github="github" in enabled,
+        cognito=settings.cognito_enabled(),
+        direct_portal=settings.public_direct_auth,
+    )
+
+
+@router.post("/cognito/exchange", response_model=TenantSelectionResponse)
+def exchange_cognito_identity(
+    body: CognitoExchangeRequest,
+    handler: Annotated[CompleteCognitoLoginHandler, Depends(get_complete_cognito_login_handler)],
+) -> TenantSelectionResponse:
+    """Prove a Cognito ID token and name the tenants the person may enter."""
+    outcome = handler.handle(CompleteCognitoLoginCommand(id_token=body.id_token))
+    return _selection_response(outcome)
 
 
 @router.post("/oauth/authorize", response_model=OAuthAuthorizeResponse)
 def start_oauth(
     body: OAuthAuthorizeRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     handler: Annotated[StartExternalLoginHandler, Depends(get_start_external_login_handler)],
 ) -> OAuthAuthorizeResponse:
     """Return the provider authorize URL. Unknown tenants are not disclosed here."""
+    _require_direct_portal(settings)
     url = handler.handle(
         StartExternalLoginCommand(
             provider=body.provider,
@@ -101,9 +134,11 @@ def start_oauth(
 @router.post("/oauth/callback", response_model=TenantSelectionResponse)
 def complete_oauth(
     body: OAuthCallbackRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     handler: Annotated[CompleteExternalLoginHandler, Depends(get_complete_external_login_handler)],
 ) -> TenantSelectionResponse:
     """Prove the provider account and name the tenants the person may enter."""
+    _require_direct_portal(settings)
     outcome = handler.handle(
         CompleteExternalLoginCommand(
             provider=body.provider,

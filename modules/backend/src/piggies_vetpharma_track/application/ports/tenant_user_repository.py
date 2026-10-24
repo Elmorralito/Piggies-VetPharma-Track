@@ -15,24 +15,29 @@ class TenantUserRecord:
 
     id: UUID
     email: str
+    admin_label: str
     display_name: str
+    display_name_provisional: bool
     site_role_grants: tuple[SiteRoleGrant, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class CreateTenantUserRequest:
-    """Inputs for creating a tenant user."""
+    """Inputs for creating a tenant user (invite)."""
 
     email: str
+    admin_label: str
     display_name: str
+    display_name_provisional: bool
     password_hash: str
+    send_platform_invite: bool
 
 
 @dataclass(frozen=True, slots=True)
 class UpdateTenantUserRequest:
-    """Partial update for a tenant user profile."""
+    """Partial update for admin-managed fields (not the invitee's display name)."""
 
-    display_name: str | None = None
+    admin_label: str | None = None
     password_hash: str | None = None
 
 
@@ -60,4 +65,13 @@ class TenantUserRepository(Protocol):
         user_id: UUID,
         request: UpdateTenantUserRequest,
     ) -> TenantUserRecord:
-        """Update profile/password fields; raise UserNotFoundError when missing."""
+        """Update admin label/password; raise UserNotFoundError when missing."""
+
+    def adopt_idp_display_name(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        display_name: str,
+    ) -> bool:
+        """If provisional, set display_name from IdP and clear provisional. Return True if updated."""

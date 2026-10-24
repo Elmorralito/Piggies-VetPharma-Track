@@ -42,7 +42,11 @@ export async function backendFetch<T>(
       headers["Idempotency-Key"] = options.idempotencyKey;
     } else if (method === "POST" || method === "PUT" || method === "PATCH") {
       // Password login and OAuth start/callback do not require Idempotency-Key.
-      if (!path.includes("/auth/token") && !path.includes("/auth/oauth/")) {
+      if (
+        !path.includes("/auth/token") &&
+        !path.includes("/auth/oauth/") &&
+        !path.includes("/auth/tenant-access-requests")
+      ) {
         headers["Idempotency-Key"] = randomUUID();
       }
     }

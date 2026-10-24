@@ -33,6 +33,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     site_permissions: [],
   },
   settings: {
+    allow_access_requests: false,
     pen_bin_hierarchy_enabled: false,
     compliance_module_enabled: true,
     replenishment_module_enabled: true,
@@ -64,6 +65,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   const [auth, setAuth] = useState<AuthContext | null>(null);
   const [sites, setSites] = useState<SiteNode[]>([]);
   const [settings, setSettings] = useState<TenantSettings>({
+    allow_access_requests: false,
     pen_bin_hierarchy_enabled: false,
     compliance_module_enabled: true,
     replenishment_module_enabled: true,

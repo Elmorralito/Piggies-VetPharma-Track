@@ -20,9 +20,16 @@ backend:
   port: 8000
   # -- Backend container resource requests/limits.
   resources: {}
-  # -- Existing Secret with DATABASE_URL, JWT_*, and optional GOOGLE_OAUTH_* / GITHUB_OAUTH_* keys.
+  # -- Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,
+  #    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).
+  #    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).
+  #    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role.
   existingSecret: piggies-vetpharma-app
   # -- Extra backend environment variables (name → value).
+  #    Lab public example (non-secret):
+  #    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
+  #    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"
+  #    PUBLIC_DIRECT_AUTH: "false"
   env: {}
 
 frontend:

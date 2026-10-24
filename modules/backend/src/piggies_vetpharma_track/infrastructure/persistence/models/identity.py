@@ -57,7 +57,11 @@ class AppUser(TimestampMixin, Base):
         server_default=text("gen_random_uuid()"),
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
+    # Admin-only directory label (invite recognition). Not what the invitee sees.
+    admin_label: Mapped[str] = mapped_column(String(255), nullable=False)
+    # User-facing name in the workbench; provisional until adopted from IdP/profile.
     display_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name_provisional: Mapped[bool] = mapped_column(nullable=False, default=True)
     # Argon2 hash for owned credential login (FR-1.2); never store plaintext.
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
@@ -94,6 +98,41 @@ class AppUser(TimestampMixin, Base):
     issued_vfds: Mapped[list[Vfd]] = relationship(back_populates="issued_by")
 
 
+class TenantAccessRequest(TimestampMixin, Base):
+    """Pending join request for a tenant, bound to a proved identity (not a session)."""
+
+    __tablename__ = "tenant_access_request"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'expired', 'cancelled')",
+            name="ck_tenant_access_request_status",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_tenant_access_request_tenant"),
+        ForeignKeyConstraint(
+            ["tenant_id", "decided_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_tenant_access_request_decided_by",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    requester_email: Mapped[str] = mapped_column(String(320), nullable=False)
+    requester_sub: Mapped[str] = mapped_column(String(255), nullable=False)
+    requester_iss: Mapped[str] = mapped_column(String(255), nullable=False)
+    requester_provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
 class ExternalIdentity(TimestampMixin, Base):
     """Provider subject bound to one existing user inside one tenant.
 
@@ -105,7 +144,7 @@ class ExternalIdentity(TimestampMixin, Base):
     __tablename__ = "external_identity"
     __table_args__ = (
         CheckConstraint(
-            "provider IN ('google', 'github')",
+            "provider IN ('google', 'github', 'cognito')",
             name="ck_external_identity_provider_known",
         ),
         ForeignKeyConstraint(

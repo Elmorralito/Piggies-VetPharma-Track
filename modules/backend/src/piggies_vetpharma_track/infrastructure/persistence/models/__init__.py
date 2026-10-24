@@ -24,6 +24,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.identity import (
     AppUser,
     ExternalIdentity,
     Role,
+    TenantAccessRequest,
     UserRole,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
@@ -78,6 +79,7 @@ __all__ = [
     "Bin",
     "DoseLimitAlert",
     "ExternalIdentity",
+    "TenantAccessRequest",
     "FeedBatch",
     "FeedIngredient",
     "IdempotencyRecord",

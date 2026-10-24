@@ -45,8 +45,13 @@ def _seed_bin_world(engine: Engine) -> dict[str, uuid.UUID]:
         )
         conn.execute(
             text(
-                "INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)"
-                " VALUES (:tenant_id, :id, :email, 'U', 'x')"
+                """
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, 'U', 'U', false, 'x')
+                """
             ),
             {"tenant_id": tenant_id, "id": user_id, "email": f"{user_id.hex}@ex.com"},
         )

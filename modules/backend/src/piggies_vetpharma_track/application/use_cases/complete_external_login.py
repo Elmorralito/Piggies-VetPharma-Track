@@ -29,7 +29,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     OAuthProviderDisabledError,
 )
 from piggies_vetpharma_track.domain.identity.external_login import (
-    PROVIDERS,
+    DIRECT_OAUTH_PROVIDERS,
     canonical_issuer,
     is_github_private_email,
     normalize_email,
@@ -115,7 +115,7 @@ class CompleteExternalLoginHandler:
         )
 
     def _require_config(self, command: CompleteExternalLoginCommand) -> OAuthClientConfig:
-        if command.provider not in PROVIDERS:
+        if command.provider not in DIRECT_OAUTH_PROVIDERS:
             raise OAuthProviderDisabledError()
         config = self._providers.get(command.provider)
         if config is None:

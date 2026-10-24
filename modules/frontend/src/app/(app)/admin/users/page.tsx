@@ -13,7 +13,9 @@ import type { SiteRoleGrant } from "@/lib/types";
 type TenantUser = {
   id: string;
   email: string;
+  admin_label: string;
   display_name: string;
+  display_name_provisional: boolean;
   site_role_grants: SiteRoleGrant[];
 };
 
@@ -52,7 +54,7 @@ export default function AdminUsersPage() {
     );
   }
 
-  async function createUser(event: FormEvent<HTMLFormElement>) {
+  async function inviteUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
@@ -63,11 +65,12 @@ export default function AdminUsersPage() {
         idempotencyKey: newIdempotencyKey(),
         body: {
           email: String(form.get("email") ?? "").trim(),
-          display_name: String(form.get("display_name") ?? "").trim(),
+          admin_label: String(form.get("admin_label") ?? "").trim(),
+          send_platform_invite: true,
           ...(password ? { password } : {}),
         },
       });
-      setMessage(t.admin.userCreated);
+      setMessage(t.admin.userInvited);
       setError(null);
       formEl.reset();
       await load();
@@ -81,10 +84,10 @@ export default function AdminUsersPage() {
     event.preventDefault();
     if (!selectedId) return;
     const form = new FormData(event.currentTarget);
-    const displayName = String(form.get("display_name") ?? "").trim();
+    const adminLabel = String(form.get("admin_label") ?? "").trim();
     const password = String(form.get("password") ?? "");
-    const body: { display_name?: string; password?: string } = {};
-    if (displayName) body.display_name = displayName;
+    const body: { admin_label?: string; password?: string } = {};
+    if (adminLabel) body.admin_label = adminLabel;
     if (password) body.password = password;
     try {
       await apiFetch(`admin/users/${selectedId}`, {
@@ -114,8 +117,8 @@ export default function AdminUsersPage() {
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
       <section className="vp-panel">
-        <p className="font-medium mb-3">{t.admin.createUser}</p>
-        <form onSubmit={createUser} className="grid gap-4 sm:grid-cols-2">
+        <p className="font-medium mb-3">{t.admin.inviteUser}</p>
+        <form onSubmit={inviteUser} className="grid gap-4 sm:grid-cols-2">
           <FormField label={t.admin.email} description={t.admin.emailHelp} className="sm:col-span-2">
             <input
               name="email"
@@ -124,14 +127,14 @@ export default function AdminUsersPage() {
               className="w-full border border-line px-2.5 py-2"
             />
           </FormField>
-          <FormField label={t.admin.displayName} description={t.admin.displayNameHelp}>
+          <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp} className="sm:col-span-2">
             <input
-              name="display_name"
+              name="admin_label"
               required
               className="w-full border border-line px-2.5 py-2"
             />
           </FormField>
-          <FormField label={t.admin.password} description={t.admin.passwordHelp}>
+          <FormField label={t.admin.password} description={t.admin.passwordHelp} className="sm:col-span-2">
             <input
               name="password"
               type="password"
@@ -143,7 +146,7 @@ export default function AdminUsersPage() {
             type="submit"
             className="sm:col-span-2 bg-teal text-surface-raised px-4 py-2 w-fit"
           >
-            {t.admin.createUser}
+            {t.admin.inviteUser}
           </button>
         </form>
       </section>
@@ -163,8 +166,13 @@ export default function AdminUsersPage() {
                     selectedId === user.id ? "bg-teal-soft" : ""
                   }`}
                 >
-                  <p className="font-medium text-ink">{user.display_name}</p>
+                  <p className="font-medium text-ink">{user.admin_label}</p>
                   <p className="text-sm text-ink-muted">{user.email}</p>
+                  <p className="text-xs text-ink-muted mt-1">
+                    {user.display_name_provisional
+                      ? t.admin.profileNamePending
+                      : `${t.admin.profileName}: ${user.display_name}`}
+                  </p>
                   <p className="code text-xs text-ink-muted mt-1">{user.id}</p>
                   {user.site_role_grants.length > 0 ? (
                     <p className="text-xs text-ink-muted mt-1">
@@ -186,12 +194,17 @@ export default function AdminUsersPage() {
           <p className="text-sm text-ink-muted">
             {selected.email} · <span className="code text-xs">{selected.id}</span>
           </p>
+          <p className="text-sm text-ink-muted">
+            {selected.display_name_provisional
+              ? t.admin.profileNamePending
+              : `${t.admin.profileName}: ${selected.display_name}`}
+          </p>
           <form onSubmit={updateUser} className="grid gap-4 sm:grid-cols-2">
-            <FormField label={t.admin.displayName} description={t.admin.displayNameHelp}>
+            <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp}>
               <input
-                name="display_name"
-                defaultValue={selected.display_name}
-                key={`name-${selected.id}`}
+                name="admin_label"
+                defaultValue={selected.admin_label}
+                key={`label-${selected.id}`}
                 className="w-full border border-line px-2.5 py-2"
               />
             </FormField>

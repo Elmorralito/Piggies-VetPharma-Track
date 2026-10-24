@@ -65,8 +65,8 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | backend.replicas | int | `1` | Backend Deployment replicas. |
 | backend.port | int | `8000` | Backend container / Service port. |
 | backend.resources | object | `{}` | Backend container resource requests/limits. |
-| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, and optional GOOGLE_OAUTH_* / GITHUB_OAUTH_* keys. |
-| backend.env | object | `{}` | Extra backend environment variables (name → value). |
+| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role. |
+| backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    PUBLIC_DIRECT_AUTH: "false" |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
 | frontend.image.tag | string | `"1.0.0"` |  |
 | frontend.image.pullPolicy | string | `"IfNotPresent"` |  |

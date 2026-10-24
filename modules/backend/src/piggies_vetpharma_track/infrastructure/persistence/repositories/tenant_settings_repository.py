@@ -30,6 +30,7 @@ class SqlAlchemyTenantSettingsRepository:
     def _to_settings(self, row: Tenant) -> TenantSettings:
         return TenantSettings(
             tenant_id=row.id,
+            allow_access_requests=bool(row.allow_access_requests),
             pen_bin_hierarchy_enabled=bool(row.pen_bin_hierarchy_enabled),
             compliance_module_enabled=bool(row.compliance_module_enabled),
             replenishment_module_enabled=bool(row.replenishment_module_enabled),
@@ -57,6 +58,7 @@ class SqlAlchemyTenantSettingsRepository:
         self,
         *,
         tenant_id: UUID,
+        allow_access_requests: bool | None = None,
         pen_bin_hierarchy_enabled: bool | None = None,
         compliance_module_enabled: bool | None = None,
         replenishment_module_enabled: bool | None = None,
@@ -76,6 +78,8 @@ class SqlAlchemyTenantSettingsRepository:
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
+        if allow_access_requests is not None:
+            row.allow_access_requests = allow_access_requests
         if pen_bin_hierarchy_enabled is not None:
             row.pen_bin_hierarchy_enabled = pen_bin_hierarchy_enabled
         if compliance_module_enabled is not None:

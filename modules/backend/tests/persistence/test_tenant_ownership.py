@@ -41,8 +41,11 @@ def _insert_user(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, :display_name, :display_name, false, :password_hash)
                 """
             ),
             {
@@ -193,8 +196,11 @@ def test_null_tenant_id_insert_is_rejected(db_engine: Engine, table_name: str) -
     statements = {
         "app_user": (
             """
-            INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-            VALUES (NULL, :id, :email, :display_name, :password_hash)
+            INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+            VALUES (NULL, :id, :email, :display_name, :display_name, false, :password_hash)
             """,
             {
                 "id": uuid.uuid4(),

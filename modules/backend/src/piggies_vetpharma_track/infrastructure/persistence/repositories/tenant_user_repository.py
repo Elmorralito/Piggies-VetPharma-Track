@@ -34,7 +34,9 @@ def _to_record(user: AppUser) -> TenantUserRecord:
     return TenantUserRecord(
         id=user.id,
         email=user.email,
+        admin_label=user.admin_label,
         display_name=user.display_name,
+        display_name_provisional=bool(user.display_name_provisional),
         site_role_grants=grants,
     )
 
@@ -83,7 +85,9 @@ class SqlAlchemyTenantUserRepository:
             tenant_id=tenant_id,
             id=user_id,
             email=request.email.strip(),
+            admin_label=request.admin_label.strip(),
             display_name=request.display_name.strip(),
+            display_name_provisional=request.display_name_provisional,
             password_hash=request.password_hash,
         )
         self._session.add(user)
@@ -100,14 +104,11 @@ class SqlAlchemyTenantUserRepository:
             payload={
                 "user_id": str(user_id),
                 "email": user.email,
+                "admin_label": user.admin_label,
+                "send_platform_invite": request.send_platform_invite,
             },
         )
-        return TenantUserRecord(
-            id=user.id,
-            email=user.email,
-            display_name=user.display_name,
-            site_role_grants=(),
-        )
+        return _to_record(user)
 
     def update_user(
         self,
@@ -118,8 +119,8 @@ class SqlAlchemyTenantUserRepository:
     ) -> TenantUserRecord:
         """function update_user."""
         user = self._load(tenant_id=tenant_id, user_id=user_id)
-        if request.display_name is not None:
-            user.display_name = request.display_name.strip()
+        if request.admin_label is not None:
+            user.admin_label = request.admin_label.strip()
         if request.password_hash is not None:
             user.password_hash = request.password_hash
         self._session.flush()
@@ -131,8 +132,27 @@ class SqlAlchemyTenantUserRepository:
             aggregate_id=user_id,
             payload={
                 "user_id": str(user_id),
-                "display_name_changed": request.display_name is not None,
+                "admin_label_changed": request.admin_label is not None,
                 "password_changed": request.password_hash is not None,
             },
         )
         return _to_record(user)
+
+    def adopt_idp_display_name(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        display_name: str,
+    ) -> bool:
+        """Adopt IdP profile name once while the row is still provisional."""
+        name = display_name.strip()
+        if not name:
+            return False
+        user = self._load(tenant_id=tenant_id, user_id=user_id)
+        if not user.display_name_provisional:
+            return False
+        user.display_name = name[:255]
+        user.display_name_provisional = False
+        self._session.flush()
+        return True

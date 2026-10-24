@@ -83,18 +83,16 @@ or enabling federated IdPs on the shared pool:
    accounts would still receive an Envoy OIDC platform session. Lab Terraform
    currently has `supported_identity_providers = ["COGNITO"]` only — keep it that
    way until PreSignUp ships with the IdP resources.
-3. **Public cutover is atomic with Cognito-only proof.** In the same release that
-   declares Cognito the public auth SoT:
-   - Hide password + direct Google/GitHub UI on public origins.
-   - Ingress/Gateway deny (or no-op) `POST /api/auth/login`,
-     `/api/auth/oauth/{google,github}/*` on those hosts; allow only Cognito
-     identity exchange → ticket → tenant select → JWT.
-   - Until cutover, Envoy OIDC alone does **not** stop parallel Piggies password
-     / direct OAuth from minting `vp_session` (and `CreateTenantUser` still
-     always stores a password hash, including a random one when password is
-     omitted).
-4. **Invite IAM is not on the app Deployment role.** See §8 decision on who may
-   call `AdminCreateUser`.
+3. **Public cutover is atomic with Cognito-only proof.** Set
+   `PUBLIC_DIRECT_AUTH=false` (plus Cognito issuer/client id) on the public
+   deployment: API returns `direct_portal=false`, forces Google/GitHub off in
+   `/oauth/providers`, and 404s `/auth/token` + `/auth/oauth/*`. UI then shows
+   only the Cognito exchange path. Prefer also denying those routes at
+   Ingress/Gateway. Until cutover, Envoy OIDC alone does **not** stop parallel
+   Piggies password / direct OAuth from minting `vp_session`.
+4. **Invite IAM is not on the app Deployment role.** Lab keys:
+   Secrets Manager `papita/cognito-invite` (`papita-cognito-invite` IAM user).
+   See §8 — orchestration job/outbox reads SM; Deployment role must not.
 
 ## 5. Invitation / user creation — evaluation
 
@@ -122,7 +120,7 @@ gap this section closes.
 ### Recommended model (B)
 
 ```text
-tenant_admin → Create user in Piggies (email, display name, site roles)
+tenant_admin → Invite user in Piggies (email, admin label, site roles)
             → persist app_user (no usable public password; hash null or unusable)
             → enqueue invite → platform invite principal AdminCreateUser(email)
             → user opens Cognito Hosted UI (password invite OR Google/GitHub)
@@ -152,12 +150,13 @@ tenant_admin → Create user in Piggies (email, display name, site roles)
 
 ### What changes in admin UX
 
-| Field / action                      | Public-oriented product                        | Local/dev                        |
-| ----------------------------------- | ---------------------------------------------- | -------------------------------- |
-| Create user email + display + roles | Required (unchanged)                           | Same                             |
-| Set Piggies password                | **Remove / ignore** on public                  | Optional                         |
-| “Send platform invite”              | Default on → enqueue Cognito invite            | N/A                              |
-| “Allow Google/GitHub”               | Implicit if federated IdPs enabled + allowlist | Direct OAuth only if Cognito off |
+| Field / action                         | Public-oriented product                                                    | Local/dev                        |
+| -------------------------------------- | -------------------------------------------------------------------------- | -------------------------------- |
+| Invite email + **admin label** + roles | Required — admin label is directory-only                                   | Same                             |
+| User-facing `display_name`             | **Not set by admin**; provisional until Cognito/IdP profile on first login | Same                             |
+| Set Piggies password                   | **Remove / ignore** on public                                              | Optional                         |
+| “Send platform invite”                 | Default on → enqueue Cognito invite (`identity.user_created` outbox)       | N/A                              |
+| “Allow Google/GitHub”                  | Implicit if federated IdPs enabled + allowlist                             | Direct OAuth only if Cognito off |
 
 ### Failure modes to design for
 
@@ -226,8 +225,11 @@ Bridge until step 5: option A (manual Cognito + matching `app_user` email).
 
 ## 10. Edge / Terraform touchpoints (lab)
 
-- `stacks/aws-edge/infra/cognito.tf` — Google/GitHub IdPs **with** PreSignUp
-  Lambda; invite email config; keep `allow_admin_create_user_only`.
+- `stacks/aws-edge/infra/cognito.tf` + `cognito_federation.tf` +
+  `cognito_github_oidc.tf` — Google IdP and/or GitHub via OIDC shim **with**
+  PreSignUp Lambda (opt-in via `enable_cognito_federation`); keep
+  `allow_admin_create_user_only`. App still links `provider=cognito` (Cognito
+  `sub`), not raw Google/GitHub subjects.
 - Envoy OIDC policy — keep `SameSite=None`.
 - IAM for **platform invite principal** only:
   `cognito-idp:AdminCreateUser`, `AdminDisableUser`,

@@ -160,8 +160,13 @@ def test_selecting_the_password_tenant_issues_the_session() -> None:
         def link(self, _identity: object) -> None:
             raise AssertionError("password choice must not link a provider")
 
+    class _Users:
+        def adopt_idp_display_name(self, **_kwargs: object) -> bool:
+            return False
+
     issued = SelectExternalTenantHandler(
         identities=_Identities(),  # type: ignore[arg-type]
+        users=_Users(),  # type: ignore[arg-type]
         tokens=_token_service(),
         selection_tokens=JwtTenantSelectionTokenService(_settings()),
     ).handle(

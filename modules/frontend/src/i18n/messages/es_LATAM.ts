@@ -78,8 +78,26 @@ export const es_LATAM: MessageCatalog = {
       "Escribe el slug del inquilino que te dio tu administrador la primera vez que uses esta cuenta en ese inquilino.",
     chooseTenantTitle: "Elige un inquilino",
     chooseTenantGuidance: "Elige el inquilino al que quieres entrar, o cierra sesión.",
+    accessRequestShow: "Solicitar acceso a otro inquilino",
+    accessRequestHide: "Ocultar solicitud de acceso",
+    accessRequestGuidance:
+      "Escribe el slug exacto del inquilino que te dieron. Si existe y acepta solicitudes, se avisará a sus administradores. No confirmaremos si un slug es válido.",
+    accessRequestSlug: "Slug del inquilino",
+    accessRequestSlugHelp: "Solo el slug exacto — sin búsqueda ni sugerencias.",
+    accessRequestMessage: "Mensaje (opcional)",
+    accessRequestMessageHelp: "Nota breve para el administrador (máx. 500 caracteres).",
+    accessRequestSubmit: "Enviar solicitud",
+    accessRequestAccepted:
+      "Si ese inquilino existe y acepta solicitudes, se avisará a sus administradores.",
     oauthFailedTitle: "No se completó el inicio de sesión",
     oauthFailedGuidance: "Inténtalo de nuevo o inicia sesión con tu contraseña.",
+    platformPortalTitle: "Inicio de sesión de plataforma",
+    platformPortalGuidance:
+      "Este host usa Cognito para contraseña y Google. Después del login en el borde, continúa para elegir el inquilino.",
+    platformPortalContinue: "Continuar a elegir inquilino",
+    platformPortalNeedToken:
+      "Pega un ID token de Cognito solo para pruebas de cableado. En producción la identidad vendrá de la sesión del borde.",
+    platformPortalTokenLabel: "ID token de Cognito (lab)",
   },
 
   admin: {
@@ -118,10 +136,24 @@ export const es_LATAM: MessageCatalog = {
       "Los roles de sitio autorizan el trabajo en una granja. El admin del inquilino habilita esta consola, la gestión de usuarios y todas las funciones de la bancada.",
     openGrants: "Gestionar asignación de roles",
     openUsers: "Gestionar usuarios",
+    openAccessRequests: "Solicitudes de acceso",
     openUom: "Gestionar catálogo de UdM",
     openUsersHelp: "Crear y actualizar usuarios de este inquilino.",
+    openAccessRequestsHelp: "Aprobar o rechazar a quienes pidieron unirse a este inquilino.",
     openUomHelp: "Definir tipos y unidades usados por las cantidades del catálogo.",
     openGrantsHelp: "Asignar roles de sitio o admin del inquilino.",
+    accessRequestsTitle: "Solicitudes de acceso",
+    accessRequestsSubtitle:
+      "Quienes ya iniciaron sesión en otro inquilino pueden pedir unirse por slug. Aprueba con un rol de sitio — nunca tenant_admin desde esta pantalla.",
+    accessRequestsEmpty: "No hay solicitudes pendientes.",
+    accessRequestDecide: "Resolver solicitud",
+    accessRequestApprove: "Aprobar",
+    accessRequestReject: "Rechazar",
+    accessRequestApproved: "Solicitud aprobada.",
+    accessRequestRejected: "Solicitud rechazada.",
+    accessRequestRoleHelp: "Rol de sitio inicial. Aquí no se puede otorgar tenant_admin.",
+    accessRequestNote: "Nota (opcional)",
+    accessRequestNoteHelp: "Nota de auditoría de la decisión.",
     backToConsole: "Volver a la consola de admin",
     uomTitle: "Unidades de medida",
     uomSubtitle:
@@ -144,14 +176,21 @@ export const es_LATAM: MessageCatalog = {
     uomActivate: "Activar",
     usersTitle: "Usuarios",
     usersSubtitle:
-      "Crea y actualiza usuarios de este inquilino. Asigna roles en la pantalla de concesiones.",
+      "Invita personas a este inquilino. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
     createUser: "Crear usuario",
+    inviteUser: "Invitar usuario",
     updateUser: "Actualizar usuario",
     email: "Correo",
     displayName: "Nombre para mostrar",
+    adminLabel: "Etiqueta de admin",
+    adminLabelHelp:
+      "Cómo reconoces a esta persona en el directorio de admin. No es el nombre de perfil que verá esa persona.",
+    profileName: "Nombre de perfil",
+    profileNamePending: "Nombre de perfil pendiente (se toma de Cognito en el primer inicio de sesión).",
     password: "Contraseña",
     newPassword: "Nueva contraseña (opcional)",
     userCreated: "Usuario creado.",
+    userInvited: "Usuario invitado. La invitación de plataforma se encola cuando Cognito está habilitado.",
     userUpdated: "Usuario actualizado.",
     noUsers: "Aún no hay usuarios.",
     grantsTitle: "Asignación de roles",
@@ -178,6 +217,9 @@ export const es_LATAM: MessageCatalog = {
     defaultLocaleLabel: "Idioma predeterminado",
     defaultLocaleHelp:
       "Se usa para usuarios que aún no eligieron un idioma. Cualquiera puede seguir cambiando su idioma personal en cualquier momento desde el control de la barra lateral.",
+    accessRequestsToggle: "Permitir solicitudes de acceso",
+    accessRequestsToggleHelp:
+      "Si está activo, quienes ya pertenecen a otro inquilino pueden pedir unirse a este con el slug exacto en el selector. Los admins aprueban o rechazan en Solicitudes de acceso. Si está apagado, la respuesta sigue siendo genérica (sin confirmar el slug).",
     penBinToggle: "Jerarquía corral / tolva",
     penBinToggleHelp:
       "Desactivado por defecto. Sin esto, al crear un galpón se crea almacenamiento por defecto y la UI solo muestra sitio → galpón. Actívalo para gestionar corrales y tolvas manualmente.",
@@ -229,12 +271,13 @@ export const es_LATAM: MessageCatalog = {
       "Correcciones de libro está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
     feedMillModuleDisabled:
       "Planta de alimento está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
-    emailHelp: "Correo de acceso único dentro de este inquilino.",
+    emailHelp:
+      "Correo de acceso único dentro de este inquilino. Debe coincidir con su correo de Cognito / Google / GitHub.",
     displayNameHelp: "Nombre que aparece en la bancada y en listas de usuarios.",
     passwordHelp:
-      "Opcional. Déjala vacía para que esta persona entre solo con Google o GitHub. Si la defines, mínimo 8 caracteres.",
+      "Opcional, solo LAN/dev. Déjala vacía para Cognito Hosted UI (invitación por contraseña o Google/GitHub). Mínimo 8 caracteres si la defines.",
     newPasswordHelp:
-      "Déjalo vacío para mantener la contraseña actual; de lo contrario define una nueva (mín. 8 caracteres).",
+      "Solo LAN/dev. Déjalo vacío para mantener la contraseña actual; de lo contrario define una nueva (mín. 8 caracteres).",
     grantUserHelp:
       "Usuario que recibe el rol. Elige del directorio o pega el UUID del usuario.",
     grantRoleHelp:

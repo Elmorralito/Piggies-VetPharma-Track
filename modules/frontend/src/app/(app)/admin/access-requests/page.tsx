@@ -1,0 +1,189 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+
+import { useSelectedBin } from "@/components/AppProviders";
+import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { useMessages } from "@/i18n/LocaleProvider";
+import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { hasTenantAdmin } from "@/lib/acl";
+
+type AccessRequest = {
+  id: string;
+  requester_email: string;
+  requester_sub: string;
+  requester_provider: string;
+  message: string | null;
+  status: string;
+  created_at: string;
+  expires_at: string;
+};
+
+export default function AdminAccessRequestsPage() {
+  const { auth, sites } = useSelectedBin();
+  const t = useMessages();
+  const [items, setItems] = useState<AccessRequest[]>([]);
+  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const body = await apiFetch<{ items: AccessRequest[] }>("admin/access-requests");
+      setItems(body.items ?? []);
+      setError(null);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (hasTenantAdmin(auth)) {
+      void load();
+    }
+  }, [auth, load]);
+
+  if (!hasTenantAdmin(auth)) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel title={t.admin.accessDeniedTitle} guidance={t.admin.accessDeniedGuidance} />
+      </div>
+    );
+  }
+
+  async function decide(event: FormEvent<HTMLFormElement>, decision: "approve" | "reject") {
+    event.preventDefault();
+    if (!selectedId) return;
+    const form = new FormData(event.currentTarget);
+    const roleCode = String(form.get("role_code") ?? "").trim();
+    const siteId = String(form.get("site_id") ?? "").trim();
+    const adminLabel = String(form.get("admin_label") ?? "").trim();
+    const note = String(form.get("note") ?? "").trim();
+    if (decision === "approve" && (!roleCode || !siteId)) {
+      setError({ title: t.admin.accessRequestDecide, guidance: t.admin.accessRequestRoleHelp });
+      return;
+    }
+    try {
+      await apiFetch(`admin/access-requests/${selectedId}/decide`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          decision,
+          note: note || undefined,
+          admin_label: adminLabel || undefined,
+          grants: decision === "approve" ? [{ role_code: roleCode, site_id: siteId }] : [],
+        },
+      });
+      setMessage(decision === "approve" ? t.admin.accessRequestApproved : t.admin.accessRequestRejected);
+      setSelectedId(null);
+      setError(null);
+      await load();
+    } catch (err) {
+      setError(formatApiError(err));
+      setMessage(null);
+    }
+  }
+
+  const selected = items.find((item) => item.id === selectedId) ?? null;
+
+  return (
+    <div className="space-y-6 w-full min-w-0">
+      <header>
+        <h2 className="text-3xl font-bold tracking-tight">{t.admin.accessRequestsTitle}</h2>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.accessRequestsSubtitle}</p>
+      </header>
+
+      {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
+
+      <section className="vp-panel space-y-3">
+        {items.length === 0 ? (
+          <p className="text-sm text-ink-muted">{t.admin.accessRequestsEmpty}</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {items.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(item.id)}
+                  className={`w-full text-left px-2 py-3 hover:bg-teal-soft/40 ${
+                    selectedId === item.id ? "bg-teal-soft" : ""
+                  }`}
+                >
+                  <p className="font-medium text-ink">{item.requester_email}</p>
+                  <p className="text-xs text-ink-muted mt-1">
+                    {item.requester_provider} · {item.requester_sub.slice(0, 12)}…
+                  </p>
+                  {item.message ? <p className="text-sm text-ink-muted mt-1">{item.message}</p> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {selected ? (
+        <section className="vp-panel space-y-3">
+          <p className="font-medium">{t.admin.accessRequestDecide}</p>
+          <p className="text-sm text-ink-muted">{selected.requester_email}</p>
+          <form
+            className="grid gap-4 sm:grid-cols-2"
+            onSubmit={(event) => void decide(event, "approve")}
+          >
+            <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp}>
+              <input name="admin_label" className="w-full border border-line px-2.5 py-2" />
+            </FormField>
+            <FormField label={t.admin.roleCode} description={t.admin.accessRequestRoleHelp}>
+              <select
+                name="role_code"
+                required
+                className="w-full border border-line px-2.5 py-2"
+                defaultValue="inventory_manager"
+              >
+                <option value="inventory_manager">inventory_manager</option>
+                <option value="approver">approver</option>
+                <option value="veterinarian">veterinarian</option>
+                <option value="procurement_requests">procurement_requests</option>
+                <option value="procurement_orders">procurement_orders</option>
+                <option value="procurement_receive">procurement_receive</option>
+              </select>
+            </FormField>
+            <FormField label={t.admin.site} description={t.admin.grantSiteHelp} className="sm:col-span-2">
+              <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+                <option value="">{t.admin.uomSelectType}</option>
+                {sites.map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {site.code} — {site.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField
+              label={t.admin.accessRequestNote}
+              description={t.admin.accessRequestNoteHelp}
+              className="sm:col-span-2"
+            >
+              <textarea name="note" maxLength={500} rows={2} className="w-full border border-line px-2.5 py-2" />
+            </FormField>
+            <div className="sm:col-span-2 flex gap-3">
+              <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+                {t.admin.accessRequestApprove}
+              </button>
+              <button
+                type="button"
+                className="border border-line px-4 py-2"
+                onClick={(event) => {
+                  const form = event.currentTarget.form;
+                  if (form) void decide({ preventDefault() {}, currentTarget: form } as FormEvent<HTMLFormElement>, "reject");
+                }}
+              >
+                {t.admin.accessRequestReject}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+    </div>
+  );
+}

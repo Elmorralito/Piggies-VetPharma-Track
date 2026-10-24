@@ -63,8 +63,11 @@ def _seed_catalog(engine: Engine, *, item_count: int) -> dict[str, object]:
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, 'User', :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, 'User', 'User', false, :password_hash)
                 """
             ),
             {

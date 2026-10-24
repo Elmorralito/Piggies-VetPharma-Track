@@ -36,6 +36,7 @@ TenantLocale = Literal["en_US", "es_LATAM"]
 class TenantSettingsResponse(BaseModel):
     """Tenant feature toggles and count policy."""
 
+    allow_access_requests: bool
     pen_bin_hierarchy_enabled: bool
     compliance_module_enabled: bool
     replenishment_module_enabled: bool
@@ -56,6 +57,7 @@ class TenantSettingsResponse(BaseModel):
 class UpdateTenantSettingsRequest(BaseModel):
     """Partial update of tenant settings (omit fields to leave unchanged)."""
 
+    allow_access_requests: bool | None = None
     pen_bin_hierarchy_enabled: bool | None = None
     compliance_module_enabled: bool | None = None
     replenishment_module_enabled: bool | None = None
@@ -81,6 +83,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
         """Require at least one mutable settings field."""
         provided = (
+            self.allow_access_requests,
             self.pen_bin_hierarchy_enabled,
             self.compliance_module_enabled,
             self.replenishment_module_enabled,
@@ -105,6 +108,7 @@ class UpdateTenantSettingsRequest(BaseModel):
 
 def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
     return TenantSettingsResponse(
+        allow_access_requests=settings.allow_access_requests,
         pen_bin_hierarchy_enabled=settings.pen_bin_hierarchy_enabled,
         compliance_module_enabled=settings.compliance_module_enabled,
         replenishment_module_enabled=settings.replenishment_module_enabled,
@@ -146,6 +150,7 @@ def update_tenant_settings(
         settings = handler.handle(
             context,
             UpdateTenantSettingsCommand(
+                allow_access_requests=body.allow_access_requests,
                 pen_bin_hierarchy_enabled=body.pen_bin_hierarchy_enabled,
                 compliance_module_enabled=body.compliance_module_enabled,
                 replenishment_module_enabled=body.replenishment_module_enabled,

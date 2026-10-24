@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     github_oauth_client_secret: str = ""
     github_oauth_redirect_uris: str = ""
 
+    # Cognito platform IdP (PR #132). Both blank = disabled; both set = exchange enabled.
+    # Audience is the Cognito app client id (Envoy confidential client id is fine for ID tokens).
+    cognito_issuer_url: str = ""
+    cognito_app_client_id: str = ""
+    # When false, public origins hide password + direct Google/GitHub UI (cutover).
+    public_direct_auth: bool = True
+
     @field_validator("jwt_secret_key")
     @classmethod
     def require_strong_secret(cls, value: str) -> str:
@@ -71,7 +78,18 @@ class Settings(BaseSettings):
             self.github_oauth_client_secret,
             self.github_oauth_redirect_uris,
         )
+        cognito_parts = (self.cognito_issuer_url.strip(), self.cognito_app_client_id.strip())
+        if any(cognito_parts) and not all(cognito_parts):
+            msg = "Cognito requires COGNITO_ISSUER_URL and COGNITO_APP_CLIENT_ID together"
+            raise ValueError(msg)
+        if self.cognito_issuer_url.strip() and not self.cognito_issuer_url.strip().startswith("https://cognito-idp."):
+            msg = "COGNITO_ISSUER_URL must be a Cognito issuer URL"
+            raise ValueError(msg)
         return self
+
+    def cognito_enabled(self) -> bool:
+        """True when Cognito ID-token exchange is fully configured."""
+        return bool(self.cognito_issuer_url.strip() and self.cognito_app_client_id.strip())
 
 
 def parse_redirect_allowlist(raw: str) -> tuple[str, ...]:

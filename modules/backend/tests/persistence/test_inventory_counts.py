@@ -126,8 +126,11 @@ def _insert_user(engine: Engine, *, tenant_id: uuid.UUID, email: str) -> uuid.UU
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :name, 'hash')
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, :name, :name, false, 'hash')
                 """
             ),
             {

@@ -11,6 +11,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests import (
+    AccessRequestConflictError,
+    AccessRequestNotFoundError,
+)
 from piggies_vetpharma_track.domain.catalog.errors import (
     CatalogDomainError,
     DuplicateInventoryItemCodeError,
@@ -420,6 +424,32 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_duplicate_user_email(
         _request: Request,
         exc: DuplicateUserEmailError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(AccessRequestNotFoundError)
+    async def handle_access_request_not_found(
+        _request: Request,
+        exc: AccessRequestNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(AccessRequestConflictError)
+    async def handle_access_request_conflict(
+        _request: Request,
+        exc: AccessRequestConflictError,
     ) -> JSONResponse:
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(

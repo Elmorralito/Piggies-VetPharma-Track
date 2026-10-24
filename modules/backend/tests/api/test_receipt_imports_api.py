@@ -85,10 +85,13 @@ def _seed(engine: Engine) -> tuple[str, str, dict[str, uuid.UUID]]:
     slug = f"ri-{ids['tenant'].hex[:8]}"
     other_slug = f"ri-{ids['other_tenant'].hex[:8]}"
     params = {"tenant_id": ids["tenant"]}
-    user_sql = (
-        "INSERT INTO app_user (tenant_id, id, email, display_name, password_hash) "
-        "VALUES (:tenant_id, :id, :email, :email, :password_hash)"
-    )
+    user_sql = """
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, :email, :email, false, :password_hash)
+                """
     statements: list[tuple[str, dict[str, object]]] = [
         (
             "INSERT INTO tenant (id, name, slug, is_active) VALUES (:tenant_id, :slug, :slug, true)",

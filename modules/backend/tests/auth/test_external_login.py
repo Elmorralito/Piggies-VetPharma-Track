@@ -281,10 +281,16 @@ def test_start_rejects_unknown_redirect_and_disabled_provider() -> None:
         )
 
 
+class _NoopUsers:
+    def adopt_idp_display_name(self, **_kwargs: object) -> bool:
+        return False
+
+
 def _select(identities: FakeIdentities, selection: ExternalLoginSelection, slug: str):
     settings = Settings.model_validate({"jwt_secret_key": "test-jwt-secret-key-minimum-32-characters"})
     return SelectExternalTenantHandler(
         identities=identities,
+        users=_NoopUsers(),  # type: ignore[arg-type]
         tokens=JwtAccessTokenService(settings),
         selection_tokens=JwtTenantSelectionTokenService(settings),
     ).handle(SelectExternalTenantCommand(selection_token=selection.selection_token, tenant_slug=slug))

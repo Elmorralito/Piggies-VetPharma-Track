@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from piggies_vetpharma_track.application.ports.oauth_client import AuthorizationUrlBuilder, OAuthClientConfig
 from piggies_vetpharma_track.domain.identity.errors import OAuthProviderDisabledError
-from piggies_vetpharma_track.domain.identity.external_login import PROVIDERS
+from piggies_vetpharma_track.domain.identity.external_login import DIRECT_OAUTH_PROVIDERS
 
 _PKCE_RE = re.compile(r"^[A-Za-z0-9\-._~]{43,128}$")
 _STATE_RE = re.compile(r"^[A-Za-z0-9\-._~]{32,128}$")
@@ -38,7 +38,7 @@ class StartExternalLoginHandler:
 
     def handle(self, command: StartExternalLoginCommand) -> str:
         """Return the authorize URL, or raise when the provider is disabled or the redirect is not allowed."""
-        if command.provider not in PROVIDERS:
+        if command.provider not in DIRECT_OAUTH_PROVIDERS:
             raise OAuthProviderDisabledError()
         config = self._providers.get(command.provider)
         if config is None:
