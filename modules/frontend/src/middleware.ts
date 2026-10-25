@@ -5,7 +5,7 @@ import { safePostLoginPath } from "@/lib/safe-path";
 
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME?.trim() || "vp_session";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout"];
+const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/auth/oauth"];
 
 function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");

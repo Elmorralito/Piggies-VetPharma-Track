@@ -59,6 +59,7 @@ from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from support.http_headers import bearer_headers
 from support.ledger_auth import PresenceLedgerAuthorizer, auth_context_for
+from support.password_session import access_token
 
 
 @pytest.fixture
@@ -102,8 +103,11 @@ def _seed_user(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:t, :id, :email, 'Lead', :hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:t, :id, :email, 'Lead', 'Lead', false, :hash)
                 """
             ),
             {
@@ -121,12 +125,7 @@ def _seed_user(
 
 
 def _login(client: TestClient, *, slug: str, email: str, password: str) -> str:
-    response = client.post(
-        "/api/v1/auth/token",
-        json={"tenant_slug": slug, "email": email, "password": password},
-    )
-    assert response.status_code == 200
-    return response.json()["access_token"]
+    return access_token(client, tenant_slug=slug, email=email, password=password)
 
 
 def _seed_stock(

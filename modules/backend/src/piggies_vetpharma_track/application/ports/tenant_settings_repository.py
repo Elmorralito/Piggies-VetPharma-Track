@@ -13,6 +13,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     """Tenant feature toggles and count policy knobs."""
 
     tenant_id: UUID
+    allow_access_requests: bool
     pen_bin_hierarchy_enabled: bool
     compliance_module_enabled: bool
     replenishment_module_enabled: bool
@@ -40,6 +41,7 @@ class TenantSettingsRepository(Protocol):
         self,
         *,
         tenant_id: UUID,
+        allow_access_requests: bool | None = None,
         pen_bin_hierarchy_enabled: bool | None = None,
         compliance_module_enabled: bool | None = None,
         replenishment_module_enabled: bool | None = None,

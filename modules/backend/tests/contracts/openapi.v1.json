@@ -1,6 +1,28 @@
 {
   "components": {
     "schemas": {
+      "AccessRequestGrantBody": {
+        "description": "Site role assigned on approve.",
+        "properties": {
+          "role_code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Role Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role_code",
+          "site_id"
+        ],
+        "title": "AccessRequestGrantBody",
+        "type": "object"
+      },
       "AdjustInventoryCountLineRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/counts/{id}/lines/{line_id}/adjust body.",
@@ -911,6 +933,22 @@
           }
         },
         "title": "CloseInventoryCountRequestBody",
+        "type": "object"
+      },
+      "CognitoExchangeRequest": {
+        "description": "Cognito ID token after Hosted UI / Envoy OIDC. Tenant is chosen next.",
+        "properties": {
+          "id_token": {
+            "maxLength": 8192,
+            "minLength": 20,
+            "title": "Id Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id_token"
+        ],
+        "title": "CognitoExchangeRequest",
         "type": "object"
       },
       "CompleteCountLineRequestBody": {
@@ -2561,12 +2599,12 @@
         "type": "object"
       },
       "CreateTenantUserRequestBody": {
-        "description": "Create a user inside the caller's tenant.",
+        "description": "Invite a user into the caller's tenant.",
         "properties": {
-          "display_name": {
+          "admin_label": {
             "maxLength": 255,
             "minLength": 1,
-            "title": "Display Name",
+            "title": "Admin Label",
             "type": "string"
           },
           "email": {
@@ -2577,16 +2615,27 @@
             "type": "string"
           },
           "password": {
-            "maxLength": 1024,
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "send_platform_invite": {
+            "default": true,
+            "title": "Send Platform Invite",
+            "type": "boolean"
           }
         },
         "required": [
           "email",
-          "display_name",
-          "password"
+          "admin_label"
         ],
         "title": "CreateTenantUserRequestBody",
         "type": "object"
@@ -2698,6 +2747,53 @@
           "expected_version"
         ],
         "title": "DecideReplenishmentRequestBody",
+        "type": "object"
+      },
+      "DecideTenantAccessRequestBody": {
+        "description": "Approve or reject.",
+        "properties": {
+          "admin_label": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin Label"
+          },
+          "decision": {
+            "pattern": "^(approve|reject)$",
+            "title": "Decision",
+            "type": "string"
+          },
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/AccessRequestGrantBody"
+            },
+            "title": "Grants",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "DecideTenantAccessRequestBody",
         "type": "object"
       },
       "DispatchReplenishmentRequestBody": {
@@ -4224,7 +4320,7 @@
         "type": "object"
       },
       "LoginRequest": {
-        "description": "Owned credential login \u2014 tenant slug scopes the email uniqueness domain.",
+        "description": "Password proof. The tenant is chosen after this succeeds.",
         "properties": {
           "email": {
             "maxLength": 320,
@@ -4238,16 +4334,9 @@
             "minLength": 1,
             "title": "Password",
             "type": "string"
-          },
-          "tenant_slug": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Tenant Slug",
-            "type": "string"
           }
         },
         "required": [
-          "tenant_slug",
           "email",
           "password"
         ],
@@ -4350,6 +4439,177 @@
           "storage_condition"
         ],
         "title": "MedicalProductAttributesResponse",
+        "type": "object"
+      },
+      "OAuthAuthorizeRequest": {
+        "description": "Start a provider redirect. An empty slug is allowed once the account is already linked.",
+        "properties": {
+          "code_challenge": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Challenge",
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Nonce",
+            "type": "string"
+          },
+          "provider": {
+            "pattern": "^(google|github)$",
+            "title": "Provider",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "State",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "redirect_uri",
+          "state",
+          "nonce",
+          "code_challenge"
+        ],
+        "title": "OAuthAuthorizeRequest",
+        "type": "object"
+      },
+      "OAuthAuthorizeResponse": {
+        "description": "Browser redirect target. Never includes the client secret.",
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "title": "OAuthAuthorizeResponse",
+        "type": "object"
+      },
+      "OAuthCallbackRequest": {
+        "description": "Authorization code plus the PKCE verifier from the httpOnly transaction cookie.",
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "code_verifier": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Verifier",
+            "type": "string"
+          },
+          "nonce": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "Nonce",
+            "type": "string"
+          },
+          "provider": {
+            "pattern": "^(google|github)$",
+            "title": "Provider",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "State",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "redirect_uri",
+          "code",
+          "code_verifier",
+          "nonce",
+          "state"
+        ],
+        "title": "OAuthCallbackRequest",
+        "type": "object"
+      },
+      "OAuthProvidersResponse": {
+        "description": "Which social providers are fully configured. Secrets are not included.",
+        "properties": {
+          "cognito": {
+            "default": false,
+            "title": "Cognito",
+            "type": "boolean"
+          },
+          "direct_portal": {
+            "default": true,
+            "title": "Direct Portal",
+            "type": "boolean"
+          },
+          "github": {
+            "title": "Github",
+            "type": "boolean"
+          },
+          "google": {
+            "title": "Google",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google",
+          "github"
+        ],
+        "title": "OAuthProvidersResponse",
+        "type": "object"
+      },
+      "OAuthSelectTenantRequest": {
+        "description": "Exchange a tenant-choice ticket for the session of one allowed tenant.",
+        "properties": {
+          "selection_token": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "title": "Selection Token",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selection_token",
+          "tenant_slug"
+        ],
+        "title": "OAuthSelectTenantRequest",
         "type": "object"
       },
       "OpenInventoryCountRequestBody": {
@@ -6215,9 +6475,207 @@
         "title": "TableSegmentResponse",
         "type": "object"
       },
+      "TenantAccessRequestAcceptedResponse": {
+        "description": "Uniform response \u2014 never confirms tenant existence.",
+        "properties": {
+          "accepted": {
+            "default": true,
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "title": "TenantAccessRequestAcceptedResponse",
+        "type": "object"
+      },
+      "TenantAccessRequestCreateBody": {
+        "description": "Create from select-tenant; identity is bound from selection_token.",
+        "properties": {
+          "message": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "selection_token": {
+            "maxLength": 8192,
+            "minLength": 20,
+            "title": "Selection Token",
+            "type": "string"
+          },
+          "tenant_slug": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Tenant Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "selection_token",
+          "tenant_slug"
+        ],
+        "title": "TenantAccessRequestCreateBody",
+        "type": "object"
+      },
+      "TenantAccessRequestListResponse": {
+        "description": "Admin inbox listing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TenantAccessRequestResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "TenantAccessRequestListResponse",
+        "type": "object"
+      },
+      "TenantAccessRequestResponse": {
+        "description": "Admin inbox row.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "requester_email": {
+            "title": "Requester Email",
+            "type": "string"
+          },
+          "requester_provider": {
+            "title": "Requester Provider",
+            "type": "string"
+          },
+          "requester_sub": {
+            "title": "Requester Sub",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "requester_email",
+          "requester_sub",
+          "requester_provider",
+          "message",
+          "status",
+          "created_at",
+          "expires_at",
+          "decided_at",
+          "decision_note"
+        ],
+        "title": "TenantAccessRequestResponse",
+        "type": "object"
+      },
+      "TenantChoiceResponse": {
+        "description": "One tenant a social account may enter.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ],
+        "title": "TenantChoiceResponse",
+        "type": "object"
+      },
+      "TenantSelectionResponse": {
+        "description": "A choice ticket. This is not a session and has no access token.",
+        "properties": {
+          "selection_required": {
+            "default": true,
+            "title": "Selection Required",
+            "type": "boolean"
+          },
+          "selection_token": {
+            "title": "Selection Token",
+            "type": "string"
+          },
+          "tenants": {
+            "items": {
+              "$ref": "#/components/schemas/TenantChoiceResponse"
+            },
+            "title": "Tenants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "selection_token",
+          "tenants"
+        ],
+        "title": "TenantSelectionResponse",
+        "type": "object"
+      },
       "TenantSettingsResponse": {
         "description": "Tenant feature toggles and count policy.",
         "properties": {
+          "allow_access_requests": {
+            "title": "Allow Access Requests",
+            "type": "boolean"
+          },
           "compliance_module_enabled": {
             "title": "Compliance Module Enabled",
             "type": "boolean"
@@ -6299,6 +6757,7 @@
           }
         },
         "required": [
+          "allow_access_requests",
           "pen_bin_hierarchy_enabled",
           "compliance_module_enabled",
           "replenishment_module_enabled",
@@ -6338,9 +6797,17 @@
       "TenantUserResponse": {
         "description": "Directory row for one tenant user.",
         "properties": {
+          "admin_label": {
+            "title": "Admin Label",
+            "type": "string"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
+          },
+          "display_name_provisional": {
+            "title": "Display Name Provisional",
+            "type": "boolean"
           },
           "email": {
             "title": "Email",
@@ -6362,7 +6829,9 @@
         "required": [
           "id",
           "email",
+          "admin_label",
           "display_name",
+          "display_name_provisional",
           "site_role_grants"
         ],
         "title": "TenantUserResponse",
@@ -6963,6 +7432,17 @@
       "UpdateTenantSettingsRequest": {
         "description": "Partial update of tenant settings (omit fields to leave unchanged).",
         "properties": {
+          "allow_access_requests": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allow Access Requests"
+          },
           "clear_count_approver_threshold": {
             "default": false,
             "title": "Clear Count Approver Threshold",
@@ -7166,9 +7646,9 @@
         "type": "object"
       },
       "UpdateTenantUserRequestBody": {
-        "description": "Update display name and/or password for a tenant user.",
+        "description": "Update admin label and/or LAN password (not the invitee's display name).",
         "properties": {
-          "display_name": {
+          "admin_label": {
             "anyOf": [
               {
                 "maxLength": 255,
@@ -7179,7 +7659,7 @@
                 "type": "null"
               }
             ],
-            "title": "Display Name"
+            "title": "Admin Label"
           },
           "password": {
             "anyOf": [
@@ -7721,6 +8201,92 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/access-requests": {
+      "get": {
+        "description": "List pending access requests for the caller's tenant.",
+        "operationId": "list_access_requests_api_v1_admin_access_requests_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAccessRequestListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Access Requests",
+        "tags": [
+          "admin-access-requests"
+        ]
+      }
+    },
+    "/api/v1/admin/access-requests/{request_id}/decide": {
+      "post": {
+        "description": "Approve (with site roles) or reject a pending request.",
+        "operationId": "decide_access_request_api_v1_admin_access_requests__request_id__decide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideTenantAccessRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAccessRequestResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Access Request",
+        "tags": [
+          "admin-access-requests"
+        ]
+      }
+    },
     "/api/v1/admin/uom": {
       "get": {
         "description": "List the tenant's UoM types and units (tenant_admin only).",
@@ -8036,7 +8602,7 @@
         ]
       },
       "post": {
-        "description": "Create a user in the caller's tenant (tenant_admin only).",
+        "description": "Invite a user in the caller's tenant (tenant_admin only).",
         "operationId": "create_tenant_user_api_v1_admin_users_post",
         "requestBody": {
           "content": {
@@ -8083,7 +8649,7 @@
     },
     "/api/v1/admin/users/{user_id}": {
       "patch": {
-        "description": "Update display name and/or password (tenant_admin only).",
+        "description": "Update admin label and/or LAN password (tenant_admin only).",
         "operationId": "update_tenant_user_api_v1_admin_users__user_id__patch",
         "parameters": [
           {
@@ -8140,6 +8706,48 @@
         ]
       }
     },
+    "/api/v1/auth/cognito/exchange": {
+      "post": {
+        "description": "Prove a Cognito ID token and name the tenants the person may enter.",
+        "operationId": "exchange_cognito_identity_api_v1_auth_cognito_exchange_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CognitoExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Exchange Cognito Identity",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "description": "Return identity, grants, and the permissions those grants bundle.",
@@ -8167,9 +8775,199 @@
         ]
       }
     },
+    "/api/v1/auth/oauth/authorize": {
+      "post": {
+        "description": "Return the provider authorize URL. Unknown tenants are not disclosed here.",
+        "operationId": "start_oauth_api_v1_auth_oauth_authorize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthAuthorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Oauth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/callback": {
+      "post": {
+        "description": "Prove the provider account and name the tenants the person may enter.",
+        "operationId": "complete_oauth_api_v1_auth_oauth_callback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthCallbackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Oauth",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/providers": {
+      "get": {
+        "description": "Report which providers are fully configured. Does not reveal secrets.",
+        "operationId": "list_oauth_providers_api_v1_auth_oauth_providers_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthProvidersResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Oauth Providers",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/oauth/select-tenant": {
+      "post": {
+        "description": "Issue the session for one tenant named on a tenant-choice ticket.",
+        "operationId": "select_oauth_tenant_api_v1_auth_oauth_select_tenant_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthSelectTenantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Select Oauth Tenant",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/tenant-access-requests": {
+      "post": {
+        "description": "Submit a join request. Response never reveals whether the tenant exists.",
+        "operationId": "create_tenant_access_request_api_v1_auth_tenant_access_requests_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantAccessRequestCreateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantAccessRequestAcceptedResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Tenant Access Request",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/token": {
       "post": {
-        "description": "Authenticate with owned credentials and issue a signed JWT.",
+        "description": "Prove email and password. The session is issued only after a tenant is chosen.",
         "operationId": "issue_token_api_v1_auth_token_post",
         "requestBody": {
           "content": {
@@ -8186,7 +8984,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TokenResponse"
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
                 }
               }
             },

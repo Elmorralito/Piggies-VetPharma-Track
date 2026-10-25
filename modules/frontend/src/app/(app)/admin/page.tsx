@@ -16,6 +16,7 @@ import type {
 } from "@/lib/types";
 
 type ModuleFlag =
+  | "allow_access_requests"
   | "pen_bin_hierarchy_enabled"
   | "compliance_module_enabled"
   | "replenishment_module_enabled"
@@ -27,6 +28,7 @@ type ModuleFlag =
 const MODULE_TOGGLES: readonly {
   flag: ModuleFlag;
   labelKey:
+    | "accessRequestsToggle"
     | "penBinToggle"
     | "complianceModuleToggle"
     | "replenishmentModuleToggle"
@@ -35,6 +37,7 @@ const MODULE_TOGGLES: readonly {
     | "feedMillModuleToggle"
     | "fefoConsumeToggle";
   helpKey:
+    | "accessRequestsToggleHelp"
     | "penBinToggleHelp"
     | "complianceModuleToggleHelp"
     | "replenishmentModuleToggleHelp"
@@ -43,6 +46,11 @@ const MODULE_TOGGLES: readonly {
     | "feedMillModuleToggleHelp"
     | "fefoConsumeToggleHelp";
 }[] = [
+  {
+    flag: "allow_access_requests",
+    labelKey: "accessRequestsToggle",
+    helpKey: "accessRequestsToggleHelp",
+  },
   // Keep in sync with NAV_ITEMS order in WorkbenchShell.tsx (skip items with no toggle).
   {
     flag: "pen_bin_hierarchy_enabled",
@@ -212,6 +220,12 @@ export default function AdminConsolePage() {
       label: t.admin.openUsers,
       help: t.admin.openUsersHelp,
       primary: true,
+    },
+    {
+      href: "/admin/access-requests",
+      label: t.admin.openAccessRequests,
+      help: t.admin.openAccessRequestsHelp,
+      primary: false,
     },
     {
       href: "/admin/uom",

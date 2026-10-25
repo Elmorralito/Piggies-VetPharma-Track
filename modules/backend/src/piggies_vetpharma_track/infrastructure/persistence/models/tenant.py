@@ -71,6 +71,12 @@ class Tenant(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # When false, access-request create is a silent no-op (anti-enumeration).
+    allow_access_requests: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
     # When false, pen/bin UI is hidden and barns auto-get a default pen+bin.
     pen_bin_hierarchy_enabled: Mapped[bool] = mapped_column(
         Boolean,

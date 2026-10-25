@@ -16,6 +16,7 @@ from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from support.http_headers import bearer_headers
+from support.password_session import access_token
 
 
 @pytest.fixture
@@ -59,14 +60,21 @@ def _seed_admin(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (
+                    :tenant_id, :id, :email, :admin_label, :display_name,
+                    false, :password_hash
+                )
                 """
             ),
             {
                 "tenant_id": tenant_id,
                 "id": user_id,
                 "email": email,
+                "admin_label": "Admin",
                 "display_name": "Admin",
                 "password_hash": hasher.hash(password),
             },
@@ -102,12 +110,7 @@ def _seed_admin(
 
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
-    response = client.post(
-        "/api/v1/auth/token",
-        json={"tenant_slug": tenant_slug, "email": email, "password": password},
-    )
-    assert response.status_code == 200
-    return response.json()["access_token"]
+    return access_token(client, tenant_slug=tenant_slug, email=email, password=password)
 
 
 def test_tenant_admin_can_list_create_and_update_users(
@@ -136,22 +139,27 @@ def test_tenant_admin_can_list_create_and_update_users(
         headers=bearer_headers(token, idempotency_key="create-user-1"),
         json={
             "email": "ops@agrorb.com",
-            "display_name": "Ops Lead",
+            "admin_label": "Ops Lead",
             "password": "ops-password-1",
+            "send_platform_invite": True,
         },
     )
     assert created.status_code == 201
     body = created.json()
     assert body["email"] == "ops@agrorb.com"
+    assert body["admin_label"] == "Ops Lead"
+    assert body["display_name_provisional"] is True
+    assert body["display_name"] == "ops"
     user_id = body["id"]
 
     updated = auth_client.patch(
         f"/api/v1/admin/users/{user_id}",
         headers=bearer_headers(token, idempotency_key="update-user-1"),
-        json={"display_name": "Ops Lead II", "password": "ops-password-2"},
+        json={"admin_label": "Ops Lead II", "password": "ops-password-2"},
     )
     assert updated.status_code == 200
-    assert updated.json()["display_name"] == "Ops Lead II"
+    assert updated.json()["admin_label"] == "Ops Lead II"
+    assert updated.json()["display_name"] == "ops"
 
     login_new = auth_client.post(
         "/api/v1/auth/token",
@@ -178,14 +186,21 @@ def test_non_admin_cannot_list_users(auth_client: TestClient, db_engine: Engine)
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (
+                    :tenant_id, :id, :email, :admin_label, :display_name,
+                    false, :password_hash
+                )
                 """
             ),
             {
                 "tenant_id": tenant_id,
                 "id": user_id,
                 "email": "mgr@example.com",
+                "admin_label": "Mgr",
                 "display_name": "Mgr",
                 "password_hash": hasher.hash("s3cret-password"),
             },

@@ -36,6 +36,7 @@ class GetTenantSettingsHandler:
 class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attributes
     """Update tenant settings (tenant_admin only). Omit fields to leave unchanged."""
 
+    allow_access_requests: bool | None = None
     pen_bin_hierarchy_enabled: bool | None = None
     compliance_module_enabled: bool | None = None
     replenishment_module_enabled: bool | None = None
@@ -78,6 +79,7 @@ class UpdateTenantSettingsHandler:
         try:
             result = self._settings.update(
                 tenant_id=context.tenant_id,
+                allow_access_requests=command.allow_access_requests,
                 pen_bin_hierarchy_enabled=command.pen_bin_hierarchy_enabled,
                 compliance_module_enabled=command.compliance_module_enabled,
                 replenishment_module_enabled=command.replenishment_module_enabled,

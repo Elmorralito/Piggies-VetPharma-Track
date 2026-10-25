@@ -24,6 +24,36 @@ class InvalidCredentialsError(AuthenticationError):
         super().__init__(message)
 
 
+class ExternalLoginRejectedError(InvalidCredentialsError):
+    """Social login failed closed.
+
+    ``reason`` is a stable code for logs. It is never an email, authorization
+    code, or token, and HTTP responses keep the generic credentials message.
+    """
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__("Invalid credentials")
+
+
+class ExternalLoginTenantRequiredError(AuthenticationError):
+    """The provider account is not linked yet, so the first sign-in must name a tenant."""
+
+    error_code = "TENANT_REQUIRED"
+
+    def __init__(self, message: str = "Tenant slug is required") -> None:
+        super().__init__(message)
+
+
+class OAuthProviderDisabledError(AuthenticationError):
+    """Provider is not configured, so the endpoint must not accept a login."""
+
+    error_code = "OAUTH_PROVIDER_DISABLED"
+
+    def __init__(self, message: str = "Sign-in provider is not available") -> None:
+        super().__init__(message)
+
+
 class InvalidTokenError(AuthenticationError):
     """Token is missing, malformed, or has an invalid signature/claims."""
 

@@ -1,6 +1,6 @@
 # piggies-vetpharma Helm chart
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
 
@@ -65,8 +65,8 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | backend.replicas | int | `1` | Backend Deployment replicas. |
 | backend.port | int | `8000` | Backend container / Service port. |
 | backend.resources | object | `{}` | Backend container resource requests/limits. |
-| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL and JWT_* (misc-core Postgres). |
-| backend.env | object | `{}` | Extra backend environment variables (name → value). |
+| backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role. |
+| backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    PUBLIC_DIRECT_AUTH: "false" |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
 | frontend.image.tag | string | `"1.0.0"` |  |
 | frontend.image.pullPolicy | string | `"IfNotPresent"` |  |
@@ -74,6 +74,8 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | frontend.port | int | `3000` | Frontend container / Service port. |
 | frontend.resources | object | `{}` | Frontend container resource requests/limits. |
 | frontend.apiOrigin | string | `"http://piggies-vetpharma-backend:8000"` | Backend origin for the Next BFF (browser → BFF → in-cluster backend Service). |
+| frontend.publicOrigin | string | `""` | Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset. |
+| frontend.oauthStateSecretName | string | `""` | Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons. |
 | ingress.enabled | bool | `true` | Create the Ingress. |
 | ingress.className | string | `"nginx"` | IngressClass name. |
 | ingress.host | string | `"piggies.lab.papita"` | Public host for the frontend. |

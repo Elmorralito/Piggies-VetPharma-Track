@@ -14,7 +14,9 @@ class TenantUserResponse(BaseModel):
 
     id: UUID
     email: str
+    admin_label: str
     display_name: str
+    display_name_provisional: bool
     site_role_grants: list[SiteRoleGrantResponse]
 
 
@@ -25,23 +27,24 @@ class TenantUserListResponse(BaseModel):
 
 
 class CreateTenantUserRequestBody(BaseModel):
-    """Create a user inside the caller's tenant."""
+    """Invite a user into the caller's tenant."""
 
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    display_name: str = Field(min_length=1, max_length=255)
-    password: str = Field(min_length=8, max_length=1024)
+    admin_label: str = Field(min_length=1, max_length=255)
+    password: str | None = Field(default=None, min_length=8, max_length=1024)
+    send_platform_invite: bool = True
 
 
 class UpdateTenantUserRequestBody(BaseModel):
-    """Update display name and/or password for a tenant user."""
+    """Update admin label and/or LAN password (not the invitee's display name)."""
 
-    display_name: str | None = Field(default=None, min_length=1, max_length=255)
+    admin_label: str | None = Field(default=None, min_length=1, max_length=255)
     password: str | None = Field(default=None, min_length=8, max_length=1024)
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantUserRequestBody:
-        """Reject the update unless display_name and/or password is provided."""
-        if self.display_name is None and self.password is None:
-            msg = "Provide display_name and/or password"
+        """Reject the update unless admin_label and/or password is provided."""
+        if self.admin_label is None and self.password is None:
+            msg = "Provide admin_label and/or password"
             raise ValueError(msg)
         return self

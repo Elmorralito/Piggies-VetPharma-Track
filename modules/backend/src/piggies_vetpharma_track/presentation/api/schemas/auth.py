@@ -8,11 +8,77 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class LoginRequest(BaseModel):
-    """Owned credential login — tenant slug scopes the email uniqueness domain."""
+    """Password proof. The tenant is chosen after this succeeds."""
 
-    tenant_slug: str = Field(min_length=1, max_length=100)
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(min_length=1, max_length=1024)
+
+
+class OAuthProvidersResponse(BaseModel):
+    """Which social providers are fully configured. Secrets are not included."""
+
+    google: bool
+    github: bool
+    cognito: bool = False
+    # False on public cutover: hide password + direct Google/GitHub UI.
+    direct_portal: bool = True
+
+
+class CognitoExchangeRequest(BaseModel):
+    """Cognito ID token after Hosted UI / Envoy OIDC. Tenant is chosen next."""
+
+    id_token: str = Field(min_length=20, max_length=8192)
+
+
+class OAuthAuthorizeRequest(BaseModel):
+    """Start a provider redirect. An empty slug is allowed once the account is already linked."""
+
+    provider: str = Field(pattern=r"^(google|github)$")
+    tenant_slug: str = Field(default="", max_length=100)
+    redirect_uri: str = Field(min_length=8, max_length=500)
+    state: str = Field(min_length=32, max_length=128)
+    nonce: str = Field(min_length=32, max_length=128)
+    code_challenge: str = Field(min_length=43, max_length=128)
+
+
+class OAuthAuthorizeResponse(BaseModel):
+    """Browser redirect target. Never includes the client secret."""
+
+    authorization_url: str
+
+
+class OAuthCallbackRequest(BaseModel):
+    """Authorization code plus the PKCE verifier from the httpOnly transaction cookie."""
+
+    provider: str = Field(pattern=r"^(google|github)$")
+    tenant_slug: str = Field(default="", max_length=100)
+    redirect_uri: str = Field(min_length=8, max_length=500)
+    code: str = Field(min_length=1, max_length=2048)
+    code_verifier: str = Field(min_length=43, max_length=128)
+    nonce: str = Field(min_length=32, max_length=128)
+    state: str = Field(min_length=32, max_length=128)
+
+
+class TenantChoiceResponse(BaseModel):
+    """One tenant a social account may enter."""
+
+    slug: str
+    name: str
+
+
+class TenantSelectionResponse(BaseModel):
+    """A choice ticket. This is not a session and has no access token."""
+
+    selection_required: bool = True
+    selection_token: str
+    tenants: list[TenantChoiceResponse]
+
+
+class OAuthSelectTenantRequest(BaseModel):
+    """Exchange a tenant-choice ticket for the session of one allowed tenant."""
+
+    selection_token: str = Field(min_length=20, max_length=4096)
+    tenant_slug: str = Field(min_length=1, max_length=100)
 
 
 class TokenResponse(BaseModel):

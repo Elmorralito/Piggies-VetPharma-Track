@@ -30,6 +30,7 @@ AS_OF = datetime(2026, 9, 28, 12, tzinfo=UTC)
 def _settings(**overrides: object) -> TenantSettings:
     base = TenantSettings(
         tenant_id=TENANT_ID,
+        allow_access_requests=True,
         pen_bin_hierarchy_enabled=False,
         compliance_module_enabled=True,
         replenishment_module_enabled=True,

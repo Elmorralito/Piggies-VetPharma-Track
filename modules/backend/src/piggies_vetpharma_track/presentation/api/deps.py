@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Annotated
 
+import httpx
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
@@ -23,6 +24,12 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.cancel_stock_transfer import CancelStockTransferHandler
 from piggies_vetpharma_track.application.use_cases.close_inventory_count import CloseInventoryCountHandler
+from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
+    CompleteCognitoLoginHandler,
+)
+from piggies_vetpharma_track.application.use_cases.complete_external_login import (
+    CompleteExternalLoginHandler,
+)
 from piggies_vetpharma_track.application.use_cases.complete_inventory_count import (
     CompleteInventoryCountHandler,
 )
@@ -133,6 +140,10 @@ from piggies_vetpharma_track.application.use_cases.manage_reference_products imp
     CreateReferenceProductHandler,
     ListReferenceProductsHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests import (
+    DecideTenantAccessRequestHandler,
+    ListTenantAccessRequestsHandler,
+)
 from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import (
     GetTenantSettingsHandler,
     UpdateTenantSettingsHandler,
@@ -166,6 +177,7 @@ from piggies_vetpharma_track.application.use_cases.reconstruct_vfd_evidence impo
 from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
     RejectReplenishmentRequestHandler,
 )
+from piggies_vetpharma_track.application.use_cases.request_tenant_access import RequestTenantAccessHandler
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
 from piggies_vetpharma_track.application.use_cases.search_everything import (
     SearchEverythingHandler,
@@ -176,6 +188,10 @@ from piggies_vetpharma_track.application.use_cases.search_inventory_items import
 from piggies_vetpharma_track.application.use_cases.search_ledger_transactions import (
     SearchLedgerTransactionsHandler,
 )
+from piggies_vetpharma_track.application.use_cases.select_external_tenant import (
+    SelectExternalTenantHandler,
+)
+from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
     UpdateStockTransferHandler,
 )
@@ -186,7 +202,14 @@ from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import Up
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.platform import TenantModuleDisabledError
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
+from piggies_vetpharma_track.infrastructure.auth.cognito_jwt import CognitoIdTokenVerifier, cognito_verifier
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
+from piggies_vetpharma_track.infrastructure.auth.oauth_flow import (
+    HttpxOAuthIdentityVerifier,
+    ProviderAuthorizationUrlBuilder,
+    oauth_provider_configs,
+)
+from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import JwtTenantSelectionTokenService
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
@@ -197,6 +220,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.compliance 
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.consumption_tracking import (
     SqlAlchemyConsumptionTrackingQuery,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.external_identity_repository import (
+    SqlAlchemyExternalIdentityRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
     SqlAlchemyFeedMillRepository,
@@ -264,6 +290,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
     SqlAlchemyStockTransferWriter,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_access_request_repository import (
+    SqlAlchemyTenantAccessRequestRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_settings_repository import (
     SqlAlchemyTenantSettingsRepository,
 )
@@ -329,6 +358,13 @@ def get_token_service(
     return JwtAccessTokenService(settings)
 
 
+def get_tenant_selection_token_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> JwtTenantSelectionTokenService:
+    """Sign the short-lived ticket used to choose among linked tenants."""
+    return JwtTenantSelectionTokenService(settings)
+
+
 def get_password_hasher() -> Argon2PasswordHasher:
     """Build the Argon2 password hasher."""
     return Argon2PasswordHasher()
@@ -336,14 +372,127 @@ def get_password_hasher() -> Argon2PasswordHasher:
 
 def get_issue_access_token_handler(
     session: Annotated[Session, Depends(get_db_session)],
-    tokens: Annotated[JwtAccessTokenService, Depends(get_token_service)],
     passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+    selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
 ) -> IssueAccessTokenHandler:
-    """Compose the login use case with SQLAlchemy and JWT adapters."""
+    """Compose password proof. The session is issued only after a tenant is chosen."""
     return IssueAccessTokenHandler(
         users=SqlAlchemyUserAuthRepository(session),
         passwords=passwords,
+        selection_tokens=selection_tokens,
+    )
+
+
+def get_http_client() -> Iterator[httpx.Client]:
+    """Short-lived HTTP client for one OAuth code exchange. No transaction state is kept."""
+    with httpx.Client(timeout=httpx.Timeout(10.0)) as client:
+        yield client
+
+
+def get_start_external_login_handler(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> StartExternalLoginHandler:
+    """Compose the authorize-url use case. Disabled providers are absent from the map."""
+    return StartExternalLoginHandler(
+        providers=oauth_provider_configs(settings),
+        urls=ProviderAuthorizationUrlBuilder(),
+    )
+
+
+def get_oauth_identity_verifier(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    client: Annotated[httpx.Client, Depends(get_http_client)],
+) -> HttpxOAuthIdentityVerifier:
+    """Exchange codes with Google or GitHub. Tests override this dependency."""
+    return HttpxOAuthIdentityVerifier(providers=oauth_provider_configs(settings), client=client)
+
+
+def get_complete_external_login_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    verifier: Annotated[HttpxOAuthIdentityVerifier, Depends(get_oauth_identity_verifier)],
+    selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
+) -> CompleteExternalLoginHandler:
+    """Compose social proof. Linking happens when the person picks a tenant."""
+    return CompleteExternalLoginHandler(
+        providers=oauth_provider_configs(settings),
+        identities=SqlAlchemyExternalIdentityRepository(session),
+        verifier=verifier,
+        selection_tokens=selection_tokens,
+    )
+
+
+def get_cognito_id_token_verifier(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> CognitoIdTokenVerifier | None:
+    """JWKS verifier when Cognito env is fully set; otherwise None (disabled)."""
+    if not settings.cognito_enabled():
+        return None
+    return cognito_verifier(settings.cognito_issuer_url.strip(), settings.cognito_app_client_id.strip())
+
+
+def get_complete_cognito_login_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+    verifier: Annotated[CognitoIdTokenVerifier | None, Depends(get_cognito_id_token_verifier)],
+    selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
+) -> CompleteCognitoLoginHandler:
+    """Compose Cognito ID-token proof → tenant-choice ticket."""
+    return CompleteCognitoLoginHandler(
+        verifier=verifier,
+        identities=SqlAlchemyExternalIdentityRepository(session),
+        selection_tokens=selection_tokens,
+    )
+
+
+def get_select_external_tenant_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+    tokens: Annotated[JwtAccessTokenService, Depends(get_token_service)],
+    selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
+) -> SelectExternalTenantHandler:
+    """Compose the exchange of a tenant-choice ticket for a session."""
+    return SelectExternalTenantHandler(
+        identities=SqlAlchemyExternalIdentityRepository(session),
+        users=SqlAlchemyTenantUserRepository(session),
         tokens=tokens,
+        selection_tokens=selection_tokens,
+    )
+
+
+def get_request_tenant_access_handler(
+    session: Annotated[Session, Depends(get_db_session)],
+    selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
+) -> RequestTenantAccessHandler:
+    """Compose access-request create (unscoped session; anti-enumeration)."""
+    return RequestTenantAccessHandler(
+        requests=SqlAlchemyTenantAccessRequestRepository(session),
+        selection_tokens=selection_tokens,
+        uow=SqlAlchemyUnitOfWork(session, commit_mode="flush"),
+    )
+
+
+def get_list_tenant_access_requests_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListTenantAccessRequestsHandler:
+    """Compose admin inbox for access requests."""
+    return ListTenantAccessRequestsHandler(
+        requests=SqlAlchemyTenantAccessRequestRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_decide_tenant_access_request_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+) -> DecideTenantAccessRequestHandler:
+    """Compose approve/reject for access requests."""
+    grants = SqlAlchemySiteRoleGrantRepository(session)
+    return DecideTenantAccessRequestHandler(
+        requests=SqlAlchemyTenantAccessRequestRepository(session),
+        users=SqlAlchemyTenantUserRepository(session),
+        grants=grants,
+        grant_writer=grants,
+        passwords=passwords,
+        uow=_http_uow(session),
     )
 
 

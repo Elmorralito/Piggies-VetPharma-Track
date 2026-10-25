@@ -51,7 +51,7 @@ export const en_US = {
 
   login: {
     title: "Sign in",
-    subtitle: "Tenant slug scopes your email. Session stays in an httpOnly cookie.",
+    subtitle: "Enter your email, or continue with a social account. You choose the tenant after sign-in.",
     tagline:
       "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
     tenantSlug: "Tenant slug",
@@ -59,11 +59,42 @@ export const en_US = {
     password: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
+    continue: "Continue",
+    back: "Back",
+    logout: "Log out",
     tenantSlugHelp:
       "Short tenant identifier from your administrator. It scopes login to the correct organization.",
-    emailHelp: "Work email registered for this tenant.",
-    passwordHelp: "Your account password. Sessions use an httpOnly cookie after sign-in.",
+    emailHelp: "Work email for your account.",
+    passwordHelp: "Your account password. The session is created after you choose a tenant.",
     showPasswordHold: "Hold to show password",
+    orDivider: "or",
+    continueWithGoogle: "Continue with Google",
+    continueWithGithub: "Continue with GitHub",
+    tenantRequiredTitle: "Tenant slug required",
+    tenantRequiredGuidance:
+      "Enter the tenant slug from your administrator the first time you use this account in that tenant.",
+    chooseTenantTitle: "Choose a tenant",
+    chooseTenantGuidance: "Choose the tenant to enter, or log out.",
+    accessRequestShow: "Request access to another tenant",
+    accessRequestHide: "Hide access request",
+    accessRequestGuidance:
+      "Enter the exact tenant slug you were given. If that tenant exists and accepts requests, its admins will be notified. We will not confirm whether a slug is valid.",
+    accessRequestSlug: "Tenant slug",
+    accessRequestSlugHelp: "Exact slug only — no search or suggestions.",
+    accessRequestMessage: "Message (optional)",
+    accessRequestMessageHelp: "Short note for the tenant admin (max 500 characters).",
+    accessRequestSubmit: "Send request",
+    accessRequestAccepted:
+      "If that tenant exists and accepts requests, admins will be notified.",
+    oauthFailedTitle: "Sign-in did not complete",
+    oauthFailedGuidance: "Try again, or sign in with your password.",
+    platformPortalTitle: "Platform sign-in",
+    platformPortalGuidance:
+      "This host uses Cognito for password and Google. After the edge login, continue to choose a tenant.",
+    platformPortalContinue: "Continue to tenant choice",
+    platformPortalNeedToken:
+      "Paste a Cognito ID token only for lab wiring tests. Production will pass identity from the edge session.",
+    platformPortalTokenLabel: "Cognito ID token (lab)",
   },
 
   admin: {
@@ -101,10 +132,24 @@ export const en_US = {
       "Site roles authorize work at one farm. Tenant admin unlocks this console, user management, and every workbench feature in the tenant.",
     openGrants: "Manage role grants",
     openUsers: "Manage users",
+    openAccessRequests: "Access requests",
     openUom: "Manage UoM catalog",
     openUsersHelp: "Create and update users in this tenant.",
+    openAccessRequestsHelp: "Approve or reject people who asked to join this tenant.",
     openUomHelp: "Define unit types and units used by catalog quantities.",
     openGrantsHelp: "Assign site roles or tenant admin.",
+    accessRequestsTitle: "Access requests",
+    accessRequestsSubtitle:
+      "People who already signed in elsewhere can request to join by slug. Approve with a site role — never tenant_admin from this screen.",
+    accessRequestsEmpty: "No pending access requests.",
+    accessRequestDecide: "Decide request",
+    accessRequestApprove: "Approve",
+    accessRequestReject: "Reject",
+    accessRequestApproved: "Access request approved.",
+    accessRequestRejected: "Access request rejected.",
+    accessRequestRoleHelp: "Initial site role. tenant_admin cannot be granted here.",
+    accessRequestNote: "Note (optional)",
+    accessRequestNoteHelp: "Audit note for the decision.",
     backToConsole: "Back to admin console",
     uomTitle: "Units of measure",
     uomSubtitle:
@@ -126,14 +171,22 @@ export const en_US = {
     uomSelectType: "Select type",
     uomActivate: "Activate",
     usersTitle: "Users",
-    usersSubtitle: "Create and update users in this tenant. Assign roles on the grants screen.",
+    usersSubtitle:
+      "Invite people to this tenant. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
     createUser: "Create user",
+    inviteUser: "Invite user",
     updateUser: "Update user",
     email: "Email",
     displayName: "Display name",
+    adminLabel: "Admin label",
+    adminLabelHelp:
+      "How you recognize this person in the admin directory. Not shown to them as their profile name.",
+    profileName: "Profile name",
+    profileNamePending: "Profile name pending (set from Cognito on first login).",
     password: "Password",
     newPassword: "New password (optional)",
     userCreated: "User created.",
+    userInvited: "User invited. Platform invite is queued when Cognito is enabled.",
     userUpdated: "User updated.",
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
@@ -160,6 +213,9 @@ export const en_US = {
     defaultLocaleLabel: "Default language",
     defaultLocaleHelp:
       "Used for users who have not chosen a language yet. Anyone can still change their personal language anytime from the sidebar control.",
+    accessRequestsToggle: "Allow access requests",
+    accessRequestsToggleHelp:
+      "When on, people who already belong to another tenant can request to join this one by exact slug on the tenant chooser. Admins approve or reject in Access requests. Off still returns a generic response (no slug confirmation).",
     penBinToggle: "Pen / bin hierarchy",
     penBinToggleHelp:
       "Off by default. When off, creating a barn auto-creates default storage and the UI only shows site → barn. Turn on to manage pens and bins manually.",
@@ -211,10 +267,11 @@ export const en_US = {
       "Ledger Corrections is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
     feedMillModuleDisabled:
       "Feed mill is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
-    emailHelp: "Unique login email within this tenant.",
+    emailHelp: "Unique login email within this tenant. Must match their Cognito / Google / GitHub email.",
     displayNameHelp: "Name shown in the workbench and user lists.",
-    passwordHelp: "Initial password (minimum 8 characters). The user can change it later.",
-    newPasswordHelp: "Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
+    passwordHelp:
+      "Optional LAN/dev only. Leave blank for Cognito Hosted UI (password invite or Google/GitHub). Minimum 8 characters if set.",
+    newPasswordHelp: "LAN/dev only. Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
     grantUserHelp: "User who receives the role. Pick from the directory or paste the user UUID.",
     grantRoleHelp:
       "Site-scoped role (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full tenant access.",

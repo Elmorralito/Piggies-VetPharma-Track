@@ -19,6 +19,12 @@ from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_sync_engine,
 )
 from piggies_vetpharma_track.presentation.api.errors import register_exception_handlers
+from piggies_vetpharma_track.presentation.api.routers.access_requests import (
+    admin_router as admin_access_requests_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.access_requests import (
+    auth_router as tenant_access_requests_auth_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
     public_units_router as uom_units_router,
 )
@@ -99,8 +105,10 @@ def create_app(
     # Remount domain routers under /api so existing /v1/* prefixes become /api/v1/*.
     api = APIRouter(prefix="/api")
     api.include_router(auth_router)
+    api.include_router(tenant_access_requests_auth_router)
     api.include_router(authorization_router)
     api.include_router(admin_users_router)
+    api.include_router(admin_access_requests_router)
     api.include_router(admin_uom_router)
     api.include_router(uom_units_router)
     api.include_router(tenant_settings_router)

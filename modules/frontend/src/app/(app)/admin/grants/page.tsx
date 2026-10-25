@@ -13,6 +13,7 @@ import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 type DirectoryUser = {
   id: string;
   email: string;
+  admin_label: string;
   display_name: string;
 };
 
@@ -236,7 +237,7 @@ export default function GrantsPage() {
               <option value="">{t.admin.userId}</option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
-                  {u.display_name} — {u.email}
+                  {u.admin_label} — {u.email}
                 </option>
               ))}
             </select>

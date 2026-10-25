@@ -15,7 +15,13 @@ MUTATING_DECORATORS = frozenset({"post", "put", "patch", "delete"})
 # Endpoints that intentionally skip Idempotency-Key.
 ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     {
-        ("auth.py", "issue_token"),  # POST /api/v1/auth/token
+        ("auth.py", "issue_token"),  # POST /api/v1/auth/token — proof, no tenant yet
+        ("auth.py", "exchange_cognito_identity"),  # POST /api/v1/auth/cognito/exchange
+        ("auth.py", "start_oauth"),  # POST /api/v1/auth/oauth/authorize
+        ("auth.py", "complete_oauth"),  # POST /api/v1/auth/oauth/callback
+        ("auth.py", "select_oauth_tenant"),  # POST /api/v1/auth/oauth/select-tenant
+        # Selection-ticket join request — no tenant JWT; gate needs AuthContext.
+        ("access_requests.py", "create_tenant_access_request"),
         ("authorization.py", "authorize_approval"),  # read-only probe
         ("authorization.py", "authorize_dispatch"),  # read-only probe
     }

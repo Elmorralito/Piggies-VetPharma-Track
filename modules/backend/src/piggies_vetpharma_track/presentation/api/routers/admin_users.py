@@ -41,7 +41,9 @@ def _to_response(record: TenantUserRecord) -> TenantUserResponse:
     return TenantUserResponse(
         id=record.id,
         email=record.email,
+        admin_label=record.admin_label,
         display_name=record.display_name,
+        display_name_provisional=record.display_name_provisional,
         site_role_grants=[
             SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id) for grant in record.site_role_grants
         ],
@@ -65,15 +67,16 @@ def create_tenant_user(
     handler: Annotated[CreateTenantUserHandler, Depends(get_create_tenant_user_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> TenantUserResponse | JSONResponse:
-    """Create a user in the caller's tenant (tenant_admin only)."""
+    """Invite a user in the caller's tenant (tenant_admin only)."""
 
     def execute() -> tuple[int, TenantUserResponse]:
         record = handler.handle(
             context,
             CreateTenantUserCommand(
                 email=body.email,
-                display_name=body.display_name,
-                password=body.password,
+                admin_label=body.admin_label,
+                password=body.password or None,
+                send_platform_invite=body.send_platform_invite,
             ),
         )
         return status.HTTP_201_CREATED, _to_response(record)
@@ -89,14 +92,14 @@ def update_tenant_user(
     handler: Annotated[UpdateTenantUserHandler, Depends(get_update_tenant_user_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> TenantUserResponse | JSONResponse:
-    """Update display name and/or password (tenant_admin only)."""
+    """Update admin label and/or LAN password (tenant_admin only)."""
 
     def execute() -> tuple[int, TenantUserResponse]:
         record = handler.handle(
             context,
             UpdateTenantUserCommand(
                 user_id=user_id,
-                display_name=body.display_name,
+                admin_label=body.admin_label,
                 password=body.password,
             ),
         )

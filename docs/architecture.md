@@ -40,22 +40,22 @@ Local Compose brings up Postgres, migrate, API, workers, and the frontend. Lab H
 
 Contexts are **modules inside one service**, not microservices. Dependency direction is inward: presentation → application → domain. Infrastructure implements application ports and must not be imported by the domain.
 
-| Context       | Responsibility                                             | Primary facts                                                                                          |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Identity      | Tenant, users, owned JWT, site-scoped roles                | `tenant`, `app_user`, `role`, `user_role`                                                              |
-| Location      | Site → barn → pen → bin                                    | `site`, `barn`, `pen`, `bin`                                                                           |
-| Catalog       | Items, medical/feed subtypes, UoM                          | `inventory_item`, `medical_product`, `feed_ingredient`, `uom_conversion`                               |
-| Feed mill     | Rations and mill batches (not barn stock)                  | `ration`, `ration_line`, `feed_batch`                                                                  |
-| Procurement   | Suppliers, POs, partial receipts, worker purchase requests | `supplier`, `purchase_order`, `purchase_order_line`, `purchase_order_line_receipt`, `purchase_request` |
-| Lots          | Receipt batches, expiry, FEFO order                        | `inventory_lot`                                                                                        |
-| Ledger        | Signed movements; derived on-hand                          | `input_transaction`                                                                                    |
-| Transfers     | Paired legs between bins                                   | `stock_transfer`                                                                                       |
-| Counts        | Physical counts and approved adjustments                   | `inventory_count`, `inventory_count_line`                                                              |
-| Replenishment | Policies, draft requests, human approval                   | `stock_policy`, `replenishment_request`                                                                |
-| Compliance    | VFD versions, dose limits, withdrawal                      | `vfd`, `animal_group`                                                                                  |
-| Reporting     | Non-authoritative projections                              | `read_model_stock_on_hand`, `projector_checkpoint`                                                     |
-| Platform      | Idempotency, outbox, job runs, alerts                      | `idempotency_record`, `outbox_event`, `scheduled_job_run`                                              |
-| Search        | Grant-scoped typeahead across operational kinds            | no table of its own                                                                                    |
+| Context       | Responsibility                                                          | Primary facts                                                                                          |
+| ------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Identity      | Tenant, users, owned JWT, optional external subjects, site-scoped roles | `tenant`, `app_user`, `external_identity`, `role`, `user_role`                                         |
+| Location      | Site → barn → pen → bin                                                 | `site`, `barn`, `pen`, `bin`                                                                           |
+| Catalog       | Items, medical/feed subtypes, UoM                                       | `inventory_item`, `medical_product`, `feed_ingredient`, `uom_conversion`                               |
+| Feed mill     | Rations and mill batches (not barn stock)                               | `ration`, `ration_line`, `feed_batch`                                                                  |
+| Procurement   | Suppliers, POs, partial receipts, worker purchase requests              | `supplier`, `purchase_order`, `purchase_order_line`, `purchase_order_line_receipt`, `purchase_request` |
+| Lots          | Receipt batches, expiry, FEFO order                                     | `inventory_lot`                                                                                        |
+| Ledger        | Signed movements; derived on-hand                                       | `input_transaction`                                                                                    |
+| Transfers     | Paired legs between bins                                                | `stock_transfer`                                                                                       |
+| Counts        | Physical counts and approved adjustments                                | `inventory_count`, `inventory_count_line`                                                              |
+| Replenishment | Policies, draft requests, human approval                                | `stock_policy`, `replenishment_request`                                                                |
+| Compliance    | VFD versions, dose limits, withdrawal                                   | `vfd`, `animal_group`                                                                                  |
+| Reporting     | Non-authoritative projections                                           | `read_model_stock_on_hand`, `projector_checkpoint`                                                     |
+| Platform      | Idempotency, outbox, job runs, alerts                                   | `idempotency_record`, `outbox_event`, `scheduled_job_run`                                              |
+| Search        | Grant-scoped typeahead across operational kinds                         | no table of its own                                                                                    |
 
 Vocabulary and invariants for each context: [context.md](context.md). Column-level ERD: [erd.md](erd.md).
 
@@ -107,7 +107,7 @@ Public contract prefix is `/api/v1` (`API_V1_PREFIX` in `presentation/api/app.py
 | consumption tracking | `/v1/consumption-tracking`        | Windowed usage charts                                                                                                                                                                                                                                                                                                                              |
 | search               | `/v1/search`                      | Unified operational search                                                                                                                                                                                                                                                                                                                         |
 
-State-changing POST/PUT routes require `Idempotency-Key`, except `POST /v1/auth/token` and read-only authorization probes. The same key with a different body returns `409 IDEMPOTENCY_KEY_CONFLICT`. The idempotency row commits in the same transaction as the domain write.
+State-changing POST/PUT routes require `Idempotency-Key`, except `POST /v1/auth/token`, `POST /v1/auth/oauth/authorize`, `POST /v1/auth/oauth/callback`, `POST /v1/auth/oauth/select-tenant`, and read-only authorization probes. The same key with a different body returns `409 IDEMPOTENCY_KEY_CONFLICT`. The idempotency row commits in the same transaction as the domain write.
 
 ## 4. Tenancy and authorization
 
@@ -117,7 +117,9 @@ Tenant-owned tables use composite primary keys `(tenant_id, id)` and composite f
 
 ### Authentication
 
-The API issues its own HS256 JWTs. Login is tenant slug + email + Argon2 password. The signing secret is `JWT_SECRET_KEY` (≥ 32 characters) and fails closed when missing. `AuthContext` carries `tenant_id`, `user_id`, email, display role codes, and the grants embedded at issue time.
+The API issues its own HS256 JWTs. Password login is email + Argon2 password, checked in every tenant before any session exists. Google and GitHub, when fully configured, prove identity for an **existing** user. Either proof returns a short-lived choice ticket and no session, even when only one tenant is eligible. The person picks a tenant or logs out. Choosing a tenant issues the owned JWT. Social login links the provider subject to the pre-created user in that tenant only. A verified email may enter every active tenant that already has that user and is not linked to a different subject. The providers do not create tenants, users, or role grants, and they are not the session token. Unverified emails and GitHub noreply addresses are rejected. The signing secret is `JWT_SECRET_KEY` (≥ 32 characters) and fails closed when missing. OAuth client secrets and redirect allowlists fail closed when only partly set. `AuthContext` carries `tenant_id`, `user_id`, email, display role codes, and the grants embedded at issue time.
+
+Public edge (`*.agroinversionesrbsas.com`): **Cognito** owns interactive login (password + federated Google/GitHub + MFA). Piggies keeps only prove → tenant-selection ticket → owned JWT; it does not show a second portal. User creation stays admin-driven in Piggies (`app_user` + grants), with Cognito invites orchestrated from that create path. See [platform-identity-cognito.md](platform-identity-cognito.md).
 
 **Authorization does not trust JWT role codes.** Handlers reload `user_role` rows from the database. `AuthContext.role_codes` is display-only. Architecture tests reject reading `role_codes` inside authorization helpers and inside unified search.
 
@@ -217,8 +219,20 @@ Creatable masters (`inventory_item`, `supplier`, `purchase_order`, `site`, `barn
 `modules/frontend` is a Next.js App Router workbench. The browser calls same-origin Next routes only.
 
 ```text
-login form → POST /api/auth/login → API POST /api/v1/auth/token
-                                  → Set-Cookie httpOnly session
+password login → POST /api/auth/login → API POST /api/v1/auth/token
+                                       → short-lived tenant-selection ticket (no session)
+                                       → select tenant → Set-Cookie httpOnly session
+Google/GitHub → POST /api/auth/oauth/{provider}/start
+             → API POST /api/v1/auth/oauth/authorize
+             → IdP (authorization code + PKCE)
+             → GET /api/auth/oauth/{provider}/callback
+             → API POST /api/v1/auth/oauth/callback
+             → short-lived tenant-selection ticket (no session)
+             → select tenant → Set-Cookie httpOnly session
+Public edge (Cognito): Envoy OIDC first; BFF exchanges Cognito identity for the
+same ticket → select → session. No second password/social portal. See
+platform-identity-cognito.md.
+The PKCE transaction cookie is httpOnly, SameSite=Lax, and limited to `/api/auth/oauth`.
 subsequent fetches → /api/v1/* rewrite/proxy → API, cookie → Authorization
 mutations attach Idempotency-Key
 ```

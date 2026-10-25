@@ -18,6 +18,7 @@ export type AuthContext = {
 };
 
 export type TenantSettings = {
+  allow_access_requests: boolean;
   pen_bin_hierarchy_enabled: boolean;
   compliance_module_enabled: boolean;
   replenishment_module_enabled: boolean;

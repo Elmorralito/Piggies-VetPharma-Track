@@ -19,6 +19,7 @@ from piggies_vetpharma_track.infrastructure.config.settings import Settings
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
 from support.http_headers import bearer_headers, with_fresh_idempotency
+from support.password_session import access_token
 
 
 @pytest.fixture
@@ -63,8 +64,11 @@ def _seed_tenant_user(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, :display_name, :display_name, false, :password_hash)
                 """
             ),
             {
@@ -212,12 +216,7 @@ def _seed_bin_item_stock(
 
 
 def _login(client: TestClient, *, tenant_slug: str, email: str, password: str) -> str:
-    response = client.post(
-        "/api/v1/auth/token",
-        json={"tenant_slug": tenant_slug, "email": email, "password": password},
-    )
-    assert response.status_code == 200
-    return response.json()["access_token"]
+    return access_token(client, tenant_slug=tenant_slug, email=email, password=password)
 
 
 def _open_count_with_line(
@@ -518,8 +517,11 @@ def test_complete_count_allows_manager_without_approver_role(
         conn.execute(
             text(
                 """
-                INSERT INTO app_user (tenant_id, id, email, display_name, password_hash)
-                VALUES (:tenant_id, :id, :email, :display_name, :password_hash)
+                INSERT INTO app_user (
+                    tenant_id, id, email, admin_label, display_name,
+                    display_name_provisional, password_hash
+                )
+                VALUES (:tenant_id, :id, :email, :display_name, :display_name, false, :password_hash)
                 """
             ),
             {

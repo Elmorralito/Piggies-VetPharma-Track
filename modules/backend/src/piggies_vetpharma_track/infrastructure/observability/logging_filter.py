@@ -14,6 +14,13 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(jwt[_-]?secret[_-]?key\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(password\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(authorization:\s*bearer\s+)(\S+)", re.IGNORECASE),
+    re.compile(r"(client[_-]?secret\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(code_verifier\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(id_token\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(access_token\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(selection_token\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(\bnonce\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(\bcode\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(postgresql(?:\+\w+)?://[^:\s]+):([^@\s]+)@", re.IGNORECASE),
 )
 

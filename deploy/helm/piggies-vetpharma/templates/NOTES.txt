@@ -5,10 +5,27 @@
      --from-literal=JWT_SECRET_KEY='...' \
      --from-literal=JWT_ISSUER='piggies-vetpharma-track'
 
-2. Private GHCR: Secret ghcr-pull (docker-registry) if imagePullSecrets is set.
+   Optional social login: add GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET /
+   GOOGLE_OAUTH_REDIRECT_URIS (and the GITHUB_OAUTH_* trio) to the same Secret.
+   All three keys of a provider or none; a partial set refuses to boot.
+   Redirect URI: {{ .Values.frontend.publicOrigin | default "https://<ingress-host>" }}/api/auth/oauth/<provider>/callback
 
-3. Images: tag {{ .Values.backend.image.tag }} (semver without required leading v).
+2. Social login buttons (frontend) need a second Secret and frontend.oauthStateSecretName:
 
-4. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+   kubectl -n {{ .Release.Namespace }} create secret generic piggies-vetpharma-frontend \
+     --from-literal=OAUTH_STATE_SECRET="$(openssl rand -base64 48)"
 
-5. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.
+   frontend.publicOrigin must equal the browser origin ({{ .Values.frontend.publicOrigin | default "unset" }}).
+{{- if and .Values.frontend.oauthStateSecretName (not .Values.frontend.publicOrigin) }}
+
+   WARNING: frontend.oauthStateSecretName is set but frontend.publicOrigin is empty;
+   redirect URIs will be derived from request URLs. Set publicOrigin explicitly.
+{{- end }}
+
+3. Private GHCR: Secret ghcr-pull (docker-registry) if imagePullSecrets is set.
+
+4. Images: tag {{ .Values.backend.image.tag }} (semver without required leading v).
+
+5. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+
+6. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.

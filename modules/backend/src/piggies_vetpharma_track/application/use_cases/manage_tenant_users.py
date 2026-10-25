@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -21,6 +22,12 @@ from piggies_vetpharma_track.domain.identity.authorization import assert_is_tena
 def _require_tenant_admin(grants: SiteRoleGrantRepository, context: AuthContext) -> None:
     live = grants.list_for_user(tenant_id=context.tenant_id, user_id=context.user_id)
     assert_is_tenant_admin(live)
+
+
+def provisional_display_name(email: str) -> str:
+    """Placeholder the invitee does not keep; replaced from IdP on first login."""
+    local = email.strip().split("@", 1)[0].strip()
+    return (local or email.strip())[:255]
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,15 +56,16 @@ class ListTenantUsersHandler:
 
 @dataclass(frozen=True, slots=True)
 class CreateTenantUserCommand:
-    """Create a user inside the caller's tenant."""
+    """Invite a user into the caller's tenant."""
 
     email: str
-    display_name: str
-    password: str
+    admin_label: str
+    password: str | None = None
+    send_platform_invite: bool = True
 
 
 class CreateTenantUserHandler:
-    """Create a tenant user; requires tenant_admin."""
+    """Create app_user first; enqueue platform Cognito invite via outbox when requested."""
 
     def __init__(
         self,
@@ -75,13 +83,17 @@ class CreateTenantUserHandler:
     def handle(self, context: AuthContext, command: CreateTenantUserCommand) -> TenantUserRecord:
         """function handle."""
         _require_tenant_admin(self._grants, context)
+        email = command.email.strip()
         try:
             record = self._users.create_user(
                 tenant_id=context.tenant_id,
                 request=CreateTenantUserRequest(
-                    email=command.email,
-                    display_name=command.display_name,
-                    password_hash=self._passwords.hash(command.password),
+                    email=email,
+                    admin_label=command.admin_label.strip(),
+                    display_name=provisional_display_name(email),
+                    display_name_provisional=True,
+                    password_hash=self._passwords.hash(command.password or secrets.token_urlsafe(32)),
+                    send_platform_invite=command.send_platform_invite,
                 ),
             )
             self._uow.commit()
@@ -93,15 +105,15 @@ class CreateTenantUserHandler:
 
 @dataclass(frozen=True, slots=True)
 class UpdateTenantUserCommand:
-    """Update display name and/or password for a tenant user."""
+    """Update admin label and/or LAN password — not the invitee's display name."""
 
     user_id: UUID
-    display_name: str | None = None
+    admin_label: str | None = None
     password: str | None = None
 
 
 class UpdateTenantUserHandler:
-    """Update a tenant user; requires tenant_admin."""
+    """Update admin-managed fields; requires tenant_admin."""
 
     def __init__(
         self,
@@ -125,7 +137,7 @@ class UpdateTenantUserHandler:
                 tenant_id=context.tenant_id,
                 user_id=command.user_id,
                 request=UpdateTenantUserRequest(
-                    display_name=command.display_name,
+                    admin_label=command.admin_label,
                     password_hash=password_hash,
                 ),
             )
