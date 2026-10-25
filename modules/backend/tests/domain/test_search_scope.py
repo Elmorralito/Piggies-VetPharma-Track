@@ -136,6 +136,7 @@ class _FakeSettings:
     def get(self, *, tenant_id: uuid.UUID) -> TenantSettings:
         return TenantSettings(
             tenant_id=tenant_id,
+            allow_access_requests=True,
             pen_bin_hierarchy_enabled=False,
             compliance_module_enabled=True,
             replenishment_module_enabled=self._replenishment,
