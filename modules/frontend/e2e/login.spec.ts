@@ -10,12 +10,22 @@ function loginErrorAlert(page: Page): Locator {
   return page.locator('[role="alert"]:not(#__next-route-announcer__)');
 }
 
+/** Identity-first login: email → Continue → password → Sign in. */
+async function advanceToPasswordStep(page: Page, email = "nobody@example.com") {
+  await page.getByLabel("Email").fill(email);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(passwordField(page)).toBeVisible();
+}
+
 test.describe("login workbench", () => {
   test("login page shows brand and required fields", async ({ page }) => {
     await page.goto("/login");
     await expect(page.getByRole("heading", { name: "VetPharma Track" })).toBeVisible();
-    await expect(page.getByLabel("Tenant slug")).toBeVisible();
+    await expect(page.getByLabel("Tenant slug")).toHaveCount(0);
     await expect(page.getByLabel("Email")).toBeVisible();
+    await expect(passwordField(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    await advanceToPasswordStep(page, "user@example.com");
     await expect(passwordField(page)).toBeVisible();
     await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Hold to show password" })).toBeVisible();
@@ -23,6 +33,7 @@ test.describe("login workbench", () => {
 
   test("password reveal button shows value only while pressed", async ({ page }) => {
     await page.goto("/login");
+    await advanceToPasswordStep(page, "user@example.com");
     const password = passwordField(page);
     const reveal = page.getByRole("button", { name: "Hold to show password" });
     await password.fill("secret-value");
@@ -98,7 +109,6 @@ test.describe("login workbench", () => {
         Origin: "https://evil.example",
       },
       data: {
-        tenant_slug: "demo",
         email: "a@b.co",
         password: "x",
       },
@@ -112,8 +122,7 @@ test.describe("login workbench", () => {
     page,
   }) => {
     await page.goto("/login?next=https://evil.example");
-    await page.getByLabel("Tenant slug").fill("missing-tenant");
-    await page.getByLabel("Email").fill("nobody@example.com");
+    await advanceToPasswordStep(page);
     await passwordField(page).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(loginErrorAlert(page)).toBeVisible({ timeout: 15_000 });
@@ -145,8 +154,7 @@ test.describe("login workbench", () => {
     page,
   }) => {
     await page.goto("/login");
-    await page.getByLabel("Tenant slug").fill("missing-tenant");
-    await page.getByLabel("Email").fill("nobody@example.com");
+    await advanceToPasswordStep(page);
     await passwordField(page).fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).click();
 
