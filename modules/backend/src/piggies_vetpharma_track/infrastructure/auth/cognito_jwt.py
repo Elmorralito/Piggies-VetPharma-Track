@@ -63,7 +63,9 @@ class CognitoIdTokenVerifier:
             raise ExternalLoginRejectedError("bad_issuer")
         if not email or "@" not in email:
             raise ExternalLoginRejectedError("private_email")
-        if email_verified is False:
+        # Cognito Google federation often stores email_verified=false unless the IdP
+        # attribute map includes it; PreSignUp allowlist already gated the address.
+        if email_verified is False and "identities" not in claims:
             raise ExternalLoginRejectedError("private_email")
         profile_name = _profile_name(claims)
         return VerifiedCognitoIdentity(

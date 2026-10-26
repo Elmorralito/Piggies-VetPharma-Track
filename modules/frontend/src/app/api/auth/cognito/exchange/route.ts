@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { applyAuthResponseHeaders, jsonAuthError } from "@/lib/auth-http";
 import { backendFetch } from "@/lib/backend";
-import { setTenantChoiceCookie } from "@/lib/oauth-server";
+import { idTokenFromEdge } from "@/lib/cognito-edge";
+import { setTenantChoiceCookie, stateSecret } from "@/lib/oauth-server";
 
 type ExchangeBody = {
   id_token?: string;
@@ -10,15 +11,20 @@ type ExchangeBody = {
 };
 
 export async function POST(request: NextRequest) {
-  let body: ExchangeBody;
+  let body: ExchangeBody = {};
   try {
     body = (await request.json()) as ExchangeBody;
   } catch {
-    return jsonAuthError(422, "VALIDATION_ERROR", "Invalid Cognito exchange body");
+    // Empty body is fine when Envoy forwards the IdToken cookie/header.
   }
-  const idToken = typeof body.id_token === "string" ? body.id_token.trim() : "";
-  if (idToken.length < 20) {
+
+  const fromBody = typeof body.id_token === "string" ? body.id_token.trim() : "";
+  const idToken = fromBody.length >= 20 ? fromBody : idTokenFromEdge(request);
+  if (!idToken || idToken.length < 20) {
     return jsonAuthError(422, "VALIDATION_ERROR", "id_token required");
+  }
+  if (stateSecret() == null) {
+    return jsonAuthError(503, "MISCONFIGURED", "OAUTH_STATE_SECRET is required for tenant choice");
   }
 
   try {

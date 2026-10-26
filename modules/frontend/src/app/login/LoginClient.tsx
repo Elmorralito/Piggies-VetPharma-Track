@@ -59,19 +59,45 @@ export default function LoginClient() {
           } | null,
         ) => {
           if (cancelled || body == null) return;
-          setProviders({
+          const nextProviders = {
             google: body.google === true,
             github: body.github === true,
             cognito: body.cognito === true,
             direct_portal: body.direct_portal !== false,
-          });
+          };
+          setProviders(nextProviders);
+          // Public cutover: Envoy already authenticated — exchange IdToken → tenant choice.
+          if (nextProviders.cognito && !nextProviders.direct_portal) {
+            setBusy(true);
+            void fetch("/api/auth/cognito/exchange", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({ next: search.get("next") }),
+            })
+              .then(async (response) => {
+                if (cancelled) return;
+                if (!response.ok) {
+                  setBusy(false);
+                  setError({ title: t.login.oauthFailedTitle, guidance: t.login.oauthFailedGuidance });
+                  return;
+                }
+                router.replace("/login/select-tenant");
+                router.refresh();
+              })
+              .catch(() => {
+                if (cancelled) return;
+                setBusy(false);
+                setError({ title: t.login.oauthFailedTitle, guidance: t.login.oauthFailedGuidance });
+              });
+          }
         },
       )
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router, search, t]);
 
   async function startProvider(provider: "google" | "github") {
     setStartingProvider(true);

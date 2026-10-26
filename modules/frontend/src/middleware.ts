@@ -5,10 +5,33 @@ import { safePostLoginPath } from "@/lib/safe-path";
 
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME?.trim() || "vp_session";
 
-const PUBLIC_PATHS = ["/login", "/api/auth/login", "/api/auth/logout", "/api/auth/oauth"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/api/auth/login",
+  "/api/auth/logout",
+  "/api/auth/oauth",
+  "/api/auth/cognito",
+];
 
 function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
+}
+
+/** Prefer PUBLIC_APP_ORIGIN; never emit 0.0.0.0/:: listen-address redirects. */
+function redirectOrigin(request: NextRequest): string {
+  const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
+  if (configured) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through
+    }
+  }
+  const url = new URL(request.url);
+  if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
+    url.hostname = "127.0.0.1";
+  }
+  return url.origin;
 }
 
 export function middleware(request: NextRequest) {
@@ -19,6 +42,7 @@ export function middleware(request: NextRequest) {
     pathname.startsWith("/favicon");
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const origin = redirectOrigin(request);
 
   if (!isPublic && !token) {
     // API clients must get JSON 401 — never an HTML login redirect (breaks fetch()).
@@ -34,10 +58,7 @@ export function middleware(request: NextRequest) {
       );
     }
 
-    const login = new URL("/login", request.url);
-    if (login.hostname === "0.0.0.0" || login.hostname === "::") {
-      login.hostname = "127.0.0.1";
-    }
+    const login = new URL("/login", origin);
     const next = safePostLoginPath(`${pathname}${request.nextUrl.search}`);
     if (next !== "/") {
       login.searchParams.set("next", next);
@@ -46,11 +67,7 @@ export function middleware(request: NextRequest) {
   }
 
   if (pathname === "/login" && token) {
-    const home = new URL("/", request.url);
-    if (home.hostname === "0.0.0.0" || home.hostname === "::") {
-      home.hostname = "127.0.0.1";
-    }
-    return NextResponse.redirect(home);
+    return NextResponse.redirect(new URL("/", origin));
   }
 
   return NextResponse.next();
