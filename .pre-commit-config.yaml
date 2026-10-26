@@ -38,7 +38,7 @@ repos:
 
   # Ruff replaces black / isort / flake8 from the save-ma-money stack.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.0
+    rev: v0.17.2
     hooks:
       - id: ruff
         args: ["--fix"]
