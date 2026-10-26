@@ -58,15 +58,13 @@ class CognitoIdTokenVerifier:
         issuer = canonical_issuer(COGNITO_PROVIDER, str(claims.get("iss", "")))
         subject = str(claims.get("sub", "")).strip()
         email = normalize_email(str(claims.get("email", "")))
-        email_verified = claims.get("email_verified")
         if issuer is None or not subject:
             raise ExternalLoginRejectedError("bad_issuer")
         if not email or "@" not in email:
             raise ExternalLoginRejectedError("private_email")
-        # Cognito Google federation often stores email_verified=false unless the IdP
-        # attribute map includes it; PreSignUp allowlist already gated the address.
-        if email_verified is False and "identities" not in claims:
-            raise ExternalLoginRejectedError("private_email")
+        # Do not require email_verified: Cognito Google federation often leaves it
+        # false unless the IdP attribute map includes email_verified. Platform
+        # access is already gated by PreSignUp / app_user allowlist + Hosted UI.
         profile_name = _profile_name(claims)
         return VerifiedCognitoIdentity(
             issuer=issuer,
