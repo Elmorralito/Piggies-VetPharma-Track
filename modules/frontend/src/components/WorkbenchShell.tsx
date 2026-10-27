@@ -14,6 +14,7 @@ import {
   ConsumeIcon,
   FeedMillIcon,
   HamburgerIcon,
+  HelpIcon,
   HomeIcon,
   LedgerIcon,
   LocationsIcon,
@@ -23,10 +24,10 @@ import {
   SignOutIcon,
   TransfersIcon,
 } from "@/components/icons/NavIcons";
-import type { MessageCatalog } from "@/i18n/messages/en_US";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { grantRoleCodes, hasPermission, ROLE_TENANT_ADMIN } from "@/lib/acl";
+import { hasTenantAdmin } from "@/lib/acl";
 import { locationLabel } from "@/lib/locationLabel";
+import { moduleAccessDecision, NAV_MODULES, type NavModule } from "@/lib/modules";
 import {
   DEFAULT_BIN_CODE,
   DEFAULT_PEN_CODE,
@@ -45,91 +46,21 @@ import { apiFetch, newIdempotencyKey } from "@/lib/api";
 
 type NavIcon = ComponentType<{ className?: string }>;
 
-type NavItem = {
-  href: string;
-  labelKey: keyof MessageCatalog["nav"];
-  icon: NavIcon;
-  roles: readonly string[] | null;
-  /** Shown when the caller holds any of these permissions, including via a custom role. */
-  permissions?: readonly string[];
-  /** When set, nav item is hidden unless the matching tenant settings flag is true. */
-  moduleFlag?: keyof Pick<
-    TenantSettings,
-    | "compliance_module_enabled"
-    | "replenishment_module_enabled"
-    | "transfers_module_enabled"
-    | "ledger_module_enabled"
-    | "feed_mill_module_enabled"
-  >;
+const NAV_ICONS: Record<string, NavIcon> = {
+  "/": HomeIcon,
+  "/locations": LocationsIcon,
+  "/catalog": CatalogIcon,
+  "/stock/consume": ConsumeIcon,
+  "/procurement": ProcurementIcon,
+  "/procurement/receipt-intake": ReceiptIntakeIcon,
+  "/transfers": TransfersIcon,
+  "/ledger": LedgerIcon,
+  "/replenishment": ReplenishmentIcon,
+  "/compliance": ComplianceIcon,
+  "/feed-mill": FeedMillIcon,
+  "/admin": AdminIcon,
+  "/help": HelpIcon,
 };
-
-const NAV: readonly NavItem[] = [
-  { href: "/", labelKey: "siteHome", icon: HomeIcon, roles: null },
-  { href: "/locations", labelKey: "locations", icon: LocationsIcon, roles: ["inventory_manager"], permissions: ["locations.manage"] },
-  { href: "/catalog", labelKey: "catalog", icon: CatalogIcon, roles: ["inventory_manager"], permissions: ["catalog.manage"] },
-  { href: "/stock/consume", labelKey: "consume", icon: ConsumeIcon, roles: ["inventory_manager"], permissions: ["stock.consume"] },
-  {
-    href: "/procurement",
-    labelKey: "procurement",
-    icon: ProcurementIcon,
-    roles: [
-      "inventory_manager",
-      "approver",
-      "procurement_requests",
-      "procurement_orders",
-      "procurement_receive",
-    ],
-    permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
-  },
-  {
-    href: "/procurement/receipt-intake",
-    labelKey: "receiptIntake",
-    icon: ReceiptIntakeIcon,
-    roles: ["inventory_manager"],
-    permissions: ["receipts.intake"],
-  },
-  {
-    href: "/transfers",
-    labelKey: "transfers",
-    icon: TransfersIcon,
-    roles: ["inventory_manager"],
-    permissions: ["transfers.manage"],
-    moduleFlag: "transfers_module_enabled",
-  },
-  {
-    href: "/ledger",
-    labelKey: "ledger",
-    icon: LedgerIcon,
-    roles: ["inventory_manager"],
-    permissions: ["ledger.correct"],
-    moduleFlag: "ledger_module_enabled",
-  },
-  {
-    href: "/replenishment",
-    labelKey: "replenishment",
-    icon: ReplenishmentIcon,
-    roles: ["inventory_manager", "approver"],
-    permissions: ["replenishment.manage", "replenishment.approve"],
-    moduleFlag: "replenishment_module_enabled",
-  },
-  {
-    href: "/compliance",
-    labelKey: "compliance",
-    icon: ComplianceIcon,
-    roles: ["veterinarian", "inventory_manager"],
-    permissions: ["compliance.manage"],
-    moduleFlag: "compliance_module_enabled",
-  },
-  {
-    href: "/feed-mill",
-    labelKey: "feedMill",
-    icon: FeedMillIcon,
-    roles: ["inventory_manager"],
-    permissions: ["feed_mill.manage"],
-    moduleFlag: "feed_mill_module_enabled",
-  },
-  { href: "/admin", labelKey: "adminConsole", icon: AdminIcon, roles: [ROLE_TENANT_ADMIN] },
-] as const;
 
 function navHrefMatches(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/";
@@ -137,7 +68,7 @@ function navHrefMatches(href: string, pathname: string): boolean {
 }
 
 /** A nav item is active only when no other item is a more specific match (e.g. `/procurement` vs `/procurement/receipt-intake`). */
-function isNavActive(item: NavItem, pathname: string, items: readonly NavItem[]): boolean {
+function isNavActive(item: NavModule, pathname: string, items: readonly NavModule[]): boolean {
   if (!navHrefMatches(item.href, pathname)) return false;
   return !items.some(
     (other) =>
@@ -219,8 +150,7 @@ export function WorkbenchShell({
 }: Props) {
   const pathname = usePathname();
   const t = useMessages();
-  const codes = useMemo(() => grantRoleCodes(auth), [auth]);
-  const isTenantAdmin = codes.has(ROLE_TENANT_ADMIN);
+  const isTenantAdmin = useMemo(() => hasTenantAdmin(auth), [auth]);
   const advanced = settings.pen_bin_hierarchy_enabled;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -286,13 +216,9 @@ export function WorkbenchShell({
     });
   }
 
-  const visibleNav = NAV.filter((item) => {
-    if (item.moduleFlag && !settings[item.moduleFlag]) return false;
-    if (item.roles === null) return true;
-    if (isTenantAdmin) return true;
-    if (item.roles.some((role) => codes.has(role))) return true;
-    return (item.permissions ?? []).some((permission) => hasPermission(auth, permission));
-  });
+  const visibleNav = NAV_MODULES.filter(
+    (item) => moduleAccessDecision(item.access, auth, settings) === "allowed",
+  );
 
   const activeSites = useMemo(
     () =>
@@ -595,9 +521,9 @@ export function WorkbenchShell({
           aria-label="Primary"
         >
           {visibleNav.map((item) => {
-            const active = isNavActive(item, pathname, NAV);
+            const active = isNavActive(item, pathname, NAV_MODULES);
             const label = t.nav[item.labelKey];
-            const Icon = item.icon;
+            const Icon = NAV_ICONS[item.href] ?? HomeIcon;
             const showAccessBadge =
               item.href === "/admin" && isTenantAdmin && pendingAccessRequests > 0;
             const badgeCount =

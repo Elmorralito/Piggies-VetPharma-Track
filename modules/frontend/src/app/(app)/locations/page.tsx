@@ -11,6 +11,7 @@ import {
   timezonesForCountry,
   timezoneLabel,
 } from "@/data/reference";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { locationLabel } from "@/lib/locationLabel";
@@ -176,7 +177,7 @@ export default function LocationsPage() {
   return (
     <div className="space-y-8 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{t.locations.title}</h2>
+        <ModuleTitle title={t.locations.title} helpSlug="locations" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
           {advanced ? t.locations.subtitle : t.locations.subtitleSimple}
         </p>

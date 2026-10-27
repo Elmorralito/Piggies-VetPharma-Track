@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import { itemSecondaryBits } from "@/lib/itemLabel";
@@ -42,9 +43,12 @@ export default function CatalogItemDetailPage() {
           <span className="text-ink-muted"> / </span>
           <span className="text-ink-muted">{cat.itemDetailBreadcrumb}</span>
         </p>
-        <h2 className="text-3xl font-bold tracking-tight">
-          {item ? item.name : cat.itemDetailTitle}
-        </h2>
+        <ModuleTitle
+          title={item ? item.name : cat.itemDetailTitle}
+          helpSlug="catalog"
+          helpAnchor="item-detail"
+          helpName={cat.title}
+        />
         {item ? (
           <p className="text-ink-muted code text-sm">{item.code}</p>
         ) : (

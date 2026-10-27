@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { locationLabel } from "@/lib/locationLabel";
@@ -214,7 +215,7 @@ export function ReceiptIntakeClient() {
             {p.title}
           </Link>
         </p>
-        <h2 className="text-3xl font-bold tracking-tight mt-2">{p.receiptIntakeTitle}</h2>
+        <ModuleTitle title={p.receiptIntakeTitle} helpSlug="receipt-intake" className="mt-2" />
         <p className="text-ink-muted mt-1.5 leading-relaxed">{p.receiptIntakeSubtitle}</p>
       </header>
 
