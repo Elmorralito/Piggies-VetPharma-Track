@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -49,3 +50,19 @@ class UpdateTenantUserRequestBody(BaseModel):
             msg = "Provide admin_label and/or password"
             raise ValueError(msg)
         return self
+
+
+class UserActivityItemResponse(BaseModel):
+    """One composed activity event (no dedicated activity table)."""
+
+    occurred_at: datetime
+    kind: str
+    ref_type: str | None = None
+    ref_id: UUID | None = None
+    details: dict[str, str] = Field(default_factory=dict)
+
+
+class UserActivityListResponse(BaseModel):
+    """Newest-first activity timeline for one directory user."""
+
+    items: list[UserActivityItemResponse]

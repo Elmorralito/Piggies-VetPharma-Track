@@ -1,3 +1,5 @@
+import { MODULE_ACCESS } from "@/lib/modules";
+
 import type { HelpContent } from "./types";
 
 export const help_es: HelpContent = {
@@ -919,6 +921,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "requests",
+          access: MODULE_ACCESS.procurementRequests,
           title: "Solicitudes: crear y decidir",
           blocks: [
             {
@@ -946,6 +949,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "convert",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Convertir una solicitud aprobada en OC",
           blocks: [
             {
@@ -964,6 +968,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "orders",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Órdenes: crear, confirmar, cancelar",
           blocks: [
             {
@@ -996,6 +1001,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "attachments",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Adjuntar comprobantes y facturas",
           blocks: [
             {
@@ -1011,6 +1017,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "receive",
+          access: MODULE_ACCESS.procurementReceive,
           title: "Recibir en sitio",
           blocks: [
             { kind: "p", text: "`Ubicación de llegada` muestra el sitio y la tolva del encabezado. Cambia la ubicación de trabajo para recibir en otro galpón o tolva de la misma granja." },
@@ -1522,6 +1529,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "policy",
+          access: MODULE_ACCESS.replenishmentManage,
           title: "Guardar una política de stock",
           blocks: [
             {
@@ -1540,6 +1548,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "evaluate",
+          access: MODULE_ACCESS.replenishmentManage,
           title: "Evaluar políticas",
           blocks: [
             { kind: "p", text: "Haz clic en `Evaluar políticas` para revisar ahora. El resultado dice `Evaluadas N políticas · creados N borradores · omitidos N duplicados. Los borradores no se aprueban solos.` Una política nunca tiene más de un borrador abierto, así que las evaluaciones repetidas la omiten." },
@@ -1923,6 +1932,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "console",
+          access: MODULE_ACCESS.adminConsole,
           title: "Tu acceso y administración",
           blocks: [
             {
@@ -1937,6 +1947,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "settings",
+          access: MODULE_ACCESS.adminConsole,
           title: "Preferencias y módulos de la bancada",
           blocks: [
             {
@@ -1955,6 +1966,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "balance-window",
+          access: MODULE_ACCESS.adminConsole,
           title: "Ventana de balance",
           blocks: [
             { kind: "p", text: "Controla cuándo se disparan las alertas de balance del Panel: lo pedido, recibido o consumido de un periodo fuera de la banda alrededor del promedio móvil de periodos anteriores." },
@@ -1972,6 +1984,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "users",
+          access: MODULE_ACCESS.adminConsole,
           title: "Usuarios",
           blocks: [
             {
@@ -1990,13 +2003,14 @@ export const help_es: HelpContent = {
                 "Cada fila del directorio tiene `Editar`, `Actividad` y `Desactivar`.",
                 "`Editar` abre en esa fila el formulario de etiqueta de admin / contraseña opcional (ya no hay un panel de actualización separado debajo de la lista).",
                 "`Desactivar` retira la membresía sin borrado duro: la persona pierde el acceso a esta organización; el historial y las concesiones quedan registrados. No puedes desactivarte a ti mismo ni al último administrador de la organización. No hay reactivación en la aplicación.",
-                "`Actividad` queda reservada para un historial por usuario; hoy explica que el registro dedicado aún no está disponible.",
+                "`Actividad` abre una línea de tiempo compuesta de membresía, concesiones de rol, identidades vinculadas y acciones de ese usuario (libro, transferencias, conteos y similares). No hay una tabla de actividad aparte. Filtra por Acceso / Operaciones / Cumplimiento o un rango Desde–Hasta; un resultado vacío con filtros significa que nada coincidió, no que falte el usuario.",
               ],
             },
           ],
         },
         {
           id: "access-requests",
+          access: MODULE_ACCESS.adminConsole,
           title: "Solicitudes de acceso",
           blocks: [
             {
@@ -2032,6 +2046,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "grants",
+          access: MODULE_ACCESS.adminGrants,
           title: "Asignación de roles",
           blocks: [
             {
@@ -2048,6 +2063,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "custom-roles",
+          access: MODULE_ACCESS.adminConsole,
           title: "Roles personalizados",
           blocks: [
             {
@@ -2063,6 +2079,7 @@ export const help_es: HelpContent = {
         },
         {
           id: "uom",
+          access: MODULE_ACCESS.adminConsole,
           title: "Unidades de medida",
           blocks: [
             {

@@ -21,7 +21,75 @@ type TenantUser = {
   site_role_grants: SiteRoleGrant[];
 };
 
+type UserActivityItem = {
+  occurred_at: string;
+  kind: string;
+  ref_type: string | null;
+  ref_id: string | null;
+  details: Record<string, string>;
+};
+
+type ActivityCategory = "all" | "access" | "ops" | "compliance";
+
 type RowPanel = "edit" | "history" | null;
+
+const ACTIVITY_CATEGORY_KINDS: Record<Exclude<ActivityCategory, "all">, readonly string[]> = {
+  access: [
+    "membership_created",
+    "membership_deactivated",
+    "role_granted",
+    "identity_linked",
+    "access_request_decided",
+  ],
+  ops: [
+    "ledger_movement",
+    "transfer_recorded",
+    "count_opened",
+    "count_closed",
+    "replenishment_decided",
+    "replenishment_dispatched",
+  ],
+  compliance: ["vfd_issued"],
+};
+
+function buildActivityQuery(filters: {
+  category: ActivityCategory;
+  from: string;
+  to: string;
+}): string {
+  const params = new URLSearchParams({ limit: "50" });
+  if (filters.category !== "all") {
+    for (const kind of ACTIVITY_CATEGORY_KINDS[filters.category]) {
+      params.append("kinds", kind);
+    }
+  }
+  if (filters.from) {
+    params.set("from", `${filters.from}T00:00:00.000Z`);
+  }
+  if (filters.to) {
+    params.set("to", `${filters.to}T23:59:59.999Z`);
+  }
+  return params.toString();
+}
+
+function formatActivityLabel(
+  kindMessages: Record<string, string>,
+  item: UserActivityItem,
+): string {
+  const template = kindMessages[item.kind] ?? item.kind;
+  const d = item.details;
+  return template
+    .replace("{role}", d.role_code ?? "")
+    .replace("{site}", d.site_name || d.site_code || d.site_id || "")
+    .replace("{provider}", d.provider ?? "")
+    .replace("{movement}", d.movement_type ?? "")
+    .replace("{quantity}", d.quantity ?? "")
+    .replace("{uom}", d.quantity_uom ?? "")
+    .replace("{status}", d.status ?? "")
+    .replace("{code}", d.authorization_code ?? "")
+    .replace("{version}", d.version ?? "")
+    .replace("{email}", d.requester_email ?? d.email ?? "");
+}
 
 export default function AdminUsersPage() {
   const { auth } = useSelectedBin();
@@ -32,6 +100,11 @@ export default function AdminUsersPage() {
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [openPanel, setOpenPanel] = useState<RowPanel>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [activityByUser, setActivityByUser] = useState<Record<string, UserActivityItem[]>>({});
+  const [activityLoadingId, setActivityLoadingId] = useState<string | null>(null);
+  const [historyCategory, setHistoryCategory] = useState<ActivityCategory>("all");
+  const [historyFrom, setHistoryFrom] = useState("");
+  const [historyTo, setHistoryTo] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -60,6 +133,29 @@ export default function AdminUsersPage() {
     );
   }
 
+  async function loadActivity(
+    userId: string,
+    filters?: { category: ActivityCategory; from: string; to: string },
+  ) {
+    const applied = filters ?? {
+      category: historyCategory,
+      from: historyFrom,
+      to: historyTo,
+    };
+    setActivityLoadingId(userId);
+    try {
+      const body = await apiFetch<{ items: UserActivityItem[] }>(
+        `admin/users/${userId}/activity?${buildActivityQuery(applied)}`,
+      );
+      setActivityByUser((current) => ({ ...current, [userId]: body.items ?? [] }));
+      setError(null);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setActivityLoadingId(null);
+    }
+  }
+
   function togglePanel(userId: string, panel: Exclude<RowPanel, null>) {
     if (openUserId === userId && openPanel === panel) {
       setOpenUserId(null);
@@ -68,7 +164,26 @@ export default function AdminUsersPage() {
     }
     setOpenUserId(userId);
     setOpenPanel(panel);
+    if (panel === "history") {
+      void loadActivity(userId);
+    }
   }
+
+  function setHistoryCategoryAndReload(userId: string, category: ActivityCategory) {
+    setHistoryCategory(category);
+    void loadActivity(userId, { category, from: historyFrom, to: historyTo });
+  }
+
+  function applyHistoryDates(userId: string) {
+    void loadActivity(userId, {
+      category: historyCategory,
+      from: historyFrom,
+      to: historyTo,
+    });
+  }
+
+  const historyFiltersActive =
+    historyCategory !== "all" || historyFrom !== "" || historyTo !== "";
 
   async function inviteUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -334,9 +449,86 @@ export default function AdminUsersPage() {
                   ) : null}
 
                   {showHistory ? (
-                    <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-2">
-                      <p className="font-medium text-sm">{t.admin.userHistoryTitle}</p>
-                      <p className="text-sm text-ink-muted">{t.admin.userHistoryUnavailable}</p>
+                    <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
+                      <div className="space-y-1">
+                        <p className="font-medium text-sm">{t.admin.userHistoryTitle}</p>
+                        <p className="text-xs text-ink-muted">{t.admin.userHistorySourceNote}</p>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(
+                          [
+                            ["all", t.admin.userHistoryFilterAll],
+                            ["access", t.admin.userHistoryFilterAccess],
+                            ["ops", t.admin.userHistoryFilterOps],
+                            ["compliance", t.admin.userHistoryFilterCompliance],
+                          ] as const
+                        ).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setHistoryCategoryAndReload(user.id, value)}
+                            className={`border px-2.5 py-1 text-xs ${
+                              historyCategory === value
+                                ? "border-teal bg-teal/10 text-ink"
+                                : "border-line text-ink-muted"
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label className="space-y-1 text-xs text-ink-muted">
+                          <span>{t.admin.userHistoryFrom}</span>
+                          <input
+                            type="date"
+                            value={historyFrom}
+                            onChange={(event) => setHistoryFrom(event.target.value)}
+                            className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+                          />
+                        </label>
+                        <label className="space-y-1 text-xs text-ink-muted">
+                          <span>{t.admin.userHistoryTo}</span>
+                          <input
+                            type="date"
+                            value={historyTo}
+                            onChange={(event) => setHistoryTo(event.target.value)}
+                            className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => applyHistoryDates(user.id)}
+                          className="border border-line px-3 py-1.5 text-sm text-ink"
+                        >
+                          {t.admin.userHistoryApplyFilters}
+                        </button>
+                      </div>
+                      {activityLoadingId === user.id ? (
+                        <p className="text-sm text-ink-muted">{t.admin.userHistoryLoading}</p>
+                      ) : (activityByUser[user.id] ?? []).length === 0 ? (
+                        <p className="text-sm text-ink-muted">
+                          {historyFiltersActive
+                            ? t.admin.userHistoryEmptyFiltered
+                            : t.admin.userHistoryEmpty}
+                        </p>
+                      ) : (
+                        <ol className="space-y-2 max-h-80 overflow-y-auto">
+                          {(activityByUser[user.id] ?? []).map((item) => (
+                            <li
+                              key={`${item.kind}-${item.occurred_at}-${item.ref_id ?? ""}`}
+                              className="border-l-2 border-teal/40 pl-3 py-1"
+                            >
+                              <p className="text-sm text-ink">
+                                {formatActivityLabel(t.admin.userHistoryKind, item)}
+                              </p>
+                              <p className="text-xs text-ink-muted tabular-nums">
+                                {new Date(item.occurred_at).toLocaleString()}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
                     </div>
                   ) : null}
                 </li>

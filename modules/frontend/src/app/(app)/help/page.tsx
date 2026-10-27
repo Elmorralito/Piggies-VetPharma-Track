@@ -9,6 +9,7 @@ import { useHelpAccess, useHelpContent } from "@/content/help";
 import { cardFigure } from "@/content/help/figures";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { helpHref, type HelpEntry } from "@/lib/modules";
+import type { GlossaryId } from "@/content/help/types";
 
 function GuideCard({ entry }: { entry: HelpEntry }) {
   const h = useMessages().help;
@@ -52,9 +53,12 @@ function GuideCard({ entry }: { entry: HelpEntry }) {
 export default function HelpIndexPage() {
   const h = useMessages().help;
   const content = useHelpContent();
-  const { visibleEntries } = useHelpAccess();
+  const { visibleEntries, glossaryVisible } = useHelpAccess();
   const start = visibleEntries.filter((entry) => entry.href === null);
   const modules = visibleEntries.filter((entry) => entry.href !== null);
+  const glossaryCount = (Object.keys(content.glossary) as GlossaryId[]).filter((id) =>
+    glossaryVisible(id),
+  ).length;
 
   return (
     <div className="space-y-8 w-full min-w-0 max-w-6xl">
@@ -96,7 +100,7 @@ export default function HelpIndexPage() {
             </Link>
             <p className="text-sm text-ink/85 leading-relaxed">{h.glossarySubtitle}</p>
             <p className="text-xs text-ink-muted">
-              {h.glossaryCount.replace("{count}", String(Object.keys(content.glossary).length))}
+              {h.glossaryCount.replace("{count}", String(glossaryCount))}
             </p>
           </li>
         </ul>

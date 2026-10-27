@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.tenant_user_repository import TenantUserRecord
+from piggies_vetpharma_track.application.use_cases.list_user_activity import (
+    ListUserActivityCommand,
+    ListUserActivityHandler,
+)
 from piggies_vetpharma_track.application.use_cases.manage_tenant_users import (
     CreateTenantUserCommand,
     CreateTenantUserHandler,
@@ -26,6 +31,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_deactivate_tenant_user_handler,
     get_idempotency_gate,
     get_list_tenant_users_handler,
+    get_list_user_activity_handler,
     get_update_tenant_user_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -34,6 +40,8 @@ from piggies_vetpharma_track.presentation.api.schemas.admin_users import (
     TenantUserListResponse,
     TenantUserResponse,
     UpdateTenantUserRequestBody,
+    UserActivityItemResponse,
+    UserActivityListResponse,
 )
 from piggies_vetpharma_track.presentation.api.schemas.auth import SiteRoleGrantResponse
 
@@ -126,3 +134,54 @@ def deactivate_tenant_user(
         return status.HTTP_200_OK, _to_response(record)
 
     return gate.run(payload={"user_id": str(user_id)}, execute=execute)
+
+
+@router.get(
+    "/{user_id}/activity",
+    response_model=UserActivityListResponse,
+    status_code=status.HTTP_200_OK,
+)
+def list_tenant_user_activity(  # pylint: disable=too-many-positional-arguments
+    user_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListUserActivityHandler, Depends(get_list_user_activity_handler)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    kinds: Annotated[
+        list[str] | None,
+        Query(description="Exact activity kinds to include (repeat param or comma-separated)."),
+    ] = None,
+    occurred_from: Annotated[
+        datetime | None,
+        Query(alias="from", description="Inclusive lower bound on occurred_at (UTC)."),
+    ] = None,
+    occurred_to: Annotated[
+        datetime | None,
+        Query(alias="to", description="Inclusive upper bound on occurred_at (UTC)."),
+    ] = None,
+) -> UserActivityListResponse:
+    """Activity timeline composed from membership, grants, and actor-linked ops."""
+    kind_values: list[str] = []
+    for raw in kinds or []:
+        kind_values.extend(part.strip() for part in raw.split(",") if part.strip())
+    items = handler.handle(
+        context,
+        ListUserActivityCommand(
+            user_id=user_id,
+            limit=limit,
+            kinds=tuple(kind_values),
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+        ),
+    )
+    return UserActivityListResponse(
+        items=[
+            UserActivityItemResponse(
+                occurred_at=item.occurred_at,
+                kind=item.kind,
+                ref_type=item.ref_type,
+                ref_id=item.ref_id,
+                details=item.details,
+            )
+            for item in items
+        ],
+    )

@@ -271,8 +271,32 @@ export const es_LATAM: MessageCatalog = {
     userDeactivateSelfBlockedHelp:
       "Pide a otro administrador de la organización que desactive tu cuenta si es necesario.",
     userHistoryTitle: "Historial de actividad",
-    userHistoryUnavailable:
-      "El historial de actividad por usuario aún no está disponible. La membresía, las concesiones y los registros operativos permanecen en el sistema; una vista dedicada llegará después.",
+    userHistoryEmpty: "Aún no hay actividad registrada para este usuario.",
+    userHistoryEmptyFiltered: "Ninguna actividad coincide con estos filtros.",
+    userHistoryLoading: "Cargando actividad…",
+    userHistorySourceNote:
+      "La línea de tiempo se compone de membresía, concesiones de rol, identidades vinculadas y acciones de este usuario — no de una tabla de actividad aparte.",
+    userHistoryFilterAll: "Todo",
+    userHistoryFilterAccess: "Acceso",
+    userHistoryFilterOps: "Operaciones",
+    userHistoryFilterCompliance: "Cumplimiento",
+    userHistoryFrom: "Desde",
+    userHistoryTo: "Hasta",
+    userHistoryApplyFilters: "Aplicar",
+    userHistoryKind: {
+      membership_created: "Se unió a la organización",
+      membership_deactivated: "Membresía desactivada",
+      role_granted: "Rol otorgado: {role} en {site}",
+      identity_linked: "Identidad {provider} vinculada",
+      ledger_movement: "Libro {movement}: {quantity} {uom}",
+      transfer_recorded: "Transferencia ({status}): {quantity} {uom}",
+      count_opened: "Abrió conteo de inventario",
+      count_closed: "Cerró conteo de inventario",
+      replenishment_decided: "Decisión de reposición ({status})",
+      replenishment_dispatched: "Reposición despachada ({status})",
+      vfd_issued: "Emitió VFD {code} v{version}",
+      access_request_decided: "Solicitud de acceso {status} para {email}",
+    },
     noUsers: "Aún no hay usuarios.",
     grantsTitle: "Asignación de roles",
     grantsSubtitle:
@@ -295,8 +319,9 @@ export const es_LATAM: MessageCatalog = {
     sessionIdleHelp:
       "Cierra la sesión tras estos minutos sin actividad. La vida absoluta sigue el límite JWT del servidor. Requiere Redis en la API para aplicarlo.",
     sessionIdleSaved: "Tiempo de inactividad guardado.",
-    modulesTitle: "Módulos de la bancada",
-    modulesHelp: "Muestra u oculta áreas de la bancada. El orden coincide con la navegación lateral.",
+    modulesTitle: "Módulos",
+    modulesHelp:
+      "Activa o desactiva módulos para esta organización. Los módulos ocultos salen del menú lateral; se conservan los datos históricos.",
     manageTitle: "Administración",
     manageHelp: "Abrir herramientas de administración de la organización.",
     defaultLocaleLabel: "Idioma predeterminado",

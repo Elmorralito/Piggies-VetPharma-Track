@@ -1,3 +1,5 @@
+import { MODULE_ACCESS } from "@/lib/modules";
+
 import type { HelpContent } from "./types";
 
 export const help_en: HelpContent = {
@@ -973,6 +975,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "requests",
+          access: MODULE_ACCESS.procurementRequests,
           title: "Requests: raise and decide",
           blocks: [
             {
@@ -1000,6 +1003,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "convert",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Convert an approved request to a PO",
           blocks: [
             {
@@ -1018,6 +1022,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "orders",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Orders: create, confirm, cancel",
           blocks: [
             {
@@ -1050,6 +1055,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "attachments",
+          access: MODULE_ACCESS.procurementOrders,
           title: "Attaching supplier receipts and invoices",
           blocks: [
             {
@@ -1065,6 +1071,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "receive",
+          access: MODULE_ACCESS.procurementReceive,
           title: "Receive at site",
           blocks: [
             { kind: "p", text: "`Arrival location` shows the site and bin from the header. Change the working location to receive into another barn or bin of the same farm." },
@@ -1588,6 +1595,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "policy",
+          access: MODULE_ACCESS.replenishmentManage,
           title: "Save a stock policy",
           blocks: [
             {
@@ -1609,6 +1617,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "evaluate",
+          access: MODULE_ACCESS.replenishmentManage,
           title: "Evaluate policies",
           blocks: [
             {
@@ -2009,6 +2018,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "console",
+          access: MODULE_ACCESS.adminConsole,
           title: "Your access and management",
           blocks: [
             {
@@ -2023,6 +2033,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "settings",
+          access: MODULE_ACCESS.adminConsole,
           title: "Preferences and workbench modules",
           blocks: [
             {
@@ -2042,6 +2053,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "balance-window",
+          access: MODULE_ACCESS.adminConsole,
           title: "Balance window",
           blocks: [
             { kind: "p", text: "Controls when Dashboard balance alerts fire: a period's ordered, received, or consumed quantity outside the band around the moving average of earlier periods." },
@@ -2059,6 +2071,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "users",
+          access: MODULE_ACCESS.adminConsole,
           title: "Users",
           blocks: [
             {
@@ -2077,13 +2090,14 @@ export const help_en: HelpContent = {
                 "Each directory row has `Edit`, `Activity`, and `Deactivate`.",
                 "`Edit` opens the admin label / optional password form on that row (there is no separate update panel below the list).",
                 "`Deactivate` retires membership without hard-delete: the person loses access to this organization; history and grants stay on record. You cannot deactivate yourself or the last organization administrator. There is no in-app reactivate.",
-                "`Activity` is reserved for a future per-user history view; today it explains that the dedicated log is not available yet.",
+                "`Activity` opens a timeline composed from membership, role grants, linked identities, and actions that user performed (ledger, transfers, counts, and similar). There is no separate activity table. Filter by Access / Operations / Compliance or a From–To date range; empty results under a filter mean nothing matched, not that the user is missing.",
               ],
             },
           ],
         },
         {
           id: "access-requests",
+          access: MODULE_ACCESS.adminConsole,
           title: "Access requests",
           blocks: [
             {
@@ -2119,6 +2133,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "grants",
+          access: MODULE_ACCESS.adminGrants,
           title: "Role grants",
           blocks: [
             {
@@ -2135,6 +2150,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "custom-roles",
+          access: MODULE_ACCESS.adminConsole,
           title: "Custom roles",
           blocks: [
             {
@@ -2150,6 +2166,7 @@ export const help_en: HelpContent = {
         },
         {
           id: "uom",
+          access: MODULE_ACCESS.adminConsole,
           title: "Units of measure",
           blocks: [
             {
