@@ -3,6 +3,8 @@ import { createHmac, timingSafeEqual } from "crypto";
 export const OAUTH_TXN_COOKIE = "vp_oauth_txn";
 export const OAUTH_TXN_MAX_AGE_SECONDS = 10 * 60;
 export const OAUTH_TXN_PATH = "/api/auth/oauth";
+/** Covers oauth/* and access-request (not cognito txn cookies). */
+export const TENANT_CHOICE_PATH = "/api/auth";
 export const TENANT_CHOICE_COOKIE = "vp_tenant_choice";
 export const TENANT_CHOICE_MAX_AGE_SECONDS = 5 * 60;
 

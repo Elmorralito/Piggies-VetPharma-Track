@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
@@ -43,9 +43,13 @@ from piggies_vetpharma_track.infrastructure.auth.cognito_idp import (
     CognitoPasswordResult,
 )
 from piggies_vetpharma_track.infrastructure.auth.oauth_flow import oauth_provider_configs
-from piggies_vetpharma_track.infrastructure.config.settings import Settings
+from piggies_vetpharma_track.infrastructure.config.settings import Settings, assert_cognito_redirect_uri
 from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
     SqlAlchemySiteRoleGrantRepository,
+)
+from piggies_vetpharma_track.presentation.api.auth_rate_limit import (
+    allow_authorize_attempt,
+    allow_login_attempt,
 )
 from piggies_vetpharma_track.presentation.api.deps import (
     get_app_settings,
@@ -88,12 +92,34 @@ def _require_direct_portal(settings: Settings) -> None:
         raise OAuthProviderDisabledError()
 
 
+def _client_key(request: Request) -> str:
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
+    if forwarded:
+        return forwarded
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _throttle_or_429(allowed: bool) -> None:
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Too many attempts; try again shortly")
+
+
+def _require_cognito_redirect(settings: Settings, redirect_uri: str) -> None:
+    try:
+        assert_cognito_redirect_uri(settings, redirect_uri)
+    except ValueError as exc:
+        raise ExternalLoginRejectedError("bad_redirect") from exc
+
+
 @router.post(
     "/token",
     response_model=TenantSelectionResponse | CognitoMfaRequiredResponse,
 )
-def issue_token(
+def issue_token(  # pylint: disable=too-many-positional-arguments
     body: LoginRequest,
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
     handler: Annotated[IssueAccessTokenHandler, Depends(get_issue_access_token_handler)],
     cognito_handler: Annotated[
@@ -107,6 +133,8 @@ def issue_token(
     Public Cognito cutover: authenticate against Cognito (incl. MFA challenge).
     LAN / compose: local password DB when ``public_direct_auth``.
     """
+    email_key = str(body.email).strip().lower()
+    _throttle_or_429(allow_login_attempt(f"login:{email_key}:{_client_key(request)}"))
     if settings.cognito_password_enabled() and not settings.public_direct_auth:
         if cognito is None:
             raise OAuthProviderDisabledError()
@@ -151,11 +179,15 @@ def exchange_cognito_identity(
 @router.post("/cognito/authorize", response_model=CognitoAuthorizeResponse)
 def start_cognito_authorize(
     body: CognitoAuthorizeRequest,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
 ) -> CognitoAuthorizeResponse:
     """Return Cognito Hosted UI authorize URL (optional federated IdP)."""
     if cognito is None:
         raise OAuthProviderDisabledError()
+    _throttle_or_429(allow_authorize_attempt(f"authorize:{_client_key(request)}"))
+    _require_cognito_redirect(settings, body.redirect_uri)
     idp = (body.identity_provider or "").strip() or None
     if idp is not None and idp not in {"Google", "GitHub"}:
         raise ExternalLoginRejectedError("unknown_idp")
@@ -174,12 +206,14 @@ def start_cognito_authorize(
 @router.post("/cognito/callback", response_model=TenantSelectionResponse)
 def complete_cognito_code(
     body: CognitoCodeExchangeRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
     cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
     handler: Annotated[CompleteCognitoLoginHandler, Depends(get_complete_cognito_login_handler)],
 ) -> TenantSelectionResponse:
     """Exchange Cognito authorization code (PKCE) for a tenant-choice ticket."""
     if cognito is None:
         raise OAuthProviderDisabledError()
+    _require_cognito_redirect(settings, body.redirect_uri)
     id_token = cognito.exchange_authorization_code(
         code=body.code,
         redirect_uri=body.redirect_uri,

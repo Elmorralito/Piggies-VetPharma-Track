@@ -105,18 +105,15 @@ export default function LoginClient() {
     }
   }
 
-  async function exchangeCognito(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function continueFromEdgeSession() {
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData(event.currentTarget);
-      const idToken = String(form.get("id_token") ?? "").trim();
       const response = await fetch("/api/auth/cognito/exchange", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ id_token: idToken, next: search.get("next") }),
+        body: JSON.stringify({ next: search.get("next") }),
       });
       if (!response.ok) {
         throw new Error("sign-in failed");
@@ -390,43 +387,28 @@ export default function LoginClient() {
           ) : null}
         </form>
         ) : (
-        <form
-          onSubmit={(event) => void exchangeCognito(event)}
-          className="my-auto w-full max-w-md mx-auto space-y-5 vp-page"
-        >
+        <div className="my-auto w-full max-w-md mx-auto space-y-5 vp-page">
           <header className="space-y-2 pr-12">
             <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.platformPortalTitle}</h2>
             <p className="text-sm text-ink-muted leading-relaxed">{t.login.platformPortalGuidance}</p>
           </header>
           {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
           {providers.cognito ? (
-            <>
-              <FormField
-                label={t.login.platformPortalTokenLabel}
-                description={t.login.platformPortalNeedToken}
-              >
-                <textarea
-                  name="id_token"
-                  required
-                  rows={4}
-                  className="w-full border border-line bg-surface px-3 py-2.5 font-mono text-xs"
-                />
-              </FormField>
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
-              >
-                {busy ? t.login.submitting : t.login.platformPortalContinue}
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void continueFromEdgeSession()}
+              className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
+            >
+              {busy ? t.login.submitting : t.login.platformPortalContinue}
+            </button>
           ) : (
             <ErrorPanel
               title={t.login.platformPortalTitle}
               guidance={t.login.platformPortalGuidance}
             />
           )}
-        </form>
+        </div>
         )}
       </section>
     </div>

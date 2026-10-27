@@ -96,11 +96,8 @@ export const es_LATAM: MessageCatalog = {
     mfaSubmit: "Verificar",
     platformPortalTitle: "Inicio de sesión de plataforma",
     platformPortalGuidance:
-      "Este host usa Cognito para contraseña y Google. Después del login en el borde, continúa para elegir la organización.",
+      "Este host espera una sesión Cognito del borde. Continúa para elegir la organización cuando el borde te haya autenticado.",
     platformPortalContinue: "Continuar a elegir la organización",
-    platformPortalNeedToken:
-      "Pega un ID token de Cognito solo para pruebas de cableado. En producción la identidad vendrá de la sesión del borde.",
-    platformPortalTokenLabel: "ID token de Cognito (lab)",
   },
 
   admin: {

@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1"})
+_COGNITO_CALLBACK_PATH = "/api/auth/cognito/callback"
 
 
 class Settings(BaseSettings):
@@ -54,6 +55,8 @@ class Settings(BaseSettings):
     cognito_app_client_secret: str = ""
     # Hosted UI / Managed Login base, e.g. https://prefix.auth.region.amazoncognito.com
     cognito_hosted_ui_base_url: str = ""
+    # Comma-separated callback allowlist for Hosted UI PKCE (defense in depth vs Cognito app client).
+    cognito_oauth_redirect_uris: str = ""
     # When false, local password DB + LAN Google/GitHub apps are off; Cognito is IdP.
     # Piggies still renders the portal UI (locale / email-first / socials → Cognito).
     public_direct_auth: bool = True
@@ -93,6 +96,11 @@ class Settings(BaseSettings):
         if self.cognito_app_client_secret.strip() and not all(cognito_parts):
             msg = "COGNITO_APP_CLIENT_SECRET requires issuer and client id"
             raise ValueError(msg)
+        for uri in parse_redirect_allowlist(self.cognito_oauth_redirect_uris):
+            require_exact_redirect_uri("Cognito", uri)
+            if urlsplit(uri).path != _COGNITO_CALLBACK_PATH:
+                msg = f"Cognito redirect URI path must be {_COGNITO_CALLBACK_PATH}"
+                raise ValueError(msg)
         return self
 
     def cognito_enabled(self) -> bool:
@@ -113,6 +121,37 @@ def parse_redirect_allowlist(raw: str) -> tuple[str, ...]:
     return tuple(part.strip() for part in raw.split(",") if part.strip())
 
 
+def require_exact_redirect_uri(label: str, uri: str) -> None:
+    """Reject non-https (except localhost http) and URIs with userinfo/query/fragment."""
+    parsed = urlsplit(uri)
+    host = (parsed.hostname or "").lower()
+    allowed_http = parsed.scheme == "http" and host in _LOCAL_HTTP_HOSTS
+    if parsed.scheme == "https" or allowed_http:
+        if parsed.username or parsed.password or parsed.fragment or parsed.query or not parsed.path.startswith("/"):
+            msg = f"{label} OAuth redirect URI must be an absolute URL without userinfo, query, or fragment"
+            raise ValueError(msg)
+        return
+    msg = f"{label} OAuth redirect URI must be https, or http on localhost"
+    raise ValueError(msg)
+
+
+def assert_cognito_redirect_uri(settings: Settings, redirect_uri: str) -> None:
+    """Fail closed on Cognito Hosted UI redirect_uri (shape + optional allowlist)."""
+    cleaned = redirect_uri.strip()
+    try:
+        require_exact_redirect_uri("Cognito", cleaned)
+    except ValueError as exc:
+        raise ValueError(str(exc)) from exc
+    path = urlsplit(cleaned).path
+    if path != _COGNITO_CALLBACK_PATH:
+        msg = f"Cognito redirect URI path must be {_COGNITO_CALLBACK_PATH}"
+        raise ValueError(msg)
+    allow = parse_redirect_allowlist(settings.cognito_oauth_redirect_uris)
+    if allow and cleaned not in allow:
+        msg = "Cognito redirect URI is not on the allowlist"
+        raise ValueError(msg)
+
+
 def _require_complete_oauth(label: str, client_id: str, client_secret: str, redirect_uris: str) -> None:
     parts = (client_id.strip(), client_secret.strip(), redirect_uris.strip())
     if not any(parts):
@@ -125,20 +164,7 @@ def _require_complete_oauth(label: str, client_id: str, client_secret: str, redi
         msg = f"{label} OAuth redirect allowlist is empty"
         raise ValueError(msg)
     for uri in uris:
-        _require_exact_redirect_uri(label, uri)
-
-
-def _require_exact_redirect_uri(label: str, uri: str) -> None:
-    parsed = urlsplit(uri)
-    host = (parsed.hostname or "").lower()
-    allowed_http = parsed.scheme == "http" and host in _LOCAL_HTTP_HOSTS
-    if parsed.scheme == "https" or allowed_http:
-        if parsed.username or parsed.password or parsed.fragment or parsed.query or not parsed.path.startswith("/"):
-            msg = f"{label} OAuth redirect URI must be an absolute URL without userinfo, query, or fragment"
-            raise ValueError(msg)
-        return
-    msg = f"{label} OAuth redirect URI must be https, or http on localhost"
-    raise ValueError(msg)
+        require_exact_redirect_uri(label, uri)
 
 
 @lru_cache(maxsize=1)

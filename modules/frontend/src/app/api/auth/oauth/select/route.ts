@@ -1,13 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { backendFetch } from "@/lib/backend";
-import { applyAuthResponseHeaders, jsonAuthError, setSessionCookie } from "@/lib/auth-http";
+import {
+  applyAuthResponseHeaders,
+  isTrustedSameOriginRequest,
+  jsonAuthError,
+  setSessionCookie,
+} from "@/lib/auth-http";
 import { ApiClientError } from "@/lib/errors";
 import { clearTenantChoiceCookie, stateSecret } from "@/lib/oauth-server";
 import { TENANT_CHOICE_COOKIE, openTenantChoice } from "@/lib/oauth-transaction";
 import { safePostLoginPath } from "@/lib/safe-path";
 
 export async function POST(request: NextRequest) {
+  if (!isTrustedSameOriginRequest(request)) {
+    return jsonAuthError(403, "FORBIDDEN_ORIGIN", "Same-origin request required");
+  }
+
   const secret = stateSecret();
   const choice = secret == null ? null : openTenantChoice(request.cookies.get(TENANT_CHOICE_COOKIE)?.value, secret);
   if (choice == null) {

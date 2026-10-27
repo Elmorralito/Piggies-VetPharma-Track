@@ -93,11 +93,8 @@ export const en_US = {
     mfaSubmit: "Verify",
     platformPortalTitle: "Platform sign-in",
     platformPortalGuidance:
-      "This host uses Cognito for password and Google. After the edge login, continue to choose an organization.",
+      "This host expects an edge Cognito session. Continue to choose an organization when the edge has signed you in.",
     platformPortalContinue: "Continue to organization choice",
-    platformPortalNeedToken:
-      "Paste a Cognito ID token only for lab wiring tests. Production will pass identity from the edge session.",
-    platformPortalTokenLabel: "Cognito ID token (lab)",
   },
 
   admin: {

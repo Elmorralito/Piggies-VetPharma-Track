@@ -13,6 +13,7 @@ const PUBLIC_PATHS = [
   "/api/auth/logout",
   "/api/auth/oauth",
   "/api/auth/cognito",
+  "/api/auth/access-request",
 ];
 
 function isApiPath(pathname: string): boolean {
