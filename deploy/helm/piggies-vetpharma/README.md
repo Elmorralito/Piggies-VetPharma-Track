@@ -1,6 +1,6 @@
 # piggies-vetpharma Helm chart
 
-![Version: 0.2.1](https://img.shields.io/badge/Version-0.2.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.6.1](https://img.shields.io/badge/AppVersion-1.6.1-informational?style=flat-square)
+![Version: 0.2.1](https://img.shields.io/badge/Version-0.2.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.7.0](https://img.shields.io/badge/AppVersion-1.7.0-informational?style=flat-square)
 
 Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
 
@@ -60,7 +60,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | fullnameOverride | string | `"piggies-vetpharma"` | Fully override resource name prefixes. |
 | imagePullSecrets | list | `[]` | Pull secrets for private GHCR images (lab: `[{name: ghcr-pull}]`). |
 | backend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-backend"` | Backend image repository (GHCR). |
-| backend.image.tag | string | `"1.6.1"` |  |
+| backend.image.tag | string | `"1.7.0"` |  |
 | backend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | backend.replicas | int | `1` | Backend Deployment replicas. |
 | backend.port | int | `8000` | Backend container / Service port. |
@@ -68,7 +68,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role. |
 | backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    COGNITO_OAUTH_REDIRECT_URIS: "https://host/api/auth/cognito/callback"    PUBLIC_DIRECT_AUTH: "false" |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
-| frontend.image.tag | string | `"1.6.1"` |  |
+| frontend.image.tag | string | `"1.7.0"` |  |
 | frontend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | frontend.replicas | int | `1` | Frontend Deployment replicas. |
 | frontend.port | int | `3000` | Frontend container / Service port. |
