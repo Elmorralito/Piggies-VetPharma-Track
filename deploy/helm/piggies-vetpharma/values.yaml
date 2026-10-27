@@ -12,7 +12,7 @@ backend:
   image:
     # -- Backend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
-    tag: "1.0.0"
+    tag: "1.6.1"
     pullPolicy: IfNotPresent
   # -- Backend Deployment replicas.
   replicas: 1
@@ -37,7 +37,7 @@ frontend:
   image:
     # -- Frontend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
-    tag: "1.0.0"
+    tag: "1.6.1"
     pullPolicy: IfNotPresent
   # -- Frontend Deployment replicas.
   replicas: 1
