@@ -17,6 +17,8 @@ ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
     {
         ("auth.py", "issue_token"),  # POST /api/v1/auth/token — proof, no tenant yet
         ("auth.py", "exchange_cognito_identity"),  # POST /api/v1/auth/cognito/exchange
+        ("auth.py", "start_cognito_authorize"),  # POST /api/v1/auth/cognito/authorize — Hosted UI URL
+        ("auth.py", "complete_cognito_code"),  # POST /api/v1/auth/cognito/callback — PKCE code
         ("auth.py", "start_oauth"),  # POST /api/v1/auth/oauth/authorize
         ("auth.py", "complete_oauth"),  # POST /api/v1/auth/oauth/callback
         ("auth.py", "select_oauth_tenant"),  # POST /api/v1/auth/oauth/select-tenant
