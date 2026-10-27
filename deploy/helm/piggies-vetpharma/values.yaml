@@ -29,6 +29,7 @@ backend:
   #    Lab public example (non-secret):
   #    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
   #    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"
+  #    COGNITO_OAUTH_REDIRECT_URIS: "https://host/api/auth/cognito/callback"
   #    PUBLIC_DIRECT_AUTH: "false"
   env: {}
 
@@ -50,6 +51,8 @@ frontend:
   publicOrigin: ""
   # -- Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons.
   oauthStateSecretName: ""
+  # -- Extra frontend env (name → value). Public edge: COGNITO_HOSTED_UI_BASE_URL, COGNITO_APP_CLIENT_ID, PUBLIC_EDGE_OIDC_LOGOUT, SESSION_COOKIE_SECURE=true.
+  env: {}
 
 ingress:
   # -- Create the Ingress.

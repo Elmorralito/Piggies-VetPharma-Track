@@ -12,6 +12,10 @@ class LoginRequest(BaseModel):
 
     email: str = Field(min_length=3, max_length=320, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
     password: str = Field(min_length=1, max_length=1024)
+    # Cognito SOFTWARE_TOKEN_MFA / SMS_MFA follow-up (optional).
+    mfa_code: str | None = Field(default=None, max_length=16)
+    mfa_session: str | None = Field(default=None, max_length=2048)
+    mfa_challenge: str | None = Field(default=None, max_length=64)
 
 
 class OAuthProvidersResponse(BaseModel):
@@ -20,7 +24,8 @@ class OAuthProvidersResponse(BaseModel):
     google: bool
     github: bool
     cognito: bool = False
-    # False on public cutover: hide password + direct Google/GitHub UI.
+    # True when the Piggies portal UI should render (locale / email-first / socials).
+    # On public Cognito cutover this stays true; LAN direct IdPs are separate.
     direct_portal: bool = True
 
 
@@ -28,6 +33,40 @@ class CognitoExchangeRequest(BaseModel):
     """Cognito ID token after Hosted UI / Envoy OIDC. Tenant is chosen next."""
 
     id_token: str = Field(min_length=20, max_length=8192)
+
+
+class CognitoAuthorizeRequest(BaseModel):
+    """Start Cognito Hosted UI authorize (federated IdP optional)."""
+
+    redirect_uri: str = Field(min_length=8, max_length=500)
+    state: str = Field(min_length=32, max_length=128)
+    code_challenge: str = Field(min_length=43, max_length=128)
+    identity_provider: str | None = Field(default=None, max_length=64)
+    lang: str | None = Field(default=None, max_length=16)
+    login_hint: str | None = Field(default=None, max_length=320)
+
+
+class CognitoAuthorizeResponse(BaseModel):
+    """Browser redirect target for Cognito authorize."""
+
+    authorization_url: str
+
+
+class CognitoCodeExchangeRequest(BaseModel):
+    """Authorization code + PKCE verifier → tenant-choice ticket."""
+
+    redirect_uri: str = Field(min_length=8, max_length=500)
+    code: str = Field(min_length=1, max_length=2048)
+    code_verifier: str = Field(min_length=43, max_length=128)
+
+
+class CognitoMfaRequiredResponse(BaseModel):
+    """Password accepted; MFA code required before a choice ticket is issued."""
+
+    mfa_required: bool = True
+    mfa_session: str
+    mfa_challenge: str
+    username: str
 
 
 class OAuthAuthorizeRequest(BaseModel):

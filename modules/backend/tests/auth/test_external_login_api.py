@@ -399,11 +399,11 @@ def test_disabled_provider_and_redirect_mismatch(db_engine: Engine) -> None:
     assert verifier.calls == 0
 
 
-def test_public_direct_auth_cutover_hides_portal(
+def test_public_direct_auth_cutover_portal_via_cognito(
     db_engine: Engine,
     oauth_settings: Settings,
 ) -> None:
-    """PUBLIC_DIRECT_AUTH=false hides Google/GitHub and rejects password + OAuth APIs."""
+    """PUBLIC_DIRECT_AUTH=false: portal UI flags on; LAN password + direct OAuth stay off."""
     cutover = oauth_settings.model_copy(
         update={
             "public_direct_auth": False,
@@ -430,10 +430,10 @@ def test_public_direct_auth_cutover_hides_portal(
             json={"email": "lead@example.com", "password": "s3cret-password"},
         )
     assert providers.json() == {
-        "google": False,
-        "github": False,
+        "google": True,
+        "github": True,
         "cognito": True,
-        "direct_portal": False,
+        "direct_portal": True,
     }
     assert start.status_code == 404
     assert password.status_code == 404

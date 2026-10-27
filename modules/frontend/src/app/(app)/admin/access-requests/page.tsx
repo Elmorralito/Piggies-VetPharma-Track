@@ -8,6 +8,7 @@ import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
+import { ACCESS_REQUEST_ROLE_CODES, siteRoleLabel } from "@/lib/site-roles";
 
 type AccessRequest = {
   id: string;
@@ -27,6 +28,8 @@ export default function AdminAccessRequestsPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [roleCode, setRoleCode] = useState<string>(ACCESS_REQUEST_ROLE_CODES[0]);
+  const [siteId, setSiteId] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -44,6 +47,12 @@ export default function AdminAccessRequestsPage() {
     }
   }, [auth, load]);
 
+  useEffect(() => {
+    if (!selectedId) return;
+    setRoleCode(ACCESS_REQUEST_ROLE_CODES[0]);
+    setSiteId(sites[0]?.id ?? "");
+  }, [selectedId, sites]);
+
   if (!hasTenantAdmin(auth)) {
     return (
       <div className="max-w-xl">
@@ -56,8 +65,6 @@ export default function AdminAccessRequestsPage() {
     event.preventDefault();
     if (!selectedId) return;
     const form = new FormData(event.currentTarget);
-    const roleCode = String(form.get("role_code") ?? "").trim();
-    const siteId = String(form.get("site_id") ?? "").trim();
     const adminLabel = String(form.get("admin_label") ?? "").trim();
     const note = String(form.get("note") ?? "").trim();
     if (decision === "approve" && (!roleCode || !siteId)) {
@@ -134,24 +141,34 @@ export default function AdminAccessRequestsPage() {
             <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp}>
               <input name="admin_label" className="w-full border border-line px-2.5 py-2" />
             </FormField>
-            <FormField label={t.admin.roleCode} description={t.admin.accessRequestRoleHelp}>
+            <FormField label={t.admin.accessRequestRole} description={t.admin.accessRequestRoleHelp}>
               <select
                 name="role_code"
                 required
+                value={roleCode}
+                onChange={(event) => setRoleCode(event.target.value)}
                 className="w-full border border-line px-2.5 py-2"
-                defaultValue="inventory_manager"
               >
-                <option value="inventory_manager">inventory_manager</option>
-                <option value="approver">approver</option>
-                <option value="veterinarian">veterinarian</option>
-                <option value="procurement_requests">procurement_requests</option>
-                <option value="procurement_orders">procurement_orders</option>
-                <option value="procurement_receive">procurement_receive</option>
+                {ACCESS_REQUEST_ROLE_CODES.map((code) => (
+                  <option key={code} value={code}>
+                    {siteRoleLabel(t.admin, code)}
+                  </option>
+                ))}
               </select>
             </FormField>
-            <FormField label={t.admin.site} description={t.admin.grantSiteHelp} className="sm:col-span-2">
-              <select name="site_id" required className="w-full border border-line px-2.5 py-2">
-                <option value="">{t.admin.uomSelectType}</option>
+            <FormField
+              label={t.admin.accessRequestSite}
+              description={t.admin.grantSiteHelp}
+              className="sm:col-span-2"
+            >
+              <select
+                name="site_id"
+                required
+                value={siteId}
+                onChange={(event) => setSiteId(event.target.value)}
+                className="w-full border border-line px-2.5 py-2"
+              >
+                <option value="">{t.admin.site}</option>
                 {sites.map((site) => (
                   <option key={site.id} value={site.id}>
                     {site.code} — {site.name}
@@ -175,7 +192,14 @@ export default function AdminAccessRequestsPage() {
                 className="border border-line px-4 py-2"
                 onClick={(event) => {
                   const form = event.currentTarget.form;
-                  if (form) void decide({ preventDefault() {}, currentTarget: form } as FormEvent<HTMLFormElement>, "reject");
+                  if (!form) return;
+                  void decide(
+                    {
+                      preventDefault() {},
+                      currentTarget: form,
+                    } as FormEvent<HTMLFormElement>,
+                    "reject",
+                  );
                 }}
               >
                 {t.admin.accessRequestReject}

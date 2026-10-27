@@ -31,11 +31,13 @@ export function isTrustedSameOriginRequest(request: Request): boolean {
   if (site === "cross-site") return false;
   if (site === "same-origin" || site === "none") return true;
 
-  const requestOrigin = new URL(request.url).origin;
+  // Compare to the public app origin — behind Envoy/CloudFront, request.url is the
+  // internal pod URL and would falsely reject browser Origin/Referer checks.
+  const expectedOrigin = publicRequestOrigin(request);
   const origin = request.headers.get("origin");
   if (origin) {
     try {
-      return new URL(origin).origin === requestOrigin;
+      return new URL(origin).origin === expectedOrigin;
     } catch {
       return false;
     }
@@ -44,7 +46,7 @@ export function isTrustedSameOriginRequest(request: Request): boolean {
   const referer = request.headers.get("referer");
   if (referer) {
     try {
-      return new URL(referer).origin === requestOrigin;
+      return new URL(referer).origin === expectedOrigin;
     } catch {
       return false;
     }
@@ -110,12 +112,25 @@ export function publicRequestOrigin(request: Request): string {
   return url.origin;
 }
 
+/**
+ * End Cognito Hosted UI / Managed Login session after clearing vp_session.
+ * Bridge at /oidc/cognito-logout (OIDC-free) → Cognito /logout → /logged-out.
+ */
+export function cognitoLogoutBridgeEnabled(): boolean {
+  const flag = process.env.PUBLIC_EDGE_OIDC_LOGOUT?.trim().toLowerCase();
+  if (flag === "1" || flag === "true" || flag === "yes") return true;
+  if (flag === "0" || flag === "false" || flag === "no") return false;
+  return Boolean(process.env.COGNITO_HOSTED_UI_BASE_URL?.trim());
+}
+
 export function redirectToLogin(
   request: NextRequest,
   options: { clearSession: boolean },
 ): NextResponse {
-  const loginUrl = new URL("/login", publicRequestOrigin(request));
-  const response = NextResponse.redirect(loginUrl, 303);
+  const origin = publicRequestOrigin(request);
+  const path =
+    options.clearSession && cognitoLogoutBridgeEnabled() ? "/oidc/cognito-logout" : "/login";
+  const response = NextResponse.redirect(new URL(path, origin), 303);
   if (options.clearSession) {
     clearSessionCookie(response);
     clearTenantChoiceCookie(response);

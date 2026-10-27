@@ -54,10 +54,10 @@ export const es_LATAM: MessageCatalog = {
   login: {
     title: "Iniciar sesión",
     subtitle:
-      "Escribe tu correo o continúa con una cuenta social. El inquilino se elige después.",
+      "Escribe tu correo o continúa con una cuenta social. La organización se elige después.",
     tagline:
       "Inventario que puedes defender: alimento, medicamentos e insumos, del ingreso de cerdas a la carga, con cada movimiento en un libro inmutable.",
-    tenantSlug: "Slug del inquilino",
+    tenantSlug: "Código de la organización",
     email: "Correo",
     password: "Contraseña",
     submit: "Iniciar sesión",
@@ -66,44 +66,44 @@ export const es_LATAM: MessageCatalog = {
     back: "Volver",
     logout: "Cerrar sesión",
     tenantSlugHelp:
-      "Identificador corto del inquilino que te dio tu administrador. Delimita el inicio de sesión a la organización correcta.",
+      "Identificador corto de la organización que te dio tu administrador. Delimita el inicio de sesión a la organización correcta.",
     emailHelp: "Correo laboral de tu cuenta.",
-    passwordHelp: "Contraseña de tu cuenta. La sesión se crea después de elegir el inquilino.",
+    passwordHelp: "Contraseña de tu cuenta. La sesión se crea después de elegir la organización.",
     showPasswordHold: "Mantén pulsado para ver la contraseña",
     orDivider: "o",
     continueWithGoogle: "Continuar con Google",
     continueWithGithub: "Continuar con GitHub",
-    tenantRequiredTitle: "Falta el slug del inquilino",
+    tenantRequiredTitle: "Falta el código de la organización",
     tenantRequiredGuidance:
-      "Escribe el slug del inquilino que te dio tu administrador la primera vez que uses esta cuenta en ese inquilino.",
-    chooseTenantTitle: "Elige un inquilino",
-    chooseTenantGuidance: "Elige el inquilino al que quieres entrar, o cierra sesión.",
-    accessRequestShow: "Solicitar acceso a otro inquilino",
+      "Escribe el código de la organización que te dio tu administrador la primera vez que uses esta cuenta en esa organización.",
+    chooseTenantTitle: "Elige una organización",
+    chooseTenantGuidance: "Elige la organización a la que quieres entrar, o cierra sesión.",
+    accessRequestShow: "Solicitar acceso a otra organización",
     accessRequestHide: "Ocultar solicitud de acceso",
     accessRequestGuidance:
-      "Escribe el slug exacto del inquilino que te dieron. Si existe y acepta solicitudes, se avisará a sus administradores. No confirmaremos si un slug es válido.",
-    accessRequestSlug: "Slug del inquilino",
-    accessRequestSlugHelp: "Solo el slug exacto — sin búsqueda ni sugerencias.",
+      "Escribe el código exacto de la organización que te dieron. Si existe y acepta solicitudes, se avisará a sus administradores. No confirmaremos si un código es válido.",
+    accessRequestSlug: "Código de la organización",
+    accessRequestSlugHelp: "Solo el código exacto — sin búsqueda ni sugerencias.",
     accessRequestMessage: "Mensaje (opcional)",
     accessRequestMessageHelp: "Nota breve para el administrador (máx. 500 caracteres).",
     accessRequestSubmit: "Enviar solicitud",
     accessRequestAccepted:
-      "Si ese inquilino existe y acepta solicitudes, se avisará a sus administradores.",
+      "Si esa organización existe y acepta solicitudes, se avisará a sus administradores.",
     oauthFailedTitle: "No se completó el inicio de sesión",
     oauthFailedGuidance: "Inténtalo de nuevo o inicia sesión con tu contraseña.",
+    mfaTitle: "Código del autenticador",
+    mfaGuidance: "Introduce el código de 6 dígitos de tu app de autenticación.",
+    mfaSubmit: "Verificar",
     platformPortalTitle: "Inicio de sesión de plataforma",
     platformPortalGuidance:
-      "Este host usa Cognito para contraseña y Google. Después del login en el borde, continúa para elegir el inquilino.",
-    platformPortalContinue: "Continuar a elegir inquilino",
-    platformPortalNeedToken:
-      "Pega un ID token de Cognito solo para pruebas de cableado. En producción la identidad vendrá de la sesión del borde.",
-    platformPortalTokenLabel: "ID token de Cognito (lab)",
+      "Este host espera una sesión Cognito del borde. Continúa para elegir la organización cuando el borde te haya autenticado.",
+    platformPortalContinue: "Continuar a elegir la organización",
   },
 
   admin: {
-    consoleTitle: "Consola de admin del inquilino",
+    consoleTitle: "Consola de admin de la organización",
     consoleSubtitle:
-      "Administra el acceso de este inquilino. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
+      "Administra el acceso de esta organización. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
     accessDeniedTitle: "Se requiere acceso de admin",
     accessDeniedGuidance:
       "Esta consola es solo para usuarios con el rol tenant_admin. Pide a un administrador existente que te otorgue acceso.",
@@ -112,17 +112,17 @@ export const es_LATAM: MessageCatalog = {
     yourGrantsHelp: "Estas concesiones en vivo autorizan la bancada — no las listas de claims del JWT.",
     signedInAs: "Sesión iniciada como",
     accessSectionTitle: "Tu acceso",
-    accessSectionHelp: "Qué puedes hacer en este inquilino y cómo aplican los roles.",
+    accessSectionHelp: "Qué puedes hacer en esta organización y cómo aplican los roles.",
     accessScopeSite: "Un sitio",
-    accessScopeTenant: "Todo el inquilino",
+    accessScopeTenant: "Toda la organización",
     accessSiteRolesLabel: "Roles de sitio",
     accessSiteRolesBody:
       "Gestor de inventario, aprobador, veterinario y roles aislados de compras (solicitudes, órdenes, recepción) autorizan acciones en una sola granja.",
-    accessTenantAdminLabel: "Admin del inquilino",
+    accessTenantAdminLabel: "Admin de la organización",
     accessTenantAdminBody:
-      "Habilita esta consola, la gestión de usuarios y todas las funciones de la bancada en el inquilino.",
+      "Habilita esta consola, la gestión de usuarios y todas las funciones de la bancada en la organización.",
     accessManageCta: "Gestionar asignación de roles",
-    roleTenantAdmin: "Admin del inquilino",
+    roleTenantAdmin: "Admin de la organización",
     roleInventoryManager: "Gestor de inventario",
     roleApprover: "Aprobador",
     roleVeterinarian: "Veterinario",
@@ -133,31 +133,36 @@ export const es_LATAM: MessageCatalog = {
     roleTenantWide: "{role} · todos los sitios",
     aclTitle: "Cómo funcionan los roles",
     aclBody:
-      "Los roles de sitio autorizan el trabajo en una granja. El admin del inquilino habilita esta consola, la gestión de usuarios y todas las funciones de la bancada.",
+      "Los roles de sitio autorizan el trabajo en una granja. El admin de la organización habilita esta consola, la gestión de usuarios y todas las funciones de la bancada.",
     openGrants: "Gestionar asignación de roles",
     openUsers: "Gestionar usuarios",
     openAccessRequests: "Solicitudes de acceso",
     openUom: "Gestionar catálogo de UdM",
-    openUsersHelp: "Crear y actualizar usuarios de este inquilino.",
-    openAccessRequestsHelp: "Aprobar o rechazar a quienes pidieron unirse a este inquilino.",
+    openUsersHelp: "Crear y actualizar usuarios de esta organización.",
+    openAccessRequestsHelp: "Aprobar o rechazar a quienes pidieron unirse a esta organización.",
     openUomHelp: "Definir tipos y unidades usados por las cantidades del catálogo.",
-    openGrantsHelp: "Asignar roles de sitio o admin del inquilino.",
+    openGrantsHelp: "Asignar roles de sitio o admin de la organización.",
     accessRequestsTitle: "Solicitudes de acceso",
     accessRequestsSubtitle:
-      "Quienes ya iniciaron sesión en otro inquilino pueden pedir unirse por slug. Aprueba con un rol de sitio — nunca tenant_admin desde esta pantalla.",
+      "Quienes ya iniciaron sesión en otra organización pueden pedir unirse por código. Aprueba con un rol de sitio — nunca tenant_admin desde esta pantalla.",
     accessRequestsEmpty: "No hay solicitudes pendientes.",
+    accessRequestsPendingBadge: "{count} pendientes",
+    accessRequestsPendingNav: "{count} solicitudes de acceso pendientes",
     accessRequestDecide: "Resolver solicitud",
     accessRequestApprove: "Aprobar",
     accessRequestReject: "Rechazar",
     accessRequestApproved: "Solicitud aprobada.",
     accessRequestRejected: "Solicitud rechazada.",
-    accessRequestRoleHelp: "Rol de sitio inicial. Aquí no se puede otorgar tenant_admin.",
+    accessRequestRole: "Rol para el solicitante",
+    accessRequestRoleHelp:
+      "Elige el rol de sitio que recibirá esta persona al aprobar. El admin de la organización (tenant_admin) no se puede otorgar aquí.",
+    accessRequestSite: "Sitio del rol",
     accessRequestNote: "Nota (opcional)",
     accessRequestNoteHelp: "Nota de auditoría de la decisión.",
     backToConsole: "Volver a la consola de admin",
     uomTitle: "Unidades de medida",
     uomSubtitle:
-      "Define tipos y unidades para este inquilino. Las cantidades de producto deben usar el mismo tipo que la UdM base del artículo.",
+      "Define tipos y unidades para esta organización. Las cantidades de producto deben usar el mismo tipo que la UdM base del artículo.",
     uomSameTypeRule:
       "Regla: si la UdM base del artículo es del tipo “dose”, la UoM de cantidad debe ser del mismo tipo (p. ej. dose / doses) — nunca kg o L.",
     uomSeedDefaults: "Cargar tipos/unidades estándar",
@@ -176,7 +181,7 @@ export const es_LATAM: MessageCatalog = {
     uomActivate: "Activar",
     usersTitle: "Usuarios",
     usersSubtitle:
-      "Invita personas a este inquilino. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
+      "Invita personas a esta organización. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
     createUser: "Crear usuario",
     inviteUser: "Invitar usuario",
     updateUser: "Actualizar usuario",
@@ -195,7 +200,7 @@ export const es_LATAM: MessageCatalog = {
     noUsers: "Aún no hay usuarios.",
     grantsTitle: "Asignación de roles",
     grantsSubtitle:
-      "Define quién puede trabajar dónde. Los roles de sitio aplican a una granja; el admin del inquilino es a nivel de todo el inquilino.",
+      "Define quién puede trabajar dónde. Los roles de sitio aplican a una granja; el admin de la organización es a nivel de toda la organización.",
     userId: "Id de usuario",
     roleCode: "Código de rol",
     site: "Sitio",
@@ -208,18 +213,18 @@ export const es_LATAM: MessageCatalog = {
     customRoleCreated: "Rol creado. Asígnelo abajo.",
     assignSuccess:
       "Concesión asignada. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
-    settingsTitle: "Configuración del inquilino",
+    settingsTitle: "Configuración de la organización",
     preferencesTitle: "Preferencias",
     modulesTitle: "Módulos de la bancada",
     modulesHelp: "Muestra u oculta áreas de la bancada. El orden coincide con la navegación lateral.",
     manageTitle: "Administración",
-    manageHelp: "Abrir herramientas de administración del inquilino.",
+    manageHelp: "Abrir herramientas de administración de la organización.",
     defaultLocaleLabel: "Idioma predeterminado",
     defaultLocaleHelp:
       "Se usa para usuarios que aún no eligieron un idioma. Cualquiera puede seguir cambiando su idioma personal en cualquier momento desde el control de la barra lateral.",
     accessRequestsToggle: "Permitir solicitudes de acceso",
     accessRequestsToggleHelp:
-      "Si está activo, quienes ya pertenecen a otro inquilino pueden pedir unirse a este con el slug exacto en el selector. Los admins aprueban o rechazan en Solicitudes de acceso. Si está apagado, la respuesta sigue siendo genérica (sin confirmar el slug).",
+      "Si está activo, quienes ya pertenecen a otra organización pueden pedir unirse a esta con el código exacto en el selector. Los admins aprueban o rechazan en Solicitudes de acceso. Si está apagado, la respuesta sigue siendo genérica (sin confirmar el código).",
     penBinToggle: "Jerarquía corral / tolva",
     penBinToggleHelp:
       "Desactivado por defecto. Sin esto, al crear un galpón se crea almacenamiento por defecto y la UI solo muestra sitio → galpón. Actívalo para gestionar corrales y tolvas manualmente.",
@@ -262,17 +267,17 @@ export const es_LATAM: MessageCatalog = {
     settingsSaved: "Configuración guardada.",
     moduleDisabledTitle: "Módulo desactivado",
     complianceModuleDisabled:
-      "Cumplimiento está desactivado para este inquilino. Un administrador puede habilitarlo en Consola de admin → Configuración del inquilino.",
+      "Cumplimiento está desactivado para esta organización. Un administrador puede habilitarlo en Consola de admin → Configuración de la organización.",
     replenishmentModuleDisabled:
-      "Reposición está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
+      "Reposición está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
     transfersModuleDisabled:
-      "Transferencias está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
+      "Transferencias está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
     ledgerModuleDisabled:
-      "Correcciones de libro está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
+      "Correcciones de libro está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
     feedMillModuleDisabled:
-      "Planta de alimento está desactivada para este inquilino. Un administrador puede habilitarla en Consola de admin → Configuración del inquilino.",
+      "Planta de alimento está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
     emailHelp:
-      "Correo de acceso único dentro de este inquilino. Debe coincidir con su correo de Cognito / Google / GitHub.",
+      "Correo de acceso único dentro de esta organización. Debe coincidir con su correo de Cognito / Google / GitHub.",
     displayNameHelp: "Nombre que aparece en la bancada y en listas de usuarios.",
     passwordHelp:
       "Opcional, solo LAN/dev. Déjala vacía para Cognito Hosted UI (invitación por contraseña o Google/GitHub). Mínimo 8 caracteres si la defines.",
@@ -281,7 +286,7 @@ export const es_LATAM: MessageCatalog = {
     grantUserHelp:
       "Usuario que recibe el rol. Elige del directorio o pega el UUID del usuario.",
     grantRoleHelp:
-      "Rol de sitio (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) o tenant_admin para acceso total al inquilino.",
+      "Rol de sitio (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) o tenant_admin para acceso total a la organización.",
     grantSiteHelp:
       "Granja/sitio donde aplica el rol. tenant_admin igual requiere un id de sitio en el registro de concesión.",
   },
@@ -376,7 +381,7 @@ export const es_LATAM: MessageCatalog = {
     itemClassMedicalProduct: "Producto médico",
     baseUomPlaceholder: "UdM base",
     baseUomHelp:
-      "Unidad de inventario del catálogo de UdM del inquilino. Todas las cantidades del libro usan esta UdM.",
+      "Unidad de inventario del catálogo de UdM de la organización. Todas las cantidades del libro usan esta UdM.",
     baseUomEmptyOption: "No hay unidades configuradas",
     baseUomEmptyHint:
       "Siembra o crea unidades estandarizadas en Admin → Unidades de medida antes de crear productos.",
@@ -459,7 +464,7 @@ export const es_LATAM: MessageCatalog = {
     linesRequiredGuidance: "Agrega al menos un producto con cantidad.",
     lotRequiredTitle: "Se requiere lote comprado",
     lotRequiredGuidance:
-      "El consumo FEFO está desactivado para este inquilino. Elige el lote comprado en cada línea antes de enviar.",
+      "El consumo FEFO está desactivado para esta organización. Elige el lote comprado en cada línea antes de enviar.",
     vfdRequiredTitle: "Se requiere VFD",
     vfdRequiredGuidance:
       "Los productos médicos que requieren VFD necesitan un id de VFD explícito en esa línea. Los VFD nunca se eligen solos.",
@@ -896,7 +901,7 @@ export const es_LATAM: MessageCatalog = {
     insufficientStock:
       "Existencia insuficiente para asignación FEFO en esta tolva.",
     ledgerTransactionNotFound:
-      "Ninguna fila del libro coincide con ese id de txn en tu inquilino. Pega el id de txn original de recepción, consumo o transferencia.",
+      "Ninguna fila del libro coincide con ese id de txn en tu organización. Pega el id de txn original de recepción, consumo o transferencia.",
     ledgerAlreadyCorrected:
       "Esa fila del libro ya tiene una corrección vinculada. Las correcciones son únicas por original.",
     correctionQuantityMismatch:
@@ -904,22 +909,22 @@ export const es_LATAM: MessageCatalog = {
     linkedCorrectionRequired:
       "La corrección debe revertir por completo la cantidad original y permanecer vinculada.",
     forbiddenGuidance:
-      "Tu concesión de rol no permite esta acción. Pide a un administrador del inquilino o a un inventory_manager que asigne el rol correcto.",
+      "Tu concesión de rol no permite esta acción. Pide a un administrador de la organización o a un inventory_manager que asigne el rol correcto.",
     penBinHierarchyDisabled:
-      "La jerarquía corral/tolva está desactivada para este inquilino. Actívala en Consola de admin → Configuración del inquilino.",
+      "La jerarquía corral/tolva está desactivada para esta organización. Actívala en Consola de admin → Configuración de la organización.",
     moduleDisabled:
-      "Este módulo está desactivado para tu inquilino. Pide a un administrador que lo habilite en Consola de admin → Configuración del inquilino.",
+      "Este módulo está desactivado para tu organización. Pide a un administrador que lo habilite en Consola de admin → Configuración de la organización.",
     varianceWithinTolerance:
-      "La variación está dentro de la tolerancia del inquilino. No se publica ajuste en el libro por desvío suave.",
+      "La variación está dentro de la tolerancia de la organización. No se publica ajuste en el libro por desvío suave.",
     countDistinctApproverRequired:
-      "Esta variación supera el umbral del inquilino. Un aprobador del sitio distinto del contador debe aprobar el ajuste.",
-    duplicateUserEmail: "Ese correo ya está registrado en este inquilino. Usa otro correo.",
-    userNotFound: "No existe un usuario con ese id en este inquilino.",
+      "Esta variación supera el umbral de la organización. Un aprobador del sitio distinto del contador debe aprobar el ajuste.",
+    duplicateUserEmail: "Ese correo ya está registrado en esta organización. Usa otro correo.",
+    userNotFound: "No existe un usuario con ese id en esta organización.",
     validationError: "Revisa los campos resaltados e intenta de nuevo.",
     duplicateLocationCode:
       "Ese código de ubicación ya existe bajo el mismo padre. Usa otro código.",
-    locationNotFound: "Ninguna ubicación coincide con ese id en tu inquilino.",
-    invalidCredentials: "Correo o contraseña incorrectos para este inquilino.",
+    locationNotFound: "Ninguna ubicación coincide con ese id en tu organización.",
+    invalidCredentials: "Correo o contraseña incorrectos para esta organización.",
     duplicateInventoryItemCode:
       "Ese código de artículo de inventario ya existe. Usa otro código.",
     attachmentInvalid: "Los comprobantes deben ser PDF, JPEG, PNG o WebP de hasta 10 MB.",

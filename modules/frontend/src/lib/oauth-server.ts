@@ -8,6 +8,7 @@ import {
   OAUTH_TXN_PATH,
   TENANT_CHOICE_COOKIE,
   TENANT_CHOICE_MAX_AGE_SECONDS,
+  TENANT_CHOICE_PATH,
   type OAuthTransaction,
   type TenantChoiceTransaction,
   sealOAuthTransaction,
@@ -56,22 +57,24 @@ export function setTenantChoiceCookie(response: NextResponse, choice: TenantChoi
     httpOnly: true,
     secure: sessionCookieSecure(),
     sameSite: "lax",
-    path: OAUTH_TXN_PATH,
+    path: TENANT_CHOICE_PATH,
     maxAge: TENANT_CHOICE_MAX_AGE_SECONDS,
   });
 }
 
 export function clearTenantChoiceCookie(response: NextResponse): void {
-  response.cookies.set({
+  const cleared = {
     name: TENANT_CHOICE_COOKIE,
     value: "",
     httpOnly: true,
     secure: sessionCookieSecure(),
-    sameSite: "lax",
-    path: OAUTH_TXN_PATH,
+    sameSite: "lax" as const,
     maxAge: 0,
     expires: new Date(0),
-  });
+  };
+  response.cookies.set({ ...cleared, path: TENANT_CHOICE_PATH });
+  // Drop legacy Path=/api/auth/oauth cookies from earlier builds.
+  response.cookies.set({ ...cleared, path: OAUTH_TXN_PATH });
 }
 
 export function clearOAuthTransactionCookie(response: NextResponse): void {

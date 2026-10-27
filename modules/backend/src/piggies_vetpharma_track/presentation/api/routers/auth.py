@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
@@ -31,16 +31,30 @@ from piggies_vetpharma_track.application.use_cases.start_external_login import (
     StartExternalLoginHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.errors import OAuthProviderDisabledError
+from piggies_vetpharma_track.domain.identity.errors import (
+    ExternalLoginRejectedError,
+    InvalidCredentialsError,
+    OAuthProviderDisabledError,
+)
 from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
+from piggies_vetpharma_track.infrastructure.auth.cognito_idp import (
+    CognitoIdpClient,
+    CognitoMfaChallenge,
+    CognitoPasswordResult,
+)
 from piggies_vetpharma_track.infrastructure.auth.oauth_flow import oauth_provider_configs
-from piggies_vetpharma_track.infrastructure.config.settings import Settings
+from piggies_vetpharma_track.infrastructure.config.settings import Settings, assert_cognito_redirect_uri
 from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_grant_repository import (
     SqlAlchemySiteRoleGrantRepository,
+)
+from piggies_vetpharma_track.presentation.api.auth_rate_limit import (
+    allow_authorize_attempt,
+    allow_login_attempt,
 )
 from piggies_vetpharma_track.presentation.api.deps import (
     get_app_settings,
     get_auth_context,
+    get_cognito_idp_client,
     get_complete_cognito_login_handler,
     get_complete_external_login_handler,
     get_db_session,
@@ -51,7 +65,11 @@ from piggies_vetpharma_track.presentation.api.deps import (
 )
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AuthContextResponse,
+    CognitoAuthorizeRequest,
+    CognitoAuthorizeResponse,
+    CognitoCodeExchangeRequest,
     CognitoExchangeRequest,
+    CognitoMfaRequiredResponse,
     LoginRequest,
     OAuthAuthorizeRequest,
     OAuthAuthorizeResponse,
@@ -74,13 +92,53 @@ def _require_direct_portal(settings: Settings) -> None:
         raise OAuthProviderDisabledError()
 
 
-@router.post("/token", response_model=TenantSelectionResponse)
-def issue_token(
+def _client_key(request: Request) -> str:
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
+    if forwarded:
+        return forwarded
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _throttle_or_429(allowed: bool) -> None:
+    if not allowed:
+        raise HTTPException(status_code=429, detail="Too many attempts; try again shortly")
+
+
+def _require_cognito_redirect(settings: Settings, redirect_uri: str) -> None:
+    try:
+        assert_cognito_redirect_uri(settings, redirect_uri)
+    except ValueError as exc:
+        raise ExternalLoginRejectedError("bad_redirect") from exc
+
+
+@router.post(
+    "/token",
+    response_model=TenantSelectionResponse | CognitoMfaRequiredResponse,
+)
+def issue_token(  # pylint: disable=too-many-positional-arguments
     body: LoginRequest,
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
     handler: Annotated[IssueAccessTokenHandler, Depends(get_issue_access_token_handler)],
-) -> TenantSelectionResponse:
-    """Prove email and password. The session is issued only after a tenant is chosen."""
+    cognito_handler: Annotated[
+        CompleteCognitoLoginHandler,
+        Depends(get_complete_cognito_login_handler),
+    ],
+    cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
+) -> TenantSelectionResponse | CognitoMfaRequiredResponse:
+    """Prove email and password. Session only after tenant choice.
+
+    Public Cognito cutover: authenticate against Cognito (incl. MFA challenge).
+    LAN / compose: local password DB when ``public_direct_auth``.
+    """
+    email_key = str(body.email).strip().lower()
+    _throttle_or_429(allow_login_attempt(f"login:{email_key}:{_client_key(request)}"))
+    if settings.cognito_password_enabled() and not settings.public_direct_auth:
+        if cognito is None:
+            raise OAuthProviderDisabledError()
+        return _cognito_password_login(body, cognito=cognito, cognito_handler=cognito_handler)
     _require_direct_portal(settings)
     outcome = handler.handle(IssueAccessTokenCommand(email=str(body.email), password=body.password))
     return _selection_response(outcome)
@@ -91,7 +149,14 @@ def list_oauth_providers(
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> OAuthProvidersResponse:
     """Report which providers are fully configured. Does not reveal secrets."""
-    # When public_direct_auth is false, hide password/social buttons even if OAuth apps exist (LAN-only).
+    if settings.cognito_enabled() and not settings.public_direct_auth:
+        # Piggies portal UI + Cognito federation (Google/GitHub IdPs on the pool).
+        return OAuthProvidersResponse(
+            google=True,
+            github=True,
+            cognito=True,
+            direct_portal=True,
+        )
     enabled = oauth_provider_configs(settings) if settings.public_direct_auth else {}
     return OAuthProvidersResponse(
         google="google" in enabled,
@@ -109,6 +174,86 @@ def exchange_cognito_identity(
     """Prove a Cognito ID token and name the tenants the person may enter."""
     outcome = handler.handle(CompleteCognitoLoginCommand(id_token=body.id_token))
     return _selection_response(outcome)
+
+
+@router.post("/cognito/authorize", response_model=CognitoAuthorizeResponse)
+def start_cognito_authorize(
+    body: CognitoAuthorizeRequest,
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
+) -> CognitoAuthorizeResponse:
+    """Return Cognito Hosted UI authorize URL (optional federated IdP)."""
+    if cognito is None:
+        raise OAuthProviderDisabledError()
+    _throttle_or_429(allow_authorize_attempt(f"authorize:{_client_key(request)}"))
+    _require_cognito_redirect(settings, body.redirect_uri)
+    idp = (body.identity_provider or "").strip() or None
+    if idp is not None and idp not in {"Google", "GitHub"}:
+        raise ExternalLoginRejectedError("unknown_idp")
+    return CognitoAuthorizeResponse(
+        authorization_url=cognito.authorization_url(
+            redirect_uri=body.redirect_uri,
+            state=body.state,
+            code_challenge=body.code_challenge,
+            identity_provider=idp,
+            lang=(body.lang or "").strip() or None,
+            login_hint=(body.login_hint or "").strip() or None,
+        )
+    )
+
+
+@router.post("/cognito/callback", response_model=TenantSelectionResponse)
+def complete_cognito_code(
+    body: CognitoCodeExchangeRequest,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
+    handler: Annotated[CompleteCognitoLoginHandler, Depends(get_complete_cognito_login_handler)],
+) -> TenantSelectionResponse:
+    """Exchange Cognito authorization code (PKCE) for a tenant-choice ticket."""
+    if cognito is None:
+        raise OAuthProviderDisabledError()
+    _require_cognito_redirect(settings, body.redirect_uri)
+    id_token = cognito.exchange_authorization_code(
+        code=body.code,
+        redirect_uri=body.redirect_uri,
+        code_verifier=body.code_verifier,
+    )
+    outcome = handler.handle(CompleteCognitoLoginCommand(id_token=id_token))
+    return _selection_response(outcome)
+
+
+def _cognito_password_login(
+    body: LoginRequest,
+    *,
+    cognito: CognitoIdpClient,
+    cognito_handler: CompleteCognitoLoginHandler,
+) -> TenantSelectionResponse | CognitoMfaRequiredResponse:
+    email = str(body.email).strip()
+    if body.mfa_session and body.mfa_code:
+        result = cognito.respond_mfa(
+            username=email,
+            session=body.mfa_session.strip(),
+            code=body.mfa_code.strip(),
+            challenge_name=(body.mfa_challenge or "SOFTWARE_TOKEN_MFA").strip() or "SOFTWARE_TOKEN_MFA",
+        )
+        outcome = cognito_handler.handle(CompleteCognitoLoginCommand(id_token=result.id_token))
+        return _selection_response(outcome)
+    try:
+        outcome_auth: CognitoPasswordResult | CognitoMfaChallenge = cognito.initiate_password(
+            username=email,
+            password=body.password,
+        )
+    except ExternalLoginRejectedError:
+        raise InvalidCredentialsError() from None
+    if isinstance(outcome_auth, CognitoMfaChallenge):
+        return CognitoMfaRequiredResponse(
+            mfa_session=outcome_auth.session,
+            mfa_challenge=outcome_auth.challenge_name,
+            username=outcome_auth.username,
+        )
+    selection = cognito_handler.handle(CompleteCognitoLoginCommand(id_token=outcome_auth.id_token))
+    return _selection_response(selection)
 
 
 @router.post("/oauth/authorize", response_model=OAuthAuthorizeResponse)

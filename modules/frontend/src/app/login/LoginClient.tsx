@@ -8,16 +8,17 @@ import { FormField } from "@/components/FormField";
 import { EyeIcon } from "@/components/icons/NavIcons";
 import { GitHubMark, GoogleLogo } from "@/components/icons/SocialLoginIcons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { formatApiError } from "@/lib/api";
-import { isAllowedAuthorizationUrl, isOAuthProvider } from "@/lib/oauth-transaction";
 
 export default function LoginClient() {
   const router = useRouter();
   const search = useSearchParams();
   const t = useMessages();
+  const { locale } = useLocale();
   const passwordId = useId();
+  const mfaId = useId();
   const [busy, setBusy] = useState(false);
   const [startingProvider, setStartingProvider] = useState(false);
   const [providers, setProviders] = useState({
@@ -28,6 +29,12 @@ export default function LoginClient() {
   });
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [passwordStep, setPasswordStep] = useState(false);
+  const [mfa, setMfa] = useState<{
+    session: string;
+    challenge: string;
+    username: string;
+  } | null>(null);
+  const [passwordValue, setPasswordValue] = useState("");
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
@@ -73,42 +80,40 @@ export default function LoginClient() {
     };
   }, []);
 
-  async function startProvider(provider: "google" | "github") {
+  async function startCognitoFederated(identityProvider: "Google" | "GitHub") {
     setStartingProvider(true);
     setError(null);
     try {
-      const response = await fetch(`/api/auth/oauth/${provider}/start`, {
+      const response = await fetch("/api/auth/cognito/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          tenant_slug: "",
+          identity_provider: identityProvider,
           next: search.get("next"),
+          lang: locale,
         }),
       });
       const body = (await response.json()) as { authorization_url?: string };
-      if (!response.ok || !isOAuthProvider(provider) || !isAllowedAuthorizationUrl(provider, body.authorization_url ?? "")) {
+      if (!response.ok || !body.authorization_url) {
         throw new Error("sign-in failed");
       }
-      window.location.assign(body.authorization_url ?? "");
+      window.location.assign(body.authorization_url);
     } catch {
       setError({ title: t.login.oauthFailedTitle, guidance: t.login.oauthFailedGuidance });
       setStartingProvider(false);
     }
   }
 
-  async function exchangeCognito(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function continueFromEdgeSession() {
     setBusy(true);
     setError(null);
     try {
-      const form = new FormData(event.currentTarget);
-      const idToken = String(form.get("id_token") ?? "").trim();
       const response = await fetch("/api/auth/cognito/exchange", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ id_token: idToken, next: search.get("next") }),
+        body: JSON.stringify({ next: search.get("next") }),
       });
       if (!response.ok) {
         throw new Error("sign-in failed");
@@ -153,13 +158,15 @@ export default function LoginClient() {
   function backToEmail() {
     setPasswordStep(false);
     setPasswordVisible(false);
+    setMfa(null);
+    setPasswordValue("");
     const input = passwordRef.current;
     if (input) input.value = "";
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!passwordStep) {
+    if (!passwordStep && !mfa) {
       setPasswordStep(true);
       return;
     }
@@ -173,11 +180,23 @@ export default function LoginClient() {
         credentials: "same-origin",
         body: JSON.stringify({
           email: String(form.get("email") ?? "").trim(),
-          password: String(form.get("password") ?? ""),
+          password: passwordValue || String(form.get("password") ?? ""),
           next: search.get("next"),
+          ...(mfa
+            ? {
+                mfa_code: String(form.get("mfa_code") ?? "").trim(),
+                mfa_session: mfa.session,
+                mfa_challenge: mfa.challenge,
+              }
+            : {}),
         }),
       });
       const body = (await response.json()) as {
+        ok?: boolean;
+        mfa_required?: boolean;
+        mfa_session?: string;
+        mfa_challenge?: string;
+        username?: string;
         error?: { error_code: string; message: string; details?: Record<string, unknown> };
       };
       if (!response.ok) {
@@ -188,6 +207,15 @@ export default function LoginClient() {
             details: body.error?.details,
           },
         });
+      }
+      if (body.mfa_required === true && body.mfa_session && body.mfa_challenge) {
+        setMfa({
+          session: body.mfa_session,
+          challenge: body.mfa_challenge,
+          username: body.username ?? String(form.get("email") ?? "").trim(),
+        });
+        setBusy(false);
+        return;
       }
       router.replace("/login/select-tenant");
       router.refresh();
@@ -226,20 +254,20 @@ export default function LoginClient() {
         </div>
       </section>
 
-      <section className="relative flex h-dvh flex-col overflow-y-auto bg-surface-raised/95 border-l border-line px-8 py-12 lg:px-14 shadow-[-12px_0_40px_-24px_rgba(18,28,24,0.25)]">
+      <section className="relative flex h-dvh flex-col overflow-y-auto bg-surface-raised/95 border-l border-line px-8 py-10 lg:px-14 shadow-[-12px_0_40px_-24px_rgba(18,28,24,0.25)]">
+        <div className="absolute right-8 top-8 z-10 lg:right-14">
+          <LanguageSwitcher compact className="border-line bg-surface-raised shadow-sm" />
+        </div>
         {showDirectPortal ? (
         <form
-          onSubmit={onSubmit}
-          className="my-auto w-full max-w-md space-y-5 vp-page"
+          onSubmit={(event) => void onSubmit(event)}
+          className="my-auto w-full max-w-md mx-auto space-y-5 vp-page"
           autoComplete="on"
         >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.title}</h2>
-              <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">{t.login.subtitle}</p>
-            </div>
-            <LanguageSwitcher className="shrink-0 w-40" />
-          </div>
+          <header className="space-y-2 pr-12">
+            <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.title}</h2>
+            <p className="text-sm text-ink-muted leading-relaxed">{t.login.subtitle}</p>
+          </header>
 
           {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
 
@@ -249,10 +277,11 @@ export default function LoginClient() {
               type="email"
               required
               autoComplete="username"
+              readOnly={mfa != null}
               className="w-full border border-line bg-surface px-3 py-2.5"
             />
           </FormField>
-          {passwordStep ? (
+          {passwordStep && !mfa ? (
           <FormField
             label={t.login.password}
             description={t.login.passwordHelp}
@@ -266,6 +295,8 @@ export default function LoginClient() {
                 type={passwordVisible ? "text" : "password"}
                 required
                 autoComplete="current-password"
+                value={passwordValue}
+                onChange={(event) => setPasswordValue(event.target.value)}
                 className="w-full border border-line bg-surface px-3 py-2.5 pr-11"
               />
               <button
@@ -288,14 +319,36 @@ export default function LoginClient() {
           </FormField>
           ) : null}
 
+          {mfa ? (
+            <FormField label={t.login.mfaTitle} description={t.login.mfaGuidance} controlId={mfaId}>
+              <input
+                id={mfaId}
+                name="mfa_code"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                required
+                pattern="[0-9]{6}"
+                maxLength={8}
+                className="w-full border border-line bg-surface px-3 py-2.5"
+              />
+            </FormField>
+          ) : null}
+
           <button
             type="submit"
             disabled={busy || startingProvider}
             className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
           >
-            {busy ? t.login.submitting : passwordStep ? t.login.submit : t.login.continue}
+            {busy
+              ? t.login.submitting
+              : mfa
+                ? t.login.mfaSubmit
+                : passwordStep
+                  ? t.login.submit
+                  : t.login.continue}
           </button>
-          {passwordStep ? (
+          {passwordStep || mfa ? (
             <button
               type="button"
               onClick={backToEmail}
@@ -305,14 +358,14 @@ export default function LoginClient() {
             </button>
           ) : null}
 
-          {providers.google || providers.github ? (
+          {!passwordStep && !mfa && (providers.google || providers.github) ? (
             <div className="space-y-3">
               <p className="text-center text-sm text-ink-muted">{t.login.orDivider}</p>
               {providers.google ? (
                 <button
                   type="button"
                   disabled={startingProvider}
-                  onClick={() => void startProvider("google")}
+                  onClick={() => void startCognitoFederated("Google")}
                   className="flex w-full items-center justify-center gap-3 border border-[#747775] bg-white px-4 py-3 font-semibold text-[#1F1F1F] transition-colors hover:bg-[#F7F8F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
                 >
                   <GoogleLogo className="h-5 w-5 shrink-0" />
@@ -323,7 +376,7 @@ export default function LoginClient() {
                 <button
                   type="button"
                   disabled={startingProvider}
-                  onClick={() => void startProvider("github")}
+                  onClick={() => void startCognitoFederated("GitHub")}
                   className="flex w-full items-center justify-center gap-3 border border-[#24292F] bg-[#24292F] px-4 py-3 font-semibold text-white transition-colors hover:bg-[#32383F] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
                 >
                   <GitHubMark className="h-5 w-5 shrink-0" />
@@ -334,46 +387,28 @@ export default function LoginClient() {
           ) : null}
         </form>
         ) : (
-        <form
-          onSubmit={(event) => void exchangeCognito(event)}
-          className="my-auto w-full max-w-md space-y-5 vp-page"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.platformPortalTitle}</h2>
-              <p className="text-sm text-ink-muted mt-1.5 leading-relaxed">{t.login.platformPortalGuidance}</p>
-            </div>
-            <LanguageSwitcher className="shrink-0 w-40" />
-          </div>
+        <div className="my-auto w-full max-w-md mx-auto space-y-5 vp-page">
+          <header className="space-y-2 pr-12">
+            <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.platformPortalTitle}</h2>
+            <p className="text-sm text-ink-muted leading-relaxed">{t.login.platformPortalGuidance}</p>
+          </header>
           {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
           {providers.cognito ? (
-            <>
-              <FormField
-                label={t.login.platformPortalTokenLabel}
-                description={t.login.platformPortalNeedToken}
-              >
-                <textarea
-                  name="id_token"
-                  required
-                  rows={4}
-                  className="w-full border border-line bg-surface px-3 py-2.5 font-mono text-xs"
-                />
-              </FormField>
-              <button
-                type="submit"
-                disabled={busy}
-                className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
-              >
-                {busy ? t.login.submitting : t.login.platformPortalContinue}
-              </button>
-            </>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void continueFromEdgeSession()}
+              className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
+            >
+              {busy ? t.login.submitting : t.login.platformPortalContinue}
+            </button>
           ) : (
             <ErrorPanel
               title={t.login.platformPortalTitle}
               guidance={t.login.platformPortalGuidance}
             />
           )}
-        </form>
+        </div>
         )}
       </section>
     </div>

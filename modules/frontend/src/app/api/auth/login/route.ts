@@ -15,6 +15,9 @@ type LoginBody = {
   email?: unknown;
   password?: unknown;
   next?: unknown;
+  mfa_code?: unknown;
+  mfa_session?: unknown;
+  mfa_challenge?: unknown;
 };
 
 type SelectionBody = {
@@ -63,12 +66,44 @@ export async function POST(request: Request) {
     return jsonAuthError(422, "VALIDATION_ERROR", "email and password are required");
   }
 
+  const mfaCode = asBoundedString(body.mfa_code, 16);
+  const mfaSession = asBoundedString(body.mfa_session, 2048);
+  const mfaChallenge = asBoundedString(body.mfa_challenge, 64);
+
   try {
-    const selection = await backendFetch<SelectionBody>("/api/v1/auth/token", {
+    const selection = await backendFetch<
+      SelectionBody & {
+        mfa_required?: boolean;
+        mfa_session?: string;
+        mfa_challenge?: string;
+        username?: string;
+      }
+    >("/api/v1/auth/token", {
       method: "POST",
-      body: { email, password },
+      body: {
+        email,
+        password,
+        ...(mfaCode && mfaSession
+          ? {
+              mfa_code: mfaCode,
+              mfa_session: mfaSession,
+              mfa_challenge: mfaChallenge,
+            }
+          : {}),
+      },
       token: null,
     });
+
+    if (selection.mfa_required === true && selection.mfa_session && selection.mfa_challenge) {
+      return applyAuthResponseHeaders(
+        NextResponse.json({
+          mfa_required: true,
+          mfa_session: selection.mfa_session,
+          mfa_challenge: selection.mfa_challenge,
+          username: selection.username ?? email,
+        }),
+      );
+    }
 
     if (!selection.selection_token || !selection.tenants || selection.tenants.length === 0) {
       return jsonAuthError(502, "LOGIN_FAILED", "Unable to sign in");

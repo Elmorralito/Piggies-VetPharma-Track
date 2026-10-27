@@ -202,6 +202,7 @@ from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import Up
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.platform import TenantModuleDisabledError
 from piggies_vetpharma_track.infrastructure.auth.argon2_password_hasher import Argon2PasswordHasher
+from piggies_vetpharma_track.infrastructure.auth.cognito_idp import CognitoIdpClient, region_from_cognito_issuer
 from piggies_vetpharma_track.infrastructure.auth.cognito_jwt import CognitoIdTokenVerifier, cognito_verifier
 from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 from piggies_vetpharma_track.infrastructure.auth.oauth_flow import (
@@ -429,6 +430,20 @@ def get_cognito_id_token_verifier(
     if not settings.cognito_enabled():
         return None
     return cognito_verifier(settings.cognito_issuer_url.strip(), settings.cognito_app_client_id.strip())
+
+
+def get_cognito_idp_client(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> CognitoIdpClient | None:
+    """Password + authorization-code client when secret and Hosted UI base are set."""
+    if not settings.cognito_password_enabled():
+        return None
+    return CognitoIdpClient(
+        region=region_from_cognito_issuer(settings.cognito_issuer_url.strip()),
+        client_id=settings.cognito_app_client_id.strip(),
+        client_secret=settings.cognito_app_client_secret.strip(),
+        hosted_ui_base_url=settings.cognito_hosted_ui_base_url.strip(),
+    )
 
 
 def get_complete_cognito_login_handler(

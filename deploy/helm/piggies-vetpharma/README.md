@@ -66,7 +66,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | backend.port | int | `8000` | Backend container / Service port. |
 | backend.resources | object | `{}` | Backend container resource requests/limits. |
 | backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role. |
-| backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    PUBLIC_DIRECT_AUTH: "false" |
+| backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    COGNITO_OAUTH_REDIRECT_URIS: "https://host/api/auth/cognito/callback"    PUBLIC_DIRECT_AUTH: "false" |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
 | frontend.image.tag | string | `"1.0.0"` |  |
 | frontend.image.pullPolicy | string | `"IfNotPresent"` |  |
@@ -76,6 +76,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | frontend.apiOrigin | string | `"http://piggies-vetpharma-backend:8000"` | Backend origin for the Next BFF (browser → BFF → in-cluster backend Service). |
 | frontend.publicOrigin | string | `""` | Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset. |
 | frontend.oauthStateSecretName | string | `""` | Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons. |
+| frontend.env | object | `{}` | Extra frontend env (name → value). Public edge: COGNITO_HOSTED_UI_BASE_URL, COGNITO_APP_CLIENT_ID, PUBLIC_EDGE_OIDC_LOGOUT, SESSION_COOKIE_SECURE=true. |
 | ingress.enabled | bool | `true` | Create the Ingress. |
 | ingress.className | string | `"nginx"` | IngressClass name. |
 | ingress.host | string | `"piggies.lab.papita"` | Public host for the frontend. |
