@@ -76,6 +76,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | frontend.apiOrigin | string | `"http://piggies-vetpharma-backend:8000"` | Backend origin for the Next BFF (browser → BFF → in-cluster backend Service). |
 | frontend.publicOrigin | string | `""` | Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset. |
 | frontend.oauthStateSecretName | string | `""` | Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons. |
+| frontend.env | object | `{}` | Extra frontend env (name → value). Public edge: COGNITO_HOSTED_UI_BASE_URL, COGNITO_APP_CLIENT_ID, PUBLIC_EDGE_OIDC_LOGOUT. |
 | ingress.enabled | bool | `true` | Create the Ingress. |
 | ingress.className | string | `"nginx"` | IngressClass name. |
 | ingress.host | string | `"piggies.lab.papita"` | Public host for the frontend. |

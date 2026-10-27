@@ -51,10 +51,10 @@ export const en_US = {
 
   login: {
     title: "Sign in",
-    subtitle: "Enter your email, or continue with a social account. You choose the tenant after sign-in.",
+    subtitle: "Enter your email, or continue with a social account. You choose the organization after sign-in.",
     tagline:
       "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
-    tenantSlug: "Tenant slug",
+    tenantSlug: "Organization code",
     email: "Email",
     password: "Password",
     submit: "Sign in",
@@ -63,62 +63,65 @@ export const en_US = {
     back: "Back",
     logout: "Log out",
     tenantSlugHelp:
-      "Short tenant identifier from your administrator. It scopes login to the correct organization.",
+      "Short organization identifier from your administrator. It scopes login to the correct organization.",
     emailHelp: "Work email for your account.",
-    passwordHelp: "Your account password. The session is created after you choose a tenant.",
+    passwordHelp: "Your account password. The session is created after you choose an organization.",
     showPasswordHold: "Hold to show password",
     orDivider: "or",
     continueWithGoogle: "Continue with Google",
     continueWithGithub: "Continue with GitHub",
-    tenantRequiredTitle: "Tenant slug required",
+    tenantRequiredTitle: "Organization code required",
     tenantRequiredGuidance:
-      "Enter the tenant slug from your administrator the first time you use this account in that tenant.",
-    chooseTenantTitle: "Choose a tenant",
-    chooseTenantGuidance: "Choose the tenant to enter, or log out.",
-    accessRequestShow: "Request access to another tenant",
+      "Enter the organization code from your administrator the first time you use this account in that organization.",
+    chooseTenantTitle: "Choose an organization",
+    chooseTenantGuidance: "Choose the organization to enter, or log out.",
+    accessRequestShow: "Request access to another organization",
     accessRequestHide: "Hide access request",
     accessRequestGuidance:
-      "Enter the exact tenant slug you were given. If that tenant exists and accepts requests, its admins will be notified. We will not confirm whether a slug is valid.",
-    accessRequestSlug: "Tenant slug",
-    accessRequestSlugHelp: "Exact slug only — no search or suggestions.",
+      "Enter the exact organization code you were given. If that organization exists and accepts requests, its admins will be notified. We will not confirm whether a code is valid.",
+    accessRequestSlug: "Organization code",
+    accessRequestSlugHelp: "Exact code only — no search or suggestions.",
     accessRequestMessage: "Message (optional)",
-    accessRequestMessageHelp: "Short note for the tenant admin (max 500 characters).",
+    accessRequestMessageHelp: "Short note for the organization admin (max 500 characters).",
     accessRequestSubmit: "Send request",
     accessRequestAccepted:
-      "If that tenant exists and accepts requests, admins will be notified.",
+      "If that organization exists and accepts requests, admins will be notified.",
     oauthFailedTitle: "Sign-in did not complete",
     oauthFailedGuidance: "Try again, or sign in with your password.",
+    mfaTitle: "Authenticator code",
+    mfaGuidance: "Enter the 6-digit code from your authenticator app.",
+    mfaSubmit: "Verify",
     platformPortalTitle: "Platform sign-in",
     platformPortalGuidance:
-      "This host uses Cognito for password and Google. After the edge login, continue to choose a tenant.",
-    platformPortalContinue: "Continue to tenant choice",
+      "This host uses Cognito for password and Google. After the edge login, continue to choose an organization.",
+    platformPortalContinue: "Continue to organization choice",
     platformPortalNeedToken:
       "Paste a Cognito ID token only for lab wiring tests. Production will pass identity from the edge session.",
     platformPortalTokenLabel: "Cognito ID token (lab)",
   },
 
   admin: {
-    consoleTitle: "Tenant admin console",
+    consoleTitle: "Organization admin console",
     consoleSubtitle:
-      "Manage access for this tenant. Authorization always reloads live grants — not JWT claims.",
+      "Manage access for this organization. Authorization always reloads live grants — not JWT claims.",
     accessDeniedTitle: "Admin access required",
     accessDeniedGuidance:
-      "This console is limited to users with the tenant_admin role. Ask an existing tenant administrator to grant access.",
+      "This console is limited to users with the tenant_admin role. Ask an existing organization administrator to grant access.",
     yourGrants: "Your roles",
     yourGrantsEmpty: "No role grants loaded for this session.",
     yourGrantsHelp: "These live grants authorize the workbench — not JWT claim lists.",
     signedInAs: "Signed in as",
     accessSectionTitle: "Your access",
-    accessSectionHelp: "What you can do in this tenant, and how roles apply.",
+    accessSectionHelp: "What you can do in this organization, and how roles apply.",
     accessScopeSite: "One site",
-    accessScopeTenant: "Whole tenant",
+    accessScopeTenant: "Whole organization",
     accessSiteRolesLabel: "Site roles",
     accessSiteRolesBody:
       "Inventory manager, approver, veterinarian, and isolated procurement roles (purchase requests, purchase orders, receive) authorize actions at a single farm.",
-    accessTenantAdminLabel: "Tenant admin",
-    accessTenantAdminBody: "Unlocks this console, user management, and every workbench feature across the tenant.",
+    accessTenantAdminLabel: "Organization admin",
+    accessTenantAdminBody: "Unlocks this console, user management, and every workbench feature across the organization.",
     accessManageCta: "Manage role grants",
-    roleTenantAdmin: "Tenant admin",
+    roleTenantAdmin: "Organization admin",
     roleInventoryManager: "Inventory manager",
     roleApprover: "Approver",
     roleVeterinarian: "Veterinarian",
@@ -129,31 +132,36 @@ export const en_US = {
     roleTenantWide: "{role} · all sites",
     aclTitle: "How roles work",
     aclBody:
-      "Site roles authorize work at one farm. Tenant admin unlocks this console, user management, and every workbench feature in the tenant.",
+      "Site roles authorize work at one farm. Organization admin unlocks this console, user management, and every workbench feature in the organization.",
     openGrants: "Manage role grants",
     openUsers: "Manage users",
     openAccessRequests: "Access requests",
     openUom: "Manage UoM catalog",
-    openUsersHelp: "Create and update users in this tenant.",
-    openAccessRequestsHelp: "Approve or reject people who asked to join this tenant.",
+    openUsersHelp: "Create and update users in this organization.",
+    openAccessRequestsHelp: "Approve or reject people who asked to join this organization.",
     openUomHelp: "Define unit types and units used by catalog quantities.",
-    openGrantsHelp: "Assign site roles or tenant admin.",
+    openGrantsHelp: "Assign site roles or organization admin.",
     accessRequestsTitle: "Access requests",
     accessRequestsSubtitle:
       "People who already signed in elsewhere can request to join by slug. Approve with a site role — never tenant_admin from this screen.",
     accessRequestsEmpty: "No pending access requests.",
+    accessRequestsPendingBadge: "{count} pending",
+    accessRequestsPendingNav: "{count} pending access requests",
     accessRequestDecide: "Decide request",
     accessRequestApprove: "Approve",
     accessRequestReject: "Reject",
     accessRequestApproved: "Access request approved.",
     accessRequestRejected: "Access request rejected.",
-    accessRequestRoleHelp: "Initial site role. tenant_admin cannot be granted here.",
+    accessRequestRole: "Role for the requester",
+    accessRequestRoleHelp:
+      "Choose the site role this person receives on approval. Organization admin (tenant_admin) cannot be granted here.",
+    accessRequestSite: "Site for the role",
     accessRequestNote: "Note (optional)",
     accessRequestNoteHelp: "Audit note for the decision.",
     backToConsole: "Back to admin console",
     uomTitle: "Units of measure",
     uomSubtitle:
-      "Define unit types and units for this tenant. Product quantities must use the same type as the item base UoM.",
+      "Define unit types and units for this organization. Product quantities must use the same type as the item base UoM.",
     uomSameTypeRule:
       "Rule: if an item base UdM/UoM is in type “dose”, quantity UoM must also be a dose unit (e.g. dose / doses) — never kg or L.",
     uomSeedDefaults: "Seed standard types/units",
@@ -172,7 +180,7 @@ export const en_US = {
     uomActivate: "Activate",
     usersTitle: "Users",
     usersSubtitle:
-      "Invite people to this tenant. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
+      "Invite people to this organization. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
     createUser: "Create user",
     inviteUser: "Invite user",
     updateUser: "Update user",
@@ -191,7 +199,7 @@ export const en_US = {
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
     grantsSubtitle:
-      "Assign who can work where. Site roles apply to one farm; tenant admin is tenant-wide.",
+      "Assign who can work where. Site roles apply to one farm; organization admin is organization-wide.",
     userId: "User id",
     roleCode: "Role code",
     site: "Site",
@@ -204,18 +212,18 @@ export const en_US = {
     customRoleCreated: "Custom role created. Assign it below.",
     assignSuccess:
       "Role grant assigned. Authorization always reloads live grants — not JWT claims.",
-    settingsTitle: "Tenant settings",
+    settingsTitle: "Organization settings",
     preferencesTitle: "Preferences",
     modulesTitle: "Workbench modules",
     modulesHelp: "Show or hide workbench areas. Order matches the sidebar navigation.",
     manageTitle: "Management",
-    manageHelp: "Open tenant administration tools.",
+    manageHelp: "Open organization administration tools.",
     defaultLocaleLabel: "Default language",
     defaultLocaleHelp:
       "Used for users who have not chosen a language yet. Anyone can still change their personal language anytime from the sidebar control.",
     accessRequestsToggle: "Allow access requests",
     accessRequestsToggleHelp:
-      "When on, people who already belong to another tenant can request to join this one by exact slug on the tenant chooser. Admins approve or reject in Access requests. Off still returns a generic response (no slug confirmation).",
+      "When on, people who already belong to another organization can request to join this one by exact slug on the organization chooser. Admins approve or reject in Access requests. Off still returns a generic response (no slug confirmation).",
     penBinToggle: "Pen / bin hierarchy",
     penBinToggleHelp:
       "Off by default. When off, creating a barn auto-creates default storage and the UI only shows site → barn. Turn on to manage pens and bins manually.",
@@ -258,23 +266,23 @@ export const en_US = {
     settingsSaved: "Settings saved.",
     moduleDisabledTitle: "Module disabled",
     complianceModuleDisabled:
-      "Compliance is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
+      "Compliance is disabled for this organization. A organization administrator can enable it in Admin console → Organization settings.",
     replenishmentModuleDisabled:
-      "Replenishment is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
+      "Replenishment is disabled for this organization. A organization administrator can enable it in Admin console → Organization settings.",
     transfersModuleDisabled:
-      "Transfers is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
+      "Transfers is disabled for this organization. A organization administrator can enable it in Admin console → Organization settings.",
     ledgerModuleDisabled:
-      "Ledger Corrections is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
+      "Ledger Corrections is disabled for this organization. A organization administrator can enable it in Admin console → Organization settings.",
     feedMillModuleDisabled:
-      "Feed mill is disabled for this tenant. A tenant administrator can enable it in Admin console → Tenant settings.",
-    emailHelp: "Unique login email within this tenant. Must match their Cognito / Google / GitHub email.",
+      "Feed mill is disabled for this organization. A organization administrator can enable it in Admin console → Organization settings.",
+    emailHelp: "Unique login email within this organization. Must match their Cognito / Google / GitHub email.",
     displayNameHelp: "Name shown in the workbench and user lists.",
     passwordHelp:
       "Optional LAN/dev only. Leave blank for Cognito Hosted UI (password invite or Google/GitHub). Minimum 8 characters if set.",
     newPasswordHelp: "LAN/dev only. Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
     grantUserHelp: "User who receives the role. Pick from the directory or paste the user UUID.",
     grantRoleHelp:
-      "Site-scoped role (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full tenant access.",
+      "Site-scoped role (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full organization access.",
     grantSiteHelp: "Farm/site where the role applies. tenant_admin still requires a site id in the grant record.",
   },
 
@@ -367,7 +375,7 @@ export const en_US = {
     itemClassMedicalProduct: "Medical product",
     baseUomPlaceholder: "Base UoM",
     baseUomHelp:
-      "Stockkeeping unit from the tenant UoM catalog. All ledger quantities use this UoM.",
+      "Stockkeeping unit from the organization UoM catalog. All ledger quantities use this UoM.",
     baseUomEmptyOption: "No units configured",
     baseUomEmptyHint:
       "Seed or create standardized units in Admin → Units of measure before creating products.",
@@ -447,7 +455,7 @@ export const en_US = {
     linesRequiredGuidance: "Add at least one product with a quantity.",
     lotRequiredTitle: "Purchased lot required",
     lotRequiredGuidance:
-      "FEFO consume is off for this tenant. Pick the purchased lot for each line before submitting.",
+      "FEFO consume is off for this organization. Pick the purchased lot for each line before submitting.",
     vfdRequiredTitle: "VFD required",
     vfdRequiredGuidance:
       "Medical products that require a VFD need an explicit VFD id on that line. VFDs are never auto-picked.",
@@ -868,7 +876,7 @@ export const en_US = {
       "This Idempotency-Key was already used with a different payload. Start a new submit.",
     insufficientStock: "On-hand stock is insufficient for FEFO allocation at this bin.",
     ledgerTransactionNotFound:
-      "No ledger row matches that txn id in your tenant. Paste the original ledger txn id from receive, consume, or transfer.",
+      "No ledger row matches that txn id in your organization. Paste the original ledger txn id from receive, consume, or transfer.",
     ledgerAlreadyCorrected:
       "That ledger row already has a linked correction. Corrections are one-shot per original.",
     correctionQuantityMismatch:
@@ -876,22 +884,22 @@ export const en_US = {
     linkedCorrectionRequired:
       "The correction must fully reverse the original quantity and stay linked to it.",
     forbiddenGuidance:
-      "Your role grant does not allow this action. Ask a tenant administrator or inventory manager to assign the right grant.",
+      "Your role grant does not allow this action. Ask a organization administrator or inventory manager to assign the right grant.",
     penBinHierarchyDisabled:
-      "Pen/bin hierarchy is disabled for this tenant. Enable it in Admin console → Tenant settings.",
+      "Pen/bin hierarchy is disabled for this organization. Enable it in Admin console → Organization settings.",
     moduleDisabled:
-      "This module is disabled for your tenant. Ask a tenant administrator to enable it in Admin console → Tenant settings.",
+      "This module is disabled for your organization. Ask a organization administrator to enable it in Admin console → Organization settings.",
     varianceWithinTolerance:
-      "Variance is within the tenant tolerance. No ledger adjustment is posted for soft drift.",
+      "Variance is within the organization tolerance. No ledger adjustment is posted for soft drift.",
     countDistinctApproverRequired:
-      "This variance exceeds the tenant threshold. A site approver other than the counter must approve the adjustment.",
-    duplicateUserEmail: "That email is already registered in this tenant. Use a different email.",
-    userNotFound: "No user with that id exists in this tenant.",
+      "This variance exceeds the organization threshold. A site approver other than the counter must approve the adjustment.",
+    duplicateUserEmail: "That email is already registered in this organization. Use a different email.",
+    userNotFound: "No user with that id exists in this organization.",
     validationError: "Check the highlighted fields and try again.",
     duplicateLocationCode:
       "That location code already exists under the same parent. Use a different code.",
-    locationNotFound: "No location matches that id in your tenant.",
-    invalidCredentials: "Email or password is incorrect for this tenant.",
+    locationNotFound: "No location matches that id in your organization.",
+    invalidCredentials: "Email or password is incorrect for this organization.",
     duplicateInventoryItemCode: "That inventory item code already exists. Use a different code.",
     attachmentInvalid: "Receipts must be a PDF, JPEG, PNG, or WebP file of at most 10 MB.",
     attachmentNotFound: "That receipt was already removed. Refresh the purchase order list.",

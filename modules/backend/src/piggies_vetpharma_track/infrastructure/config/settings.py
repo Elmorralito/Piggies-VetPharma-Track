@@ -46,11 +46,16 @@ class Settings(BaseSettings):
     github_oauth_client_secret: str = ""
     github_oauth_redirect_uris: str = ""
 
-    # Cognito platform IdP (PR #132). Both blank = disabled; both set = exchange enabled.
-    # Audience is the Cognito app client id (Envoy confidential client id is fine for ID tokens).
+    # Cognito platform IdP (PR #132). Issuer + client id enable ID-token exchange.
+    # Audience is the Cognito app client id.
     cognito_issuer_url: str = ""
     cognito_app_client_id: str = ""
-    # When false, public origins hide password + direct Google/GitHub UI (cutover).
+    # Confidential client secret (password InitiateAuth SECRET_HASH + code exchange).
+    cognito_app_client_secret: str = ""
+    # Hosted UI / Managed Login base, e.g. https://prefix.auth.region.amazoncognito.com
+    cognito_hosted_ui_base_url: str = ""
+    # When false, local password DB + LAN Google/GitHub apps are off; Cognito is IdP.
+    # Piggies still renders the portal UI (locale / email-first / socials → Cognito).
     public_direct_auth: bool = True
 
     @field_validator("jwt_secret_key")
@@ -85,11 +90,22 @@ class Settings(BaseSettings):
         if self.cognito_issuer_url.strip() and not self.cognito_issuer_url.strip().startswith("https://cognito-idp."):
             msg = "COGNITO_ISSUER_URL must be a Cognito issuer URL"
             raise ValueError(msg)
+        if self.cognito_app_client_secret.strip() and not all(cognito_parts):
+            msg = "COGNITO_APP_CLIENT_SECRET requires issuer and client id"
+            raise ValueError(msg)
         return self
 
     def cognito_enabled(self) -> bool:
         """True when Cognito ID-token exchange is fully configured."""
         return bool(self.cognito_issuer_url.strip() and self.cognito_app_client_id.strip())
+
+    def cognito_password_enabled(self) -> bool:
+        """True when password + code flows against Cognito are fully configured."""
+        return bool(
+            self.cognito_enabled()
+            and self.cognito_app_client_secret.strip()
+            and self.cognito_hosted_ui_base_url.strip()
+        )
 
 
 def parse_redirect_allowlist(raw: str) -> tuple[str, ...]:

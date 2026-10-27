@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -125,6 +125,7 @@ export default function AdminConsolePage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
   const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
     settings.tracking_granularity,
   );
@@ -135,6 +136,25 @@ export default function AdminConsolePage() {
     settings.tracking_tolerance_mode,
   );
   const [trackingValue, setTrackingValue] = useState(settings.tracking_tolerance_value);
+
+  useEffect(() => {
+    if (!hasTenantAdmin(auth)) {
+      setPendingAccessRequests(0);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
+        if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
+      } catch {
+        if (!cancelled) setPendingAccessRequests(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
 
   if (!hasTenantAdmin(auth)) {
     return (
@@ -362,18 +382,37 @@ export default function AdminConsolePage() {
 
       <TileSection title={t.admin.manageTitle} help={t.admin.manageHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {manageLinks.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`vp-panel text-sm h-full block transition-colors hover:bg-block-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
-                item.primary ? "border-teal/40" : ""
-              }`}
-            >
-              <span className="font-medium block">{item.label}</span>
-              <span className="text-ink-muted mt-1 block">{item.help}</span>
-            </Link>
-          ))}
+          {manageLinks.map((item) => {
+            const showBadge =
+              item.href === "/admin/access-requests" && pendingAccessRequests > 0;
+            const badgeCount =
+              pendingAccessRequests > 99 ? "99+" : String(pendingAccessRequests);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`vp-panel text-sm h-full block transition-colors hover:bg-block-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                  item.primary ? "border-teal/40" : ""
+                } ${showBadge ? "border-teal/50" : ""}`}
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="font-medium">{item.label}</span>
+                  {showBadge ? (
+                    <span
+                      className="shrink-0 inline-flex min-w-[1.35rem] items-center justify-center rounded-sm bg-teal px-1.5 py-0.5 text-xs font-semibold text-surface-raised"
+                      aria-label={t.admin.accessRequestsPendingBadge.replace(
+                        "{count}",
+                        badgeCount,
+                      )}
+                    >
+                      {badgeCount}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="text-ink-muted mt-1 block">{item.help}</span>
+              </Link>
+            );
+          })}
         </div>
       </TileSection>
 

@@ -50,6 +50,8 @@ frontend:
   publicOrigin: ""
   # -- Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons.
   oauthStateSecretName: ""
+  # -- Extra frontend env (name → value). Public edge: COGNITO_HOSTED_UI_BASE_URL, COGNITO_APP_CLIENT_ID, PUBLIC_EDGE_OIDC_LOGOUT.
+  env: {}
 
 ingress:
   # -- Create the Ingress.

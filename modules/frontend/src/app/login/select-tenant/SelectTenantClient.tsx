@@ -158,7 +158,10 @@ export default function SelectTenantClient() {
         </div>
 
         <form action="/api/auth/logout" method="post">
-          <button type="submit" className="text-sm font-semibold text-ink-muted">
+          <button
+            type="submit"
+            className="text-sm font-semibold text-ink-muted underline-offset-4 hover:text-ink hover:underline active:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-colors"
+          >
             {t.login.logout}
           </button>
         </form>

@@ -3,10 +3,16 @@
 frontend:
   publicOrigin: https://piggies.agroinversionesrbsas.com
   oauthStateSecretName: piggies-oauth-state
+  env:
+    PUBLIC_EDGE_OIDC_LOGOUT: "true"
+    COGNITO_HOSTED_UI_BASE_URL: "https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com"
+    COGNITO_APP_CLIENT_ID: "33pfj5cgros69124hj1h00jg6i"
+    COGNITO_LOGOUT_URI: "/logged-out"
 backend:
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
     COGNITO_APP_CLIENT_ID: "33pfj5cgros69124hj1h00jg6i"
+    COGNITO_HOSTED_UI_BASE_URL: "https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com"
     PUBLIC_DIRECT_AUTH: "false"
 ingress:
   host: piggies.agroinversionesrbsas.com

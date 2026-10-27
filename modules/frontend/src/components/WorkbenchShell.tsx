@@ -225,6 +225,7 @@ export function WorkbenchShell({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
   /** Icon rail only on desktop; mobile floating sheet always shows labels. */
   const iconRail = navCollapsed;
 
@@ -235,6 +236,25 @@ export function WorkbenchShell({
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    if (!isTenantAdmin) {
+      setPendingAccessRequests(0);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const body = await apiFetch<{ items: unknown[] }>("admin/access-requests");
+        if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
+      } catch {
+        if (!cancelled) setPendingAccessRequests(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isTenantAdmin, pathname]);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -578,11 +598,16 @@ export function WorkbenchShell({
             const active = isNavActive(item, pathname, NAV);
             const label = t.nav[item.labelKey];
             const Icon = item.icon;
+            const showAccessBadge =
+              item.href === "/admin" && isTenantAdmin && pendingAccessRequests > 0;
+            const badgeCount =
+              pendingAccessRequests > 99 ? "99+" : String(pendingAccessRequests);
+            const badgeAria = t.admin.accessRequestsPendingNav.replace("{count}", badgeCount);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                aria-label={label}
+                aria-label={showAccessBadge ? `${label}. ${badgeAria}` : label}
                 onClick={() => setMobileNavOpen(false)}
                 className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors px-3 py-2.5 ${
                   iconRail ? "lg:justify-center lg:px-2" : ""
@@ -592,11 +617,25 @@ export function WorkbenchShell({
                     : "text-ink/90 hover:bg-teal-soft/80 hover:text-ink"
                 }`}
               >
-                <Icon
-                  className={`h-[1.15rem] w-[1.15rem] shrink-0 ${
-                    active ? "text-white" : "text-current"
-                  }`}
-                />
+                <span className="relative shrink-0">
+                  <Icon
+                    className={`h-[1.15rem] w-[1.15rem] ${
+                      active ? "text-white" : "text-current"
+                    }`}
+                  />
+                  {showAccessBadge && iconRail ? (
+                    <span
+                      className={`absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[10px] font-semibold leading-none ${
+                        active
+                          ? "bg-surface-raised text-teal"
+                          : "bg-teal text-surface-raised"
+                      }`}
+                      aria-hidden
+                    >
+                      {badgeCount}
+                    </span>
+                  ) : null}
+                </span>
                 <span
                   className={`truncate ${active ? "text-white" : ""} ${
                     iconRail ? "lg:hidden" : ""
@@ -604,12 +643,24 @@ export function WorkbenchShell({
                 >
                   {label}
                 </span>
+                {showAccessBadge && !iconRail ? (
+                  <span
+                    className={`ml-auto inline-flex min-w-[1.25rem] items-center justify-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${
+                      active
+                        ? "bg-surface-raised/20 text-white"
+                        : "bg-teal text-surface-raised"
+                    }`}
+                    aria-hidden
+                  >
+                    {badgeCount}
+                  </span>
+                ) : null}
                 {iconRail ? (
                   <span
                     role="tooltip"
                     className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
                   >
-                    {label}
+                    {showAccessBadge ? `${label} · ${badgeAria}` : label}
                   </span>
                 ) : null}
               </Link>
@@ -639,7 +690,7 @@ export function WorkbenchShell({
               type="submit"
               title={t.signOut}
               aria-label={t.signOut}
-              className={`border border-line text-sm rounded-sm bg-surface-raised/60 hover:bg-block-soft hover:border-block/40 transition-colors w-full px-3 py-2 ${
+              className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full px-3 py-2 ${
                 iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
               }`}
             >

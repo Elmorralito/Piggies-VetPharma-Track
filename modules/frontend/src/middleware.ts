@@ -7,6 +7,8 @@ const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME?.trim() || "vp_session";
 
 const PUBLIC_PATHS = [
   "/login",
+  "/logged-out",
+  "/oidc/cognito-logout",
   "/api/auth/login",
   "/api/auth/logout",
   "/api/auth/oauth",
