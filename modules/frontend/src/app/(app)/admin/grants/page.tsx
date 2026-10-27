@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
@@ -163,7 +164,7 @@ export default function GrantsPage() {
             {t.admin.backToConsole}
           </Link>
         </p>
-        <h2 className="text-3xl font-bold tracking-tight">{t.admin.grantsTitle}</h2>
+        <ModuleTitle title={t.admin.grantsTitle} helpSlug="admin" helpAnchor="grants" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.grantsSubtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}

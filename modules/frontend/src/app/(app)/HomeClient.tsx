@@ -3,6 +3,7 @@
 import { Suspense, useMemo } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 
@@ -24,7 +25,11 @@ export default function HomeClient() {
   return (
     <div className="space-y-5">
       <header className="vp-page-header max-w-3xl">
-        <h2 className="text-3xl font-semibold text-ink tracking-tight">{h.title}</h2>
+        <ModuleTitle
+          title={h.title}
+          helpSlug="dashboard"
+          headingClassName="text-3xl font-semibold text-ink tracking-tight"
+        />
         <p className="text-ink-muted mt-1.5 leading-relaxed text-sm sm:text-base">{h.subtitle}</p>
         {!showWorkingStock ? (
           <p className="mt-2 text-sm text-ink-muted">{h.stockAppearsWhenLocated}</p>

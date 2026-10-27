@@ -10,7 +10,6 @@ import { GitHubMark, GoogleLogo } from "@/components/icons/SocialLoginIcons";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
-import { formatApiError } from "@/lib/api";
 
 export default function LoginClient() {
   const router = useRouter();
@@ -220,7 +219,15 @@ export default function LoginClient() {
       router.replace("/login/select-tenant");
       router.refresh();
     } catch (err) {
-      setError(formatApiError(err));
+      // Show a sentence. The error code stays in the response for logs, not in the banner.
+      if (err instanceof ApiClientError && err.errorCode === "INVALID_CREDENTIALS") {
+        setError({
+          title: t.errors.invalidCredentials,
+          guidance: t.login.credentialsGuidance,
+        });
+      } else {
+        setError({ title: t.login.failedTitle, guidance: t.login.failedGuidance });
+      }
     } finally {
       setBusy(false);
     }

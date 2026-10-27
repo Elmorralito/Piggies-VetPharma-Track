@@ -237,3 +237,9 @@ main button.border.border-line:hover {
 .vp-success {
   color: var(--ok);
 }
+
+/* Manual section reached through a "?" link or anchor. */
+.vp-help-section:target {
+  box-shadow: -0.75rem 0 0 -0.5rem var(--teal);
+  animation: vp-fade-in 280ms ease-out;
+}

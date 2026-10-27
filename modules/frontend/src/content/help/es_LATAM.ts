@@ -1,0 +1,2189 @@
+import type { HelpContent } from "./types";
+
+export const help_es: HelpContent = {
+  modules: {
+    "getting-started": {
+      title: "Primeros pasos",
+      summary:
+        "Cómo iniciar sesión, moverte por la bancada, elegir una ubicación de trabajo, buscar, cambiar el idioma y entender qué roles habilitan cada módulo.",
+      audience: "Todas las personas. Léelo primero.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué hace VetPharma Track",
+          blocks: [
+            {
+              kind: "p",
+              text: "VetPharma Track controla alimento, medicamentos, vacunas e insumos en una operación porcina — desde el ingreso de cerdas hasta la carga. Cada movimiento de stock (recepción, consumo, transferencia, corrección) se escribe en un libro de solo anexado. Las existencias siempre se calculan desde ese libro; nadie escribe un saldo a mano.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Arma granjas y almacenamiento en `Ubicaciones`.",
+                "Define productos y proveedores en `Catálogo`.",
+                "Solicita, ordena y recibe mercancía en `Compras` — es la única forma de que el stock entre a una tolva.",
+                "Registra el uso en `Consumir`, mueve lotes completos en `Transferencias` y corrige errores en `Correcciones de libro`.",
+                "Controla reabastecimientos en `Reposición`, autorizaciones veterinarias en `Cumplimiento` y recetas de planta en `Planta de alimento`.",
+                "Sigue tendencias y alertas en el `Panel`.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Cada título de módulo tiene un botón redondo `?` al lado. Haz clic para ir directo a la página de ese módulo en este manual. La entrada `Manual de usuario` de la barra lateral siempre te regresa al índice.",
+            },
+          ],
+        },
+        {
+          id: "sign-in",
+          title: "Iniciar y cerrar sesión",
+          blocks: [
+            {
+              kind: "p",
+              text: "El inicio de sesión empieza por el correo. La organización se elige solo después de aceptar la contraseña (y un código de autenticador, si la cuenta lo exige). El selector de idioma de la página de acceso funciona antes de entrar.",
+            },
+            {
+              kind: "steps",
+              items: [
+                "Abre la dirección de la bancada que te dio tu administrador. Llegas a `Iniciar sesión`.",
+                "Escribe tu `Correo` laboral y haz clic en `Continuar`.",
+                "Escribe tu `Contraseña`. Mantén pulsado el botón del ojo (`Mantén pulsado para ver la contraseña`) para revisar lo escrito; se oculta al soltar. Haz clic en `Iniciar sesión`. Usa `Volver` para cambiar el correo.",
+                "Si la cuenta lo exige, escribe el `Código del autenticador`: los 6 dígitos de tu app de autenticación. Haz clic en `Verificar`.",
+                "En `Elige una organización`, haz clic en la organización (el código aparece bajo el nombre). Entras al Panel, o a la página que intentabas abrir.",
+              ],
+            },
+            {
+              kind: "p",
+              text: "Si este host los permite, `Continuar con Google` y `Continuar con GitHub` aparecen bajo `o` en el paso del correo. Desaparecen al pasar a la contraseña.",
+            },
+            { kind: "subheading", text: "Solicitar acceso a otra organización" },
+            {
+              kind: "p",
+              text: "En `Elige una organización`, abre `Solicitar acceso a otra organización`. Escribe el `Código de la organización` exacto que te dieron — no hay búsqueda ni sugerencias — y un `Mensaje (opcional)` de hasta 500 caracteres. Haz clic en `Enviar solicitud`. La respuesta es siempre la misma: si esa organización existe y acepta solicitudes, se avisa a sus administradores. La página no dice si el código era válido. `Ocultar solicitud de acceso` cierra el formulario. `Cerrar sesión` en esta página termina el acceso sin entrar a una organización.",
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Algunos hosts muestran `Inicio de sesión de plataforma` en lugar del formulario de correo. Esa dirección espera una sesión de acceso en el borde. Usa `Continuar a elegir la organización` cuando esa sesión exista. No hay dónde pegar un token.",
+            },
+            {
+              kind: "p",
+              text: "La sesión se guarda en una cookie segura del navegador. Cuando expira, cualquier página te envía a `Iniciar sesión`.",
+            },
+            {
+              kind: "p",
+              text: "Para salir, haz clic en `Cerrar sesión` al final de la barra lateral (un ícono de puerta cuando la barra está contraída). Termina la sesión de la app. Donde está configurado el cierre del proveedor de acceso, también termina esa sesión y llegas a una página en inglés con el título `Signed out` y el enlace `Sign in again`. Si no, vuelves directo a `Iniciar sesión`.",
+            },
+            {
+              kind: "errors",
+              rows: [
+                {
+                  code: "INVALID_CREDENTIALS",
+                  meaning: "Correo o contraseña incorrectos para esta organización.",
+                  fix: "Reescribe la contraseña, o usa `Volver` si el correo está mal. Si la olvidaste, pide ayuda al administrador de tu organización; el campo de contraseña en `Consola de admin → Usuarios` no cambia la contraseña del proveedor de acceso.",
+                },
+                {
+                  code: "No se completó el inicio de sesión",
+                  meaning: "Google, GitHub o el paso de la organización no terminaron.",
+                  fix: "Inténtalo de nuevo o inicia sesión con tu contraseña.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "layout",
+          title: "La disposición de la bancada",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "**Barra lateral (izquierda):** marca, tu correo, los módulos que puedes abrir, el selector de idioma y `Cerrar sesión`. Solo aparecen los módulos que tus roles permiten.",
+                "**Botón de contraer:** el botón de tres líneas arriba de la barra la reduce a una franja de íconos. Pasa el cursor sobre un ícono para ver su nombre. La elección se recuerda en este dispositivo.",
+                "**Móvil:** en pantallas pequeñas la barra se oculta. Usa el botón redondo de menú abajo a la izquierda para abrirla; pulsa `Esc` o toca fuera para cerrarla.",
+                "**Encabezado (arriba, oscuro):** tu `Ubicación de trabajo`, el botón `Cambiar` / `Listo` y la búsqueda global.",
+                "**Área principal:** el módulo actual. El texto verde confirma una acción exitosa. Un panel rojo explica un problema: su título es un código estable (por ejemplo `INSUFFICIENT_STOCK`) y el texto indica qué hacer. Cada guía lista sus códigos.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "working-location",
+          title: "Elegir una ubicación de trabajo",
+          blocks: [
+            {
+              kind: "p",
+              text: "Muchas acciones ocurren en un lugar concreto: consumir de una tolva, recibir mercancía en un galpón o fijar una política de stock. La `Ubicación de trabajo` del encabezado indica dónde estás trabajando ahora.",
+            },
+            {
+              kind: "steps",
+              items: [
+                "Haz clic en `Cambiar` en el encabezado.",
+                "Elige un `Sitio` (granja) y luego un `Galpón` (edificio).",
+                "Si tu organización usa la jerarquía corral/tolva, también puedes elegir `Corral` y `Tolva`. Si no, se usa automáticamente el almacenamiento por defecto del galpón.",
+                "Haz clic en `Listo`. La ruta (por ejemplo `Granja Norte > Galpón 2`) muestra tu selección.",
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Un galpón marcado `(sin almacenamiento)` aún no tiene almacenamiento. Al elegirlo se crea el almacenamiento por defecto.",
+                "Los sitios y galpones inactivos no se ofrecen.",
+                "Si no hay ubicaciones, el encabezado muestra `Aún no hay ubicaciones.` con el enlace `Crear un sitio` (necesitas el rol de Ubicaciones).",
+                "La selección se mantiene durante la sesión de esta pestaña del navegador.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Módulos que usan la ubicación de trabajo: Panel (existencias de trabajo), Consumir (la tolva de la que descuentas), Compras (la granja de la orden y la tolva donde llega la mercancía), Reposición (la tolva de la política) y Transferencias (la tolva origen por defecto).",
+            },
+          ],
+        },
+        {
+          id: "search",
+          title: "Buscar todo",
+          blocks: [
+            {
+              kind: "p",
+              text: "La búsqueda del encabezado encuentra artículos, transacciones del libro, órdenes de compra, solicitudes de compra y solicitudes de reposición en todas las ubicaciones a las que tienes acceso. Pulsa `/` en cualquier lugar para enfocarla.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Texto libre: código de artículo, código de lote, correo, número de OC o proveedor.",
+                "Acota por tipo con una palabra: `item`, `txn`, `po`, `request`, `replenishment`.",
+                "Filtra por persona: `author:me`, `by:jordan@granja.com`, `owner:…`.",
+                "Filtra por tiempo: `created:>=2024-01-01`, `created_at<=2024-06-30`, `deleted:true`. Operadores: `>=`, `<=`, `>`, `<`, `=`.",
+                "El selector de alcance cambia entre `Todas mis ubicaciones` y solo la ubicación de trabajo. Los resultados de tu ubicación de trabajo aparecen primero.",
+                "Los resultados del libro ya revertidos se marcan `Ya corregido`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "language",
+          title: "Cambiar el idioma",
+          blocks: [
+            {
+              kind: "p",
+              text: "Usa el selector de idioma al final de la barra lateral para cambiar entre inglés y español (Latinoamérica). La elección se guarda en este navegador y aplica de inmediato, también a este manual. Quien nunca eligió idioma ve el idioma predeterminado de la organización, que un administrador fija en `Consola de admin → Preferencias`.",
+            },
+          ],
+        },
+        {
+          id: "roles",
+          title: "Roles: quién puede hacer qué",
+          blocks: [
+            {
+              kind: "p",
+              text: "El acceso viene de las asignaciones de rol. Cada asignación da un rol a un usuario en un sitio (granja). Un usuario puede tener varios roles en varios sitios. La bancada y el servidor siempre verifican tus asignaciones en vivo, así que un cambio aplica en la siguiente carga de página.",
+            },
+            {
+              kind: "statuses",
+              rows: [
+                { status: "tenant_admin", text: "Administrador de la organización. Abre la Consola de admin, gestiona usuarios, roles, unidades de medida y configuración, y puede usar todos los módulos en toda la organización." },
+                { status: "inventory_manager", text: "Gestor de inventario de un sitio: ubicaciones, catálogo, consumo, las tres pestañas de compras, ingreso de comprobante, transferencias, correcciones de libro, políticas y despacho de reposición, planta de alimento y asignación de roles en ese sitio." },
+                { status: "approver", text: "Crea y aprueba o rechaza solicitudes de compra, y aprueba o rechaza solicitudes de reposición. No crea órdenes ni recibe mercancía." },
+                { status: "veterinarian", text: "Usa Cumplimiento: grupos animales, emisión y revocación de VFD, evidencia y autorización de retiro." },
+                { status: "procurement_requests", text: "Solo crea solicitudes de compra (Compras → Solicitudes)." },
+                { status: "procurement_orders", text: "Solo crea, confirma y cancela órdenes de compra (Compras → Órdenes), incluida la conversión de solicitudes aprobadas." },
+                { status: "procurement_receive", text: "Solo recibe líneas de OC confirmadas (Compras → Recibir en sitio)." },
+              ],
+            },
+            { kind: "p", text: "Los administradores también pueden crear roles personalizados con cualquiera de los permisos siguientes. Consulta la guía de la Consola de admin." },
+          ],
+        },
+        {
+          id: "permissions",
+          title: "Permisos y los módulos que habilitan",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "locations.manage", text: "Ubicaciones." },
+                { status: "catalog.manage", text: "Catálogo." },
+                { status: "stock.consume", text: "Consumir (y leer VFD para elegir uno)." },
+                { status: "procurement.requests", text: "Compras → Solicitudes (crear)." },
+                { status: "procurement.approve", text: "Compras → Solicitudes (aprobar o rechazar)." },
+                { status: "procurement.orders", text: "Compras → Órdenes y conversión de solicitudes aprobadas." },
+                { status: "procurement.receive", text: "Compras → Recibir en sitio." },
+                { status: "receipts.intake", text: "Ingreso de comprobante." },
+                { status: "transfers.manage", text: "Transferencias." },
+                { status: "ledger.correct", text: "Correcciones de libro." },
+                { status: "counts.manage", text: "Conteos de inventario (en el servidor; aún sin pantalla en la bancada)." },
+                { status: "replenishment.manage", text: "Reposición: políticas, evaluación, despacho." },
+                { status: "replenishment.approve", text: "Reposición: aprobar o rechazar solicitudes." },
+                { status: "compliance.manage", text: "Cumplimiento." },
+                { status: "feed_mill.manage", text: "Planta de alimento." },
+                { status: "grants.assign", text: "Pantalla de asignación de roles (en tu sitio)." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Algunos módulos pueden apagarse para toda la organización (Transferencias, Correcciones de libro, Reposición, Cumplimiento, Planta de alimento). Un módulo apagado desaparece de la barra lateral y de este manual, incluso para administradores.",
+            },
+          ],
+        },
+        {
+          id: "conventions",
+          title: "Convenciones de todas las pantallas",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada campo tiene una línea de ayuda bajo su etiqueta. Los campos obligatorios deben llenarse antes de que el botón funcione.",
+                "Los campos de fecha y hora opcionales, como `Occurred at (optional)`, usan la hora actual del servidor (UTC) si quedan vacíos. Llénalos solo para registrar un evento pasado.",
+                "Los campos `Código` opcionales generan un código hexadecimal de 8 caracteres si quedan vacíos.",
+                "Los identificadores largos (UUID) se muestran recortados a 8 caracteres en las listas. Los ids completos aparecen donde necesitas copiarlos, como los `txn` tras un consumo.",
+                "El libro nunca se edita ni se borra. Si registras algo mal, registra una corrección en `Correcciones de libro` y vuelve a registrarlo bien.",
+                "Cada guardado está protegido contra doble envío. Si ves `IDEMPOTENCY_KEY_CONFLICT`, el formulario se reenvió con datos distintos; simplemente envía de nuevo.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Un módulo que necesito no aparece en la barra lateral." },
+            { kind: "p", text: "O no tienes un rol que lo incluya en ningún sitio, o el módulo está apagado para tu organización. Pide ayuda a un administrador y recarga la página después de la asignación." },
+            { kind: "subheading", text: "Veo `FORBIDDEN` aunque el módulo es visible." },
+            { kind: "p", text: "Los roles son por sitio. Puedes tener el rol en otra granja pero no en el sitio de tu ubicación de trabajo. Cambia la ubicación o pide una asignación en este sitio." },
+            { kind: "subheading", text: "¿Dónde se guarda el saldo de stock?" },
+            { kind: "p", text: "En ningún lado como número escrito — siempre es la suma de los movimientos del libro. Por eso las correcciones son movimientos nuevos y no ediciones." },
+          ],
+        },
+      ],
+      related: ["dashboard", "locations", "catalog", "procurement", "admin"],
+      terms: ["tenant", "tenant-slug", "access-request", "working-location", "role-grant", "permission", "ledger", "global-search", "module-flag", "idempotency-key", "uuid"],
+    },
+
+    dashboard: {
+      title: "Panel",
+      summary:
+        "Tu página de inicio: existencias en la ubicación de trabajo y el informe de balance que compara lo pedido, recibido y consumido contra su promedio móvil.",
+      audience: "Todos ven las existencias de trabajo. El informe de balance es para gestores de inventario, aprobadores y administradores.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué muestra el Panel",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "**Existencias de trabajo** (panel derecho): lo que hay ahora en tu ubicación de trabajo, calculado desde el libro.",
+                "**Informe de balance** (área principal): por producto y sitio, cuánto se pidió, recibió y consumió en el periodo actual o el último cerrado, y si es inusualmente alto o bajo frente a periodos anteriores.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Las existencias de trabajo aparecen solo después de elegir una ubicación de trabajo en el encabezado.",
+                "El informe de balance requiere el rol `inventory_manager` o `approver` en un sitio, o `tenant_admin`. Sin él verás: `El informe de balance requiere rol de gestor de inventario o aprobador en un sitio.`",
+                "Los números aparecen cuando ya hay recepciones en Compras y consumos en Consumir.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "working-stock",
+          title: "Panel de existencias de trabajo",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada línea es un producto con cantidad positiva en la ubicación de trabajo, con su unidad. Las tolvas mixtas (varios productos) son normales.",
+                "Escribe en `Filtrar estas líneas…` para acotar por código o nombre.",
+                "`Abrir en el catálogo` abre el detalle del artículo.",
+                "`No hay líneas positivas en existencia` significa que aún no se recibió nada aquí, o todo se consumió o transfirió.",
+              ],
+            },
+            { kind: "note", tone: "tip", text: "¿Buscas un movimiento, orden o solicitud en lugar de un saldo? Usa la búsqueda del encabezado (`/`)." },
+          ],
+        },
+        {
+          id: "balance",
+          title: "Tabla del informe de balance",
+          blocks: [
+            {
+              kind: "p",
+              text: "La tabla `Por producto y sitio` tiene una fila por producto y sitio. La línea de resumen dice, por ejemplo, `Promedio móvil mensual de 3 periodos · banda ±25%`.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Producto", required: true, text: "El artículo del catálogo." },
+                { name: "Sitio", required: true, text: "La granja." },
+                { name: "Órdenes de compra", required: true, text: "Cantidad pedida en órdenes de compra del periodo." },
+                { name: "Recibido", required: true, text: "Cantidad recibida, separada en `Proveedores` (recibos de OC) y `Transferencias` (desde otros sitios)." },
+                { name: "Consumido", required: true, text: "Cantidad consumida en el periodo." },
+                { name: "Prom. · Banda (bajo cada cifra)", required: true, text: "No es una columna aparte: bajo cada cantidad, el promedio móvil de periodos anteriores y la banda permitida." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "filters",
+          title: "Filtros",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Periodo", required: true, text: "`Actual (en curso)` o `Último cerrado`." },
+                { name: "Sitio", required: false, text: "`Todos los sitios` o una granja." },
+                { name: "Producto", required: false, text: "`Todos los productos` o uno. Abrir `Balance de este producto` desde el Catálogo lo fija; `Ver todos los productos` lo quita." },
+                { name: "Mostrar", required: false, text: "Las tres métricas, o solo órdenes, solo recibido o solo consumido." },
+                { name: "Solo alertas", required: false, text: "Oculta filas dentro de la banda o sin historial suficiente." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "chart",
+          title: "Gráfico y ventana",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Haz clic en una fila de la tabla para graficar ese producto en ese sitio (`Selecciona una fila para graficar ese producto.`).",
+                "Usa `Ventana` para elegir cuánto historial ver: la ventana de alertas, los últimos 1/3/6 días, semanas o meses, o `Fechas` para elegir un rango con `Desde` y `Hasta`.",
+                "Usa `Por` para cambiar el tamaño del intervalo (día, semana, mes) cuando esté disponible.",
+                "La zona sombreada es la banda de tolerancia ± alrededor del promedio móvil de intervalos anteriores.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "La ventana del gráfico cambia solo la imagen. Las alertas siempre usan la ventana de balance configurada de la organización. Los administradores ven el enlace `Configurar ventana` que abre esa configuración.",
+            },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Estados y alertas",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "Sobre la banda", text: "La cantidad del periodo supera el borde superior. Revisa sobrepedidos, recepciones duplicadas o uso inusualmente alto." },
+                { status: "Bajo la banda", text: "La cantidad está por debajo de la banda. Revisa recepciones faltantes, consumos no registrados o problemas de suministro." },
+                { status: "Dentro de la banda", text: "Normal." },
+                { status: "Historial insuficiente", text: "Muy pocos periodos cerrados para calcular un promedio." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Mientras un periodo está abierto solo se alertan excesos. Las alertas por debajo aparecen al cerrar el periodo — cambia `Periodo` a `Último cerrado` para revisarlas.",
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Las existencias de trabajo están vacías pero sé que hay stock." },
+            { kind: "p", text: "Revisa la ubicación de trabajo: el stock vive en una tolva concreta. En modo simple elige el galpón que recibió la mercancía; con la jerarquía activa, la tolva exacta." },
+            { kind: "subheading", text: "La tabla dice `No hay órdenes de compra, recepciones ni consumos registrados en esta ventana.`" },
+            { kind: "p", text: "Aún no ocurrió nada en ese periodo, o tus filtros lo excluyen todo (`Nada coincide con estos filtros.`)." },
+          ],
+        },
+      ],
+      related: ["getting-started", "procurement", "consume", "admin"],
+      terms: ["working-location", "stock-on-hand", "bin-contents", "balance-report", "moving-average-band", "balance-window"],
+    },
+
+    locations: {
+      title: "Ubicaciones",
+      summary:
+        "Arma tu estructura física — granjas (sitios), edificios (galpones) y opcionalmente corrales y tolvas — donde se guarda y rastrea el stock.",
+      audience: "Gestores de inventario y administradores de la organización.",
+      sections: [
+        {
+          id: "overview",
+          title: "Para qué sirve Ubicaciones",
+          blocks: [
+            { kind: "p", text: "Cada movimiento de stock ocurre en una ubicación. Las ubicaciones forman un árbol: `sitio → galpón → corral → tolva`. El stock se rastrea a nivel de tolva. Los roles se asignan por sitio." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas el rol `inventory_manager` o el permiso `locations.manage` (los administradores siempre lo tienen).",
+                "Decide si necesitas corrales y tolvas. Por defecto la jerarquía es simple (sitio → galpón) y cada galpón recibe un almacenamiento por defecto. Un administrador puede activar `Jerarquía corral / tolva` en `Consola de admin → Módulos de la bancada`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "hierarchy",
+          title: "Los dos modos",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "Simple (por defecto)", text: "Creas sitios y galpones. Al crear un galpón se crea su almacenamiento por defecto, así puede tener stock de inmediato. Las pantallas muestran solo sitio → galpón." },
+                { status: "Jerarquía corral / tolva", text: "También creas corrales (áreas de animales dentro del galpón) y tolvas (puntos de almacenamiento). El selector de ubicación de trabajo ofrece corral y tolva. Cada galpón nuevo igual recibe su corral y tolva por defecto, que verás en el árbol." },
+              ],
+            },
+            { kind: "p", text: "Sitio = granja. Galpón = edificio. Corral = área de un grupo de animales dentro del galpón. Tolva = punto de almacenamiento de alimento, medicamento o insumos donde se rastrea el stock." },
+          ],
+        },
+        {
+          id: "sites",
+          title: "Crear un sitio (granja)",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Nombre (también es el código)", required: true, text: "Nombre de la granja, hasta 64 caracteres. También es el código único del sitio en tu organización." },
+                { name: "País", required: true, text: "País de la granja, de la lista compartida." },
+                { name: "Zona horaria", required: true, text: "Se habilita al elegir el país y se filtra a sus zonas. Es el reloj local de la granja — decide, por ejemplo, el día en que termina un periodo de retiro." },
+              ],
+            },
+            { kind: "steps", items: ["Llena los tres campos.", "Haz clic en `Crear sitio`. Verás `Sitio creado.` y el sitio aparece en `Árbol actual`."] },
+          ],
+        },
+        {
+          id: "barns",
+          title: "Crear un galpón (edificio)",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Seleccionar sitio", required: true, text: "Granja activa que tendrá el galpón." },
+                { name: "Nombre (también es el código)", required: true, text: "Nombre del edificio, hasta 64 caracteres, único dentro del sitio." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear galpón`. En modo simple el mensaje es `Galpón creado (almacenamiento por defecto adjunto).`; con la jerarquía activa es `Galpón creado.`" },
+          ],
+        },
+        {
+          id: "pens-bins",
+          title: "Crear corrales y tolvas (jerarquía activa)",
+          blocks: [
+            { kind: "p", text: "Estos dos formularios aparecen solo con la jerarquía corral/tolva activa." },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Corral → Id del galpón", required: true, text: "Galpón padre, mostrado como `sitio · galpón`." },
+                { name: "Corral → Código", required: false, text: "Código corto, único en el galpón. Vacío genera un código hex de 8." },
+                { name: "Corral → Nombre", required: true, text: "Nombre del área de animales." },
+                { name: "Tolva → Id del corral", required: true, text: "Corral padre, mostrado como `sitio · galpón · corral`." },
+                { name: "Tolva → Código", required: false, text: "Código corto, único en el corral. Vacío genera un código hex de 8." },
+                { name: "Tolva → Nombre", required: true, text: "Nombre del punto de almacenamiento." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "tree",
+          title: "Árbol actual, desactivar y activar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Árbol actual` lista cada sitio con sus galpones (y corrales y tolvas con la jerarquía activa). Los nodos inactivos se marcan `inactivo`.",
+                "`Desactivar sitio` / `Desactivar` retira un nodo y todo lo que tiene debajo: desactivar un sitio también retira sus galpones, corrales y tolvas. Desaparecen del selector de ubicación y de las listas, pero su historial queda intacto. Nada se borra definitivamente.",
+                "`Activar sitio` / `Activar` recupera solo ese nodo. Sus hijos siguen inactivos; activa cada uno que necesites. Activar un galpón también restaura su almacenamiento por defecto.",
+              ],
+            },
+            { kind: "note", tone: "warn", text: "Desactivar un nodo no mueve ni pone en cero su stock. Transfiere o consume lo que quede si de verdad se vacía el almacenamiento." },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Los códigos son únicos dentro de su padre: sitio por organización, galpón por sitio, corral por galpón, tolva por corral.",
+                "Una tolva puede guardar varios productos a la vez.",
+                "Las asignaciones de rol son por sitio: crear un sitio no da acceso a nadie automáticamente. Asigna roles en `Consola de admin → Asignación de roles`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "DUPLICATE_LOCATION_CODE", meaning: "Otra ubicación bajo el mismo padre ya usa ese nombre o código.", fix: "Elige otro nombre o código." },
+                { code: "LOCATION_NOT_FOUND", meaning: "El padre elegido ya no existe en tu organización.", fix: "Recarga la página y elige de nuevo." },
+                { code: "PEN_BIN_HIERARCHY_DISABLED", meaning: "No se pueden crear corrales ni tolvas con la jerarquía apagada.", fix: "Pide a un administrador que active `Jerarquía corral / tolva`." },
+                { code: "FORBIDDEN", meaning: "Tus roles no permiten gestionar ubicaciones en ese sitio.", fix: "Pide el rol `inventory_manager` o el permiso `locations.manage` en ese sitio. Los administradores siempre lo tienen." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Puedo renombrar o borrar una ubicación?" },
+            { kind: "p", text: "No desde esta pantalla. Desactívala y crea una nueva. El historial siempre queda ligado a la original." },
+            { kind: "subheading", text: "¿Necesito corrales y tolvas?" },
+            { kind: "p", text: "Solo si rastreas stock en varios puntos dentro de un galpón. Muchas granjas funcionan bien con el almacenamiento por defecto del galpón." },
+          ],
+        },
+      ],
+      related: ["getting-started", "admin", "procurement", "transfers"],
+      terms: ["site", "barn", "pen", "bin", "default-storage", "pen-bin-hierarchy", "working-location", "soft-deactivate"],
+    },
+
+    catalog: {
+      title: "Catálogo",
+      summary:
+        "Registra proveedores, define productos de referencia canónicos (incluidos atributos médicos como VFD y días de retiro) y crea los artículos de proveedor que pides, recibes y consumes.",
+      audience: "Gestores de inventario y administradores de la organización.",
+      sections: [
+        {
+          id: "overview",
+          title: "Cómo se organiza el catálogo",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "**Proveedor:** quien te vende.",
+                "**Producto de referencia:** la identidad canónica de un producto — qué es (clase, unidad base, presentación, etapa, datos médicos). Un producto puede comprarse a varios proveedores.",
+                "**Artículo de proveedor (SKU):** el artículo inventariable y pedible ligado a un producto de referencia, normalmente la oferta de un proveedor. Órdenes, recepciones, consumos y stock usan artículos de proveedor.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas el rol `inventory_manager` o el permiso `catalog.manage` (los administradores siempre lo tienen).",
+                "Deben existir unidades de medida. Si la lista `UdM base` dice `No hay unidades configuradas`, un administrador debe cargarlas o crearlas en `Consola de admin → Unidades de medida` (enlace `Abrir catálogo de UdM`).",
+              ],
+            },
+            { kind: "p", text: "Orden recomendado: registrar proveedores → crear productos de referencia → crear artículos de proveedor." },
+          ],
+        },
+        {
+          id: "suppliers",
+          title: "Registrar un proveedor",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Código", required: false, text: "Código del proveedor. Vacío genera un código hex de 8." },
+                { name: "Nombre", required: true, text: "Nombre que se muestra en listas." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Registrar proveedor`. Queda disponible en artículos, órdenes de compra e ingreso de comprobante." },
+          ],
+        },
+        {
+          id: "products",
+          title: "Crear un producto de referencia",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Código", required: false, text: "Código del producto. Vacío genera uno hex de 8. También se usa para generar códigos de artículos." },
+                { name: "Nombre", required: true, text: "Nombre del producto." },
+                { name: "Clase", required: true, text: "`Insumo`, `Ingrediente de alimento` o `Producto médico`. Médico habilita los campos médicos. La clase no se puede cambiar después." },
+                { name: "UdM base", required: true, text: "Unidad de inventario del catálogo de UdM, mostrada como `código (tipo) — nombre`. Toda cantidad del libro para este producto usa esta unidad." },
+                { name: "Presentación", required: false, text: "Tamaño del empaque según la etiqueta, p. ej. `100 ML`, `10 KG`." },
+                { name: "Aplicabilidad por etapa", required: false, text: "Etapa productiva: `Ambos`, `Ceba` o `Cría`." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear producto`. Verás `Producto de referencia creado.`" },
+          ],
+        },
+        {
+          id: "medical",
+          title: "Campos de producto médico",
+          blocks: [
+            { kind: "p", text: "Aparecen solo cuando `Clase` es `Producto médico`." },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Principio activo", required: false, text: "Principio activo (buscable)." },
+                { name: "Requiere VFD", required: false, text: "Márcalo cuando la ley exige autorización escrita del veterinario (VFD). Consumir pedirá entonces un VFD explícito en cada línea de este producto — nunca se elige solo." },
+                { name: "Días de retiro", required: false, text: "Días mínimos tras la última dosis antes de despachar animales. Entero, 0 o más. Lo usa la autorización de retiro en Cumplimiento." },
+                { name: "Condición de almacenamiento", required: false, text: "`Ambiente`, `Refrigerado` o `Congelado`." },
+                { name: "Programa controlado (opcional)", required: false, text: "Etiqueta de sustancia controlada, si aplica. Déjalo vacío si no aplica." },
+              ],
+            },
+            { kind: "note", tone: "warn", text: "Los lotes médicos deben tener fecha de vencimiento al recibirlos en Compras." },
+          ],
+        },
+        {
+          id: "items",
+          title: "Crear un artículo de proveedor (SKU)",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Producto de referencia", required: true, text: "El producto canónico que representa." },
+                { name: "Proveedor", required: false, text: "Proveedor preferido. Regístralo primero si falta." },
+                { name: "SKU del proveedor", required: false, text: "Código del proveedor en la factura." },
+                { name: "Código", required: false, text: "Código del artículo. Vacío usa el código del producto más 8 caracteres hexadecimales al azar (por ejemplo `CORN-1a2b3c4d`)." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear artículo`. Verás `Artículo de proveedor creado.` El artículo hereda la clase y la unidad base del producto." },
+          ],
+        },
+        {
+          id: "lists",
+          title: "Listas de productos y artículos",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Productos de referencia` muestra código, nombre, clase y UdM base.",
+                "`Artículos de proveedor / SKUs` muestra código, producto de referencia y proveedor, con `Ver` (detalle) y `Desactivar`.",
+                "`Desactivar` retira un artículo: ya no se ofrece para trabajo nuevo, pero su historial y stock permanecen. Los desactivados ya no aparecen en esta lista.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "item-detail",
+          title: "Página de detalle del artículo",
+          blocks: [
+            { kind: "p", text: "`Ver` abre `/catalog/items/<id>`. Muestra código, clase, UdM base, estado y, si existen, presentación, etapa, SKU del proveedor, precio unitario, principio activo, requisito de VFD, días de retiro y condición de almacenamiento." },
+            {
+              kind: "list",
+              items: [
+                "`Balance de este producto` abre el informe de balance del Panel filtrado a este artículo.",
+                "`Volver al catálogo` regresa a la lista; `Balance` abre el Panel.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Un artículo toma la clase de su producto de referencia, y la clase queda fija. Para reclasificar, crea un producto de referencia nuevo con la clase correcta, registra un artículo nuevo bajo él y desactiva el artículo anterior.",
+                "Los artículos nunca se borran, para que el historial conserve una identidad estable.",
+                "Las cantidades deben usar una unidad del mismo tipo que la unidad base. Si la base es de dosis, no puedes consumir en kg o L.",
+                "Los códigos son únicos por organización para proveedores, productos y artículos.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "DUPLICATE_INVENTORY_ITEM_CODE", meaning: "Ya existe un artículo con ese código.", fix: "Usa otro código o déjalo vacío para generarlo." },
+                { code: "DUPLICATE_REFERENCE_PRODUCT_CODE", meaning: "Ya existe un producto con ese código.", fix: "Usa otro código." },
+                { code: "DUPLICATE_SUPPLIER_CODE", meaning: "Ya existe un proveedor con ese código.", fix: "Usa otro código o selecciona el proveedor existente." },
+                { code: "UOM_UNKNOWN / UOM_INACTIVE", meaning: "La unidad no está en el catálogo de UdM o fue desactivada.", fix: "Pide a un administrador crearla o reactivarla en `Unidades de medida`." },
+                { code: "MEDICAL_ATTRIBUTES_REQUIRED", meaning: "A un producto médico le faltan datos médicos obligatorios.", fix: "Llena los campos médicos y envía de nuevo." },
+                { code: "INVALID_STORAGE_CONDITION / INVALID_STAGE_APPLICABILITY / INVALID_ITEM_CLASS", meaning: "Un valor está fuera de las opciones permitidas.", fix: "Elige un valor de la lista." },
+                { code: "REFERENCE_PRODUCT_NOT_FOUND", meaning: "El producto elegido ya no existe.", fix: "Recarga y elige de nuevo." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Por qué dos niveles (producto y artículo)?" },
+            { kind: "p", text: "El mismo medicamento puede comprarse a varios proveedores en distintas presentaciones. El producto de referencia mantiene una identidad para informes y cumplimiento; cada artículo de proveedor es lo que realmente almacenas." },
+          ],
+        },
+      ],
+      related: ["admin", "procurement", "consume", "compliance", "feed-mill"],
+      terms: ["reference-product", "inventory-item", "item-class", "supplier", "supplier-sku", "base-uom", "uom", "uom-type", "presentation", "stage-applicability", "active-ingredient", "medical-product", "vfd", "withdrawal-period", "storage-condition", "controlled-schedule", "soft-deactivate"],
+    },
+
+    consume: {
+      title: "Consumir",
+      summary:
+        "Registra el uso de alimento, medicamentos e insumos desde la tolva de tu ubicación de trabajo. Puedes consumir varios productos en un envío; los medicamentos controlados requieren un VFD explícito.",
+      audience: "Gestores de inventario y personal de granja con el permiso `stock.consume`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué hace Consumir",
+          blocks: [
+            { kind: "p", text: "Consumir escribe movimientos negativos en el libro que reducen el stock de la tolva de trabajo. Un envío puede incluir varias líneas. O todas las líneas se registran, o no se escribe nada." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `inventory_manager` o el permiso `stock.consume` en el sitio.",
+                "Elige una ubicación de trabajo en el encabezado. Mientras no lo hagas, la pantalla muestra `Selecciona un galpón (o tolva) en el encabezado primero.` y el botón está desactivado.",
+                "Los productos deben tener stock en esa tolva (recibido en Compras o transferido).",
+                "Para productos marcados `Requiere VFD`, debe existir un VFD válido en Cumplimiento.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "modes",
+          title: "Modo FEFO y modo por lote",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "Consumir por FEFO", text: "Por defecto. El sistema elige los lotes: vencimiento más próximo primero y, si empatan, la recepción más antigua. Los lotes sin fecha de vencimiento se usan al final. Una línea puede descontar de varios lotes." },
+                { status: "Consumir por lote comprado", text: "Cuando un administrador apaga `Consumir por FEFO`. Cada línea debe indicar el lote comprado del que descuenta, y no pasa a otros lotes." },
+              ],
+            },
+            { kind: "p", text: "El título de la página indica qué modo está activo." },
+          ],
+        },
+        {
+          id: "screen",
+          title: "Campos de la pantalla",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Tolva", required: true, text: "Aparece arriba; es la tolva de la ubicación de trabajo." },
+                { name: "Occurred at (optional)", required: false, text: "Cuándo ocurrió el uso. Vacío = ahora (hora del servidor, UTC). Importa para la validez del VFD, que se verifica en este momento." },
+                { name: "Artículo", required: true, text: "El producto, mostrado como `código — nombre`." },
+                { name: "Lote comprado (obligatorio)", required: true, text: "Solo en modo por lote. Lista los lotes en existencia de este artículo en la tolva. `No hay lotes en existencia para este artículo en la tolva seleccionada.` significa que no hay de dónde descontar." },
+                { name: "Cantidad", required: true, text: "Mayor que cero." },
+                { name: "UdM", required: true, text: "Por defecto la unidad base del artículo; solo se ofrecen unidades del mismo tipo." },
+                { name: "VFD (obligatorio)", required: true, text: "Solo para productos que requieren VFD. Elige el VFD, mostrado como `código de autorización v<versión>`." },
+              ],
+            },
+            { kind: "p", text: "`Agregar producto` añade una línea; `Quitar` elimina una línea (si hay más de una). `Consumir todas las líneas` envía." },
+          ],
+        },
+        {
+          id: "steps",
+          title: "Paso a paso: registrar un consumo",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Fija la ubicación de trabajo en el galpón o tolva de donde descuentas.",
+                "Abre `Consumir`.",
+                "Opcionalmente fija `Occurred at` si registras un uso pasado.",
+                "En `Línea 1`, elige el artículo, escribe cantidad y unidad. En modo por lote, elige el lote comprado. Para productos con VFD, elige el VFD.",
+                "Haz clic en `Agregar producto` por cada producto adicional.",
+                "Haz clic en `Consumir todas las líneas` y confirma el resumen en el diálogo.",
+                "El mensaje verde indica cuántos movimientos se registraron y lista los ids `txn`. Guárdalos por si necesitas una corrección.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "vfd",
+          title: "Consumir medicamentos con VFD",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Un VFD nunca se elige por ti, aunque exista solo uno. Debes seleccionarlo en cada línea.",
+                "El VFD debe ser del mismo artículo médico, no estar revocado y ser válido en `Occurred at`.",
+                "La unidad del consumo debe coincidir con la unidad de dosis del VFD.",
+                "El total consumido bajo un VFD no puede superar su límite de dosis. Alcanzarlo exactamente está permitido.",
+                "La lista muestra todos los VFD de tu organización, no solo los de este producto. Elige uno emitido para este producto y vigente en `Occurred at`; cualquier otro se rechaza con `VFD_NOT_APPLICABLE`. Si ninguno aplica, usa el enlace `Emitir uno` para ir a Cumplimiento.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "El stock nunca queda negativo. Si la tolva no tiene suficiente, no se escribe nada.",
+                "Los consumos simultáneos se ordenan, así dos personas no pueden sobregirar el mismo lote.",
+                "Un consumo no se edita. Para deshacer un error, reviértelo en `Correcciones de libro` con el id `txn` y vuelve a consumir con los valores correctos.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "INSUFFICIENT_STOCK", meaning: "La tolva no tiene suficiente de ese artículo.", fix: "Revisa la ubicación de trabajo y la cantidad; recibe o transfiere stock primero." },
+                { code: "VFD_AUTHORIZATION_REQUIRED", meaning: "El producto requiere VFD y no se eligió ninguno.", fix: "Elige un VFD en esa línea, o emite uno en Cumplimiento (`Abrir Cumplimiento para emitir o seleccionar un VFD`)." },
+                { code: "VFD_NOT_APPLICABLE", meaning: "El VFD está revocado, vencido, aún no es válido en `Occurred at`, o es de otro producto.", fix: "Elige un VFD válido para este producto en ese momento, o pide uno nuevo al veterinario." },
+                { code: "DOSE_LIMIT_EXCEEDED", meaning: "Esta cantidad superaría el límite de dosis del VFD.", fix: "Reduce la cantidad o pide al veterinario un VFD modificado." },
+                { code: "DOSE_UOM_MISMATCH", meaning: "La unidad del consumo difiere de la unidad de dosis del VFD.", fix: "Consume en la unidad de dosis del VFD." },
+                { code: "EXPLICIT_LOT_REQUIRED", meaning: "FEFO está apagado, así que hay que elegir lote.", fix: "Elige el lote comprado en cada línea." },
+                { code: "EXPLICIT_LOT_NOT_ALLOWED", meaning: "FEFO está activo, así que los lotes se eligen solos.", fix: "Recarga la página; la configuración cambió." },
+                { code: "UOM_TYPE_MISMATCH", meaning: "El tipo de la unidad difiere de la unidad base.", fix: "Elige una unidad del mismo tipo." },
+                { code: "IDEMPOTENCY_KEY_CONFLICT", meaning: "El formulario se reenvió con datos cambiados.", fix: "Envía de nuevo; se crea una clave de envío nueva automáticamente." },
+                { code: "FORBIDDEN", meaning: "Sin permiso de consumo en este sitio.", fix: "Cambia la ubicación de trabajo o pide una asignación." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Puedo registrar mermas aquí?" },
+            { kind: "p", text: "Esta pantalla registra consumo. La merma es otro tipo de movimiento que esta bancada aún no registra." },
+            { kind: "subheading", text: "¿Qué lote se usó en modo FEFO?" },
+            { kind: "p", text: "Busca el id `txn` en la búsqueda del encabezado o en Correcciones de libro para ver el lote de cada movimiento." },
+          ],
+        },
+      ],
+      related: ["compliance", "ledger", "procurement", "dashboard"],
+      terms: ["consumption", "fefo", "lot", "expiry-date", "vfd", "dose-limit", "working-location", "ledger-transaction", "txn-id", "uom-type"],
+    },
+
+    procurement: {
+      title: "Compras",
+      summary:
+        "Crea solicitudes de compra, apruébalas, conviértelas en órdenes de compra, confirma órdenes, adjunta facturas y recibe mercancía al stock. Recibir aquí es la única forma de que el stock entre a una tolva.",
+      audience: "Gestores de inventario, aprobadores y usuarios con los roles aislados de solicitudes, órdenes o recepción.",
+      sections: [
+        {
+          id: "overview",
+          title: "El flujo de compras",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Un trabajador crea una **solicitud** de lo que el galpón necesita (sin proveedor ni precio).",
+                "Un aprobador la **aprueba** o **rechaza**.",
+                "Un usuario de órdenes **convierte** la solicitud aprobada en una **orden de compra** (OC) con proveedor, número de OC y precios — o crea una OC directamente.",
+                "El usuario de órdenes **confirma** la OC, dejando sus líneas disponibles para la llegada.",
+                "Cuando llega la mercancía, quien recibe **recibe** cada línea en la tolva de trabajo. Esto crea un lote y un movimiento positivo en el libro.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Elige una ubicación de trabajo (sitio y galpón). El sitio es la granja de la orden; el galpón o tolva es donde llega la mercancía.",
+                "Los proveedores y artículos deben existir en el Catálogo.",
+                "Tus permisos se verifican en el sitio de la ubicación de trabajo, así que las pestañas pueden cambiar al cambiar de granja.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "tabs",
+          title: "Pestañas y quién las ve",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "Solicitudes", text: "Con `procurement.requests` o `procurement.approve`. URL: `/procurement?tab=requests`." },
+                { status: "Órdenes", text: "Con `procurement.orders`. URL: `/procurement`." },
+                { status: "Recibir en sitio", text: "Con `procurement.receive`. URL: `/procurement?tab=receive`." },
+              ],
+            },
+            { kind: "p", text: "Si abres una pestaña que no puedes usar, la página cambia a la primera que sí puedes." },
+          ],
+        },
+        {
+          id: "requests",
+          title: "Solicitudes: crear y decidir",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Solicitud para sitio", required: true, text: "Tomado de la ubicación de trabajo. Elige una en el encabezado primero." },
+                { name: "Artículo", required: true, text: "El artículo necesario." },
+                { name: "Cant. solicitada", required: true, text: "Cantidad en la unidad base del artículo." },
+                { name: "UdM (del ítem)", required: true, text: "Solo lectura: la unidad base del artículo." },
+                { name: "Nota (opcional)", required: false, text: "Contexto para el aprobador, p. ej. faltante en galpón o grupo animal." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Enviar solicitud`. Aparece en la `Bandeja de solicitudes` como `draft`." },
+            {
+              kind: "list",
+              items: [
+                "`Filtro de estado`: `Pendiente de aprobación` (draft), `Listas para OC` (approved) o `Rechazadas / canceladas / convertidas`.",
+                "Cada solicitud muestra id corto, estado, versión (`v1`, `v2`…), número de líneas y nota, seguidas de sus líneas.",
+                "`Aprobar` / `Rechazar`: solo borradores, para usuarios con `procurement.approve`.",
+                "`Cancelar`: solicitudes en borrador o aprobadas.",
+                "`Convertir a OC`: solicitudes aprobadas, para usuarios con `procurement.orders`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "convert",
+          title: "Convertir una solicitud aprobada en OC",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Proveedor", required: true, text: "Quien cumplirá la orden." },
+                { name: "Número de OC", required: true, text: "Tu referencia de OC. Única en la organización." },
+                { name: "Ref. factura proveedor", required: false, text: "Número de factura del documento del proveedor, p. ej. `BIO 20267`." },
+                { name: "Comprobantes / facturas", required: false, text: "Archivos a adjuntar (ver Adjuntos)." },
+                { name: "Moneda", required: true, text: "Moneda ISO para todas las líneas." },
+                { name: "Costo unitario · L<n>", required: true, text: "Un precio por cada línea de la solicitud." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear OC desde solicitud`. La solicitud pasa a `converted` y aparece una OC nueva en `Órdenes` como `DRAFT`. Confírmala allí antes de recibir." },
+          ],
+        },
+        {
+          id: "orders",
+          title: "Órdenes: crear, confirmar, cancelar",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Proveedor", required: true, text: "Si la lista está vacía, usa `Registrar proveedores en Catálogo`." },
+                { name: "Orden para sitio", required: true, text: "Tomado de la ubicación de trabajo." },
+                { name: "Número de OC", required: true, text: "Referencia única." },
+                { name: "Ref. factura proveedor", required: false, text: "Número de factura, si lo tienes." },
+                { name: "Comprobantes / facturas", required: false, text: "Archivos a adjuntar." },
+                { name: "Artículo", required: true, text: "El artículo pedido." },
+                { name: "Cant. pedida", required: true, text: "Cantidad en la unidad indicada." },
+                { name: "UdM", required: true, text: "Unidad de la línea." },
+                { name: "Costo unitario", required: true, text: "Precio por unidad." },
+                { name: "Moneda", required: true, text: "Moneda ISO." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "`Crear OC` guarda una orden `DRAFT` con una línea.",
+                "`Confirmar` (solo borradores) deja las líneas listas para recibir. Una OC confirmada no se confirma de nuevo.",
+                "`Cancelar línea` (solo borradores) cancela una línea.",
+                "`Cancelar OC` aparece en órdenes en borrador o confirmadas sin nada recibido.",
+                "`Ir a recibir →` salta a la pestaña de recepción en órdenes confirmadas.",
+                "Cada línea muestra `L<n> · artículo · recibido/pedido unidad · estado de línea`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "attachments",
+          title: "Adjuntar comprobantes y facturas",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Se aceptan PDF, JPEG, PNG o WebP, hasta 10 MB cada uno. Puedes subir varios a la vez.",
+                "Adjunta al crear o convertir una OC, o después con `Adjuntar comprobante` en la orden de la lista.",
+                "`Abrir` muestra un archivo; `Quitar` elimina el adjunto.",
+                "Si la OC se guarda pero falla una carga verás `La orden de compra se guardó, pero un comprobante no se pudo subir.` Adjúntalo de nuevo desde la lista.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "receive",
+          title: "Recibir en sitio",
+          blocks: [
+            { kind: "p", text: "`Ubicación de llegada` muestra el sitio y la tolva del encabezado. Cambia la ubicación de trabajo para recibir en otro galpón o tolva de la misma granja." },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Línea de OC confirmada", required: true, text: "Mostrada como `<número de OC> L<n> · artículo · recibido/pedido`, por ejemplo `PO-1001 L1 · CORN · 0/500`. Solo aparecen líneas de OC confirmadas y no canceladas." },
+                { name: "Cantidad", required: true, text: "Lo que llega ahora. Las recepciones parciales y repetidas son normales." },
+                { name: "UdM", required: false, text: "Vacío usa la unidad de la línea." },
+                { name: "Costo unitario (por defecto de la línea)", required: false, text: "El costo real a la llegada. Vacío usa el precio de la línea." },
+                { name: "Moneda", required: false, text: "Empieza en `USD`; no sigue a la línea de la OC. Cámbiala si la línea tiene otra moneda." },
+                { name: "Código de lote (opcional — 8 hex si vacío)", required: false, text: "Lote del proveedor. Vacío genera un código hex de 8." },
+                { name: "Fecha de vencimiento", required: false, text: "Obligatoria para productos médicos; muy recomendable para perecederos. Alimenta FEFO y las alertas de vencimiento." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Recibir lote`. En un solo paso el sistema crea el lote, registra la recepción con su costo real y añade un movimiento positivo al libro. El mensaje muestra el id `txn`." },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Estados",
+          blocks: [
+            { kind: "subheading", text: "Solicitud de compra" },
+            {
+              kind: "statuses",
+              rows: [
+                { status: "draft", text: "Pendiente de aprobación." },
+                { status: "approved", text: "Lista para convertir en OC." },
+                { status: "rejected", text: "Rechazada por un aprobador. Final." },
+                { status: "cancelled", text: "Retirada. Final." },
+                { status: "converted", text: "Convertida en OC. Final." },
+              ],
+            },
+            { kind: "subheading", text: "Orden de compra (calculado, nunca escrito)" },
+            {
+              kind: "statuses",
+              rows: [
+                { status: "DRAFT", text: "Editable; líneas aún no recibibles." },
+                { status: "CONFIRMED", text: "Líneas recibibles; nada recibido aún." },
+                { status: "PARTIALLY_RECEIVED", text: "Algunas líneas abiertas recibidas parcial o totalmente." },
+                { status: "FULLY_RECEIVED", text: "Todas las líneas abiertas completas. Se ignoran las canceladas." },
+                { status: "CANCELLED", text: "La OC se canceló; sus líneas también quedan canceladas y ya no se pueden recibir. Final." },
+              ],
+            },
+            { kind: "subheading", text: "Línea de OC" },
+            {
+              kind: "statuses",
+              rows: [
+                { status: "UNRECEIVED", text: "Nada recibido." },
+                { status: "PARTIALLY_RECEIVED", text: "Recibido menos de lo pedido." },
+                { status: "FULLY_RECEIVED", text: "Recibido exactamente lo pedido." },
+                { status: "OVER_RECEIVED", text: "Recibido más de lo pedido. Permitido, pero marcado." },
+                { status: "CANCELLED", text: "Línea cancelada; se ignora para el avance." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "El stock entra solo por una recepción de línea de OC. No hay recepciones fuera de OC.",
+                "La sobre-recepción se acepta y se marca `OVER_RECEIVED`, nunca se recorta en silencio.",
+                "La tolva de recepción debe pertenecer al sitio destino de la OC.",
+                "El costo de recepción se captura a la llegada y se conserva, aunque los precios cambien después.",
+                "Las decisiones sobre solicitudes usan versiones. Si otra persona decidió antes, verás `STALE_VERSION`; recarga e intenta de nuevo.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "DUPLICATE_PO_NUMBER", meaning: "Ese número de OC ya se usa.", fix: "Escribe otro número de OC." },
+                { code: "PO_ALREADY_CONFIRMED", meaning: "La OC ya está confirmada.", fix: "Recarga la lista." },
+                { code: "PO_NOT_CONFIRMED", meaning: "Intentaste recibir una línea de una OC sin confirmar.", fix: "Confirma la OC en Órdenes primero." },
+                { code: "PO_LINE_CANCELLED", meaning: "Esa línea fue cancelada.", fix: "Elige otra línea o crea una OC nueva." },
+                { code: "PURCHASE_ORDER_CANCEL_CONFLICT", meaning: "La OC no se puede cancelar, normalmente porque ya se recibió algo.", fix: "Revierte las recepciones en Correcciones de libro si fueron un error; si no, conserva la OC." },
+                { code: "PURCHASE_ORDER_ALREADY_CANCELLED", meaning: "La OC ya estaba cancelada.", fix: "Recarga la lista." },
+                { code: "RECEIVE_BIN_OUTSIDE_DESTINATION_SITE", meaning: "La tolva de trabajo no está en la granja de la OC.", fix: "Cambia la ubicación de trabajo a un galpón o tolva del sitio de la OC." },
+                { code: "MEDICAL_LOT_EXPIRY_REQUIRED", meaning: "Los lotes médicos requieren vencimiento.", fix: "Llena `Fecha de vencimiento`." },
+                { code: "ACTUAL_RECEIPT_COST_REQUIRED", meaning: "No había costo real para la recepción.", fix: "Escribe `Costo unitario` y `Moneda`." },
+                { code: "PURCHASE_REQUEST_NOT_APPROVED", meaning: "Solo se convierten solicitudes aprobadas.", fix: "Apruébala primero, o recarga." },
+                { code: "PURCHASE_REQUEST_STATE_CONFLICT", meaning: "La solicitud ya no está en un estado que permita la acción.", fix: "Recarga la bandeja." },
+                { code: "STALE_VERSION", meaning: "Otra persona cambió la solicitud después de que la cargaste.", fix: "Recarga y decide de nuevo." },
+                { code: "ATTACHMENT_INVALID", meaning: "Tipo o tamaño de archivo no aceptado.", fix: "Usa PDF, JPEG, PNG o WebP de hasta 10 MB." },
+                { code: "ATTACHMENT_NOT_FOUND", meaning: "El adjunto ya fue quitado.", fix: "Actualiza la lista de órdenes." },
+                { code: "FORBIDDEN", meaning: "Tu rol en este sitio no cubre esta pestaña o acción.", fix: "Cambia la ubicación de trabajo o pide el rol de compras adecuado." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "No veo líneas en `Recibir en sitio`." },
+            { kind: "p", text: "`No hay líneas confirmadas para recibir. Confirma una OC en la pestaña Órdenes primero.` significa que no hay OC confirmada para esta granja. Confirma una en la pestaña Órdenes y revisa que la ubicación de trabajo esté en el sitio de la OC." },
+            { kind: "subheading", text: "¿Cómo agrego una segunda línea a una OC?" },
+            { kind: "p", text: "No desde la pantalla. Los formularios de solicitud y de OC guardan una sola línea cada uno. Para varios artículos, crea una OC por artículo." },
+          ],
+        },
+      ],
+      related: ["catalog", "receipt-intake", "replenishment", "ledger", "dashboard"],
+      terms: ["purchase-request", "purchase-order", "po-line", "po-receipt", "over-receipt", "receipt-attachment", "supplier-invoice-ref", "lot", "lot-code", "expiry-date", "optimistic-version", "procurement-roles"],
+    },
+
+    "receipt-intake": {
+      title: "Ingreso de comprobante",
+      summary:
+        "Guarda el PDF de la factura del proveedor como evidencia, revisa lo que el sistema extrajo y sigue el estado del ingreso. Esta pantalla nunca cambia el stock.",
+      audience: "Gestores de inventario y usuarios con el permiso `receipts.intake`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué hace Ingreso de comprobante",
+          blocks: [
+            { kind: "p", text: "Eliges proveedor, sitio y galpón, y subes el PDF original del proveedor. El archivo se conserva sin cambios como evidencia (con su huella SHA-256) y un proceso en segundo plano lo lee. El stock solo se agrega por `Compras → Recibir en sitio`." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `inventory_manager` o `receipts.intake`.",
+                "El proveedor debe estar registrado en el Catálogo. El botón `Conservar PDF` queda desactivado hasta que exista al menos un proveedor.",
+                "El sitio y el galpón deben estar activos.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "steps",
+          title: "Paso a paso: conservar un PDF",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Proveedor", required: true, text: "Proveedor de la factura. El nombre impreso en el PDF no reemplaza esta elección." },
+                { name: "Sitio", required: true, text: "Granja que será dueña de la orden de compra cuando el ingreso se finalice." },
+                { name: "Galpón", required: true, text: "Contexto del galpón para la recepción. Se preselecciona el primero activo. La tolva se elige después, en la revisión." },
+                { name: "PDF del proveedor", required: true, text: "Un PDF, máximo 10 MB y 40 páginas." },
+              ],
+            },
+            {
+              kind: "steps",
+              items: [
+                "Llena los cuatro campos.",
+                "Haz clic en `Conservar PDF`. El botón muestra `Guardando…`.",
+                "Aparecen los paneles `Evidencia guardada` y `PDF original`. Mientras el estado sea `extracting`, la pantalla se actualiza sola cada pocos segundos (`Leyendo el PDF. El inventario no cambia.`).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "result",
+          title: "Leer el resultado",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Estado`: en qué etapa está el ingreso (ver Estados).",
+                "Nombre de archivo, `Páginas` y huella `SHA-256` del original guardado.",
+                "`Números de factura` encontrados en el documento.",
+                "`Códigos de bloqueo`: razones por las que la revisión está bloqueada, con `La revisión sigue bloqueada hasta que el límite de página o factura quede claro.`",
+                "`Líneas extraídas`: líneas de texto crudo con su página (`p1`, `p2`…).",
+                "`Totales`: montos encontrados con sus etiquetas.",
+                "`PDF original`: vista previa del archivo guardado.",
+                "`Cancelar ingreso`: disponible mientras el ingreso está cargado, en revisión, fallido, pendiente de aprobación o aprobado para aplicar.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "states",
+          title: "Estados del ingreso",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "uploaded", text: "PDF guardado; extracción en cola." },
+                { status: "extracting", text: "Un proceso está leyendo el PDF." },
+                { status: "needs_review", text: "Extracción terminada; alguien debe revisar el resultado." },
+                { status: "pending_approval", text: "Revisado y esperando aprobación. Aún no se alcanza desde esta pantalla." },
+                { status: "approved_for_apply", text: "Aprobado; listo para aplicarse. Aún no se alcanza desde esta pantalla." },
+                { status: "finalized", text: "Cerrado. Final. Aún no se alcanza desde esta pantalla." },
+                { status: "failed", text: "La extracción falló. En esta pantalla puedes cancelarla; reintentar no se ofrece aquí." },
+                { status: "cancelled", text: "Cancelado. Final." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Nada aquí cambia stock, lotes ni el libro.",
+                "El archivo original se conserva tal como se subió; el mismo documento no puede guardarse dos veces.",
+                "Si adjuntar el PDF falla, el borrador vacío se cancela automáticamente.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "Ese PDF supera los 10 MB.", meaning: "Se verifica en el navegador antes de subir.", fix: "Comprime o divide el PDF." },
+                { code: "RECEIPT_PDF_INVALID", meaning: "El archivo no es un PDF legible o supera el límite de páginas.", fix: "Vuelve a exportar el PDF (máximo 40 páginas) e intenta de nuevo." },
+                { code: "DUPLICATE_RECEIPT_DOCUMENT", meaning: "Este mismo documento ya se guardó.", fix: "Busca el ingreso existente en lugar de subirlo otra vez." },
+                { code: "RECEIPT_IMPORT_ILLEGAL_TRANSITION / RECEIPT_IMPORT_STATE_CONFLICT", meaning: "El ingreso ya no está en un estado que permita la acción (por ejemplo cancelar uno finalizado).", fix: "Recarga para ver el estado actual." },
+                { code: "RECEIPT_IMPORT_BLOCKED", meaning: "La revisión está bloqueada por los códigos listados.", fix: "Resuelve el problema de límite de página o factura, o cancela y sube un PDF limpio." },
+                { code: "SUPPLIER_NOT_FOUND", meaning: "El proveedor elegido ya no existe.", fix: "Recarga y elige de nuevo." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Conservé el PDF — ¿por qué no subió el stock?" },
+            { kind: "p", text: "Por diseño. El ingreso de comprobante es solo evidencia. Recibe la mercancía contra una línea de OC confirmada en Compras." },
+          ],
+        },
+      ],
+      related: ["procurement", "catalog"],
+      terms: ["receipt-import", "supplier", "supplier-invoice-ref", "po-receipt"],
+    },
+
+    transfers: {
+      title: "Transferencias",
+      summary:
+        "Mueve un lote completo de una tolva a otra en dos pasos — iniciar y completar — generando exactamente dos movimientos iguales en el libro.",
+      audience: "Gestores de inventario y usuarios con `transfers.manage`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué hace Transferencias",
+          blocks: [
+            { kind: "p", text: "Una transferencia reubica un lote completo. Iniciar no escribe nada en el libro. Completar escribe dos movimientos en un solo paso — `transfer_out` en el origen y `transfer_in` en el destino, mismo artículo, lote y cantidad — y mueve el lote a la tolva destino." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `inventory_manager` o `transfers.manage`, y el módulo debe estar activo en tu organización.",
+                "Necesitas el id (UUID) del lote a mover, de su recepción o de un resultado de búsqueda del libro.",
+                "Opcionalmente fija la ubicación de trabajo en la tolva origen; será la `Tolva origen` por defecto.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "screen",
+          title: "Campos de la pantalla",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Artículo", required: true, text: "El artículo del lote." },
+                { name: "Id de lote", required: true, text: "UUID completo del lote a mover." },
+                { name: "Tolva origen", required: false, text: "Dónde está el lote; por defecto la ubicación de trabajo. Las tolvas se muestran como códigos `sitio/galpón/corral/tolva`." },
+                { name: "Tolva destino", required: true, text: "A dónde va. Debe ser distinta del origen." },
+                { name: "Cantidad", required: true, text: "Debe ser igual a toda la existencia del lote en el origen." },
+                { name: "UdM", required: true, text: "Unidad de la cantidad." },
+                { name: "Initiated at (optional)", required: false, text: "Vacío = ahora (UTC)." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "steps",
+          title: "Paso a paso: mover un lote",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Llena el formulario y haz clic en `Iniciar`. Verás `Transferencia iniciada.` y aparece en la lista como `initiated`.",
+                "Cuando la mercancía se haya movido físicamente, haz clic en `Completar` en esa transferencia.",
+                "El mensaje muestra los ids `salida` y `entrada`, y la lista los muestra bajo la transferencia.",
+                "Si el movimiento no ocurrirá, haz clic en `Cancelar`. No se escribe nada en el libro.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Estados",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "initiated", text: "Planificada; no se movió stock y el lote no queda reservado. Puede completarse o cancelarse." },
+                { status: "completed", text: "Dos movimientos escritos; el lote vive ahora en el destino. Final." },
+                { status: "cancelled", text: "Abandonada; nada escrito. Final." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Solo lotes completos: la cantidad debe igualar todo lo que el lote tiene en el origen, tanto al iniciar como al completar.",
+                "Iniciar no reserva el stock. Si alguien consume del lote antes de completar, `Completar` falla; cancela e inicia de nuevo con la cantidad actual.",
+                "Un lote solo puede tener una transferencia `initiated` a la vez.",
+                "Origen y destino deben ser distintos.",
+                "Solo las transferencias `initiated` pueden completarse o cancelarse.",
+                "Completar es seguro de reintentar: repetirlo devuelve el mismo resultado y nunca escribe un segundo par de movimientos.",
+                "Para deshacer una transferencia completada, crea otra transferencia de vuelta a la tolva original.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "FULL_LOT_TRANSFER_REQUIRED", meaning: "La cantidad difiere de la existencia del lote en el origen.", fix: "Escribe la existencia completa del lote." },
+                { code: "SAME_BIN_TRANSFER", meaning: "Origen y destino son la misma tolva.", fix: "Elige otro destino." },
+                { code: "INSUFFICIENT_STOCK", meaning: "El lote tiene en el origen menos de lo que pide la transferencia, a menudo porque se consumió parte después de iniciarla.", fix: "Cancela la transferencia e inicia una nueva con la cantidad actual del lote." },
+                { code: "TRANSFER_STATE_CONFLICT", meaning: "La transferencia ya está completada o cancelada, o el lote ya tiene una transferencia iniciada.", fix: "Recarga la lista; completa o cancela primero la transferencia abierta." },
+                { code: "TRANSFER_NOT_FOUND", meaning: "No existe una transferencia con ese id; o, al iniciar, el lote no existe, es de otro producto o no está en la tolva de origen.", fix: "Recarga la lista y revisa producto, lote y tolva de origen." },
+                { code: "MODULE_DISABLED", meaning: "Transferencias está apagado en la organización.", fix: "Pide a un administrador que lo active." },
+                { code: "FORBIDDEN", meaning: "Sin permiso de transferencias en ese sitio.", fix: "Pide una asignación en los sitios de origen y destino." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Puedo mover medio lote?" },
+            { kind: "p", text: "No en esta versión. Las transferencias siempre mueven el lote completo." },
+          ],
+        },
+      ],
+      related: ["locations", "ledger", "consume"],
+      terms: ["transfer", "transfer-legs", "lot", "bin", "uuid"],
+    },
+
+    ledger: {
+      title: "Correcciones de libro",
+      summary:
+        "Revierte un movimiento de stock equivocado registrando un ajuste compensatorio vinculado. El original queda visible y sin cambios.",
+      audience: "Gestores de inventario y usuarios con `ledger.correct`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Por qué correcciones y no ediciones",
+          blocks: [
+            { kind: "p", text: "Las filas del libro son permanentes. Para corregir un error registras una corrección: un movimiento `adjustment` nuevo que revierte por completo el original y queda vinculado a él. El stock se recalcula solo. Luego vuelves a registrar el movimiento con los valores correctos." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `inventory_manager` o `ledger.correct`, y el módulo debe estar activo en tu organización.",
+                "Identifica el movimiento equivocado: su artículo, lote, tolva, quién lo registró o su id `txn`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "search",
+          title: "Encontrar el movimiento original",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Escribe en `Buscar movimientos del libro`. Las palabras se combinan, por ejemplo `consume FEED jordan@`, `lot L-FEED`, `transfer BIN1`.",
+                "Palabras de movimiento: `receive`, `consume`, `transfer`, `waste`, `adjust`.",
+                "Pega un UUID de txn completo para coincidencia exacta.",
+                "Cada resultado muestra tipo · artículo · cantidad y unidad · tolva · lote · quién lo registró · cuándo.",
+                "Los resultados en gris marcados `Ya corregido — elige otra fila` no se pueden elegir.",
+                "`Pegar un UUID de txn` abre un campo manual cuando ya tienes el UUID.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "steps",
+          title: "Paso a paso: registrar una corrección",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Busca y haz clic en el movimiento equivocado. Aparece en `Original seleccionado` con su id completo. Usa `Limpiar` para elegir otro.",
+                "Revísalo con cuidado — la corrección revierte toda la cantidad.",
+                "Haz clic en `Registrar corrección vinculada`.",
+                "El panel de resultado muestra `txn original`, `txn corrección` y la `cant` revertida.",
+                "Vuelve al módulo original y registra el movimiento correcto (por ejemplo Consumir con la cantidad correcta).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Solo reversión completa — no hay correcciones parciales.",
+                "Una corrección por movimiento original.",
+                "Las correcciones nunca editan ni borran el original.",
+                "Corregir un consumo con VFD también devuelve el margen de dosis de ese VFD, porque la reversión lleva la misma evidencia VFD.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "Se requiere movimiento original", meaning: "No se eligió ni pegó nada.", fix: "Elige un resultado o pega un UUID de txn." },
+                { code: "LEDGER_TRANSACTION_NOT_FOUND", meaning: "No hay fila del libro con ese id en tu organización.", fix: "Copia el id de nuevo desde el mensaje de recepción, consumo o transferencia." },
+                { code: "LEDGER_ALREADY_CORRECTED", meaning: "Ese movimiento ya tiene corrección.", fix: "Elige otro movimiento." },
+                { code: "CORRECTION_QUANTITY_MISMATCH / LINKED_CORRECTION_REQUIRED", meaning: "La corrección debe revertir todo el original y quedar vinculada.", fix: "Regístrala desde esta pantalla, que siempre arma una reversión completa vinculada." },
+                { code: "LEDGER_DOMAIN_ERROR", meaning: "La corrección no se puede publicar, por ejemplo `Correction target lot not found`: el lote del original ya no existe.", fix: "Revisa la ubicación y existencia actuales del lote; consulta al gestor de inventario." },
+                { code: "MODULE_DISABLED", meaning: "Correcciones de libro está apagado.", fix: "Pide a un administrador que lo active." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Corregí la fila equivocada." },
+            { kind: "p", text: "Vuelve a registrar el movimiento original en su módulo. Una corrección no se deshace con otra corrección del mismo original." },
+          ],
+        },
+      ],
+      related: ["consume", "procurement", "transfers"],
+      terms: ["ledger", "ledger-transaction", "movement-type", "correction", "txn-id", "uuid"],
+    },
+
+    replenishment: {
+      title: "Reposición",
+      summary:
+        "Define políticas de stock por artículo y tolva, deja que el sistema calcule puntos de reorden y cree solicitudes en borrador cuando el stock está bajo, y luego apruébalas, recházalas y despáchalas.",
+      audience: "Gestores de inventario (políticas, evaluación, despacho) y aprobadores (decisiones).",
+      sections: [
+        {
+          id: "overview",
+          title: "Cómo funciona la reposición",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Un gestor de inventario guarda una política de stock para un artículo en una tolva.",
+                "El sistema deriva el punto de reorden: demanda diaria promedio × días de lead time + stock de seguridad.",
+                "La evaluación (cada hora en segundo plano, o a demanda) compara la existencia con el punto de reorden y crea una solicitud `draft` cuando el stock está en el punto o por debajo.",
+                "Un aprobador aprueba o rechaza el borrador. Nada se aprueba automáticamente.",
+                "Un gestor de inventario despacha las solicitudes aprobadas.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Políticas, evaluación y despacho requieren `inventory_manager` o `replenishment.manage`. Aprobar y rechazar requieren `approver` o `replenishment.approve`.",
+                "El módulo debe estar activo en tu organización.",
+                "Fija la ubicación de trabajo en la tolva de la política.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "policy",
+          title: "Guardar una política de stock",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Artículo", required: true, text: "Artículo de la política." },
+                { name: "UdM", required: true, text: "Unidad de la demanda y del stock de seguridad." },
+                { name: "Demanda diaria prom.", required: true, text: "Unidades promedio consumidas por día en esta tolva." },
+                { name: "Días de lead time", required: true, text: "Días hasta que llega la reposición (0 o más). Se permiten fracciones, p. ej. `2.5`." },
+                { name: "Stock de seguridad", required: true, text: "Colchón sobre el stock de ciclo mientras esperas." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Guardar política`. Guardar de nuevo para el mismo artículo y tolva actualiza la política. `Políticas activas` lista cada una como `artículo @ tolva` con `PR <n> <unidad> · seguridad <n> · LT <n>d`; las inactivas aparecen marcadas `inactivo`." },
+            { kind: "note", tone: "note", text: "El punto de reorden (PR) siempre se calcula y no se puede escribir." },
+          ],
+        },
+        {
+          id: "evaluate",
+          title: "Evaluar políticas",
+          blocks: [
+            { kind: "p", text: "Haz clic en `Evaluar políticas` para revisar ahora. El resultado dice `Evaluadas N políticas · creados N borradores · omitidos N duplicados. Los borradores no se aprueban solos.` Una política nunca tiene más de un borrador abierto, así que las evaluaciones repetidas la omiten." },
+          ],
+        },
+        {
+          id: "requests",
+          title: "Aprobar, rechazar, despachar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada solicitud muestra id corto, estado, versión y `Sugerir <cantidad>`.",
+                "`Aprobar` / `Rechazar` aparecen en borradores.",
+                "`Despachar` aparece en solicitudes aprobadas.",
+                "Despachar registra la decisión; crea la orden de compra real en Compras.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Estados",
+          blocks: [
+            {
+              kind: "statuses",
+              rows: [
+                { status: "draft", text: "Creada por la evaluación; esperando decisión." },
+                { status: "approved", text: "Aprobada por una persona; lista para despachar." },
+                { status: "rejected", text: "Rechazada. Final." },
+                { status: "dispatched", text: "Despachada. Final." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Los borradores nunca se aprueban solos, y nada se despacha sin aprobación.",
+                "Las decisiones usan la versión de la solicitud: si otra persona decidió antes, verás `STALE_VERSION` y la lista se recarga.",
+                "Despachar requiere `inventory_manager` o el permiso `replenishment.manage` en el sitio de la solicitud.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "Se requiere ubicación de trabajo", meaning: "No hay tolva elegida para la política.", fix: "Elige un galpón o tolva en el encabezado." },
+                { code: "STALE_VERSION", meaning: "Otra persona decidió esta solicitud.", fix: "Revisa la lista recargada y actúa de nuevo si hace falta." },
+                { code: "DISPATCH_NOT_APPROVED", meaning: "Solo se despachan solicitudes aprobadas.", fix: "Pide a un aprobador que la apruebe primero." },
+                { code: "REPLENISHMENT_STATE_CONFLICT", meaning: "La solicitud ya no está en un estado que permita la acción.", fix: "Recarga." },
+                { code: "INVALID_STOCK_POLICY_INPUT", meaning: "Un valor de la política no es válido (por ejemplo negativo).", fix: "Escribe números en cero o positivos." },
+                { code: "MODULE_DISABLED", meaning: "Reposición está apagado.", fix: "Pide a un administrador que lo active." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Cómo elijo la demanda y el stock de seguridad?" },
+            { kind: "p", text: "Usa las cantidades consumidas del Panel en periodos recientes para estimar la demanda diaria, y fija el stock de seguridad para cubrir retrasos de entrega." },
+          ],
+        },
+      ],
+      related: ["procurement", "dashboard", "consume"],
+      terms: ["stock-policy", "reorder-point", "average-daily-demand", "lead-time", "safety-stock", "replenishment-request", "dispatch", "optimistic-version"],
+    },
+
+    compliance: {
+      title: "Cumplimiento",
+      summary:
+        "Gestiona Veterinary Feed Directives (VFD): crea grupos animales, emite y revoca VFD, carga evidencia histórica y calcula la autorización de retiro antes de despachar animales.",
+      audience: "Veterinarios y gestores de inventario.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué cubre Cumplimiento",
+          blocks: [
+            { kind: "p", text: "Un VFD es la autorización legal que une un veterinario, un artículo médico, un grupo animal, una ventana de validez y un límite de dosis. Consumir verifica el VFD antes de escribir nada. Cumplimiento también responde dos preguntas de auditoría: ¿este uso estaba autorizado? y ¿cuándo pueden despacharse estos animales?" },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `veterinarian` o el permiso `compliance.manage` en el sitio (los administradores siempre lo tienen), y el módulo debe estar activo. `inventory_manager` puede abrir esta pantalla, pero no puede crear grupos de animales ni emitir o revocar VFD.",
+                "El artículo médico debe existir en el Catálogo como `Producto médico`. Marca `Requiere VFD` allí en los productos que lo necesitan.",
+                "La zona horaria de cada sitio (fijada en Ubicaciones) es el reloj de la granja para el retiro.",
+              ],
+            },
+            { kind: "note", tone: "note", text: "Los grupos animales y VFD se listan para el primer sitio de tu lista de ubicaciones." },
+          ],
+        },
+        {
+          id: "animal-groups",
+          title: "Crear un grupo animal",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Sitio", required: true, text: "Granja donde se gestiona el grupo." },
+                { name: "Código", required: false, text: "Código del grupo. Vacío = código hex de 8." },
+                { name: "Nombre", required: true, text: "Nombre del rebaño o lote." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear`. Los límites de dosis se controlan por grupo animal." },
+          ],
+        },
+        {
+          id: "issue-vfd",
+          title: "Emitir un VFD",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Código de autorización", required: true, text: "Código oficial de autorización del veterinario." },
+                { name: "Artículo médico", required: true, text: "Solo se listan productos médicos." },
+                { name: "Grupo animal", required: true, text: "Grupo que cubre el VFD." },
+                { name: "Límite de dosis", required: true, text: "Dosis total máxima permitida, en la unidad de dosis." },
+                { name: "UdM de dosis", required: true, text: "Unidad del límite (p. ej. mg, mL, dosis). El consumo debe usar esta unidad." },
+                { name: "Válido desde (optional)", required: false, text: "Inicio de la validez, en la hora local de tu navegador. Vacío = la hora actual del servidor (UTC)." },
+                { name: "Válido hasta", required: true, text: "Fin de la validez, hora local." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Emitir VFD`. Verás `VFD emitido (fila de versión inmutable).`" },
+          ],
+        },
+        {
+          id: "vfd-list",
+          title: "Lista de VFD y revocación",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada VFD muestra `código de autorización v<versión>`, y `revocado` cuando corresponde.",
+                "`Revocar` termina la autorización desde ahora. La ventana de validez original se conserva como historial (`VFD revocado (ventana de validez sin cambios).`).",
+                "Para cambiar un VFD, emite una versión nueva con el mismo código de autorización. Las versiones existentes nunca se editan.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "evidence",
+          title: "Cargar evidencia VFD",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Pega el id del VFD (UUID) en `Id de VFD`.",
+                "Haz clic en `Cargar`. El panel muestra la autorización guardada y cada consumo registrado bajo ella, reconstruidos desde los hechos guardados.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "withdrawal",
+          title: "Calcular la autorización de retiro",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Elige el `Grupo animal` y el `Artículo`.",
+                "Haz clic en `Calcular`. El resultado se calcula en vivo desde los consumos y los días de retiro del producto, en la zona horaria del sitio.",
+              ],
+            },
+            { kind: "note", tone: "warn", text: "La fecha de liberación es la fecha del último tratamiento más el periodo de retiro, considerando todos los tratamientos aplicables. No existe una marca guardada de \"listo para despachar\" — calcúlala siempre antes de despachar." },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "El consumo controlado por VFD exige un VFD elegido explícitamente y válido al momento del uso. Los VFD nunca se eligen solos, aunque se superpongan.",
+                "Los límites de dosis se verifican antes de guardar y se protegen contra uso simultáneo. Alcanzar el límite exacto está permitido; superarlo se rechaza.",
+                "Las versiones de VFD son inmutables; la revocación se registra una vez y nunca reescribe la ventana de validez.",
+                "Procesos en segundo plano alertan de VFD próximos a vencer y de consumos que se acercan al límite de dosis (80% por defecto).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "VFD_NOT_FOUND / VFD_EVIDENCE_NOT_FOUND", meaning: "No existe un VFD con ese id.", fix: "Revisa el UUID pegado." },
+                { code: "VFD_ALREADY_REVOKED", meaning: "El VFD ya estaba revocado.", fix: "Recarga la lista." },
+                { code: "ANIMAL_GROUP_NOT_FOUND", meaning: "El grupo ya no existe.", fix: "Recarga y elige de nuevo." },
+                { code: "DUPLICATE_ANIMAL_GROUP_CODE", meaning: "Ya existe un grupo con ese código.", fix: "Usa otro código." },
+                { code: "MODULE_DISABLED", meaning: "Cumplimiento está apagado.", fix: "Pide a un administrador que lo active." },
+                { code: "FORBIDDEN", meaning: "Sin permiso de cumplimiento en ese sitio.", fix: "Pide el rol `veterinarian`, u otro rol con `compliance.manage`, en el sitio. `inventory_manager` solo no alcanza." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Dos VFD se superponen para el mismo grupo y producto. ¿Cuál se usa?" },
+            { kind: "p", text: "El que elija quien consume. La dosis cuenta solo contra el VFD elegido." },
+          ],
+        },
+      ],
+      related: ["consume", "catalog", "locations", "ledger"],
+      terms: ["vfd", "vfd-version", "vfd-revocation", "animal-group", "dose-limit", "withdrawal-period", "withdrawal-clearance", "vfd-evidence", "medical-product"],
+    },
+
+    "feed-mill": {
+      title: "Planta de alimento",
+      summary:
+        "Registra recetas de ración como versiones inmutables y los lotes de planta producidos con ellas. La producción de planta se mantiene separada del stock de granja.",
+      audience: "Gestores de inventario y usuarios con `feed_mill.manage`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Para qué sirve Planta de alimento",
+          blocks: [
+            { kind: "p", text: "Una ración es una versión de receta: nombre, número de versión, etapa objetivo y porcentajes de inclusión de ingredientes que suman 100. Un lote de planta registra lo que la planta produjo con una versión de ración. Un lote no es inventario de granja — no tiene saldo en tolva hasta que se recibe o transfiere a una tolva." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas `inventory_manager` o `feed_mill.manage`, y el módulo debe estar activo.",
+                "Los ingredientes deben existir en el Catálogo con clase `Ingrediente de alimento`; solo esos se listan.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rations",
+          title: "Crear una versión de ración",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Nombre", required: true, text: "Nombre de la ración." },
+                { name: "Versión", required: false, text: "1 o más (por defecto 1). Increméntala cuando cambie la fórmula." },
+                { name: "Etapa objetivo", required: true, text: "Etapa a la que apunta, p. ej. destete o finalización." },
+                { name: "Ingrediente de alimento", required: true, text: "Ingrediente de la línea." },
+                { name: "% inclusión", required: true, text: "Porcentaje del ingrediente. Las líneas deben sumar exactamente 100 (por defecto 100)." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear ración`. Verás `Versión de ración creada. Las líneas de inclusión deben sumar 100.`" },
+            { kind: "note", tone: "note", text: "Este formulario crea una versión con una sola línea de ingrediente, por lo que su inclusión debe ser 100." },
+          ],
+        },
+        {
+          id: "batches",
+          title: "Registrar un lote de planta",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Ración", required: true, text: "Versión usada, mostrada como `nombre v<versión>`." },
+                { name: "Código de lote de planta", required: false, text: "Identidad del lote de planta, única en la organización. Vacío = código hex de 8." },
+                { name: "Cantidad", required: true, text: "Cantidad producida." },
+                { name: "UdM", required: true, text: "Unidad de la cantidad." },
+                { name: "Produced at (optional)", required: false, text: "Vacío = ahora (UTC)." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Registrar lote`. Verás `Lote de planta registrado. No es inventario de granja hasta recibir/transferir.`" },
+          ],
+        },
+        {
+          id: "lists",
+          title: "Listas de raciones y lotes",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Raciones` muestra `nombre v<versión> · etapa` con cada ingrediente y su porcentaje.",
+                "`Lotes` muestra `código de lote · cantidad unidad`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Las versiones de ración y sus líneas no se editan; un cambio de receta es una versión nueva.",
+                "Nombre + versión es único.",
+                "Los porcentajes de inclusión deben sumar 100.",
+                "Los lotes no se editan después de registrarlos.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "INCLUSION_TOTAL_MISMATCH", meaning: "Las líneas no suman 100%.", fix: "Fija `% inclusión` en 100 para una versión de un solo ingrediente." },
+                { code: "DUPLICATE_RATION_VERSION", meaning: "Ese nombre y versión ya existen.", fix: "Incrementa el número de versión." },
+                { code: "DUPLICATE_FEED_BATCH_LOT_CODE", meaning: "Ese código de lote de planta ya existe.", fix: "Usa otro código o déjalo vacío." },
+                { code: "RATION_NOT_FOUND", meaning: "La ración ya no existe.", fix: "Recarga y elige de nuevo." },
+                { code: "MODULE_DISABLED", meaning: "Planta de alimento está apagado.", fix: "Pide a un administrador que lo active." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Por qué un lote no aparece en existencias de trabajo?" },
+            { kind: "p", text: "La producción de planta no es inventario de granja. El stock aparece en una tolva solo después de una recepción o transferencia." },
+          ],
+        },
+      ],
+      related: ["catalog", "procurement", "transfers"],
+      terms: ["ration", "ration-line", "feed-batch", "mill-lot-code", "inventory-item"],
+    },
+
+    admin: {
+      title: "Consola de admin",
+      summary:
+        "Administración de la organización: resumen de tu acceso, configuración y módulos, ventana de balance, usuarios, solicitudes de acceso, asignación de roles, roles personalizados y unidades de medida.",
+      audience: "Administradores de la organización. Los gestores de inventario también pueden abrir Asignación de roles.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué contiene la Consola de admin",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`/admin` — resumen de acceso, enlaces de administración, preferencias, módulos de la bancada y ventana de balance.",
+                "`/admin/users` — invitar y actualizar usuarios.",
+                "`/admin/access-requests` — aprobar o rechazar a quienes pidieron unirse.",
+                "`/admin/grants` — asignar roles en sitios y crear roles personalizados.",
+                "`/admin/uom` — tipos de unidad y unidades de medida.",
+              ],
+            },
+            { kind: "p", text: "Las subpáginas tienen un botón redondo de volver en el encabezado que regresa a la consola." },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "La consola, Usuarios, Solicitudes de acceso y Unidades de medida requieren `tenant_admin` (se muestra como Admin de la organización). Los demás ven `Se requiere acceso de admin`.",
+                "Asignación de roles también abre para gestores de inventario (abre `/admin/grants` directamente). Ellos asignan roles de sitio pegando el UUID del usuario; el directorio de usuarios y los roles personalizados son solo para administradores.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "console",
+          title: "Tu acceso y administración",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Tu acceso` muestra `Sesión iniciada como` con tu correo, una tarjeta por asignación de rol (el nombre del rol y luego el nombre del sitio y `Un sitio`, o `Toda la organización` para el admin de la organización) y `Cómo funcionan los roles`.",
+                "Los mosaicos de `Administración`: `Gestionar usuarios`, `Solicitudes de acceso`, `Gestionar catálogo de UdM` y `Gestionar asignación de roles`.",
+                "Cuando hay solicitudes en espera, `Solicitudes de acceso` muestra un conteo (hasta `99+`). El mismo conteo aparece en `Consola de admin` en la barra lateral.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "settings",
+          title: "Preferencias y módulos de la bancada",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Idioma predeterminado", required: true, text: "Idioma para quien aún no eligió uno. Cualquiera puede cambiarlo en la barra lateral. Este control está en `Preferencias`." },
+                { name: "Permitir solicitudes de acceso", required: false, text: "Primer interruptor de `Módulos de la bancada`. Encendido: alguien que ya inició sesión puede pedir unirse con el código exacto de la organización en `Elige una organización`. Tú decides en Solicitudes de acceso. Apagado: quien solicita recibe la misma respuesta genérica y la página no confirma si el código existe." },
+                { name: "Jerarquía corral / tolva", required: false, text: "Apagado por defecto. Apagado: al crear un galpón se crea almacenamiento por defecto y se muestra sitio → galpón. Encendido: gestionas corrales y tolvas manualmente." },
+                { name: "Consumir por FEFO", required: false, text: "Encendido por defecto. Encendido: los lotes se eligen solos (vencimiento más próximo, luego recepción más antigua; los lotes sin vencimiento al final). Apagado: cada línea de consumo debe elegir su lote." },
+                { name: "Transferencias / Correcciones de libro / Reposición / Cumplimiento / Planta de alimento", required: false, text: "Encendidos por defecto. Apagar oculta el módulo a todos y rechaza sus llamadas API. Los datos históricos se conservan." },
+              ],
+            },
+            { kind: "p", text: "Cada cambio se guarda en cuanto haces clic (`Configuración guardada.`)." },
+            { kind: "note", tone: "warn", text: "Apagar un módulo también oculta su guía en este manual." },
+          ],
+        },
+        {
+          id: "balance-window",
+          title: "Ventana de balance",
+          blocks: [
+            { kind: "p", text: "Controla cuándo se disparan las alertas de balance del Panel: lo pedido, recibido o consumido de un periodo fuera de la banda alrededor del promedio móvil de periodos anteriores." },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Periodo", required: true, text: "`Semanal (semanas ISO)` o `Mensual`." },
+                { name: "Ventana móvil (periodos)", required: true, text: "Cuántos periodos cerrados alimentan el promedio, 1–24." },
+                { name: "Regla de banda", required: true, text: "`± porcentaje del promedio` o `± desviaciones estándar`." },
+                { name: "Ancho de banda", required: true, text: "p. ej. 25 = ±25%, o 2 = ±2σ, según la regla." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Guardar ventana de balance`." },
+          ],
+        },
+        {
+          id: "users",
+          title: "Usuarios",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Correo", required: true, text: "Único en la organización, sin distinguir mayúsculas. Debe coincidir con su correo de Cognito, Google o GitHub." },
+                { name: "Etiqueta de admin", required: true, text: "Cómo reconoces a la persona en el directorio (1–255 caracteres). No es el nombre de perfil que verá. En `Actualizar usuario` ya viene la etiqueta actual." },
+                { name: "Contraseña", required: false, text: "Déjala vacía cuando el acceso es por Cognito (invitación por contraseña, Google o GitHub). Si la defines, mínimo 8 caracteres. Se usa en hosts de LAN y desarrollo." },
+                { name: "Nueva contraseña (opcional)", required: false, text: "En `Actualizar usuario`: déjala vacía para mantener la contraseña actual." },
+              ],
+            },
+            { kind: "p", text: "`Invitar usuario` añade la cuenta. El nombre de perfil se toma de Cognito en el primer inicio de sesión; hasta entonces el directorio muestra `Nombre de perfil pendiente (se toma de Cognito en el primer inicio de sesión).` `Actualizar usuario` cambia la etiqueta de admin o la contraseña. Un usuario nuevo no tiene acceso hasta que le asignes un rol en Asignación de roles, o apruebes una solicitud de acceso." },
+          ],
+        },
+        {
+          id: "access-requests",
+          title: "Solicitudes de acceso",
+          blocks: [
+            {
+              kind: "p",
+              text: "Quienes ya iniciaron sesión pueden pedir unirse desde `Elige una organización`. Las solicitudes pendientes están en `/admin/access-requests`. Solo un administrador de la organización puede abrirla.",
+            },
+            {
+              kind: "p",
+              text: "Cada fila muestra el correo de quien solicita, cómo inició sesión, una identidad abreviada y su mensaje si escribió uno. Elige una fila para resolverla. Una lista vacía dice `No hay solicitudes pendientes.`",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Etiqueta de admin", required: false, text: "Etiqueta de directorio. No es el nombre de perfil." },
+                { name: "Rol para el solicitante", required: true, text: "Rol de sitio que se otorga al aprobar: `Gestor de inventario`, `Aprobador`, `Veterinario`, `Solicitudes de compra`, `Órdenes de compra` o `Recepción en sitio`. El admin de la organización (`tenant_admin`) no se puede otorgar aquí." },
+                { name: "Sitio del rol", required: true, text: "Granja donde aplica ese rol. La lista empieza en el primer sitio." },
+                { name: "Nota (opcional)", required: false, text: "Nota de auditoría de la decisión, hasta 500 caracteres." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "`Aprobar` otorga ese único rol en ese sitio y muestra `Solicitud aprobada.`",
+                "`Rechazar` no otorga nada y muestra `Solicitud rechazada.`",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "warn",
+              text: "Para convertir a alguien en administrador de la organización, aprueba aquí un rol de sitio y luego asigna `tenant_admin` en Asignación de roles.",
+            },
+          ],
+        },
+        {
+          id: "grants",
+          title: "Asignación de roles",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Id de usuario", required: true, text: "Los administradores eligen del directorio (`etiqueta de admin — correo`); los gestores de inventario pegan el UUID del usuario." },
+                { name: "Código de rol", required: true, text: "Un rol integrado (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive), un rol personalizado o tenant_admin." },
+                { name: "Sitio", required: true, text: "Granja donde aplica el rol. tenant_admin abarca toda la organización, pero igual se registra con un sitio." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Asignar concesión`. Las asignaciones se verifican en vivo; el usuario ve los nuevos módulos al recargar la página." },
+            { kind: "p", text: "`Tus roles`, arriba, lista tus propias asignaciones." },
+          ],
+        },
+        {
+          id: "custom-roles",
+          title: "Roles personalizados",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Código de rol", required: true, text: "Minúsculas, dígitos y guiones bajos, empezando con letra, p. ej. `jefe_galpon`." },
+                { name: "Nombre del rol", required: true, text: "Nombre legible." },
+                { name: "Permisos", required: false, text: "Marca cada capacidad que agrupa el rol (Ubicaciones, Catálogo, Consumo, Solicitudes de compra, etc.)." },
+              ],
+            },
+            { kind: "p", text: "Haz clic en `Crear rol` y luego asígnalo en un sitio como cualquier otro rol." },
+          ],
+        },
+        {
+          id: "uom",
+          title: "Unidades de medida",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Cargar tipos/unidades estándar` agrega un conjunto estándar de tipos y unidades con un clic — un buen primer paso.",
+                "`Crear tipo de unidad`: código de tipo (p. ej. `dose`) y nombre.",
+                "`Crear unidad`: tipo, código de unidad (p. ej. `doses`) y nombre.",
+                "`Desactivar` / `Activar` por tipo o unidad. Las unidades inactivas no se usan en trabajo nuevo.",
+              ],
+            },
+            { kind: "note", tone: "warn", text: "Las cantidades deben usar el mismo tipo de unidad que la unidad base del artículo — un artículo en dosis nunca se consume en kg o L." },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "Se requiere acceso de admin", meaning: "No tienes `tenant_admin`.", fix: "Pídelo a un administrador existente." },
+                { code: "DUPLICATE_USER_EMAIL", meaning: "El correo ya está registrado en la organización.", fix: "Usa otro correo o actualiza el usuario existente." },
+                { code: "USER_NOT_FOUND", meaning: "No existe un usuario con ese id.", fix: "Revisa el UUID o elige del directorio." },
+                { code: "DUPLICATE_UOM_CODE", meaning: "El código de unidad o tipo ya existe.", fix: "Usa otro código o reactiva el existente." },
+                { code: "UOM_TYPE_NOT_FOUND", meaning: "El tipo elegido ya no existe.", fix: "Recarga y elige de nuevo." },
+                { code: "VALIDATION_ERROR", meaning: "Un campo no es válido (p. ej. contraseña de menos de 8).", fix: "Corrige el campo e intenta de nuevo." },
+                { code: "FORBIDDEN", meaning: "No puedes asignar roles en ese sitio.", fix: "Necesitas `inventory_manager` allí, o `tenant_admin`." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "Asigné un rol pero el usuario aún no ve el módulo." },
+            { kind: "p", text: "Pídele que recargue. Revisa también que el módulo esté encendido y que la asignación sea en el sitio correcto." },
+          ],
+        },
+      ],
+      related: ["getting-started", "locations", "catalog", "dashboard"],
+      terms: ["tenant-admin", "access-request", "role", "role-grant", "custom-role", "permission", "module-flag", "uom", "uom-type", "balance-window", "pen-bin-hierarchy", "fefo"],
+    },
+  },
+
+  glossary: {
+    tenant: { term: "Organización", definition: "Tu espacio privado en VetPharma Track. Todos los datos, usuarios y la configuración pertenecen a una organización y son invisibles para las demás. El código del rol de su administrador sigue siendo `tenant_admin`.", modules: ["getting-started", "admin"] },
+    "tenant-slug": { term: "Código de la organización", definition: "Identificador corto de una organización. Después de iniciar sesión eliges una en `Elige una organización`. Para pedir unirte a otra, escribe este código exacto: la página no busca ni confirma el código.", example: "`agro-norte`", modules: ["getting-started", "admin"] },
+    "access-request": { term: "Solicitud de acceso", definition: "Pedido para unirse a una organización, enviado desde `Elige una organización` con el código exacto. Un administrador de la organización la aprueba con un rol de sitio, o la rechaza. Desde esa pantalla no se otorga el admin de la organización.", modules: ["getting-started", "admin"] },
+    site: { term: "Sitio", definition: "Una granja. La raíz del árbol de ubicaciones y el límite de las asignaciones de rol. Tiene país y zona horaria.", modules: ["locations", "admin", "procurement"] },
+    barn: { term: "Galpón", definition: "Un edificio dentro de un sitio. En modo simple guarda stock mediante su almacenamiento por defecto.", modules: ["locations"] },
+    pen: { term: "Corral", definition: "Área de un grupo de animales dentro de un galpón. Solo se usa con la jerarquía corral/tolva activa.", modules: ["locations"] },
+    bin: { term: "Tolva", definition: "Punto de almacenamiento donde se rastrea el stock. Puede guardar varios productos a la vez.", modules: ["locations", "consume", "transfers"] },
+    "default-storage": { term: "Almacenamiento por defecto", definition: "La tolva creada automáticamente bajo un galpón en modo simple, para que tenga stock sin corrales ni tolvas.", modules: ["locations"] },
+    "working-location": { term: "Ubicación de trabajo", definition: "El sitio, galpón y opcionalmente corral y tolva elegidos en el encabezado. Las pantallas la usan como el lugar donde trabajas.", modules: ["getting-started", "dashboard", "consume", "procurement", "replenishment"] },
+    "pen-bin-hierarchy": { term: "Jerarquía corral / tolva", definition: "Configuración de la organización que habilita corrales y tolvas manuales. Apagada por defecto.", modules: ["locations", "admin"] },
+    role: { term: "Rol", definition: "Conjunto con nombre de permisos, como `inventory_manager` o `approver`.", modules: ["getting-started", "admin"] },
+    "role-grant": { term: "Asignación de rol", definition: "Asignación de un rol a un usuario en un sitio. El acceso siempre se verifica con asignaciones en vivo.", modules: ["getting-started", "admin"] },
+    permission: { term: "Permiso", definition: "Una capacidad individual, como `stock.consume`. Los roles agrupan permisos.", modules: ["getting-started", "admin"] },
+    "custom-role": { term: "Rol personalizado", definition: "Rol definido por la organización con permisos elegidos a mano.", modules: ["admin"] },
+    "tenant-admin": { term: "Admin de la organización", definition: "Rol con acceso total a la Consola de admin y a todos los módulos activos de la organización.", modules: ["admin", "getting-started"] },
+    "inventory-manager": { term: "Gestor de inventario", definition: "Rol de sitio para el trabajo diario: ubicaciones, catálogo, consumo, compras, transferencias, correcciones, reposición, planta y asignaciones en ese sitio.", modules: ["getting-started"] },
+    approver: { term: "Aprobador", definition: "Rol de sitio que decide solicitudes de compra y de reposición.", modules: ["procurement", "replenishment"] },
+    veterinarian: { term: "Veterinario", definition: "Rol de sitio que gestiona VFD, grupos animales, evidencia y autorización de retiro.", modules: ["compliance"] },
+    "procurement-roles": { term: "Roles aislados de compras", definition: "`procurement_requests`, `procurement_orders` y `procurement_receive`: cada uno habilita exactamente una pestaña de Compras.", modules: ["procurement", "admin"] },
+    "reference-product": { term: "Producto de referencia", definition: "Identidad canónica del producto (clase, unidad base, presentación, etapa, datos médicos). Los artículos de proveedor se ligan a él.", modules: ["catalog"] },
+    "inventory-item": { term: "Artículo de proveedor (artículo de inventario)", definition: "El SKU inventariable y pedible usado en órdenes, recepciones, consumos y stock.", modules: ["catalog", "procurement", "consume"] },
+    "item-class": { term: "Clase de artículo", definition: "`supply` (insumo), `feed_ingredient` (ingrediente) o `medical_product` (médico). Fija al crear.", modules: ["catalog"] },
+    supplier: { term: "Proveedor", definition: "Vendedor externo que vende artículos a tu organización.", modules: ["catalog", "procurement", "receipt-intake"] },
+    "supplier-sku": { term: "SKU del proveedor", definition: "El código de producto del proveedor, tal como aparece en su factura.", modules: ["catalog"] },
+    uom: { term: "Unidad de medida (UdM)", definition: "Unidad de las cantidades, del catálogo de UdM de la organización.", example: "`kg`, `L`, `doses`", modules: ["admin", "catalog", "consume"] },
+    "uom-type": { term: "Tipo de unidad", definition: "Familia de unidades, como masa, volumen o dosis. Las cantidades deben quedarse dentro del tipo de la unidad base.", modules: ["admin", "catalog"] },
+    "base-uom": { term: "UdM base", definition: "Unidad de inventario del artículo. Toda cantidad del libro para el artículo la usa.", modules: ["catalog"] },
+    presentation: { term: "Presentación", definition: "Tamaño del empaque según la etiqueta.", example: "`100 ML`", modules: ["catalog"] },
+    "stage-applicability": { term: "Aplicabilidad por etapa", definition: "Etapa productiva a la que aplica: ambos, ceba o cría.", modules: ["catalog"] },
+    "active-ingredient": { term: "Principio activo", definition: "La sustancia activa de un producto médico.", modules: ["catalog"] },
+    "medical-product": { term: "Producto médico", definition: "Clase para medicamentos y vacunas; lleva datos de VFD, retiro y almacenamiento, y exige vencimiento del lote al recibir.", modules: ["catalog", "compliance"] },
+    "storage-condition": { term: "Condición de almacenamiento", definition: "Ambiente, refrigerado o congelado.", modules: ["catalog"] },
+    "controlled-schedule": { term: "Programa controlado", definition: "Etiqueta opcional para sustancias controladas.", modules: ["catalog"] },
+    "soft-deactivate": { term: "Desactivar (suave)", definition: "Retirar un registro sin borrarlo. Sale de los selectores pero conserva su historial.", modules: ["locations", "catalog", "admin"] },
+    ledger: { term: "Libro", definition: "El registro de solo anexado de cada movimiento de stock. Todos los saldos se calculan desde él.", modules: ["getting-started", "ledger"] },
+    "ledger-transaction": { term: "Transacción del libro", definition: "Una fila de movimiento con signo: positiva para entradas, negativa para salidas.", modules: ["ledger", "consume"] },
+    "movement-type": { term: "Tipo de movimiento", definition: "`receipt`, `consumption`, `waste`, `transfer_in`, `transfer_out` o `adjustment`.", modules: ["ledger"] },
+    "stock-on-hand": { term: "Existencia", definition: "Suma de cantidades del libro para un artículo en una ubicación, opcionalmente a una fecha.", modules: ["dashboard"] },
+    "bin-contents": { term: "Contenido de tolva", definition: "Todos los productos con existencia positiva en una tolva.", modules: ["dashboard"] },
+    lot: { term: "Lote", definition: "Un lote físico rastreable creado al recibir, ligado a su línea de OC. No tiene saldo guardado.", modules: ["procurement", "consume", "transfers"] },
+    "lot-code": { term: "Código de lote", definition: "Identificador del lote, normalmente el número de lote del proveedor.", modules: ["procurement"] },
+    "expiry-date": { term: "Fecha de vencimiento", definition: "Fecha en que vence un lote. Obligatoria en lotes médicos; alimenta FEFO y alertas de vencimiento.", modules: ["procurement", "consume"] },
+    fefo: { term: "FEFO", definition: "Primero en vencer, primero en salir: se usan primero los lotes que vencen antes; si empatan, la recepción más antigua, y los lotes sin vencimiento van al final.", modules: ["consume", "admin"] },
+    consumption: { term: "Consumo", definition: "Movimiento negativo del libro que registra el uso desde una tolva.", modules: ["consume"] },
+    "purchase-request": { term: "Solicitud de compra", definition: "Pedido de mercancía sin proveedor ni precio, decidido por un aprobador.", modules: ["procurement"] },
+    "purchase-order": { term: "Orden de compra (OC)", definition: "Pedido a un proveedor para un sitio destino. Su estado se calcula desde la confirmación y las recepciones.", modules: ["procurement"] },
+    "po-line": { term: "Línea de OC", definition: "Una línea con precio de la OC: artículo, cantidad, unidad, costo unitario, moneda.", modules: ["procurement"] },
+    "po-receipt": { term: "Recepción de OC", definition: "Una llegada contra una línea de OC, parcial o repetida. Registra el costo real y crea un lote.", modules: ["procurement", "receipt-intake"] },
+    "over-receipt": { term: "Sobre-recepción", definition: "Recibir más de lo pedido. Permitida y marcada como `OVER_RECEIVED`.", modules: ["procurement"] },
+    "receipt-attachment": { term: "Adjunto de comprobante", definition: "Archivo de factura o comprobante del proveedor adjunto a una OC.", modules: ["procurement"] },
+    "supplier-invoice-ref": { term: "Ref. factura proveedor", definition: "Número de factura del documento del proveedor.", example: "`FERI1889419`", modules: ["procurement", "receipt-intake"] },
+    "receipt-import": { term: "Ingreso de comprobante", definition: "Un PDF de proveedor guardado con su estado de extracción y revisión. Nunca cambia el stock.", modules: ["receipt-intake"] },
+    transfer: { term: "Transferencia", definition: "Mover un lote completo entre tolvas: iniciada, luego completada o cancelada.", modules: ["transfers"] },
+    "transfer-legs": { term: "Movimientos de transferencia", definition: "El par de movimientos iguales y opuestos (`transfer_out` y `transfer_in`) escritos al completar una transferencia.", modules: ["transfers"] },
+    correction: { term: "Corrección", definition: "Un `adjustment` vinculado que revierte por completo un movimiento anterior.", modules: ["ledger"] },
+    "stock-policy": { term: "Política de stock", definition: "Datos de reorden de un artículo en una tolva: demanda diaria promedio, lead time, stock de seguridad.", modules: ["replenishment"] },
+    "reorder-point": { term: "Punto de reorden (PR)", definition: "Se calcula como demanda × días de lead time + stock de seguridad. Nunca se escribe.", example: "5/día × 7 días + 10 = 45", modules: ["replenishment"] },
+    "average-daily-demand": { term: "Demanda diaria promedio", definition: "Unidades promedio consumidas por día en una tolva.", modules: ["replenishment"] },
+    "lead-time": { term: "Lead time", definition: "Días entre pedir y recibir; se permiten fracciones.", modules: ["replenishment"] },
+    "safety-stock": { term: "Stock de seguridad", definition: "Colchón para cubrir retrasos y picos de demanda.", modules: ["replenishment"] },
+    "replenishment-request": { term: "Solicitud de reposición", definition: "Borrador generado por el sistema cuando el stock llega al punto de reorden. Requiere aprobación humana.", modules: ["replenishment"] },
+    dispatch: { term: "Despacho", definition: "Último paso de una solicitud de reposición aprobada, hecho por un gestor de inventario.", modules: ["replenishment"] },
+    "optimistic-version": { term: "Versión (v1, v2…)", definition: "Contador en las solicitudes que evita que dos personas sobrescriban la decisión de la otra. Una decisión desactualizada devuelve `STALE_VERSION`.", modules: ["procurement", "replenishment"] },
+    vfd: { term: "VFD (Veterinary Feed Directive)", definition: "Autorización legal que une un veterinario, un artículo médico, un grupo animal, una ventana de validez y un límite de dosis. Siempre se elige explícitamente.", modules: ["compliance", "consume", "catalog"] },
+    "vfd-version": { term: "Versión de VFD", definition: "Los VFD son inmutables; una modificación es una versión nueva con el mismo código de autorización.", modules: ["compliance"] },
+    "vfd-revocation": { term: "Revocación de VFD", definition: "Terminar un VFD desde ahora. Se registra una vez; la ventana de validez no se reescribe.", modules: ["compliance"] },
+    "animal-group": { term: "Grupo animal", definition: "Rebaño o lote de un sitio al que aplica un VFD. Los límites de dosis se controlan por grupo.", modules: ["compliance"] },
+    "dose-limit": { term: "Límite de dosis", definition: "Dosis total máxima bajo un VFD. Alcanzarla exactamente está permitido.", modules: ["compliance", "consume"] },
+    "withdrawal-period": { term: "Periodo de retiro", definition: "Días mínimos tras la última dosis antes de despachar animales (`Días de retiro` del producto).", modules: ["catalog", "compliance"] },
+    "withdrawal-clearance": { term: "Autorización de retiro", definition: "Cálculo en vivo de la fecha de liberación: último tratamiento más periodo de retiro, en la zona horaria del sitio.", modules: ["compliance"] },
+    "vfd-evidence": { term: "Evidencia VFD", definition: "Reconstrucción histórica de un VFD y cada consumo bajo él.", modules: ["compliance"] },
+    ration: { term: "Ración", definition: "Versión inmutable de receta de planta: nombre, versión, etapa objetivo, líneas de ingredientes.", modules: ["feed-mill"] },
+    "ration-line": { term: "Línea de ración", definition: "Un ingrediente y su porcentaje de inclusión en una ración. Las líneas suman 100%.", modules: ["feed-mill"] },
+    "feed-batch": { term: "Lote de planta", definition: "Registro inmutable de lo que produjo la planta con una versión de ración. No es inventario de granja.", modules: ["feed-mill"] },
+    "mill-lot-code": { term: "Código de lote de planta", definition: "Identificador único de un lote de planta.", modules: ["feed-mill"] },
+    "balance-report": { term: "Informe de balance", definition: "Tabla y gráfico del Panel con lo pedido, recibido y consumido frente a su promedio móvil.", modules: ["dashboard"] },
+    "moving-average-band": { term: "Banda del promedio móvil", definition: "Rango permitido alrededor del promedio de periodos anteriores; salir de él genera una alerta.", modules: ["dashboard", "admin"] },
+    "balance-window": { term: "Ventana de balance", definition: "Configuración de la organización para periodos de alerta, largo de ventana, regla y ancho de banda.", modules: ["admin", "dashboard"] },
+    "inventory-count": { term: "Conteo de inventario", definition: "Conteo físico comparado con el stock del libro; las variaciones sobre la tolerancia requieren aprobador. Se maneja en el servidor; aún sin pantalla en la bancada.", modules: ["getting-started"] },
+    "idempotency-key": { term: "Clave de envío (idempotencia)", definition: "Clave oculta enviada en cada guardado para que los reintentos nunca escriban dos veces. Reusarla con otros datos devuelve `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
+    "module-flag": { term: "Interruptor de módulo", definition: "Configuración de la organización que enciende o apaga un módulo opcional para todos.", modules: ["admin", "getting-started"] },
+    "global-search": { term: "Búsqueda global", definition: "Búsqueda del encabezado en artículos, transacciones, órdenes y solicitudes de tus ubicaciones concedidas. Atajo `/`.", modules: ["getting-started"] },
+    "txn-id": { term: "Id de txn", definition: "Id completo de una transacción del libro, mostrado tras recibir, consumir y transferir. Sirve para encontrar o corregir un movimiento.", modules: ["ledger", "consume", "transfers"] },
+    uuid: { term: "UUID", definition: "Identificador único de 36 caracteres. Las listas muestran los primeros 8.", example: "`3f2a9c1e-…`", modules: ["getting-started", "transfers", "ledger"] },
+  },
+};

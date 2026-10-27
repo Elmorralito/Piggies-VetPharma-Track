@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { useSelectedBin } from "@/components/AppProviders";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
@@ -140,7 +141,7 @@ export default function AdminUomPage() {
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{t.admin.uomTitle}</h2>
+        <ModuleTitle title={t.admin.uomTitle} helpSlug="admin" helpAnchor="uom" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.uomSubtitle}</p>
         <p className="text-sm text-ink-muted mt-2">{t.admin.uomSameTypeRule}</p>
       </header>

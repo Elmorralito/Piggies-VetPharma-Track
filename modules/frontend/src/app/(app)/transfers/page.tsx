@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
@@ -130,7 +131,7 @@ export default function TransfersPage() {
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{tr.title}</h2>
+        <ModuleTitle title={tr.title} helpSlug="transfers" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{tr.subtitle}</p>
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}

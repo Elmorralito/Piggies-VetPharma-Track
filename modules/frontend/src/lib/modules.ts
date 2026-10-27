@@ -1,0 +1,211 @@
+/** Workbench module registry: routes, access rules, and manual (help) anchors. */
+
+import type { MessageCatalog } from "@/i18n/messages/en_US";
+import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
+import type { AuthContext, TenantSettings } from "@/lib/types";
+
+export type ModuleFlag = keyof Pick<
+  TenantSettings,
+  | "compliance_module_enabled"
+  | "replenishment_module_enabled"
+  | "transfers_module_enabled"
+  | "ledger_module_enabled"
+  | "feed_mill_module_enabled"
+>;
+
+export type ModuleAccess = {
+  /** Null = every signed-in user. */
+  roles: readonly string[] | null;
+  /** Granted when the caller holds any of these permissions, including via a custom role. */
+  permissions?: readonly string[];
+  /** When set, the module is hidden unless the matching tenant settings flag is true. */
+  moduleFlag?: ModuleFlag;
+};
+
+export type AccessDecision = "allowed" | "disabled" | "forbidden";
+
+/** Display-only decision — the API still fail-closes on 403. */
+export function moduleAccessDecision(
+  access: ModuleAccess,
+  auth: AuthContext,
+  settings: TenantSettings,
+): AccessDecision {
+  if (access.moduleFlag && !settings[access.moduleFlag]) return "disabled";
+  if (access.roles === null) return "allowed";
+  if (hasTenantAdmin(auth)) return "allowed";
+  const codes = grantRoleCodes(auth);
+  if (access.roles.some((role) => codes.has(role))) return "allowed";
+  if ((access.permissions ?? []).some((permission) => hasPermission(auth, permission))) {
+    return "allowed";
+  }
+  return "forbidden";
+}
+
+/** Section anchors per manual page. Module titles may only link to these. */
+export const HELP_ANCHORS = {
+  "getting-started": [
+    "overview",
+    "sign-in",
+    "layout",
+    "working-location",
+    "search",
+    "language",
+    "roles",
+    "permissions",
+    "conventions",
+    "faq",
+  ],
+  dashboard: ["overview", "before", "working-stock", "balance", "filters", "chart", "statuses", "faq"],
+  locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
+  catalog: [
+    "overview",
+    "before",
+    "suppliers",
+    "products",
+    "medical",
+    "items",
+    "lists",
+    "item-detail",
+    "rules",
+    "errors",
+    "faq",
+  ],
+  consume: ["overview", "before", "modes", "screen", "steps", "vfd", "rules", "errors", "faq"],
+  procurement: [
+    "overview",
+    "before",
+    "tabs",
+    "requests",
+    "convert",
+    "orders",
+    "attachments",
+    "receive",
+    "statuses",
+    "rules",
+    "errors",
+    "faq",
+  ],
+  "receipt-intake": ["overview", "before", "steps", "result", "states", "rules", "errors", "faq"],
+  transfers: ["overview", "before", "screen", "steps", "statuses", "rules", "errors", "faq"],
+  ledger: ["overview", "before", "search", "steps", "rules", "errors", "faq"],
+  replenishment: ["overview", "before", "policy", "evaluate", "requests", "statuses", "rules", "errors", "faq"],
+  compliance: [
+    "overview",
+    "before",
+    "animal-groups",
+    "issue-vfd",
+    "vfd-list",
+    "evidence",
+    "withdrawal",
+    "rules",
+    "errors",
+    "faq",
+  ],
+  "feed-mill": ["overview", "before", "rations", "batches", "lists", "rules", "errors", "faq"],
+  admin: ["overview", "before", "console", "settings", "balance-window", "users", "access-requests", "grants", "custom-roles", "uom", "errors", "faq"],
+} as const;
+
+export type HelpSlug = keyof typeof HELP_ANCHORS;
+export type HelpAnchor<S extends HelpSlug> = (typeof HELP_ANCHORS)[S][number];
+
+export type HelpEntry = {
+  slug: HelpSlug;
+  /** Workbench route the guide documents; null for platform-wide pages. */
+  href: string | null;
+  access: ModuleAccess;
+};
+
+const OPEN: ModuleAccess = { roles: null };
+
+const ACCESS = {
+  locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
+  catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
+  consume: { roles: ["inventory_manager"], permissions: ["stock.consume"] },
+  procurement: {
+    roles: [
+      "inventory_manager",
+      "approver",
+      "procurement_requests",
+      "procurement_orders",
+      "procurement_receive",
+    ],
+    permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+  },
+  receiptIntake: { roles: ["inventory_manager"], permissions: ["receipts.intake"] },
+  transfers: {
+    roles: ["inventory_manager"],
+    permissions: ["transfers.manage"],
+    moduleFlag: "transfers_module_enabled",
+  },
+  ledger: {
+    roles: ["inventory_manager"],
+    permissions: ["ledger.correct"],
+    moduleFlag: "ledger_module_enabled",
+  },
+  replenishment: {
+    roles: ["inventory_manager", "approver"],
+    permissions: ["replenishment.manage", "replenishment.approve"],
+    moduleFlag: "replenishment_module_enabled",
+  },
+  compliance: {
+    roles: ["veterinarian", "inventory_manager"],
+    permissions: ["compliance.manage"],
+    moduleFlag: "compliance_module_enabled",
+  },
+  feedMill: {
+    roles: ["inventory_manager"],
+    permissions: ["feed_mill.manage"],
+    moduleFlag: "feed_mill_module_enabled",
+  },
+  adminConsole: { roles: [ROLE_TENANT_ADMIN] },
+} as const satisfies Record<string, ModuleAccess>;
+
+export type NavModule = {
+  href: string;
+  labelKey: keyof MessageCatalog["nav"];
+  helpSlug: HelpSlug;
+  access: ModuleAccess;
+};
+
+/** Sidebar order. Every entry must name the manual page that documents it. */
+export const NAV_MODULES: readonly NavModule[] = [
+  { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN },
+  { href: "/locations", labelKey: "locations", helpSlug: "locations", access: ACCESS.locations },
+  { href: "/catalog", labelKey: "catalog", helpSlug: "catalog", access: ACCESS.catalog },
+  { href: "/stock/consume", labelKey: "consume", helpSlug: "consume", access: ACCESS.consume },
+  { href: "/procurement", labelKey: "procurement", helpSlug: "procurement", access: ACCESS.procurement },
+  {
+    href: "/procurement/receipt-intake",
+    labelKey: "receiptIntake",
+    helpSlug: "receipt-intake",
+    access: ACCESS.receiptIntake,
+  },
+  { href: "/transfers", labelKey: "transfers", helpSlug: "transfers", access: ACCESS.transfers },
+  { href: "/ledger", labelKey: "ledger", helpSlug: "ledger", access: ACCESS.ledger },
+  { href: "/replenishment", labelKey: "replenishment", helpSlug: "replenishment", access: ACCESS.replenishment },
+  { href: "/compliance", labelKey: "compliance", helpSlug: "compliance", access: ACCESS.compliance },
+  { href: "/feed-mill", labelKey: "feedMill", helpSlug: "feed-mill", access: ACCESS.feedMill },
+  { href: "/admin", labelKey: "adminConsole", helpSlug: "admin", access: ACCESS.adminConsole },
+  { href: "/help", labelKey: "help", helpSlug: "getting-started", access: OPEN },
+];
+
+/** Manual reading order. Admin help is also open to inventory managers, who can assign role grants. */
+export const HELP_ENTRIES: readonly HelpEntry[] = [
+  { slug: "getting-started", href: null, access: OPEN },
+  ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").map((item) => ({
+    slug: item.helpSlug,
+    href: item.href,
+    access:
+      item.helpSlug === "admin"
+        ? { roles: [ROLE_TENANT_ADMIN, "inventory_manager"], permissions: ["grants.assign"] }
+        : item.access,
+  })),
+];
+
+export function helpEntry(slug: string): HelpEntry | undefined {
+  return HELP_ENTRIES.find((entry) => entry.slug === slug);
+}
+
+export function helpHref<S extends HelpSlug>(slug: S, anchor?: HelpAnchor<S>): string {
+  return anchor ? `/help/${slug}#${anchor}` : `/help/${slug}`;
+}

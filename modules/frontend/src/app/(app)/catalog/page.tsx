@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import type { InventoryItem } from "@/lib/types";
@@ -185,7 +186,7 @@ export default function CatalogPage() {
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{cat.title}</h2>
+        <ModuleTitle title={cat.title} helpSlug="catalog" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{cat.subtitle}</p>
       </header>
 

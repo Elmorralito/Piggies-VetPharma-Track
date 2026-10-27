@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
@@ -297,7 +298,7 @@ export default function ConsumePage() {
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
-        <h2 className="text-3xl font-bold tracking-tight">{pageTitle}</h2>
+        <ModuleTitle title={pageTitle} helpSlug="consume" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{pageSubtitle}</p>
       </header>
 
