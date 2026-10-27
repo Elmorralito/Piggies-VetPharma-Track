@@ -37,6 +37,7 @@ export default function LoginClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
+  const [edgeSession, setEdgeSession] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
   const showDirectPortal = providers.direct_portal;
 
@@ -74,12 +75,19 @@ export default function LoginClient() {
         },
       )
       .catch(() => undefined);
+    void fetch("/api/auth/cognito/edge-status", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { edge_session?: boolean } | null) => {
+        if (cancelled || body == null) return;
+        setEdgeSession(body.edge_session === true);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
   }, []);
 
-  async function startCognitoFederated(identityProvider: "Google" | "GitHub") {
+  async function startCognitoAuthorize(identityProvider: "" | "Google" | "GitHub" = "") {
     setStartingProvider(true);
     setError(null);
     try {
@@ -105,6 +113,10 @@ export default function LoginClient() {
   }
 
   async function continueFromEdgeSession() {
+    if (!edgeSession) {
+      setError({ title: t.login.platformPortalTitle, guidance: t.login.platformPortalNoEdge });
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -120,6 +132,7 @@ export default function LoginClient() {
       router.replace("/login/select-tenant");
       router.refresh();
     } catch {
+      setEdgeSession(false);
       setError({ title: t.login.oauthFailedTitle, guidance: t.login.oauthFailedGuidance });
     } finally {
       setBusy(false);
@@ -278,6 +291,20 @@ export default function LoginClient() {
 
           {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
 
+          {edgeSession && providers.cognito && !passwordStep && !mfa ? (
+            <div className="space-y-2 border border-line bg-surface px-3 py-3">
+              <p className="text-sm text-ink-muted">{t.login.edgeSessionBanner}</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void continueFromEdgeSession()}
+                className="w-full border border-teal text-teal-deep px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
+              >
+                {busy ? t.login.submitting : t.login.platformPortalContinue}
+              </button>
+            </div>
+          ) : null}
+
           <FormField label={t.login.email} description={t.login.emailHelp}>
             <input
               name="email"
@@ -372,7 +399,7 @@ export default function LoginClient() {
                 <button
                   type="button"
                   disabled={startingProvider}
-                  onClick={() => void startCognitoFederated("Google")}
+                  onClick={() => void startCognitoAuthorize("Google")}
                   className="flex w-full items-center justify-center gap-3 border border-[#747775] bg-white px-4 py-3 font-semibold text-[#1F1F1F] transition-colors hover:bg-[#F7F8F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
                 >
                   <GoogleLogo className="h-5 w-5 shrink-0" />
@@ -383,7 +410,7 @@ export default function LoginClient() {
                 <button
                   type="button"
                   disabled={startingProvider}
-                  onClick={() => void startCognitoFederated("GitHub")}
+                  onClick={() => void startCognitoAuthorize("GitHub")}
                   className="flex w-full items-center justify-center gap-3 border border-[#24292F] bg-[#24292F] px-4 py-3 font-semibold text-white transition-colors hover:bg-[#32383F] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
                 >
                   <GitHubMark className="h-5 w-5 shrink-0" />
@@ -400,7 +427,7 @@ export default function LoginClient() {
             <p className="text-sm text-ink-muted leading-relaxed">{t.login.platformPortalGuidance}</p>
           </header>
           {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-          {providers.cognito ? (
+          {edgeSession && providers.cognito ? (
             <button
               type="button"
               disabled={busy}
@@ -409,10 +436,25 @@ export default function LoginClient() {
             >
               {busy ? t.login.submitting : t.login.platformPortalContinue}
             </button>
+          ) : providers.cognito ? (
+            <>
+              <ErrorPanel
+                title={t.login.platformPortalTitle}
+                guidance={t.login.platformPortalNoEdge}
+              />
+              <button
+                type="button"
+                disabled={startingProvider}
+                onClick={() => void startCognitoAuthorize("")}
+                className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
+              >
+                {startingProvider ? t.login.submitting : t.login.platformPortalHostedUi}
+              </button>
+            </>
           ) : (
             <ErrorPanel
               title={t.login.platformPortalTitle}
-              guidance={t.login.platformPortalGuidance}
+              guidance={t.login.platformPortalNoEdge}
             />
           )}
         </div>

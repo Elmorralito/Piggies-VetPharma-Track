@@ -145,8 +145,12 @@ export const en_US = {
     mfaSubmit: "Verify",
     platformPortalTitle: "Platform sign-in",
     platformPortalGuidance:
-      "This host expects an edge Cognito session. Continue to choose an organization when the edge has signed you in.",
+      "Sign in on this page. If you already have an edge Cognito session, continue to choose an organization.",
     platformPortalContinue: "Continue to organization choice",
+    platformPortalNoEdge:
+      "No edge session found. Sign in with email and password, or use Google or GitHub.",
+    platformPortalHostedUi: "Open Cognito sign-in",
+    edgeSessionBanner: "An edge Cognito session is available.",
   },
 
   admin: {

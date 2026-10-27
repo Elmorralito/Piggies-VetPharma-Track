@@ -148,8 +148,12 @@ export const es_LATAM: MessageCatalog = {
     mfaSubmit: "Verificar",
     platformPortalTitle: "Inicio de sesión de plataforma",
     platformPortalGuidance:
-      "Este host espera una sesión Cognito del borde. Continúa para elegir la organización cuando el borde te haya autenticado.",
+      "Inicia sesión en esta página. Si ya tienes una sesión Cognito del borde, continúa para elegir la organización.",
     platformPortalContinue: "Continuar a elegir la organización",
+    platformPortalNoEdge:
+      "No hay sesión del borde. Inicia sesión con correo y contraseña, o usa Google o GitHub.",
+    platformPortalHostedUi: "Abrir inicio de sesión de Cognito",
+    edgeSessionBanner: "Hay una sesión Cognito del borde disponible.",
   },
 
   admin: {
