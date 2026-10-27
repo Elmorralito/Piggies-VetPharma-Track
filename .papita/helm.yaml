@@ -10,9 +10,13 @@ spec:
   release: piggies-vetpharma
   chart:
     path: deploy/helm/piggies-vetpharma
+  # Lab pull/replica defaults, then public edge overlay (origin, Cognito, Secure cookies).
+  # Without values.public.yaml, hub upgrades reset PUBLIC_APP_ORIGIN to piggies.lab.papita
+  # and social Cognito authorize fails allowlist (bad_redirect).
   values_files:
     - deploy/helm/piggies-vetpharma/values.yaml
     - deploy/helm/piggies-vetpharma/values.lab.yaml
+    - deploy/helm/piggies-vetpharma/values.public.yaml
   # Hub strips unresolved {{ image_tag }} placeholders at lint time.
   set:
     backend.image.tag: "{{ image_tag }}"
