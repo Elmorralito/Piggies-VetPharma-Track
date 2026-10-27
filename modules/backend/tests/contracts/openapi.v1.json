@@ -935,6 +935,116 @@
         "title": "CloseInventoryCountRequestBody",
         "type": "object"
       },
+      "CognitoAuthorizeRequest": {
+        "description": "Start Cognito Hosted UI authorize (federated IdP optional).",
+        "properties": {
+          "code_challenge": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Challenge",
+            "type": "string"
+          },
+          "identity_provider": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identity Provider"
+          },
+          "lang": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lang"
+          },
+          "login_hint": {
+            "anyOf": [
+              {
+                "maxLength": 320,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Login Hint"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 128,
+            "minLength": 32,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_uri",
+          "state",
+          "code_challenge"
+        ],
+        "title": "CognitoAuthorizeRequest",
+        "type": "object"
+      },
+      "CognitoAuthorizeResponse": {
+        "description": "Browser redirect target for Cognito authorize.",
+        "properties": {
+          "authorization_url": {
+            "title": "Authorization Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "authorization_url"
+        ],
+        "title": "CognitoAuthorizeResponse",
+        "type": "object"
+      },
+      "CognitoCodeExchangeRequest": {
+        "description": "Authorization code + PKCE verifier \u2192 tenant-choice ticket.",
+        "properties": {
+          "code": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "code_verifier": {
+            "maxLength": 128,
+            "minLength": 43,
+            "title": "Code Verifier",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "maxLength": 500,
+            "minLength": 8,
+            "title": "Redirect Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect_uri",
+          "code",
+          "code_verifier"
+        ],
+        "title": "CognitoCodeExchangeRequest",
+        "type": "object"
+      },
       "CognitoExchangeRequest": {
         "description": "Cognito ID token after Hosted UI / Envoy OIDC. Tenant is chosen next.",
         "properties": {
@@ -949,6 +1059,35 @@
           "id_token"
         ],
         "title": "CognitoExchangeRequest",
+        "type": "object"
+      },
+      "CognitoMfaRequiredResponse": {
+        "description": "Password accepted; MFA code required before a choice ticket is issued.",
+        "properties": {
+          "mfa_challenge": {
+            "title": "Mfa Challenge",
+            "type": "string"
+          },
+          "mfa_required": {
+            "default": true,
+            "title": "Mfa Required",
+            "type": "boolean"
+          },
+          "mfa_session": {
+            "title": "Mfa Session",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_session",
+          "mfa_challenge",
+          "username"
+        ],
+        "title": "CognitoMfaRequiredResponse",
         "type": "object"
       },
       "CompleteCountLineRequestBody": {
@@ -4328,6 +4467,42 @@
             "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
             "title": "Email",
             "type": "string"
+          },
+          "mfa_challenge": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Challenge"
+          },
+          "mfa_code": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Code"
+          },
+          "mfa_session": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mfa Session"
           },
           "password": {
             "maxLength": 1024,
@@ -8706,6 +8881,90 @@
         ]
       }
     },
+    "/api/v1/auth/cognito/authorize": {
+      "post": {
+        "description": "Return Cognito Hosted UI authorize URL (optional federated IdP).",
+        "operationId": "start_cognito_authorize_api_v1_auth_cognito_authorize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CognitoAuthorizeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CognitoAuthorizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Cognito Authorize",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/cognito/callback": {
+      "post": {
+        "description": "Exchange Cognito authorization code (PKCE) for a tenant-choice ticket.",
+        "operationId": "complete_cognito_code_api_v1_auth_cognito_callback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CognitoCodeExchangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantSelectionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Complete Cognito Code",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/cognito/exchange": {
       "post": {
         "description": "Prove a Cognito ID token and name the tenants the person may enter.",
@@ -8967,7 +9226,7 @@
     },
     "/api/v1/auth/token": {
       "post": {
-        "description": "Prove email and password. The session is issued only after a tenant is chosen.",
+        "description": "Prove email and password. Session only after tenant choice.\n\nPublic Cognito cutover: authenticate against Cognito (incl. MFA challenge).\nLAN / compose: local password DB when ``public_direct_auth``.",
         "operationId": "issue_token_api_v1_auth_token_post",
         "requestBody": {
           "content": {
@@ -8984,7 +9243,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TenantSelectionResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TenantSelectionResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CognitoMfaRequiredResponse"
+                    }
+                  ],
+                  "title": "Response Issue Token Api V1 Auth Token Post"
                 }
               }
             },
