@@ -26,6 +26,10 @@
 
 4. Images: tag {{ .Values.backend.image.tag }} (semver without required leading v).
 
-5. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+5. Schema: migrate.enabled={{ .Values.migrate.enabled }} runs `alembic upgrade head`
+   as a pre-install/pre-upgrade Job (backend image args ["migrate"]). Keep this on
+   for public/lab so Cognito social callback does not 500 on missing columns.
 
-6. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.
+6. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+
+7. Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.

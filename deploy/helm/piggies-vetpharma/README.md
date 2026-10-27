@@ -83,6 +83,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | ingress.annotations | object | `{}` | Extra Ingress annotations. |
 | ingress.tls | list | `[]` | Ingress TLS blocks. |
 | postgres.hostHint | string | `"172.16.20.10"` | Informational DB host (not deployed by this chart). |
+| migrate.enabled | bool | `true` | Run alembic via backend image args ["migrate"] before Deployment rollouts. |
 | redis.enabled | bool | `false` | Deploy a single-replica Redis (no persistence; sessions are ephemeral). |
 | redis.image.repository | string | `"redis"` |  |
 | redis.image.tag | string | `"7-alpine"` |  |

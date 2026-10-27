@@ -71,6 +71,12 @@ postgres:
   # -- Informational DB host (not deployed by this chart).
   hostHint: 172.16.20.10
 
+# Schema migrations (alembic upgrade head) as a Helm pre-install/pre-upgrade Job.
+# Required so soft-deactivate / Cognito social callback do not 500 on missing columns.
+migrate:
+  # -- Run alembic via backend image args ["migrate"] before Deployment rollouts.
+  enabled: true
+
 # In-cluster Redis for sliding idle JWT sessions + revoke-on-deactivate.
 redis:
   # -- Deploy a single-replica Redis (no persistence; sessions are ephemeral).
