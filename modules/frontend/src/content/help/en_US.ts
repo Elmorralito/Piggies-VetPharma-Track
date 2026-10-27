@@ -2029,6 +2029,7 @@ export const help_en: HelpContent = {
               kind: "fields",
               rows: [
                 { name: "Default language", required: true, text: "Language for users who have not chosen one. Anyone can still switch from the sidebar. This control is under `Preferences`." },
+                { name: "Session idle timeout (minutes)", required: true, text: "Sign-out after this many minutes without API activity (5–240, default 15). Absolute JWT life still applies. Needs Redis (`REDIS_URL`) on the API for enforcement; changing the value applies on the next sign-in." },
                 { name: "Allow access requests", required: false, text: "First switch under `Workbench modules`. On: someone already signed in can ask to join by exact organization code on `Choose an organization`. You decide in Access requests. Off: the requester still gets the same generic reply, and the page never confirms whether a code exists." },
                 { name: "Pen / bin hierarchy", required: false, text: "Off by default. Off: creating a barn creates default storage and screens show site → barn. On: manage pens and bins manually." },
                 { name: "Consume by FEFO", required: false, text: "On by default. On: lots are picked automatically (earliest expiry, then oldest receipt; lots with no expiry last). Off: every consume line must pick its lot." },
@@ -2069,7 +2070,16 @@ export const help_en: HelpContent = {
                 { name: "New password (optional)", required: false, text: "On `Update user`: leave empty to keep the current password." },
               ],
             },
-            { kind: "p", text: "`Invite user` adds the account. Their profile name is filled from Cognito on first sign-in; until then the directory shows `Profile name pending (set from Cognito on first login).` `Update user` changes the admin label or password. A new user has no access until you assign a role in Role grants, or approve an access request." },
+            { kind: "p", text: "`Invite user` adds the account. Their profile name is filled from Cognito on first sign-in; until then the directory shows `Profile name pending (set from Cognito on first login).` A new user has no access until you assign a role in Role grants, or approve an access request." },
+            {
+              kind: "list",
+              items: [
+                "Each directory row has `Edit`, `Activity`, and `Deactivate`.",
+                "`Edit` opens the admin label / optional password form on that row (there is no separate update panel below the list).",
+                "`Deactivate` retires membership without hard-delete: the person loses access to this organization; history and grants stay on record. You cannot deactivate yourself or the last organization administrator. There is no in-app reactivate.",
+                "`Activity` is reserved for a future per-user history view; today it explains that the dedicated log is not available yet.",
+              ],
+            },
           ],
         },
         {

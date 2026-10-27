@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
 from piggies_vetpharma_track.application.ports.tenant_settings_repository import (
     TenantSettings,
@@ -53,6 +54,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     tracking_tolerance_mode: str | None = None
     tracking_tolerance_value: Decimal | None = None
     default_locale: str | None = None
+    session_idle_timeout_minutes: int | None = None
 
 
 class UpdateTenantSettingsHandler:
@@ -63,14 +65,16 @@ class UpdateTenantSettingsHandler:
         *,
         settings: TenantSettingsRepository,
         grants: SiteRoleGrantRepository,
+        sessions: SessionStore,
         uow: UnitOfWork,
     ) -> None:
         self._settings = settings
         self._grants = grants
+        self._sessions = sessions
         self._uow = uow
 
     def handle(self, context: AuthContext, command: UpdateTenantSettingsCommand) -> TenantSettings:
-        """function handle."""
+        """Persist settings; invalidate idle gate cache when idle policy changes."""
         live = self._grants.list_for_user(
             tenant_id=context.tenant_id,
             user_id=context.user_id,
@@ -96,9 +100,12 @@ class UpdateTenantSettingsHandler:
                 tracking_tolerance_mode=command.tracking_tolerance_mode,
                 tracking_tolerance_value=command.tracking_tolerance_value,
                 default_locale=command.default_locale,
+                session_idle_timeout_minutes=command.session_idle_timeout_minutes,
             )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
+        if command.session_idle_timeout_minutes is not None:
+            self._sessions.invalidate_tenant_idle_policy(tenant_id=context.tenant_id)
         return result

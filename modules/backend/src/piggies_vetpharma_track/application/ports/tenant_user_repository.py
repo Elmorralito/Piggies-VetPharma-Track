@@ -18,6 +18,7 @@ class TenantUserRecord:
     admin_label: str
     display_name: str
     display_name_provisional: bool
+    is_active: bool
     site_role_grants: tuple[SiteRoleGrant, ...]
 
 
@@ -47,6 +48,14 @@ class TenantUserRepository(Protocol):
     def list_users(self, *, tenant_id: UUID) -> tuple[TenantUserRecord, ...]:
         """Return all users in the tenant ordered by email."""
 
+    def count_other_active_tenant_admins(
+        self,
+        *,
+        tenant_id: UUID,
+        exclude_user_id: UUID,
+    ) -> int:
+        """Count active memberships with tenant_admin other than ``exclude_user_id``."""
+
     def get_user(self, *, tenant_id: UUID, user_id: UUID) -> TenantUserRecord:
         """Return one user or raise UserNotFoundError."""
 
@@ -66,6 +75,14 @@ class TenantUserRepository(Protocol):
         request: UpdateTenantUserRequest,
     ) -> TenantUserRecord:
         """Update admin label/password; raise UserNotFoundError when missing."""
+
+    def deactivate_user(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+    ) -> TenantUserRecord:
+        """Soft-deactivate membership; idempotent when already inactive."""
 
     def adopt_idp_display_name(
         self,

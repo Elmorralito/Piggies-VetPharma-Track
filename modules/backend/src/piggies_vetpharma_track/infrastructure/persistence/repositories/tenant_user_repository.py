@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -16,7 +17,8 @@ from piggies_vetpharma_track.application.ports.tenant_user_repository import (
 )
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import DuplicateUserEmailError, UserNotFoundError
-from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, UserRole
+from piggies_vetpharma_track.domain.identity.roles import ROLE_TENANT_ADMIN
+from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
@@ -37,6 +39,7 @@ def _to_record(user: AppUser) -> TenantUserRecord:
         admin_label=user.admin_label,
         display_name=user.display_name,
         display_name_provisional=bool(user.display_name_provisional),
+        is_active=bool(user.is_active),
         site_role_grants=grants,
     )
 
@@ -68,6 +71,27 @@ class SqlAlchemyTenantUserRepository:
         )
         rows = self._session.execute(statement).scalars().all()
         return tuple(_to_record(user) for user in rows)
+
+    def count_other_active_tenant_admins(
+        self,
+        *,
+        tenant_id: UUID,
+        exclude_user_id: UUID,
+    ) -> int:
+        """SQL count of other active tenant_admin memberships (avoids loading the directory)."""
+        count = self._session.execute(
+            select(func.count(func.distinct(AppUser.id)))
+            .select_from(AppUser)
+            .join(UserRole, (UserRole.tenant_id == AppUser.tenant_id) & (UserRole.user_id == AppUser.id))
+            .join(Role, (Role.tenant_id == UserRole.tenant_id) & (Role.id == UserRole.role_id))
+            .where(
+                AppUser.tenant_id == tenant_id,
+                AppUser.id != exclude_user_id,
+                AppUser.is_active.is_(True),
+                Role.code == ROLE_TENANT_ADMIN,
+            )
+        ).scalar_one()
+        return int(count or 0)
 
     def get_user(self, *, tenant_id: UUID, user_id: UUID) -> TenantUserRecord:
         """function get_user."""
@@ -135,6 +159,34 @@ class SqlAlchemyTenantUserRepository:
                 "admin_label_changed": request.admin_label is not None,
                 "password_changed": request.password_hash is not None,
             },
+        )
+        return _to_record(user)
+
+    def deactivate_user(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+    ) -> TenantUserRecord:
+        """Soft-deactivate; idempotent when already inactive.
+
+        Role grants are retained for audit. Live access is denied by the
+        membership ``is_active`` gate on every authenticated request.
+        """
+        user = self._load(tenant_id=tenant_id, user_id=user_id)
+        if not user.is_active:
+            return _to_record(user)
+        user.is_active = False
+        if user.deleted_at is None:
+            user.deleted_at = datetime.now(tz=UTC)
+        self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="identity.user_deactivated",
+            aggregate_type="app_user",
+            aggregate_id=user_id,
+            payload={"user_id": str(user_id), "email": user.email},
         )
         return _to_record(user)
 

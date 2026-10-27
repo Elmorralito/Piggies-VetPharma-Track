@@ -1,0 +1,114 @@
+"""Outbox sink for platform Cognito invite/offboard side effects."""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from collections.abc import Callable
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, sessionmaker
+
+from piggies_vetpharma_track.infrastructure.auth.cognito_admin import CognitoAdminPort
+from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import OutboxEvent
+from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
+from piggies_vetpharma_track.infrastructure.workers.outbox_relay import OutboxSink, log_outbox_sink
+
+logger = logging.getLogger(__name__)
+
+_EVENT_USER_DEACTIVATED = "identity.user_deactivated"
+
+
+def _email_fingerprint(email: str) -> str:
+    return hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:12]
+
+
+def build_platform_identity_sink(
+    *,
+    session_factory: sessionmaker[Session],
+    cognito_admin: CognitoAdminPort,
+    fallback: OutboxSink = log_outbox_sink,
+) -> OutboxSink:
+    """Handle identity.user_deactivated; ACK other events via fallback."""
+
+    def sink(event: OutboxEvent) -> bool:
+        if event.event_type != _EVENT_USER_DEACTIVATED:
+            return fallback(event)
+        email = _email_from_payload(event.payload)
+        if not email:
+            logger.warning(
+                "identity.user_deactivated missing email event_id=%s; acking",
+                event.id,
+            )
+            return True
+        if _active_memberships_for_email(session_factory, email) > 0:
+            logger.info(
+                "skip cognito disable; active memberships remain email_fp=%s event_id=%s",
+                _email_fingerprint(email),
+                event.id,
+            )
+            return True
+        try:
+            cognito_admin.disable_user_by_email(email=email)
+        except Exception:
+            logger.exception(
+                "cognito disable failed email_fp=%s event_id=%s",
+                _email_fingerprint(email),
+                event.id,
+            )
+            return False
+        return True
+
+    return sink
+
+
+def _email_from_payload(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    raw = payload.get("email")
+    return raw.strip() if isinstance(raw, str) else ""
+
+
+def _active_memberships_for_email(session_factory: sessionmaker[Session], email: str) -> int:
+    """Count active app_user rows across tenants with per-tenant RLS binds.
+
+    ``Tenant`` has no RLS; ``app_user`` does under ``piggies_app``. Binding each
+    tenant GUC avoids a false zero-count that would disable Cognito while another
+    tenant still has an active membership.
+    """
+    session = session_factory()
+    try:
+        tenant_ids = list(session.execute(select(Tenant.id)).scalars())
+        total = 0
+        for tenant_id in tenant_ids:
+            set_tenant_rls_context(session, tenant_id)
+            count = session.execute(
+                select(func.count())
+                .select_from(AppUser)
+                .where(
+                    func.lower(AppUser.email) == func.lower(email),
+                    AppUser.is_active.is_(True),
+                )
+            ).scalar_one()
+            total += int(count or 0)
+            if total > 0:
+                return total
+        return total
+    finally:
+        session.close()
+
+
+def compose_outbox_sink(
+    *,
+    session_factory: sessionmaker[Session],
+    cognito_admin: CognitoAdminPort,
+) -> Callable[[OutboxEvent], bool]:
+    """Worker entry: identity offboard + default ACK for everything else."""
+    return build_platform_identity_sink(
+        session_factory=session_factory,
+        cognito_admin=cognito_admin,
+        fallback=log_outbox_sink,
+    )

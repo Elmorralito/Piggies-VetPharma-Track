@@ -233,7 +233,7 @@ export const es_LATAM: MessageCatalog = {
     uomActivate: "Activar",
     usersTitle: "Usuarios",
     usersSubtitle:
-      "Invita personas a esta organización. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
+      "Invita personas a esta organización. Usa las acciones de cada fila para editar, desactivar o ver actividad. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
     createUser: "Crear usuario",
     inviteUser: "Invitar usuario",
     updateUser: "Actualizar usuario",
@@ -249,6 +249,26 @@ export const es_LATAM: MessageCatalog = {
     userCreated: "Usuario creado.",
     userInvited: "Usuario invitado. La invitación de plataforma se encola cuando Cognito está habilitado.",
     userUpdated: "Usuario actualizado.",
+    userActionEdit: "Editar",
+    userActionHistory: "Actividad",
+    userActionDeactivate: "Desactivar",
+    userInactiveBadge: "Inactivo",
+    userAlreadyInactive: "Ya inactivo",
+    userInactiveEditHint:
+      "Los usuarios inactivos no se pueden editar. Su historial y concesiones siguen registrados.",
+    userDeactivateConfirm:
+      "¿Desactivar a {label}? Perderá el acceso a esta organización. No se puede deshacer en la aplicación.",
+    userDeactivateTypeEmail: "Escribe el correo del usuario ({email}) para confirmar la desactivación:",
+    userDeactivateEmailMismatch: "El correo no coincide",
+    userDeactivateEmailMismatchHelp:
+      "Desactivación cancelada. Vuelve a escribir el correo exacto para confirmar.",
+    userDeactivated: "{label} desactivado.",
+    userDeactivateSelfBlocked: "No puedes desactivarte a ti mismo",
+    userDeactivateSelfBlockedHelp:
+      "Pide a otro administrador de la organización que desactive tu cuenta si es necesario.",
+    userHistoryTitle: "Historial de actividad",
+    userHistoryUnavailable:
+      "El historial de actividad por usuario aún no está disponible. La membresía, las concesiones y los registros operativos permanecen en el sistema; una vista dedicada llegará después.",
     noUsers: "Aún no hay usuarios.",
     grantsTitle: "Asignación de roles",
     grantsSubtitle:
@@ -267,6 +287,10 @@ export const es_LATAM: MessageCatalog = {
       "Concesión asignada. La autorización siempre recarga concesiones en vivo — no reclamaciones JWT.",
     settingsTitle: "Configuración de la organización",
     preferencesTitle: "Preferencias",
+    sessionIdleLabel: "Tiempo de inactividad de sesión (minutos)",
+    sessionIdleHelp:
+      "Cierra la sesión tras estos minutos sin actividad. La vida absoluta sigue el límite JWT del servidor. Requiere Redis en la API para aplicarlo.",
+    sessionIdleSaved: "Tiempo de inactividad guardado.",
     modulesTitle: "Módulos de la bancada",
     modulesHelp: "Muestra u oculta áreas de la bancada. El orden coincide con la navegación lateral.",
     manageTitle: "Administración",
@@ -972,6 +996,15 @@ export const es_LATAM: MessageCatalog = {
       "Esta variación supera el umbral de la organización. Un aprobador del sitio distinto del contador debe aprobar el ajuste.",
     duplicateUserEmail: "Ese correo ya está registrado en esta organización. Usa otro correo.",
     userNotFound: "No existe un usuario con ese id en esta organización.",
+    cannotDeactivateSelf:
+      "No puedes desactivar tu propia cuenta. Pide a otro administrador de la organización.",
+    cannotDeactivateLastAdmin:
+      "No se puede desactivar al último administrador de la organización. Asigna tenant_admin a otra persona primero.",
+    sessionIdleTimeout: "Tu sesión terminó por inactividad. Vuelve a iniciar sesión.",
+    membershipInactive:
+      "Esta cuenta ya no está activa en la organización. Vuelve a iniciar sesión o pide ayuda a un administrador.",
+    sessionRevokeFailed:
+      "El usuario fue desactivado, pero no se pudieron cerrar las sesiones activas. Reintenta la desactivación; el acceso ya queda bloqueado en la siguiente solicitud.",
     validationError: "Revisa los campos resaltados e intenta de nuevo.",
     duplicateLocationCode:
       "Ese código de ubicación ya existe bajo el mismo padre. Usa otro código.",

@@ -70,6 +70,16 @@ function mappedGuidance(errorCode: string): string | null {
       return e.duplicateUserEmail;
     case "USER_NOT_FOUND":
       return e.userNotFound;
+    case "CANNOT_DEACTIVATE_SELF":
+      return e.cannotDeactivateSelf;
+    case "CANNOT_DEACTIVATE_LAST_ADMIN":
+      return e.cannotDeactivateLastAdmin;
+    case "SESSION_IDLE_TIMEOUT":
+      return e.sessionIdleTimeout;
+    case "MEMBERSHIP_INACTIVE":
+      return e.membershipInactive;
+    case "SESSION_REVOKE_FAILED":
+      return e.sessionRevokeFailed;
     case "VALIDATION_ERROR":
       return e.validationError;
     case "DUPLICATE_LOCATION_CODE":

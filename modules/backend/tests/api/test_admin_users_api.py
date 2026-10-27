@@ -150,6 +150,7 @@ def test_tenant_admin_can_list_create_and_update_users(
     assert body["admin_label"] == "Ops Lead"
     assert body["display_name_provisional"] is True
     assert body["display_name"] == "ops"
+    assert body["is_active"] is True
     user_id = body["id"]
 
     updated = auth_client.patch(
@@ -160,6 +161,7 @@ def test_tenant_admin_can_list_create_and_update_users(
     assert updated.status_code == 200
     assert updated.json()["admin_label"] == "Ops Lead II"
     assert updated.json()["display_name"] == "ops"
+    assert updated.json()["is_active"] is True
 
     login_new = auth_client.post(
         "/api/v1/auth/token",
@@ -170,6 +172,47 @@ def test_tenant_admin_can_list_create_and_update_users(
         },
     )
     assert login_new.status_code == 200
+
+    deactivated = auth_client.post(
+        f"/api/v1/admin/users/{user_id}/deactivate",
+        headers=bearer_headers(token, idempotency_key="deactivate-user-1"),
+        json={},
+    )
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+
+    login_blocked = auth_client.post(
+        "/api/v1/auth/token",
+        json={
+            "tenant_slug": "agrorb",
+            "email": "ops@agrorb.com",
+            "password": "ops-password-2",
+        },
+    )
+    assert login_blocked.status_code == 401
+
+
+def test_cannot_deactivate_self_or_last_admin(auth_client: TestClient, db_engine: Engine) -> None:
+    _tenant_id, admin_id, _site_id = _seed_admin(
+        db_engine,
+        tenant_slug="solo-admin",
+        email="solo@agrorb.com",
+        password="s3cret-password",
+    )
+    token = _login(
+        auth_client,
+        tenant_slug="solo-admin",
+        email="solo@agrorb.com",
+        password="s3cret-password",
+    )
+
+    self_denied = auth_client.post(
+        f"/api/v1/admin/users/{admin_id}/deactivate",
+        headers=bearer_headers(token, idempotency_key="deactivate-self"),
+        json={},
+    )
+    assert self_denied.status_code == 409
+    assert self_denied.json()["error"]["error_code"] == "CANNOT_DEACTIVATE_SELF"
 
 
 def test_non_admin_cannot_list_users(auth_client: TestClient, db_engine: Engine) -> None:

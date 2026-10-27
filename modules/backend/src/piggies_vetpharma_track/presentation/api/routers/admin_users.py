@@ -12,6 +12,8 @@ from piggies_vetpharma_track.application.ports.tenant_user_repository import Ten
 from piggies_vetpharma_track.application.use_cases.manage_tenant_users import (
     CreateTenantUserCommand,
     CreateTenantUserHandler,
+    DeactivateTenantUserCommand,
+    DeactivateTenantUserHandler,
     ListTenantUsersCommand,
     ListTenantUsersHandler,
     UpdateTenantUserCommand,
@@ -21,6 +23,7 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_create_tenant_user_handler,
+    get_deactivate_tenant_user_handler,
     get_idempotency_gate,
     get_list_tenant_users_handler,
     get_update_tenant_user_handler,
@@ -44,6 +47,7 @@ def _to_response(record: TenantUserRecord) -> TenantUserResponse:
         admin_label=record.admin_label,
         display_name=record.display_name,
         display_name_provisional=record.display_name_provisional,
+        is_active=record.is_active,
         site_role_grants=[
             SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id) for grant in record.site_role_grants
         ],
@@ -106,3 +110,19 @@ def update_tenant_user(
         return status.HTTP_200_OK, _to_response(record)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.post("/{user_id}/deactivate", response_model=TenantUserResponse, status_code=status.HTTP_200_OK)
+def deactivate_tenant_user(
+    user_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DeactivateTenantUserHandler, Depends(get_deactivate_tenant_user_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> TenantUserResponse | JSONResponse:
+    """Soft-deactivate a user in the caller's tenant (tenant_admin only)."""
+
+    def execute() -> tuple[int, TenantUserResponse]:
+        record = handler.handle(context, DeactivateTenantUserCommand(user_id=user_id))
+        return status.HTTP_200_OK, _to_response(record)
+
+    return gate.run(payload={"user_id": str(user_id)}, execute=execute)

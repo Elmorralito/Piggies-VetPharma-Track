@@ -2,19 +2,55 @@
 
 from __future__ import annotations
 
-from piggies_vetpharma_track.application.ports.token_service import AccessTokenService
+from piggies_vetpharma_track.application.ports.membership_status import MembershipStatusReader
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.errors import InvalidTokenError
+from piggies_vetpharma_track.domain.identity.errors import (
+    InvalidTokenError,
+    MembershipInactiveError,
+    SessionIdleTimeoutError,
+)
+from piggies_vetpharma_track.infrastructure.auth.jwt_token_service import JwtAccessTokenService
 
 
 class ResolveAuthContextHandler:
-    """Validate an owned JWT and return the embedded tenant/user/role context."""
+    """Validate an owned JWT; enforce membership + Redis idle / revoke when configured."""
 
-    def __init__(self, *, tokens: AccessTokenService) -> None:
+    def __init__(
+        self,
+        *,
+        tokens: JwtAccessTokenService,
+        sessions: SessionStore,
+        memberships: MembershipStatusReader,
+    ) -> None:
         self._tokens = tokens
+        self._sessions = sessions
+        self._memberships = memberships
 
     def handle(self, token: str | None) -> AuthContext:
-        """Reject missing tokens; delegate signature/expiry checks to the port."""
+        """Reject missing tokens; kill deactivated memberships; enforce idle when Redis is on."""
         if token is None or not token.strip():
             raise InvalidTokenError("Missing access token")
-        return self._tokens.validate(token.strip())
+        validated = self._tokens.validate_detailed(token.strip())
+        context = validated.context
+
+        gate = self._memberships.load(tenant_id=context.tenant_id, user_id=context.user_id)
+        if gate is None or not gate.is_active:
+            raise MembershipInactiveError()
+
+        # Legacy tokens without jti: absolute exp + membership only (pre-idle rollout).
+        if validated.jti is None:
+            return context
+
+        # Live tenant policy wins over idle baked into the JWT (H3).
+        idle_minutes = gate.session_idle_timeout_minutes
+        idle_minutes = max(1, min(idle_minutes, self._tokens.expire_minutes))
+        ok = self._sessions.touch(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+            jti=validated.jti,
+            idle_seconds=idle_minutes * 60,
+        )
+        if not ok:
+            raise SessionIdleTimeoutError()
+        return context

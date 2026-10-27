@@ -9,6 +9,16 @@ frontend:
     COGNITO_HOSTED_UI_BASE_URL: "https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com"
     COGNITO_APP_CLIENT_ID: "33pfj5cgros69124hj1h00jg6i"
     COGNITO_LOGOUT_URI: "/logged-out"
+redis:
+  enabled: true
+workerOutbox:
+  enabled: true
+  # Invite principal keys: Secret from AWS SM `papita/cognito-invite` (not on API Deployment).
+  existingSecret: piggies-cognito-invite
+  env:
+    OUTBOX_RELAY_POLL_SECONDS: "2"
+    COGNITO_USER_POOL_ID: "us-east-2_4Sn5f2nrL"
+    SESSION_REQUIRE_REDIS: "true"
 backend:
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
@@ -16,5 +26,7 @@ backend:
     COGNITO_HOSTED_UI_BASE_URL: "https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com"
     COGNITO_OAUTH_REDIRECT_URIS: "https://piggies.agroinversionesrbsas.com/api/auth/cognito/callback"
     PUBLIC_DIRECT_AUTH: "false"
+    SESSION_REQUIRE_REDIS: "true"
+    # REDIS_URL is injected by the chart when redis.enabled=true.
 ingress:
   host: piggies.agroinversionesrbsas.com

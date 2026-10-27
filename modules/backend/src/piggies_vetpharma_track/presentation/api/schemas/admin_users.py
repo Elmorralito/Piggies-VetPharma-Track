@@ -17,6 +17,7 @@ class TenantUserResponse(BaseModel):
     admin_label: str
     display_name: str
     display_name_provisional: bool
+    is_active: bool
     site_role_grants: list[SiteRoleGrantResponse]
 
 

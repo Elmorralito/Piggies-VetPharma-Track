@@ -539,7 +539,7 @@ export default function ProcurementClient() {
     `px-4 py-2.5 text-sm transition-colors border-b-2 -mb-px ${
       active
         ? "border-teal text-ink font-medium"
-        : "border-transparent text-ink-muted hover:text-ink"
+        : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
     }`;
 
   return (

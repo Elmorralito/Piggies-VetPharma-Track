@@ -64,6 +64,14 @@ class AppUser(TimestampMixin, Base):
     display_name_provisional: Mapped[bool] = mapped_column(nullable=False, default=True)
     # Argon2 hash for owned credential login (FR-1.2); never store plaintext.
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Soft-deactivate: retires membership; row kept for audit/actor FKs.
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=text("true"),
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(back_populates="users")
     role_assignments: Mapped[list[UserRole]] = relationship(

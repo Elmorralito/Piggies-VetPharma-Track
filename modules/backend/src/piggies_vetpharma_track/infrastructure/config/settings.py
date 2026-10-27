@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = Field(default=60, ge=1)
     jwt_issuer: str = "piggies-vetpharma-track"
+    # Redis URL enables sliding idle sessions + revoke-on-deactivate. Blank = absolute JWT only
+    # (membership is_active gate still kills deactivated JWTs).
+    redis_url: str = ""
+    # When true, refuse to boot without REDIS_URL (required for public/lab session enforcement).
+    session_require_redis: bool = False
+    # Cap concurrent live JWTs per user when Redis is enabled (anti session-flood).
+    session_max_concurrent: int = Field(default=5, ge=1, le=50)
+    # Cognito user pool for AdminDisableUser (outbox worker / invite principal).
+    cognito_user_pool_id: str = ""
+    # Optional explicit IAM user keys; blank → default AWS credential chain (worker role).
+    cognito_admin_access_key_id: str = ""
+    cognito_admin_secret_access_key: str = ""
 
     # Scheduled scan intervals (seconds). Headroom target: duration ≤ 50% of interval.
     lot_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
@@ -101,6 +113,9 @@ class Settings(BaseSettings):
             if urlsplit(uri).path != _COGNITO_CALLBACK_PATH:
                 msg = f"Cognito redirect URI path must be {_COGNITO_CALLBACK_PATH}"
                 raise ValueError(msg)
+        if self.session_require_redis and not self.redis_url.strip():
+            msg = "SESSION_REQUIRE_REDIS=true requires REDIS_URL"
+            raise ValueError(msg)
         return self
 
     def cognito_enabled(self) -> bool:

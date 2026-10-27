@@ -115,7 +115,7 @@ export default function AdminAccessRequestsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(item.id)}
-                  className={`w-full text-left px-2 py-3 hover:bg-teal-soft/40 ${
+                  className={`w-full text-left px-2 py-3 rounded-sm transition-colors hover:bg-teal-soft/70 active:bg-teal-soft ${
                     selectedId === item.id ? "bg-teal-soft" : ""
                   }`}
                 >

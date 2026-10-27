@@ -17,6 +17,8 @@ from piggies_vetpharma_track.domain.identity.authorization import (
 from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
     AuthorizationError,
+    CannotDeactivateLastAdminError,
+    CannotDeactivateSelfError,
     DuplicateUserEmailError,
     InvalidCredentialsError,
     InvalidTokenError,
@@ -42,6 +44,8 @@ __all__ = [
     "AuthContext",
     "AuthenticationError",
     "AuthorizationError",
+    "CannotDeactivateLastAdminError",
+    "CannotDeactivateSelfError",
     "DuplicateUserEmailError",
     "InvalidCredentialsError",
     "InvalidTokenError",

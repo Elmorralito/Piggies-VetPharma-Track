@@ -1,10 +1,18 @@
 import { NextResponse } from "next/server";
 
+import { clearSessionCookie } from "@/lib/auth-http";
 import { backendFetch } from "@/lib/backend";
 import { ApiClientError } from "@/lib/errors";
 import { readSessionToken } from "@/lib/session";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
+
+const CLEAR_SESSION_CODES = new Set([
+  "TOKEN_EXPIRED",
+  "SESSION_IDLE_TIMEOUT",
+  "MEMBERSHIP_INACTIVE",
+  "INVALID_TOKEN",
+]);
 
 async function proxy(request: Request, context: RouteContext) {
   const token = await readSessionToken();
@@ -48,7 +56,7 @@ async function proxy(request: Request, context: RouteContext) {
     return NextResponse.json(data ?? {});
   } catch (err) {
     if (err instanceof ApiClientError) {
-      return NextResponse.json(
+      const response = NextResponse.json(
         {
           error: {
             error_code: err.errorCode,
@@ -58,6 +66,10 @@ async function proxy(request: Request, context: RouteContext) {
         },
         { status: err.status },
       );
+      if (err.status === 401 && CLEAR_SESSION_CODES.has(err.errorCode)) {
+        clearSessionCookie(response);
+      }
+      return response;
     }
     return NextResponse.json(
       {

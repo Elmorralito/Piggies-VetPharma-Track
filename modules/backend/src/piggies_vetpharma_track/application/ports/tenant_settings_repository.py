@@ -29,6 +29,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     tracking_tolerance_mode: str
     tracking_tolerance_value: Decimal
     default_locale: str
+    session_idle_timeout_minutes: int
 
 
 class TenantSettingsRepository(Protocol):
@@ -58,5 +59,6 @@ class TenantSettingsRepository(Protocol):
         tracking_tolerance_mode: str | None = None,
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
+        session_idle_timeout_minutes: int | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

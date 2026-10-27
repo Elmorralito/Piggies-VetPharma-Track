@@ -32,11 +32,17 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ .Values.backend.existingSecret }}
-          {{- with .Values.backend.env }}
+          {{- if or .Values.redis.enabled .Values.backend.env }}
           env:
-            {{- range $k, $v := . }}
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_URL
+              value: "redis://{{ include "piggies.fullname" . }}-redis:6379/0"
+            {{- end }}
+            {{- range $k, $v := .Values.backend.env }}
+            {{- if or (ne $k "REDIS_URL") (not $.Values.redis.enabled) }}
             - name: {{ $k }}
               value: {{ $v | quote }}
+            {{- end }}
             {{- end }}
           {{- end }}
           readinessProbe:

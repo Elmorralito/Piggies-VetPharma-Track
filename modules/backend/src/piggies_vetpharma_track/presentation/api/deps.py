@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from functools import lru_cache
 from typing import Annotated
 
 import httpx
@@ -12,6 +13,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
     AdjustInventoryCountLineHandler,
 )
@@ -150,6 +152,7 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import
 )
 from piggies_vetpharma_track.application.use_cases.manage_tenant_users import (
     CreateTenantUserHandler,
+    DeactivateTenantUserHandler,
     ListTenantUsersHandler,
     UpdateTenantUserHandler,
 )
@@ -211,6 +214,7 @@ from piggies_vetpharma_track.infrastructure.auth.oauth_flow import (
     oauth_provider_configs,
 )
 from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import JwtTenantSelectionTokenService
+from piggies_vetpharma_track.infrastructure.cache.redis_session_store import build_session_store
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
@@ -256,6 +260,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.location_si
 from piggies_vetpharma_track.infrastructure.persistence.repositories.location_tree import (
     SqlAlchemyLocationTreeQuery,
     SqlAlchemyLocationWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.membership_status import (
+    SqlAlchemyMembershipStatusReader,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement import (
     SqlAlchemyProcurementRepository,
@@ -357,6 +364,18 @@ def get_token_service(
 ) -> JwtAccessTokenService:
     """Build the owned JWT token service from settings."""
     return JwtAccessTokenService(settings)
+
+
+@lru_cache(maxsize=1)
+def _session_store_singleton(redis_url: str) -> SessionStore:
+    return build_session_store(redis_url)
+
+
+def get_session_store(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> SessionStore:
+    """Redis idle-session store when REDIS_URL is set; otherwise no-op."""
+    return _session_store_singleton(settings.redis_url.strip())
 
 
 def get_tenant_selection_token_service(
@@ -463,6 +482,8 @@ def get_select_external_tenant_handler(
     session: Annotated[Session, Depends(get_db_session)],
     tokens: Annotated[JwtAccessTokenService, Depends(get_token_service)],
     selection_tokens: Annotated[JwtTenantSelectionTokenService, Depends(get_tenant_selection_token_service)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> SelectExternalTenantHandler:
     """Compose the exchange of a tenant-choice ticket for a session."""
     return SelectExternalTenantHandler(
@@ -470,6 +491,10 @@ def get_select_external_tenant_handler(
         users=SqlAlchemyTenantUserRepository(session),
         tokens=tokens,
         selection_tokens=selection_tokens,
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        sessions=sessions,
+        jwt_expire_minutes=settings.jwt_expire_minutes,
+        session_max_concurrent=settings.session_max_concurrent,
     )
 
 
@@ -511,11 +536,21 @@ def get_decide_tenant_access_request_handler(
     )
 
 
+def get_membership_status_reader(
+    factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
+) -> SqlAlchemyMembershipStatusReader:
+    """Live is_active + idle policy for JWT resolve (DB + short Redis cache)."""
+    return SqlAlchemyMembershipStatusReader(session_factory=factory, sessions=sessions)
+
+
 def get_resolve_auth_context_handler(
     tokens: Annotated[JwtAccessTokenService, Depends(get_token_service)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
+    memberships: Annotated[SqlAlchemyMembershipStatusReader, Depends(get_membership_status_reader)],
 ) -> ResolveAuthContextHandler:
     """Compose the bearer-token resolution use case."""
-    return ResolveAuthContextHandler(tokens=tokens)
+    return ResolveAuthContextHandler(tokens=tokens, sessions=sessions, memberships=memberships)
 
 
 def get_auth_context(
@@ -628,6 +663,21 @@ def get_update_tenant_user_handler(
     )
 
 
+def get_deactivate_tenant_user_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> DeactivateTenantUserHandler:
+    """Compose tenant user soft-deactivate (tenant_admin only)."""
+    return DeactivateTenantUserHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        sessions=sessions,
+        uow=_http_uow(session),
+        jwt_expire_minutes=settings.jwt_expire_minutes,
+    )
+
+
 def get_tenant_settings_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetTenantSettingsHandler:
@@ -637,11 +687,13 @@ def get_tenant_settings_handler(
 
 def get_update_tenant_settings_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
 ) -> UpdateTenantSettingsHandler:
     """Compose tenant settings update (tenant_admin only)."""
     return UpdateTenantSettingsHandler(
         settings=SqlAlchemyTenantSettingsRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
+        sessions=sessions,
         uow=_http_uow(session),
     )
 

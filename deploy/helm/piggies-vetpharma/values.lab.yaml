@@ -3,10 +3,23 @@
 imagePullSecrets:
   - name: ghcr-pull
 
+redis:
+  enabled: true
+
+workerOutbox:
+  enabled: true
+  # Optional: set existingSecret to the invite-principal Secret for Cognito offboard.
+  env:
+    OUTBOX_RELAY_POLL_SECONDS: "2"
+    SESSION_REQUIRE_REDIS: "true"
+
 backend:
   replicas: 1
   image:
     pullPolicy: Always
+  env:
+    SESSION_REQUIRE_REDIS: "true"
+    # REDIS_URL is injected by the chart when redis.enabled=true.
 
 frontend:
   replicas: 1

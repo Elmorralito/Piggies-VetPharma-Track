@@ -9,11 +9,13 @@ from piggies_vetpharma_track.application.ports.external_identity_repository impo
     ExternalIdentityRepository,
     NewExternalIdentity,
 )
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.ports.tenant_selection_token import (
     TenantChoice,
     TenantSelection,
     TenantSelectionTokenService,
 )
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
 from piggies_vetpharma_track.application.ports.tenant_user_repository import TenantUserRepository
 from piggies_vetpharma_track.application.ports.token_service import AccessTokenService
 from piggies_vetpharma_track.application.ports.user_auth_repository import AuthenticatedUserRecord
@@ -35,7 +37,7 @@ class SelectExternalTenantCommand:
     tenant_slug: str
 
 
-class SelectExternalTenantHandler:
+class SelectExternalTenantHandler:  # pylint: disable=too-many-instance-attributes
     """Issue a session only for a tenant named on the ticket and still eligible."""
 
     def __init__(
@@ -45,11 +47,19 @@ class SelectExternalTenantHandler:
         users: TenantUserRepository,
         tokens: AccessTokenService,
         selection_tokens: TenantSelectionTokenService,
+        settings: TenantSettingsRepository,
+        sessions: SessionStore,
+        jwt_expire_minutes: int,
+        session_max_concurrent: int,
     ) -> None:
         self._identities = identities
         self._users = users
         self._tokens = tokens
         self._selection_tokens = selection_tokens
+        self._settings = settings
+        self._sessions = sessions
+        self._jwt_expire_minutes = jwt_expire_minutes
+        self._session_max_concurrent = session_max_concurrent
 
     def handle(self, command: SelectExternalTenantCommand) -> IssuedAccessToken:
         """Re-check the proof, link a social account on first entry, then issue the JWT."""
@@ -144,4 +154,16 @@ class SelectExternalTenantHandler:
             role_codes=record.role_codes,
             site_role_grants=record.site_role_grants,
         )
-        return self._tokens.issue(context)
+        tenant_settings = self._settings.get(tenant_id=record.tenant_id)
+        idle = min(tenant_settings.session_idle_timeout_minutes, self._jwt_expire_minutes)
+        issued = self._tokens.issue(context, idle_timeout_minutes=idle)
+        if issued.jti is not None:
+            self._sessions.create(
+                tenant_id=record.tenant_id,
+                user_id=record.user_id,
+                jti=issued.jti,
+                idle_seconds=idle * 60,
+                absolute_seconds=self._jwt_expire_minutes * 60,
+                max_concurrent=self._session_max_concurrent,
+            )
+        return issued

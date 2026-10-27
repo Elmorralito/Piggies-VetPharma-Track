@@ -47,13 +47,18 @@ from piggies_vetpharma_track.domain.feed_mill.errors import (
 from piggies_vetpharma_track.domain.identity.errors import (
     AuthenticationError,
     AuthorizationError,
+    CannotDeactivateLastAdminError,
+    CannotDeactivateSelfError,
     DuplicateUserEmailError,
     ExternalLoginRejectedError,
     ExternalLoginTenantRequiredError,
     InvalidCredentialsError,
     InvalidTokenError,
     LocationScopeError,
+    MembershipInactiveError,
     OAuthProviderDisabledError,
+    SessionIdleTimeoutError,
+    SessionRevokeFailedError,
     TokenExpiredError,
     UserNotFoundError,
 )
@@ -221,6 +226,22 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
 
     @app.exception_handler(TokenExpiredError)
     async def handle_token_expired(_request: Request, exc: TokenExpiredError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(SessionIdleTimeoutError)
+    async def handle_session_idle_timeout(
+        _request: Request,
+        exc: SessionIdleTimeoutError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(MembershipInactiveError)
+    async def handle_membership_inactive(
+        _request: Request,
+        exc: MembershipInactiveError,
+    ) -> JSONResponse:
         _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
 
@@ -428,6 +449,45 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CannotDeactivateSelfError)
+    async def handle_cannot_deactivate_self(
+        _request: Request,
+        exc: CannotDeactivateSelfError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CannotDeactivateLastAdminError)
+    async def handle_cannot_deactivate_last_admin(
+        _request: Request,
+        exc: CannotDeactivateLastAdminError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(SessionRevokeFailedError)
+    async def handle_session_revoke_failed(
+        _request: Request,
+        exc: SessionRevokeFailedError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=503, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=503,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

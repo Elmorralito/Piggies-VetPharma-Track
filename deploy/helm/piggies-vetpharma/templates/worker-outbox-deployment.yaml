@@ -1,0 +1,52 @@
+{{- if .Values.workerOutbox.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "piggies.fullname" . }}-worker-outbox
+  labels:
+    {{- include "piggies.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker-outbox
+spec:
+  replicas: {{ .Values.workerOutbox.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: worker-outbox
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: worker-outbox
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: outbox
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          args: ["outbox"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.backend.existingSecret }}
+            {{- if .Values.workerOutbox.existingSecret }}
+            - secretRef:
+                name: {{ .Values.workerOutbox.existingSecret }}
+            {{- end }}
+          {{- if or .Values.redis.enabled .Values.workerOutbox.env }}
+          env:
+            {{- if .Values.redis.enabled }}
+            - name: REDIS_URL
+              value: "redis://{{ include "piggies.fullname" . }}-redis:6379/0"
+            {{- end }}
+            {{- range $k, $v := .Values.workerOutbox.env }}
+            {{- if or (ne $k "REDIS_URL") (not $.Values.redis.enabled) }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.workerOutbox.resources | nindent 12 }}
+{{- end }}

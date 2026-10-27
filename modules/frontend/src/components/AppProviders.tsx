@@ -49,6 +49,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     tracking_tolerance_mode: "percent",
     tracking_tolerance_value: "25",
     default_locale: "en_US",
+    session_idle_timeout_minutes: 15,
   },
   selectBin: () => undefined,
   refreshSettings: async () => undefined,
@@ -81,6 +82,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     tracking_tolerance_mode: "percent",
     tracking_tolerance_value: "25",
     default_locale: "en_US",
+    session_idle_timeout_minutes: 15,
   });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
@@ -91,6 +93,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return {
       ...body,
       fefo_consume_enabled: body.fefo_consume_enabled !== false,
+      session_idle_timeout_minutes: body.session_idle_timeout_minutes ?? 15,
     };
   }
 

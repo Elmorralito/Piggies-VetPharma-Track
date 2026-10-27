@@ -52,6 +52,7 @@ class TenantSettingsResponse(BaseModel):
     tracking_tolerance_mode: TrackingToleranceMode
     tracking_tolerance_value: Decimal
     default_locale: TenantLocale
+    session_idle_timeout_minutes: int
 
 
 class UpdateTenantSettingsRequest(BaseModel):
@@ -78,6 +79,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     tracking_tolerance_mode: TrackingToleranceMode | None = None
     tracking_tolerance_value: Decimal | None = Field(default=None, ge=0)
     default_locale: TenantLocale | None = None
+    session_idle_timeout_minutes: int | None = Field(default=None, ge=5, le=240)
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
@@ -99,6 +101,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.tracking_tolerance_mode,
             self.tracking_tolerance_value,
             self.default_locale,
+            self.session_idle_timeout_minutes,
         )
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
@@ -124,6 +127,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         tracking_tolerance_mode=settings.tracking_tolerance_mode,  # type: ignore[arg-type]
         tracking_tolerance_value=settings.tracking_tolerance_value,
         default_locale=settings.default_locale,  # type: ignore[arg-type]
+        session_idle_timeout_minutes=settings.session_idle_timeout_minutes,
     )
 
 
@@ -167,6 +171,7 @@ def update_tenant_settings(
                 tracking_tolerance_mode=body.tracking_tolerance_mode,
                 tracking_tolerance_value=body.tracking_tolerance_value,
                 default_locale=body.default_locale,
+                session_idle_timeout_minutes=body.session_idle_timeout_minutes,
             ),
         )
         return status.HTTP_200_OK, _to_response(settings)

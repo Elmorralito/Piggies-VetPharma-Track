@@ -1983,7 +1983,16 @@ export const help_es: HelpContent = {
                 { name: "Nueva contraseña (opcional)", required: false, text: "En `Actualizar usuario`: déjala vacía para mantener la contraseña actual." },
               ],
             },
-            { kind: "p", text: "`Invitar usuario` añade la cuenta. El nombre de perfil se toma de Cognito en el primer inicio de sesión; hasta entonces el directorio muestra `Nombre de perfil pendiente (se toma de Cognito en el primer inicio de sesión).` `Actualizar usuario` cambia la etiqueta de admin o la contraseña. Un usuario nuevo no tiene acceso hasta que le asignes un rol en Asignación de roles, o apruebes una solicitud de acceso." },
+            { kind: "p", text: "`Invitar usuario` añade la cuenta. El nombre de perfil se toma de Cognito en el primer inicio de sesión; hasta entonces el directorio muestra `Nombre de perfil pendiente (se toma de Cognito en el primer inicio de sesión).` Un usuario nuevo no tiene acceso hasta que le asignes un rol en Asignación de roles, o apruebes una solicitud de acceso." },
+            {
+              kind: "list",
+              items: [
+                "Cada fila del directorio tiene `Editar`, `Actividad` y `Desactivar`.",
+                "`Editar` abre en esa fila el formulario de etiqueta de admin / contraseña opcional (ya no hay un panel de actualización separado debajo de la lista).",
+                "`Desactivar` retira la membresía sin borrado duro: la persona pierde el acceso a esta organización; el historial y las concesiones quedan registrados. No puedes desactivarte a ti mismo ni al último administrador de la organización. No hay reactivación en la aplicación.",
+                "`Actividad` queda reservada para un historial por usuario; hoy explica que el registro dedicado aún no está disponible.",
+              ],
+            },
           ],
         },
         {

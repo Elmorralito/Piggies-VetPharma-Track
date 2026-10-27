@@ -158,6 +158,13 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("'en_US'"),
     )
+    # Sliding idle timeout for owned JWTs (Redis-backed when REDIS_URL is set).
+    session_idle_timeout_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=15,
+        server_default=text("15"),
+    )
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")

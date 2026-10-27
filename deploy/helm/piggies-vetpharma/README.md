@@ -83,3 +83,13 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | ingress.annotations | object | `{}` | Extra Ingress annotations. |
 | ingress.tls | list | `[]` | Ingress TLS blocks. |
 | postgres.hostHint | string | `"172.16.20.10"` | Informational DB host (not deployed by this chart). |
+| redis.enabled | bool | `false` | Deploy a single-replica Redis (no persistence; sessions are ephemeral). |
+| redis.image.repository | string | `"redis"` |  |
+| redis.image.tag | string | `"7-alpine"` |  |
+| redis.image.pullPolicy | string | `"IfNotPresent"` |  |
+| redis.resources | object | `{}` |  |
+| workerOutbox.enabled | bool | `false` | Deploy the outbox worker (required for Cognito offboard side effects). |
+| workerOutbox.replicas | int | `1` |  |
+| workerOutbox.existingSecret | string | `""` | Optional Secret with COGNITO_USER_POOL_ID + COGNITO_ADMIN_* only (not on API). |
+| workerOutbox.env.OUTBOX_RELAY_POLL_SECONDS | string | `"2"` |  |
+| workerOutbox.resources | object | `{}` |  |

@@ -15,6 +15,16 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   migrate:
     build:
       context: ./modules/backend
@@ -24,6 +34,10 @@ services:
       DATABASE_URL: postgresql+psycopg://piggies:piggies@postgres:5432/piggies
       JWT_SECRET_KEY: local-dev-only-change-me-min-32-chars!!
       JWT_ISSUER: piggies-vetpharma-track
+      REDIS_URL: redis://redis:6379/0
+      SESSION_REQUIRE_REDIS: "true"
+      COGNITO_ISSUER_URL: ${COGNITO_ISSUER_URL:-}
+      # Invite/offboard IAM keys belong only on worker-outbox (not the API).
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +62,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -64,9 +80,14 @@ services:
     environment:
       <<: *backend-env
       OUTBOX_RELAY_POLL_SECONDS: "2"
+      COGNITO_USER_POOL_ID: ${COGNITO_USER_POOL_ID:-}
+      COGNITO_ADMIN_ACCESS_KEY_ID: ${COGNITO_ADMIN_ACCESS_KEY_ID:-}
+      COGNITO_ADMIN_SECRET_ACCESS_KEY: ${COGNITO_ADMIN_SECRET_ACCESS_KEY:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
   worker-projector:
     image: vp-backend:local

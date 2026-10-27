@@ -10,7 +10,12 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext, Is
 class AccessTokenService(Protocol):
     """Issue and validate signed JWTs without an external IdP."""
 
-    def issue(self, context: AuthContext) -> IssuedAccessToken:
+    def issue(
+        self,
+        context: AuthContext,
+        *,
+        idle_timeout_minutes: int | None = None,
+    ) -> IssuedAccessToken:
         """Sign a JWT that embeds tenant, user, email, and role context."""
 
     def validate(self, token: str) -> AuthContext:

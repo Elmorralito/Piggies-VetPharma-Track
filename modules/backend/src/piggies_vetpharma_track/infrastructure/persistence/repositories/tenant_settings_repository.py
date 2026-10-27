@@ -48,6 +48,7 @@ class SqlAlchemyTenantSettingsRepository:
             tracking_tolerance_mode=str(row.tracking_tolerance_mode),
             tracking_tolerance_value=Decimal(str(row.tracking_tolerance_value)),
             default_locale=str(row.default_locale),
+            session_idle_timeout_minutes=int(row.session_idle_timeout_minutes),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
@@ -75,6 +76,7 @@ class SqlAlchemyTenantSettingsRepository:
         tracking_tolerance_mode: str | None = None,
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
+        session_idle_timeout_minutes: int | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -112,5 +114,7 @@ class SqlAlchemyTenantSettingsRepository:
             row.tracking_tolerance_value = tracking_tolerance_value
         if default_locale is not None:
             row.default_locale = default_locale
+        if session_idle_timeout_minutes is not None:
+            row.session_idle_timeout_minutes = session_idle_timeout_minutes
         self._session.flush()
         return self._to_settings(row)

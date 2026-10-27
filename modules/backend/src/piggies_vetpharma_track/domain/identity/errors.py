@@ -72,6 +72,40 @@ class TokenExpiredError(AuthenticationError):
         super().__init__(message)
 
 
+class SessionIdleTimeoutError(AuthenticationError):
+    """JWT is still within absolute exp but idle timeout (or revoke) killed the session."""
+
+    error_code = "SESSION_IDLE_TIMEOUT"
+
+    def __init__(self, message: str = "Session idle timeout") -> None:
+        super().__init__(message)
+
+
+class MembershipInactiveError(AuthenticationError):
+    """JWT subject is soft-deactivated or the tenant is inactive."""
+
+    error_code = "MEMBERSHIP_INACTIVE"
+
+    def __init__(self, message: str = "Membership is inactive") -> None:
+        super().__init__(message)
+
+
+class SessionRevokeFailedError(Exception):
+    """Membership was deactivated but Redis session revoke failed (retry)."""
+
+    error_code = "SESSION_REVOKE_FAILED"
+
+    def __init__(
+        self,
+        message: str = "User deactivated but live sessions could not be revoked; retry",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+
 class AuthorizationError(Exception):
     """Caller is authenticated but not permitted for the requested scope."""
 
@@ -128,6 +162,38 @@ class DuplicateUserEmailError(Exception):
     def __init__(
         self,
         message: str = "Email already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+
+class CannotDeactivateSelfError(Exception):
+    """Caller tried to soft-deactivate their own membership."""
+
+    error_code: str = "CANNOT_DEACTIVATE_SELF"
+
+    def __init__(
+        self,
+        message: str = "You cannot deactivate your own account",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)
+
+
+class CannotDeactivateLastAdminError(Exception):
+    """Soft-deactivating would leave the tenant with no organization admin."""
+
+    error_code: str = "CANNOT_DEACTIVATE_LAST_ADMIN"
+
+    def __init__(
+        self,
+        message: str = "Cannot deactivate the last organization administrator",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:

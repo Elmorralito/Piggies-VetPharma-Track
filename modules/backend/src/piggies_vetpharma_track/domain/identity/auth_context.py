@@ -40,3 +40,5 @@ class IssuedAccessToken:
     token_type: str
     expires_in_seconds: int
     context: AuthContext
+    jti: UUID | None = None
+    idle_timeout_minutes: int | None = None

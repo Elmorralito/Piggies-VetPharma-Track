@@ -34,6 +34,7 @@ export type TenantSettings = {
   tracking_tolerance_mode: TrackingToleranceMode;
   tracking_tolerance_value: string;
   default_locale: "en_US" | "es_LATAM";
+  session_idle_timeout_minutes: number;
 };
 
 export type TrackingGranularity = "week" | "month";

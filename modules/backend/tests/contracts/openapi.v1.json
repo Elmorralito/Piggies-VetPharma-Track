@@ -6902,6 +6902,10 @@
             "title": "Replenishment Module Enabled",
             "type": "boolean"
           },
+          "session_idle_timeout_minutes": {
+            "title": "Session Idle Timeout Minutes",
+            "type": "integer"
+          },
           "tracking_granularity": {
             "enum": [
               "week",
@@ -6947,7 +6951,8 @@
           "tracking_lookback_periods",
           "tracking_tolerance_mode",
           "tracking_tolerance_value",
-          "default_locale"
+          "default_locale",
+          "session_idle_timeout_minutes"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -6993,6 +6998,10 @@
             "title": "Id",
             "type": "string"
           },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
           "site_role_grants": {
             "items": {
               "$ref": "#/components/schemas/SiteRoleGrantResponse"
@@ -7007,6 +7016,7 @@
           "admin_label",
           "display_name",
           "display_name_provisional",
+          "is_active",
           "site_role_grants"
         ],
         "title": "TenantUserResponse",
@@ -7746,6 +7756,19 @@
               }
             ],
             "title": "Replenishment Module Enabled"
+          },
+          "session_idle_timeout_minutes": {
+            "anyOf": [
+              {
+                "maximum": 240.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Idle Timeout Minutes"
           },
           "tracking_granularity": {
             "anyOf": [
@@ -8876,6 +8899,55 @@
           }
         ],
         "summary": "Update Tenant User",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a user in the caller's tenant (tenant_admin only).",
+        "operationId": "deactivate_tenant_user_api_v1_admin_users__user_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantUserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Tenant User",
         "tags": [
           "admin-users"
         ]

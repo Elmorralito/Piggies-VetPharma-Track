@@ -81,9 +81,23 @@ def run_outbox(*, once: bool) -> int:
     settings = get_settings()
     factory = _session_factory(settings)
     interval = _poll_seconds("OUTBOX_RELAY_POLL_SECONDS", 2.0)
+    from piggies_vetpharma_track.infrastructure.auth.cognito_admin import build_cognito_admin
+    from piggies_vetpharma_track.infrastructure.workers.platform_identity_sink import (
+        compose_outbox_sink,
+    )
+
+    sink = compose_outbox_sink(
+        session_factory=factory,
+        cognito_admin=build_cognito_admin(
+            issuer_url=settings.cognito_issuer_url,
+            user_pool_id=settings.cognito_user_pool_id,
+            access_key_id=settings.cognito_admin_access_key_id,
+            secret_access_key=settings.cognito_admin_secret_access_key,
+        ),
+    )
 
     def tick() -> None:
-        outcomes = run_outbox_relay_all_tenants(session_factory=factory)
+        outcomes = run_outbox_relay_all_tenants(session_factory=factory, sink=sink)
         claimed = sum(o.claimed for o in outcomes)
         published = sum(o.published for o in outcomes)
         failed = sum(o.failed for o in outcomes)

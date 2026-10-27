@@ -229,7 +229,7 @@ export const en_US = {
     uomActivate: "Activate",
     usersTitle: "Users",
     usersSubtitle:
-      "Invite people to this organization. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
+      "Invite people to this organization. Use each row’s actions to edit, deactivate, or view activity. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
     createUser: "Create user",
     inviteUser: "Invite user",
     updateUser: "Update user",
@@ -245,6 +245,24 @@ export const en_US = {
     userCreated: "User created.",
     userInvited: "User invited. Platform invite is queued when Cognito is enabled.",
     userUpdated: "User updated.",
+    userActionEdit: "Edit",
+    userActionHistory: "Activity",
+    userActionDeactivate: "Deactivate",
+    userInactiveBadge: "Inactive",
+    userAlreadyInactive: "Already inactive",
+    userInactiveEditHint: "Inactive users cannot be edited. Their history and grants remain on record.",
+    userDeactivateConfirm:
+      "Deactivate {label}? They will lose access to this organization. This cannot be undone in the app.",
+    userDeactivateTypeEmail: "Type the user's email ({email}) to confirm deactivation:",
+    userDeactivateEmailMismatch: "Email did not match",
+    userDeactivateEmailMismatchHelp: "Deactivation cancelled. Re-enter the exact email to confirm.",
+    userDeactivated: "{label} deactivated.",
+    userDeactivateSelfBlocked: "Cannot deactivate yourself",
+    userDeactivateSelfBlockedHelp:
+      "Ask another organization administrator to deactivate your account if needed.",
+    userHistoryTitle: "Activity history",
+    userHistoryUnavailable:
+      "Per-user activity history is not available yet. Membership, grants, and operational records remain in the system; a dedicated history view will follow.",
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
     grantsSubtitle:
@@ -263,6 +281,10 @@ export const en_US = {
       "Role grant assigned. Authorization always reloads live grants — not JWT claims.",
     settingsTitle: "Organization settings",
     preferencesTitle: "Preferences",
+    sessionIdleLabel: "Session idle timeout (minutes)",
+    sessionIdleHelp:
+      "Sign-out after this many minutes without activity. Absolute session life still follows the server JWT limit. Requires Redis in the API for enforcement.",
+    sessionIdleSaved: "Session idle timeout saved.",
     modulesTitle: "Workbench modules",
     modulesHelp: "Show or hide workbench areas. Order matches the sidebar navigation.",
     manageTitle: "Management",
@@ -944,6 +966,14 @@ export const en_US = {
       "This variance exceeds the organization threshold. A site approver other than the counter must approve the adjustment.",
     duplicateUserEmail: "That email is already registered in this organization. Use a different email.",
     userNotFound: "No user with that id exists in this organization.",
+    cannotDeactivateSelf: "You cannot deactivate your own account. Ask another organization administrator.",
+    cannotDeactivateLastAdmin:
+      "Cannot deactivate the last organization administrator. Assign tenant_admin to someone else first.",
+    sessionIdleTimeout: "Your session ended due to inactivity. Sign in again.",
+    membershipInactive:
+      "This account is no longer active in the organization. Sign in again or ask an administrator.",
+    sessionRevokeFailed:
+      "The user was deactivated, but live sessions could not be cleared. Retry deactivate; access is already blocked on the next request.",
     validationError: "Check the highlighted fields and try again.",
     duplicateLocationCode:
       "That location code already exists under the same parent. Use a different code.",

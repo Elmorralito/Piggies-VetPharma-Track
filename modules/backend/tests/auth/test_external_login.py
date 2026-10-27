@@ -287,12 +287,45 @@ class _NoopUsers:
 
 
 def _select(identities: FakeIdentities, selection: ExternalLoginSelection, slug: str):
+    from decimal import Decimal
+
+    from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettings
+    from piggies_vetpharma_track.infrastructure.cache.redis_session_store import NullSessionStore
+
     settings = Settings.model_validate({"jwt_secret_key": "test-jwt-secret-key-minimum-32-characters"})
+
+    class _Settings:
+        def get(self, *, tenant_id):  # noqa: ANN001
+            return TenantSettings(
+                tenant_id=tenant_id,
+                allow_access_requests=False,
+                pen_bin_hierarchy_enabled=False,
+                compliance_module_enabled=True,
+                replenishment_module_enabled=True,
+                transfers_module_enabled=True,
+                ledger_module_enabled=True,
+                feed_mill_module_enabled=True,
+                fefo_consume_enabled=True,
+                count_variance_tolerance=Decimal("0"),
+                count_approver_threshold=None,
+                count_stale_days=7,
+                tracking_granularity="month",
+                tracking_lookback_periods=3,
+                tracking_tolerance_mode="percent",
+                tracking_tolerance_value=Decimal("25"),
+                default_locale="en_US",
+                session_idle_timeout_minutes=15,
+            )
+
     return SelectExternalTenantHandler(
         identities=identities,
         users=_NoopUsers(),  # type: ignore[arg-type]
         tokens=JwtAccessTokenService(settings),
         selection_tokens=JwtTenantSelectionTokenService(settings),
+        settings=_Settings(),  # type: ignore[arg-type]
+        sessions=NullSessionStore(),
+        jwt_expire_minutes=30,
+        session_max_concurrent=5,
     ).handle(SelectExternalTenantCommand(selection_token=selection.selection_token, tenant_slug=slug))
 
 
@@ -303,8 +336,20 @@ def test_first_link_waits_until_the_tenant_is_chosen() -> None:
     assert isinstance(selection, ExternalLoginSelection)
     assert identities.linked == []
     settings = Settings.model_validate({"jwt_secret_key": "test-jwt-secret-key-minimum-32-characters"})
+    from piggies_vetpharma_track.application.ports.membership_status import MembershipGate
+    from piggies_vetpharma_track.infrastructure.cache.redis_session_store import NullSessionStore
+
+    class _Memberships:
+        def load(self, *, tenant_id, user_id):  # noqa: ANN001
+            del tenant_id, user_id
+            return MembershipGate(is_active=True, session_idle_timeout_minutes=15)
+
     with pytest.raises(InvalidTokenError):
-        ResolveAuthContextHandler(tokens=JwtAccessTokenService(settings)).handle(selection.selection_token)
+        ResolveAuthContextHandler(
+            tokens=JwtAccessTokenService(settings),
+            sessions=NullSessionStore(),
+            memberships=_Memberships(),
+        ).handle(selection.selection_token)
     issued = _select(identities, selection, "north-barn")
     assert issued.context.user_id == user.user_id
     assert issued.context.email == user.email

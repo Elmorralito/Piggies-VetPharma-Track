@@ -70,3 +70,24 @@ ingress:
 postgres:
   # -- Informational DB host (not deployed by this chart).
   hostHint: 172.16.20.10
+
+# In-cluster Redis for sliding idle JWT sessions + revoke-on-deactivate.
+redis:
+  # -- Deploy a single-replica Redis (no persistence; sessions are ephemeral).
+  enabled: false
+  image:
+    repository: redis
+    tag: "7-alpine"
+    pullPolicy: IfNotPresent
+  resources: {}
+
+# Outbox relay + Cognito AdminDisableUser / GlobalSignOut (invite principal).
+workerOutbox:
+  # -- Deploy the outbox worker (required for Cognito offboard side effects).
+  enabled: false
+  replicas: 1
+  # -- Optional Secret with COGNITO_USER_POOL_ID + COGNITO_ADMIN_* only (not on API).
+  existingSecret: ""
+  env:
+    OUTBOX_RELAY_POLL_SECONDS: "2"
+  resources: {}

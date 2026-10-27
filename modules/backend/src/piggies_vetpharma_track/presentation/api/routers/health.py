@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import (
     ResolveAuthContextHandler,
 )
@@ -20,6 +21,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_db_session,
     get_resolve_auth_context_handler,
     get_session_factory,
+    get_session_store,
 )
 
 router = APIRouter(tags=["health"])
@@ -49,24 +51,14 @@ def liveness() -> dict[str, str]:
 @router.get("/health/ready")
 def readiness(
     session: Annotated[Session, Depends(get_db_session)],
+    sessions: Annotated[SessionStore, Depends(get_session_store)],
     response: Response,
 ) -> dict[str, Any]:
-    """Ready when PostgreSQL accepts a trivial query.
-
-    Ledger writes depend only on Postgres (+ same-tx outbox). Redis/broker are
-    optional and never gate readiness (NFR-3.1). Exception text is redacted.
-    """
+    """Ready when PostgreSQL accepts a query; Redis gates readiness when configured."""
+    checks: dict[str, str] = {"broker": "not_required"}
     try:
         session.execute(text("SELECT 1"))
-        return {
-            "status": "ready",
-            "checks": {
-                "postgres": "ok",
-                "redis": "not_required",
-                "broker": "not_required",
-            },
-            "checked_at": datetime.now(tz=UTC).isoformat(),
-        }
+        checks["postgres"] = "ok"
     except Exception:  # noqa: BLE001 — surface dependency failure to orchestrators
         response.status_code = 503
         return {
@@ -74,6 +66,29 @@ def readiness(
             "checks": {"postgres": "error"},
             "checked_at": datetime.now(tz=UTC).isoformat(),
         }
+
+    if sessions.is_enforcing():
+        if sessions.ping():
+            checks["redis"] = "ok"
+            checks["session_store"] = "enforcing"
+        else:
+            response.status_code = 503
+            checks["redis"] = "error"
+            checks["session_store"] = "enforcing"
+            return {
+                "status": "not_ready",
+                "checks": checks,
+                "checked_at": datetime.now(tz=UTC).isoformat(),
+            }
+    else:
+        checks["redis"] = "not_required"
+        checks["session_store"] = "null"
+
+    return {
+        "status": "ready",
+        "checks": checks,
+        "checked_at": datetime.now(tz=UTC).isoformat(),
+    }
 
 
 @router.get("/health")

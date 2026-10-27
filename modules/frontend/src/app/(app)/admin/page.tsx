@@ -206,6 +206,25 @@ export default function AdminConsolePage() {
     }
   }
 
+  async function patchSessionIdle(minutes: number) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiFetch<TenantSettings>("tenant/settings", {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: { session_idle_timeout_minutes: minutes },
+      });
+      await refreshSettings();
+      setMessage(t.admin.sessionIdleSaved);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveTrackingWindow(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -392,7 +411,7 @@ export default function AdminConsolePage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`vp-panel text-sm h-full block transition-colors hover:bg-block-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+                className={`vp-panel vp-tile-link text-sm h-full block ${
                   item.primary ? "border-teal/40" : ""
                 } ${showBadge ? "border-teal/50" : ""}`}
               >
@@ -435,6 +454,33 @@ export default function AdminConsolePage() {
                 ))}
               </select>
               <span className="text-xs text-ink-muted block">{t.admin.defaultLocaleHelp}</span>
+            </label>
+          </Tile>
+          <Tile>
+            <label className="block space-y-2">
+              <span className="font-medium">{t.admin.sessionIdleLabel}</span>
+              <input
+                type="number"
+                min={5}
+                max={240}
+                step={1}
+                className="w-full border border-line px-2.5 py-2"
+                value={settings.session_idle_timeout_minutes ?? 15}
+                disabled={busy}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (!Number.isFinite(next)) return;
+                  // Defer PATCH until blur/Enter via onBlur to avoid flooding.
+                  event.currentTarget.dataset.pending = String(next);
+                }}
+                onBlur={(event) => {
+                  const raw = event.currentTarget.dataset.pending ?? event.currentTarget.value;
+                  const next = Math.min(240, Math.max(5, Math.trunc(Number(raw) || 15)));
+                  if (next === settings.session_idle_timeout_minutes) return;
+                  void patchSessionIdle(next);
+                }}
+              />
+              <span className="text-xs text-ink-muted block">{t.admin.sessionIdleHelp}</span>
             </label>
           </Tile>
         </div>

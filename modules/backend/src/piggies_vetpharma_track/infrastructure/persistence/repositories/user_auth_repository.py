@@ -91,6 +91,7 @@ def authenticated_user_record(user: AppUser, *, is_tenant_active: bool) -> Authe
         ),
     )
     role_codes = tuple(sorted({grant.role_code for grant in grants}))
+    # Eligible for a session only when both the tenant and the membership are active.
     return AuthenticatedUserRecord(
         tenant_id=user.tenant_id,
         user_id=user.id,
@@ -98,5 +99,5 @@ def authenticated_user_record(user: AppUser, *, is_tenant_active: bool) -> Authe
         password_hash=user.password_hash,
         role_codes=role_codes,
         site_role_grants=grants,
-        is_tenant_active=is_tenant_active,
+        is_tenant_active=is_tenant_active and bool(user.is_active),
     )
