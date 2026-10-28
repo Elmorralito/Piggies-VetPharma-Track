@@ -8007,6 +8007,73 @@
         "title": "UpsertStockPolicyRequestBody",
         "type": "object"
       },
+      "UserActivityItemResponse": {
+        "description": "One composed activity event (no dedicated activity table).",
+        "properties": {
+          "details": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Details",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
+          "ref_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Type"
+          }
+        },
+        "required": [
+          "occurred_at",
+          "kind"
+        ],
+        "title": "UserActivityItemResponse",
+        "type": "object"
+      },
+      "UserActivityListResponse": {
+        "description": "Newest-first activity timeline for one directory user.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserActivityItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "UserActivityListResponse",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -8899,6 +8966,126 @@
           }
         ],
         "summary": "Update Tenant User",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/activity": {
+      "get": {
+        "description": "Activity timeline composed from membership, grants, and actor-linked ops.",
+        "operationId": "list_tenant_user_activity_api_v1_admin_users__user_id__activity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exact activity kinds to include (repeat param or comma-separated).",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact activity kinds to include (repeat param or comma-separated).",
+              "title": "Kinds"
+            }
+          },
+          {
+            "description": "Inclusive lower bound on occurred_at (UTC).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive lower bound on occurred_at (UTC).",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Inclusive upper bound on occurred_at (UTC).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive upper bound on occurred_at (UTC).",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserActivityListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tenant User Activity",
         "tags": [
           "admin-users"
         ]
@@ -15372,7 +15559,7 @@
     },
     "/health/ready": {
       "get": {
-        "description": "Ready when PostgreSQL accepts a trivial query.\n\nLedger writes depend only on Postgres (+ same-tx outbox). Redis/broker are\noptional and never gate readiness (NFR-3.1). Exception text is redacted.",
+        "description": "Ready when PostgreSQL accepts a query; Redis gates readiness when configured.",
         "operationId": "readiness_health_ready_get",
         "responses": {
           "200": {
