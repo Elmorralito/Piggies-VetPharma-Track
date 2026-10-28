@@ -61,6 +61,7 @@ export const en_US = {
     saveProfile: "Save profile",
     saved: "Profile saved.",
     currentPassword: "Current password",
+    currentPasswordHelp: "Required only when setting a new password.",
     newPassword: "New password",
     newPasswordHelp: "Minimum 8 characters. Leave blank to keep your current password.",
     passwordDisabledTitle: "Password managed by your sign-in provider",

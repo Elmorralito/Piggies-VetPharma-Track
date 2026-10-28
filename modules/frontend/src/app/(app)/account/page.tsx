@@ -128,7 +128,10 @@ export default function AccountPage() {
 
           {passwordChangeable ? (
             <>
-              <FormField label={t.account.currentPassword}>
+              <FormField
+                label={t.account.currentPassword}
+                description={t.account.currentPasswordHelp}
+              >
                 <input
                   type="password"
                   value={currentPassword}

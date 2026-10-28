@@ -65,6 +65,7 @@ export const es_LATAM: MessageCatalog = {
     saveProfile: "Guardar perfil",
     saved: "Perfil guardado.",
     currentPassword: "Contraseña actual",
+    currentPasswordHelp: "Solo se pide al fijar una contraseña nueva.",
     newPassword: "Contraseña nueva",
     newPasswordHelp: "Mínimo 8 caracteres. Déjala en blanco para mantener la actual.",
     passwordDisabledTitle: "Contraseña gestionada por tu proveedor de inicio de sesión",
