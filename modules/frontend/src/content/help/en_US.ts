@@ -2087,10 +2087,10 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "Each directory row has `Edit`, `Activity`, and `Deactivate`.",
-                "`Edit` opens the admin label / optional password form on that row (there is no separate update panel below the list).",
-                "`Deactivate` retires membership without hard-delete: the person loses access to this organization; history and grants stay on record. You cannot deactivate yourself or the last organization administrator. There is no in-app reactivate.",
-                "`Activity` opens a timeline composed from membership, role grants, linked identities, and actions that user performed (ledger, transfers, counts, and similar). There is no separate activity table. Filter by Access / Operations / Compliance or a From–To date range; empty results under a filter mean nothing matched, not that the user is missing.",
+                "Each directory row has icon actions: pencil (`Edit`), clock (`Activity`), and an Active/Inactive switch (`Deactivate`).",
+                "The pencil opens the admin label / optional password form on that row (there is no separate update panel below the list).",
+                "Turning the Active switch off retires membership without hard-delete: the person loses access to this organization; history and grants stay on record. You cannot deactivate yourself or the last organization administrator. There is no in-app reactivate — the switch stays off once inactive.",
+                "The clock opens a timeline composed from membership, role grants, linked identities, and actions that user performed (ledger, transfers, counts, and similar). There is no separate activity table. Filter by Access / Operations / Compliance or a From–To date range; empty results under a filter mean nothing matched, not that the user is missing.",
               ],
             },
           ],

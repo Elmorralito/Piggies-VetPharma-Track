@@ -52,6 +52,29 @@ const ACTIVITY_CATEGORY_KINDS: Record<Exclude<ActivityCategory, "all">, readonly
   compliance: ["vfd_issued"],
 };
 
+function PencilIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 20h4.5L19.5 9a1.5 1.5 0 0 0 0-2.1L17.1 4.5a1.5 1.5 0 0 0-2.1 0L4 15.5V20Z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+      />
+      <path d="M13.5 6.5 17.5 10.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ActivityIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.25" stroke="currentColor" strokeWidth="1.75" />
+      <path d="M12 7.5V12l3 2" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function buildActivityQuery(filters: {
   category: ActivityCategory;
   from: string;
@@ -369,39 +392,75 @@ export default function AdminUsersPage() {
                         </p>
                       ) : null}
                     </div>
-                    <div className="flex flex-wrap gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        className="border border-line px-3 py-1.5 text-sm"
+                        className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
+                          showEdit
+                            ? "border-teal bg-teal/10 text-teal-deep"
+                            : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
+                        }`}
                         aria-expanded={showEdit}
+                        aria-label={t.admin.userActionEdit}
+                        title={t.admin.userActionEdit}
                         disabled={rowBusy}
                         onClick={() => togglePanel(user.id, "edit")}
                       >
-                        {t.admin.userActionEdit}
+                        <PencilIcon className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
-                        className="border border-line px-3 py-1.5 text-sm"
+                        className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
+                          showHistory
+                            ? "border-teal bg-teal/10 text-teal-deep"
+                            : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
+                        }`}
                         aria-expanded={showHistory}
+                        aria-label={t.admin.userActionHistory}
+                        title={t.admin.userActionHistory}
                         disabled={rowBusy}
                         onClick={() => togglePanel(user.id, "history")}
                       >
-                        {t.admin.userActionHistory}
+                        <ActivityIcon className="h-4 w-4" />
                       </button>
-                      {user.is_active ? (
-                        <button
-                          type="button"
-                          className="underline text-block text-sm px-1"
-                          disabled={rowBusy}
-                          onClick={() => void deactivateUser(user)}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={user.is_active}
+                        aria-label={
+                          user.is_active
+                            ? t.admin.userActionDeactivate
+                            : t.admin.userAlreadyInactive
+                        }
+                        title={
+                          user.is_active
+                            ? t.admin.userActionDeactivate
+                            : t.admin.userAlreadyInactive
+                        }
+                        disabled={rowBusy || !user.is_active}
+                        onClick={() => {
+                          if (user.is_active) void deactivateUser(user);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                      >
+                        <span
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                            user.is_active ? "bg-teal" : "bg-line"
+                          }`}
+                          aria-hidden="true"
                         >
-                          {t.admin.userActionDeactivate}
-                        </button>
-                      ) : (
-                        <span className="text-sm text-ink-muted px-1 py-1.5">
-                          {t.admin.userAlreadyInactive}
+                          <span
+                            className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
+                              user.is_active ? "translate-x-4" : "translate-x-0.5"
+                            }`}
+                          />
                         </span>
-                      )}
+                        <span className="text-xs text-ink-muted whitespace-nowrap">
+                          {user.is_active
+                            ? t.admin.userActiveSwitchOn
+                            : t.admin.userActiveSwitchOff}
+                        </span>
+                      </button>
                     </div>
                   </div>
 

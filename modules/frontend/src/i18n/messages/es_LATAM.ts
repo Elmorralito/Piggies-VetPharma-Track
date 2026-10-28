@@ -255,7 +255,9 @@ export const es_LATAM: MessageCatalog = {
     userUpdated: "Usuario actualizado.",
     userActionEdit: "Editar",
     userActionHistory: "Actividad",
-    userActionDeactivate: "Desactivar",
+    userActionDeactivate: "Desactivar membresía",
+    userActiveSwitchOn: "Activo",
+    userActiveSwitchOff: "Inactivo",
     userInactiveBadge: "Inactivo",
     userAlreadyInactive: "Ya inactivo",
     userInactiveEditHint:

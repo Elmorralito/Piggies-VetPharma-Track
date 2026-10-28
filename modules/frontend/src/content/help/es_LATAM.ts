@@ -2000,10 +2000,10 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Cada fila del directorio tiene `Editar`, `Actividad` y `Desactivar`.",
-                "`Editar` abre en esa fila el formulario de etiqueta de admin / contraseña opcional (ya no hay un panel de actualización separado debajo de la lista).",
-                "`Desactivar` retira la membresía sin borrado duro: la persona pierde el acceso a esta organización; el historial y las concesiones quedan registrados. No puedes desactivarte a ti mismo ni al último administrador de la organización. No hay reactivación en la aplicación.",
-                "`Actividad` abre una línea de tiempo compuesta de membresía, concesiones de rol, identidades vinculadas y acciones de ese usuario (libro, transferencias, conteos y similares). No hay una tabla de actividad aparte. Filtra por Acceso / Operaciones / Cumplimiento o un rango Desde–Hasta; un resultado vacío con filtros significa que nada coincidió, no que falte el usuario.",
+                "Cada fila del directorio tiene acciones con icono: lápiz (`Editar`), reloj (`Actividad`) y un interruptor Activo/Inactivo (`Desactivar`).",
+                "El lápiz abre en esa fila el formulario de etiqueta de admin / contraseña opcional (ya no hay un panel de actualización separado debajo de la lista).",
+                "Apagar el interruptor Activo retira la membresía sin borrado duro: la persona pierde el acceso a esta organización; el historial y las concesiones quedan registrados. No puedes desactivarte a ti mismo ni al último administrador de la organización. No hay reactivación en la aplicación — el interruptor queda apagado si ya está inactivo.",
+                "El reloj abre una línea de tiempo compuesta de membresía, concesiones de rol, identidades vinculadas y acciones de ese usuario (libro, transferencias, conteos y similares). No hay una tabla de actividad aparte. Filtra por Acceso / Operaciones / Cumplimiento o un rango Desde–Hasta; un resultado vacío con filtros significa que nada coincidió, no que falte el usuario.",
               ],
             },
           ],
