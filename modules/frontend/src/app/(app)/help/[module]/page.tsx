@@ -31,7 +31,7 @@ export default function HelpModulePage() {
   const h = useMessages().help;
   const { locale } = useLocale();
   const content = useHelpContent();
-  const { decide, visibleEntries } = useHelpAccess();
+  const { decide, visibleEntries, visibleSections, glossaryVisible } = useHelpAccess();
   const params = useParams<{ module: string }>();
   const slug = params.module ?? "";
   const access = decide(slug);
@@ -56,10 +56,12 @@ export default function HelpModulePage() {
 
   const entry = helpEntry(slug)!;
   const guide = content.modules[entry.slug] as HelpModuleContent<HelpSlug>;
+  const sections = visibleSections(entry.slug);
   const position = visibleEntries.findIndex((item) => item.slug === entry.slug);
   const previous = position > 0 ? visibleEntries[position - 1] : null;
   const next = position >= 0 && position < visibleEntries.length - 1 ? visibleEntries[position + 1] : null;
   const related = guide.related.filter((relatedSlug) => decide(relatedSlug) === "allowed");
+  const terms = guide.terms.filter((termId) => glossaryVisible(termId));
 
   return (
     <div className="w-full min-w-0 max-w-6xl space-y-6">
@@ -97,7 +99,7 @@ export default function HelpModulePage() {
         <nav aria-label={h.onThisPage} className="vp-panel py-3 lg:sticky lg:top-20">
           <p className="text-xs uppercase tracking-wide text-ink-muted mb-2">{h.onThisPage}</p>
           <ol className="space-y-1 text-sm">
-            {guide.sections.map((section) => (
+            {sections.map((section) => (
               <li key={section.id}>
                 <a href={`#${section.id}`} className="block rounded-sm px-1.5 py-1 text-ink/85 hover:bg-teal-soft/70 hover:text-ink">
                   {section.title}
@@ -108,7 +110,7 @@ export default function HelpModulePage() {
         </nav>
 
         <div className="space-y-8 min-w-0">
-          {guide.sections.map((section) => (
+          {sections.map((section) => (
             <section
               key={section.id}
               id={section.id}
@@ -143,11 +145,11 @@ export default function HelpModulePage() {
               </div>
             ) : null}
 
-            {guide.terms.length > 0 ? (
+            {terms.length > 0 ? (
               <div className="space-y-2">
                 <p className="text-sm font-semibold">{h.relatedTerms}</p>
                 <ul className="flex flex-wrap gap-2">
-                  {guide.terms.map((termId) => (
+                  {terms.map((termId) => (
                     <li key={termId}>
                       <Link
                         href={`/help/glossary#${termId}`}

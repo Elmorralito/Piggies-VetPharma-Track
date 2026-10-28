@@ -141,6 +141,26 @@ class SqlAlchemyExternalIdentityRepository:
         ).scalar_one_or_none()
         return subject if isinstance(subject, str) else None
 
+    def list_providers_for_user(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+    ) -> frozenset[str]:
+        """Return distinct provider codes linked to this user."""
+        set_tenant_rls_context(self._session, tenant_id)
+        rows = (
+            self._session.execute(
+                select(ExternalIdentity.provider).where(
+                    ExternalIdentity.tenant_id == tenant_id,
+                    ExternalIdentity.user_id == user_id,
+                ),
+            )
+            .scalars()
+            .all()
+        )
+        return frozenset(str(provider) for provider in rows)
+
     def link(self, identity: NewExternalIdentity) -> None:
         """Insert the binding. A unique collision becomes ExternalIdentityConflictError."""
         set_tenant_rls_context(self._session, identity.tenant_id)

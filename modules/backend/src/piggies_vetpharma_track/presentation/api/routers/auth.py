@@ -30,6 +30,10 @@ from piggies_vetpharma_track.application.use_cases.start_external_login import (
     StartExternalLoginCommand,
     StartExternalLoginHandler,
 )
+from piggies_vetpharma_track.application.use_cases.update_my_profile import (
+    UpdateMyProfileCommand,
+    UpdateMyProfileHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.errors import (
     ExternalLoginRejectedError,
@@ -62,6 +66,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_select_external_tenant_handler,
     get_start_external_login_handler,
     get_tenant_db_session,
+    get_update_my_profile_handler,
 )
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AuthContextResponse,
@@ -71,6 +76,7 @@ from piggies_vetpharma_track.presentation.api.schemas.auth import (
     CognitoExchangeRequest,
     CognitoMfaRequiredResponse,
     LoginRequest,
+    MyProfileResponse,
     OAuthAuthorizeRequest,
     OAuthAuthorizeResponse,
     OAuthCallbackRequest,
@@ -81,6 +87,7 @@ from piggies_vetpharma_track.presentation.api.schemas.auth import (
     TenantChoiceResponse,
     TenantSelectionResponse,
     TokenResponse,
+    UpdateMyProfileRequestBody,
 )
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
@@ -319,16 +326,22 @@ def select_oauth_tenant(
 def read_me(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    profile_handler: Annotated[UpdateMyProfileHandler, Depends(get_update_my_profile_handler)],
 ) -> AuthContextResponse:
-    """Return identity, grants, and the permissions those grants bundle."""
+    """Return identity, grants, profile fields, and the permissions those grants bundle."""
     stored = SqlAlchemySiteRoleGrantRepository(session).stored_permissions(tenant_id=context.tenant_id)
     grouped: dict[UUID, set[str]] = {}
     for grant in context.site_role_grants:
         grouped.setdefault(grant.site_id, set()).update(permissions_for_role(grant.role_code, stored))
+    profile = profile_handler.load(context)
     return AuthContextResponse(
         tenant_id=context.tenant_id,
         user_id=context.user_id,
         email=context.email,
+        display_name=profile.display_name,
+        display_name_provisional=profile.display_name_provisional,
+        password_changeable=profile.password_changeable,
+        linked_providers=list(profile.linked_providers),
         role_codes=list(context.role_codes),
         site_role_grants=[
             SiteRoleGrantResponse(role_code=grant.role_code, site_id=grant.site_id)
@@ -338,6 +351,31 @@ def read_me(
             SitePermissionsResponse(site_id=site_id, permissions=sorted(codes))
             for site_id, codes in sorted(grouped.items(), key=lambda item: str(item[0]))
         ],
+    )
+
+
+@router.patch("/me", response_model=MyProfileResponse)
+def update_me(
+    body: UpdateMyProfileRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateMyProfileHandler, Depends(get_update_my_profile_handler)],
+) -> MyProfileResponse:
+    """Update the caller's display name and/or local password (social: password disabled)."""
+    handler.handle(
+        context,
+        UpdateMyProfileCommand(
+            display_name=body.display_name,
+            current_password=body.current_password,
+            new_password=body.new_password,
+        ),
+    )
+    profile = handler.load(context)
+    return MyProfileResponse(
+        email=profile.email,
+        display_name=profile.display_name,
+        display_name_provisional=profile.display_name_provisional,
+        password_changeable=profile.password_changeable,
+        linked_providers=list(profile.linked_providers),
     )
 
 

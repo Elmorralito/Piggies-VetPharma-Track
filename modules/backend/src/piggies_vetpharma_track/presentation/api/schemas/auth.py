@@ -152,11 +152,44 @@ class AuthContextResponse(BaseModel):
     tenant_id: UUID
     user_id: UUID
     email: str
+    display_name: str = ""
+    display_name_provisional: bool = False
+    password_changeable: bool = True
+    linked_providers: list[str] = Field(default_factory=list)
     role_codes: list[str] = Field(
         description="Display-only distinct role codes; do not authorize from this alone.",
     )
     site_role_grants: list[SiteRoleGrantResponse]
     site_permissions: list[SitePermissionsResponse] = Field(default_factory=list)
+
+
+class UpdateMyProfileRequestBody(BaseModel):
+    """Self-service profile update. At least one field required."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=255)
+    current_password: str | None = Field(default=None, min_length=1, max_length=1024)
+    new_password: str | None = Field(default=None, min_length=8, max_length=1024)
+
+    @model_validator(mode="after")
+    def require_at_least_one_change(self) -> UpdateMyProfileRequestBody:
+        """Reject empty patches and password changes without a current password."""
+        if self.display_name is None and self.new_password is None:
+            msg = "Provide display_name and/or new_password"
+            raise ValueError(msg)
+        if self.new_password is not None and not self.current_password:
+            msg = "current_password is required when setting new_password"
+            raise ValueError(msg)
+        return self
+
+
+class MyProfileResponse(BaseModel):
+    """Self-service profile after load or update."""
+
+    email: str
+    display_name: str
+    display_name_provisional: bool
+    password_changeable: bool
+    linked_providers: list[str] = Field(default_factory=list)
 
 
 class LocationScopeRequest(BaseModel):

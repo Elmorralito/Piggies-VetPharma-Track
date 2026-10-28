@@ -77,6 +77,7 @@ from piggies_vetpharma_track.application.use_cases.list_count_reliability import
     ListUnadjustedVariancesHandler,
 )
 from piggies_vetpharma_track.application.use_cases.list_inventory_items import ListInventoryItemsHandler
+from piggies_vetpharma_track.application.use_cases.list_user_activity import ListUserActivityHandler
 from piggies_vetpharma_track.application.use_cases.manage_compliance import (
     CreateAnimalGroupHandler,
     IssueVfdHandler,
@@ -195,6 +196,7 @@ from piggies_vetpharma_track.application.use_cases.select_external_tenant import
     SelectExternalTenantHandler,
 )
 from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
+from piggies_vetpharma_track.application.use_cases.update_my_profile import UpdateMyProfileHandler
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
     UpdateStockTransferHandler,
 )
@@ -312,6 +314,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.transaction
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.uom_catalog import (
     SqlAlchemyUomCatalogRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.user_activity import (
+    SqlAlchemyUserActivityRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.user_auth_repository import (
     SqlAlchemyUserAuthRepository,
@@ -634,6 +639,29 @@ def get_list_tenant_users_handler(
     return ListTenantUsersHandler(
         users=SqlAlchemyTenantUserRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_list_user_activity_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListUserActivityHandler:
+    """Compose per-user activity timeline (tenant_admin only; read-time projection)."""
+    return ListUserActivityHandler(
+        activity=SqlAlchemyUserActivityRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_update_my_profile_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+) -> UpdateMyProfileHandler:
+    """Compose self-service display name / local password updates."""
+    return UpdateMyProfileHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        identities=SqlAlchemyExternalIdentityRepository(session),
+        passwords=passwords,
+        uow=_http_uow(session),
     )
 
 

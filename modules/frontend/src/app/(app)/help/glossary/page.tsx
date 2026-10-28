@@ -13,15 +13,16 @@ export default function HelpGlossaryPage() {
   const h = useMessages().help;
   const { locale } = useLocale();
   const content = useHelpContent();
-  const { decide } = useHelpAccess();
+  const { decide, glossaryVisible } = useHelpAccess();
   const [filter, setFilter] = useState("");
 
   const terms = useMemo(() => {
     const collator = new Intl.Collator(locale === "es_LATAM" ? "es" : "en", { sensitivity: "base" });
     return (Object.keys(content.glossary) as GlossaryId[])
+      .filter((id) => glossaryVisible(id))
       .map((id) => ({ id, ...content.glossary[id] }))
       .sort((a, b) => collator.compare(a.term, b.term));
-  }, [content, locale]);
+  }, [content, glossaryVisible, locale]);
 
   const needle = foldText(filter.trim());
   const shown = needle

@@ -200,3 +200,19 @@ class CannotDeactivateLastAdminError(Exception):
         self.message = message
         self.details = details or {}
         super().__init__(message)
+
+
+class PasswordChangeNotAllowedError(Exception):
+    """Caller linked a social identity; local password changes are disabled."""
+
+    error_code: str = "PASSWORD_CHANGE_NOT_ALLOWED"
+
+    def __init__(
+        self,
+        message: str = "Password cannot be changed for social sign-in accounts",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        self.message = message
+        self.details = details or {}
+        super().__init__(message)

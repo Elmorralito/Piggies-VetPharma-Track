@@ -42,6 +42,14 @@ class UpdateTenantUserRequest:
     password_hash: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class UpdateOwnProfileRequest:
+    """Self-service profile fields (display name and/or local password hash)."""
+
+    display_name: str | None = None
+    password_hash: str | None = None
+
+
 class TenantUserRepository(Protocol):
     """Read/write tenant users for the admin console."""
 
@@ -75,6 +83,18 @@ class TenantUserRepository(Protocol):
         request: UpdateTenantUserRequest,
     ) -> TenantUserRecord:
         """Update admin label/password; raise UserNotFoundError when missing."""
+
+    def get_password_hash(self, *, tenant_id: UUID, user_id: UUID) -> str:
+        """Return the stored local password hash; raise UserNotFoundError when missing."""
+
+    def update_own_profile(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        request: UpdateOwnProfileRequest,
+    ) -> TenantUserRecord:
+        """Update the caller's display name and/or local password hash."""
 
     def deactivate_user(
         self,

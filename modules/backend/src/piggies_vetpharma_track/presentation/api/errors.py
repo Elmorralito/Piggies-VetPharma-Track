@@ -11,6 +11,9 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from piggies_vetpharma_track.application.use_cases.list_user_activity import (
+    InvalidActivityFilterError,
+)
 from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests import (
     AccessRequestConflictError,
     AccessRequestNotFoundError,
@@ -57,6 +60,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     MembershipInactiveError,
     OAuthProviderDisabledError,
+    PasswordChangeNotAllowedError,
     SessionIdleTimeoutError,
     SessionRevokeFailedError,
     TokenExpiredError,
@@ -441,6 +445,14 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             details=exc.details,
         )
 
+    @app.exception_handler(InvalidActivityFilterError)
+    async def handle_invalid_activity_filter(
+        _request: Request,
+        exc: InvalidActivityFilterError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message)
+
     @app.exception_handler(DuplicateUserEmailError)
     async def handle_duplicate_user_email(
         _request: Request,
@@ -449,6 +461,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PasswordChangeNotAllowedError)
+    async def handle_password_change_not_allowed(
+        _request: Request,
+        exc: PasswordChangeNotAllowedError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

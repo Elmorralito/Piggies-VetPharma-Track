@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 from piggies_vetpharma_track.application.ports.tenant_user_repository import (
     CreateTenantUserRequest,
     TenantUserRecord,
+    UpdateOwnProfileRequest,
     UpdateTenantUserRequest,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
@@ -157,6 +158,39 @@ class SqlAlchemyTenantUserRepository:
             payload={
                 "user_id": str(user_id),
                 "admin_label_changed": request.admin_label is not None,
+                "password_changed": request.password_hash is not None,
+            },
+        )
+        return _to_record(user)
+
+    def get_password_hash(self, *, tenant_id: UUID, user_id: UUID) -> str:
+        """Return the local password hash for credential verification."""
+        return self._load(tenant_id=tenant_id, user_id=user_id).password_hash
+
+    def update_own_profile(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+        request: UpdateOwnProfileRequest,
+    ) -> TenantUserRecord:
+        """Persist self-service display name and/or local password hash."""
+        user = self._load(tenant_id=tenant_id, user_id=user_id)
+        if request.display_name is not None:
+            user.display_name = request.display_name.strip()[:255]
+            user.display_name_provisional = False
+        if request.password_hash is not None:
+            user.password_hash = request.password_hash
+        self._session.flush()
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="identity.profile_updated",
+            aggregate_type="app_user",
+            aggregate_id=user_id,
+            payload={
+                "user_id": str(user_id),
+                "display_name_changed": request.display_name is not None,
                 "password_changed": request.password_hash is not None,
             },
         )

@@ -362,9 +362,31 @@
       "AuthContextResponse": {
         "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.\n``site_permissions`` is the catalog each grant bundles, for the workbench.",
         "properties": {
+          "display_name": {
+            "default": "",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "display_name_provisional": {
+            "default": false,
+            "title": "Display Name Provisional",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "linked_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Linked Providers",
+            "type": "array"
+          },
+          "password_changeable": {
+            "default": true,
+            "title": "Password Changeable",
+            "type": "boolean"
           },
           "role_codes": {
             "description": "Display-only distinct role codes; do not authorize from this alone.",
@@ -4616,6 +4638,42 @@
         "title": "MedicalProductAttributesResponse",
         "type": "object"
       },
+      "MyProfileResponse": {
+        "description": "Self-service profile after load or update.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "display_name_provisional": {
+            "title": "Display Name Provisional",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "linked_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Linked Providers",
+            "type": "array"
+          },
+          "password_changeable": {
+            "title": "Password Changeable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "display_name_provisional",
+          "password_changeable"
+        ],
+        "title": "MyProfileResponse",
+        "type": "object"
+      },
       "OAuthAuthorizeRequest": {
         "description": "Start a provider redirect. An empty slug is allowed once the account is already linked.",
         "properties": {
@@ -7530,6 +7588,52 @@
         "title": "UpdateAnimalGroupRequestBody",
         "type": "object"
       },
+      "UpdateMyProfileRequestBody": {
+        "description": "Self-service profile update. At least one field required.",
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          }
+        },
+        "title": "UpdateMyProfileRequestBody",
+        "type": "object"
+      },
       "UpdatePurchaseOrderRequestBody": {
         "additionalProperties": false,
         "description": "PATCH draft purchase order (unconfirmed only).",
@@ -8005,6 +8109,73 @@
           "quantity_uom"
         ],
         "title": "UpsertStockPolicyRequestBody",
+        "type": "object"
+      },
+      "UserActivityItemResponse": {
+        "description": "One composed activity event (no dedicated activity table).",
+        "properties": {
+          "details": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Details",
+            "type": "object"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "ref_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Id"
+          },
+          "ref_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref Type"
+          }
+        },
+        "required": [
+          "occurred_at",
+          "kind"
+        ],
+        "title": "UserActivityItemResponse",
+        "type": "object"
+      },
+      "UserActivityListResponse": {
+        "description": "Newest-first activity timeline for one directory user.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserActivityItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "UserActivityListResponse",
         "type": "object"
       },
       "ValidationError": {
@@ -8904,6 +9075,126 @@
         ]
       }
     },
+    "/api/v1/admin/users/{user_id}/activity": {
+      "get": {
+        "description": "Activity timeline composed from membership, grants, and actor-linked ops.",
+        "operationId": "list_tenant_user_activity_api_v1_admin_users__user_id__activity_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exact activity kinds to include (repeat param or comma-separated).",
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact activity kinds to include (repeat param or comma-separated).",
+              "title": "Kinds"
+            }
+          },
+          {
+            "description": "Inclusive lower bound on occurred_at (UTC).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive lower bound on occurred_at (UTC).",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Inclusive upper bound on occurred_at (UTC).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Inclusive upper bound on occurred_at (UTC).",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserActivityListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tenant User Activity",
+        "tags": [
+          "admin-users"
+        ]
+      }
+    },
     "/api/v1/admin/users/{user_id}/deactivate": {
       "post": {
         "description": "Soft-deactivate a user in the caller's tenant (tenant_admin only).",
@@ -9081,7 +9372,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "Return identity, grants, and the permissions those grants bundle.",
+        "description": "Return identity, grants, profile fields, and the permissions those grants bundle.",
         "operationId": "read_me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -9101,6 +9392,51 @@
           }
         ],
         "summary": "Read Me",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "description": "Update the caller's display name and/or local password (social: password disabled).",
+        "operationId": "update_me_api_v1_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyProfileRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Me",
         "tags": [
           "auth"
         ]
@@ -15372,7 +15708,7 @@
     },
     "/health/ready": {
       "get": {
-        "description": "Ready when PostgreSQL accepts a trivial query.\n\nLedger writes depend only on Postgres (+ same-tx outbox). Redis/broker are\noptional and never gate readiness (NFR-3.1). Exception text is redacted.",
+        "description": "Ready when PostgreSQL accepts a query; Redis gates readiness when configured.",
         "operationId": "readiness_health_ready_get",
         "responses": {
           "200": {

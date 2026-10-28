@@ -12,6 +12,10 @@ export type AuthContext = {
   tenant_id: string;
   user_id: string;
   email: string;
+  display_name?: string;
+  display_name_provisional?: boolean;
+  password_changeable?: boolean;
+  linked_providers?: string[];
   role_codes: string[];
   site_role_grants: SiteRoleGrant[];
   site_permissions?: SitePermissions[];

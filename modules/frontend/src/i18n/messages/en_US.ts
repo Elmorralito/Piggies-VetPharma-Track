@@ -47,7 +47,27 @@ export const en_US = {
     users: "Users",
     uomCatalog: "UoM catalog",
     roleGrants: "Role grants",
+    account: "My account",
     help: "User manual",
+  },
+
+  account: {
+    title: "My account",
+    subtitle: "Update the name shown in the workbench. Change your local password when email sign-in is enabled for your account.",
+    email: "Email",
+    emailHelp: "Sign-in email cannot be changed here.",
+    displayName: "Display name",
+    displayNameHelp: "How you appear in activity and workbench labels. This is not the admin directory label.",
+    saveProfile: "Save profile",
+    saved: "Profile saved.",
+    currentPassword: "Current password",
+    currentPasswordHelp: "Required only when setting a new password.",
+    newPassword: "New password",
+    newPasswordHelp: "Minimum 8 characters. Leave blank to keep your current password.",
+    passwordDisabledTitle: "Password managed by your sign-in provider",
+    passwordDisabledHelp:
+      "This account signed in with Google or GitHub. Change or reset the password with that provider — local password changes are disabled here.",
+    linkedProviders: "Linked sign-in",
   },
 
   help: {
@@ -251,7 +271,9 @@ export const en_US = {
     userUpdated: "User updated.",
     userActionEdit: "Edit",
     userActionHistory: "Activity",
-    userActionDeactivate: "Deactivate",
+    userActionDeactivate: "Deactivate membership",
+    userActiveSwitchOn: "Active",
+    userActiveSwitchOff: "Inactive",
     userInactiveBadge: "Inactive",
     userAlreadyInactive: "Already inactive",
     userInactiveEditHint: "Inactive users cannot be edited. Their history and grants remain on record.",
@@ -265,8 +287,32 @@ export const en_US = {
     userDeactivateSelfBlockedHelp:
       "Ask another organization administrator to deactivate your account if needed.",
     userHistoryTitle: "Activity history",
-    userHistoryUnavailable:
-      "Per-user activity history is not available yet. Membership, grants, and operational records remain in the system; a dedicated history view will follow.",
+    userHistoryEmpty: "No activity recorded for this user yet.",
+    userHistoryEmptyFiltered: "No activity matches these filters.",
+    userHistoryLoading: "Loading activity…",
+    userHistorySourceNote:
+      "Timeline is composed from membership, role grants, linked identities, and actions this user performed — not a separate activity log table.",
+    userHistoryFilterAll: "All",
+    userHistoryFilterAccess: "Access",
+    userHistoryFilterOps: "Operations",
+    userHistoryFilterCompliance: "Compliance",
+    userHistoryFrom: "From",
+    userHistoryTo: "To",
+    userHistoryApplyFilters: "Apply",
+    userHistoryKind: {
+      membership_created: "Joined the organization",
+      membership_deactivated: "Membership deactivated",
+      role_granted: "Role granted: {role} at {site}",
+      identity_linked: "Linked {provider} identity",
+      ledger_movement: "Ledger {movement}: {quantity} {uom}",
+      transfer_recorded: "Transfer ({status}): {quantity} {uom}",
+      count_opened: "Opened inventory count",
+      count_closed: "Closed inventory count",
+      replenishment_decided: "Replenishment decision ({status})",
+      replenishment_dispatched: "Replenishment dispatched ({status})",
+      vfd_issued: "Issued VFD {code} v{version}",
+      access_request_decided: "Access request {status} for {email}",
+    },
     noUsers: "No users yet.",
     grantsTitle: "Role grants",
     grantsSubtitle:
@@ -289,8 +335,9 @@ export const en_US = {
     sessionIdleHelp:
       "Sign-out after this many minutes without activity. Absolute session life still follows the server JWT limit. Requires Redis in the API for enforcement.",
     sessionIdleSaved: "Session idle timeout saved.",
-    modulesTitle: "Workbench modules",
-    modulesHelp: "Show or hide workbench areas. Order matches the sidebar navigation.",
+    modulesTitle: "Modules",
+    modulesHelp:
+      "Turn modules on or off for this organization. Hidden modules leave the sidebar; historical data is kept.",
     manageTitle: "Management",
     manageHelp: "Open organization administration tools.",
     defaultLocaleLabel: "Default language",
@@ -973,6 +1020,8 @@ export const en_US = {
     cannotDeactivateSelf: "You cannot deactivate your own account. Ask another organization administrator.",
     cannotDeactivateLastAdmin:
       "Cannot deactivate the last organization administrator. Assign tenant_admin to someone else first.",
+    passwordChangeNotAllowed:
+      "This account uses Google or GitHub sign-in. Change the password with that provider instead.",
     sessionIdleTimeout: "Your session ended due to inactivity. Sign in again.",
     membershipInactive:
       "This account is no longer active in the organization. Sign in again or ask an administrator.",

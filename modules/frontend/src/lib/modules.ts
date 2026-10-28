@@ -46,6 +46,7 @@ export const HELP_ANCHORS = {
   "getting-started": [
     "overview",
     "sign-in",
+    "account",
     "layout",
     "working-location",
     "search",
@@ -117,7 +118,8 @@ export type HelpEntry = {
 
 const OPEN: ModuleAccess = { roles: null };
 
-const ACCESS = {
+/** Shared access rules for nav, help guides, and optional help sections. */
+export const MODULE_ACCESS = {
   locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
   catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
   consume: { roles: ["inventory_manager"], permissions: ["stock.consume"] },
@@ -130,6 +132,18 @@ const ACCESS = {
       "procurement_receive",
     ],
     permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+  },
+  procurementRequests: {
+    roles: ["inventory_manager", "approver", "procurement_requests"],
+    permissions: ["procurement.requests", "procurement.approve"],
+  },
+  procurementOrders: {
+    roles: ["inventory_manager", "procurement_orders"],
+    permissions: ["procurement.orders"],
+  },
+  procurementReceive: {
+    roles: ["inventory_manager", "procurement_receive"],
+    permissions: ["procurement.receive"],
   },
   receiptIntake: { roles: ["inventory_manager"], permissions: ["receipts.intake"] },
   transfers: {
@@ -147,6 +161,16 @@ const ACCESS = {
     permissions: ["replenishment.manage", "replenishment.approve"],
     moduleFlag: "replenishment_module_enabled",
   },
+  replenishmentManage: {
+    roles: ["inventory_manager"],
+    permissions: ["replenishment.manage"],
+    moduleFlag: "replenishment_module_enabled",
+  },
+  replenishmentApprove: {
+    roles: ["approver", "inventory_manager"],
+    permissions: ["replenishment.approve"],
+    moduleFlag: "replenishment_module_enabled",
+  },
   compliance: {
     roles: ["veterinarian", "inventory_manager"],
     permissions: ["compliance.manage"],
@@ -158,7 +182,13 @@ const ACCESS = {
     moduleFlag: "feed_mill_module_enabled",
   },
   adminConsole: { roles: [ROLE_TENANT_ADMIN] },
+  adminGrants: {
+    roles: [ROLE_TENANT_ADMIN, "inventory_manager"],
+    permissions: ["grants.assign"],
+  },
 } as const satisfies Record<string, ModuleAccess>;
+
+const ACCESS = MODULE_ACCESS;
 
 export type NavModule = {
   href: string;
@@ -186,6 +216,7 @@ export const NAV_MODULES: readonly NavModule[] = [
   { href: "/compliance", labelKey: "compliance", helpSlug: "compliance", access: ACCESS.compliance },
   { href: "/feed-mill", labelKey: "feedMill", helpSlug: "feed-mill", access: ACCESS.feedMill },
   { href: "/admin", labelKey: "adminConsole", helpSlug: "admin", access: ACCESS.adminConsole },
+  { href: "/account", labelKey: "account", helpSlug: "getting-started", access: OPEN },
   { href: "/help", labelKey: "help", helpSlug: "getting-started", access: OPEN },
 ];
 
@@ -195,10 +226,7 @@ export const HELP_ENTRIES: readonly HelpEntry[] = [
   ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").map((item) => ({
     slug: item.helpSlug,
     href: item.href,
-    access:
-      item.helpSlug === "admin"
-        ? { roles: [ROLE_TENANT_ADMIN, "inventory_manager"], permissions: ["grants.assign"] }
-        : item.access,
+    access: item.helpSlug === "admin" ? MODULE_ACCESS.adminGrants : item.access,
   })),
 ];
 

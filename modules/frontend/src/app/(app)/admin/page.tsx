@@ -139,6 +139,18 @@ export default function AdminConsolePage() {
   const [trackingValue, setTrackingValue] = useState(settings.tracking_tolerance_value);
 
   useEffect(() => {
+    setTrackingGranularity(settings.tracking_granularity);
+    setTrackingLookback(String(settings.tracking_lookback_periods));
+    setTrackingMode(settings.tracking_tolerance_mode);
+    setTrackingValue(settings.tracking_tolerance_value);
+  }, [
+    settings.tracking_granularity,
+    settings.tracking_lookback_periods,
+    settings.tracking_tolerance_mode,
+    settings.tracking_tolerance_value,
+  ]);
+
+  useEffect(() => {
     if (!hasTenantAdmin(auth)) {
       setPendingAccessRequests(0);
       return;
@@ -517,68 +529,70 @@ export default function AdminConsolePage() {
       </TileSection>
 
       <TileSection title={t.admin.trackingTitle} help={t.admin.trackingHelp}>
-        <form onSubmit={saveTrackingWindow} className="grid gap-3 lg:grid-cols-2">
-          <Tile className="space-y-3">
-            <label className="block space-y-1">
-              <span className="font-medium">{t.admin.trackingGranularityLabel}</span>
-              <select
-                className="w-full border border-line px-2.5 py-2"
-                value={trackingGranularity}
+        <form onSubmit={saveTrackingWindow}>
+          <Tile className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.trackingGranularityLabel}</span>
+                <select
+                  className="w-full border border-line px-2.5 py-2"
+                  value={trackingGranularity}
+                  disabled={busy}
+                  onChange={(e) => setTrackingGranularity(e.target.value as TrackingGranularity)}
+                >
+                  <option value="month">{t.admin.trackingMonth}</option>
+                  <option value="week">{t.admin.trackingWeek}</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.trackingLookbackLabel}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="24"
+                  step="1"
+                  className="w-full border border-line px-2.5 py-2"
+                  value={trackingLookback}
+                  disabled={busy}
+                  onChange={(e) => setTrackingLookback(e.target.value)}
+                />
+                <span className="text-xs text-ink-muted">{t.admin.trackingLookbackHelp}</span>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.trackingToleranceModeLabel}</span>
+                <select
+                  className="w-full border border-line px-2.5 py-2"
+                  value={trackingMode}
+                  disabled={busy}
+                  onChange={(e) => setTrackingMode(e.target.value as TrackingToleranceMode)}
+                >
+                  <option value="percent">{t.admin.trackingModePercent}</option>
+                  <option value="stddev">{t.admin.trackingModeStddev}</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.trackingToleranceValueLabel}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  className="w-full border border-line px-2.5 py-2"
+                  value={trackingValue}
+                  disabled={busy}
+                  onChange={(e) => setTrackingValue(e.target.value)}
+                />
+                <span className="text-xs text-ink-muted">{t.admin.trackingToleranceValueHelp}</span>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <button
+                type="submit"
                 disabled={busy}
-                onChange={(e) => setTrackingGranularity(e.target.value as TrackingGranularity)}
+                className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
               >
-                <option value="month">{t.admin.trackingMonth}</option>
-                <option value="week">{t.admin.trackingWeek}</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="font-medium">{t.admin.trackingLookbackLabel}</span>
-              <input
-                type="number"
-                min="1"
-                max="24"
-                step="1"
-                className="w-full border border-line px-2.5 py-2"
-                value={trackingLookback}
-                disabled={busy}
-                onChange={(e) => setTrackingLookback(e.target.value)}
-              />
-              <span className="text-xs text-ink-muted">{t.admin.trackingLookbackHelp}</span>
-            </label>
-          </Tile>
-          <Tile className="space-y-3">
-            <label className="block space-y-1">
-              <span className="font-medium">{t.admin.trackingToleranceModeLabel}</span>
-              <select
-                className="w-full border border-line px-2.5 py-2"
-                value={trackingMode}
-                disabled={busy}
-                onChange={(e) => setTrackingMode(e.target.value as TrackingToleranceMode)}
-              >
-                <option value="percent">{t.admin.trackingModePercent}</option>
-                <option value="stddev">{t.admin.trackingModeStddev}</option>
-              </select>
-            </label>
-            <label className="block space-y-1">
-              <span className="font-medium">{t.admin.trackingToleranceValueLabel}</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className="w-full border border-line px-2.5 py-2"
-                value={trackingValue}
-                disabled={busy}
-                onChange={(e) => setTrackingValue(e.target.value)}
-              />
-              <span className="text-xs text-ink-muted">{t.admin.trackingToleranceValueHelp}</span>
-            </label>
-            <button
-              type="submit"
-              disabled={busy}
-              className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
-            >
-              {t.admin.trackingSave}
-            </button>
+                {t.admin.trackingSave}
+              </button>
+            </div>
           </Tile>
         </form>
       </TileSection>

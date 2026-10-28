@@ -74,6 +74,8 @@ function mappedGuidance(errorCode: string): string | null {
       return e.cannotDeactivateSelf;
     case "CANNOT_DEACTIVATE_LAST_ADMIN":
       return e.cannotDeactivateLastAdmin;
+    case "PASSWORD_CHANGE_NOT_ALLOWED":
+      return e.passwordChangeNotAllowed;
     case "SESSION_IDLE_TIMEOUT":
       return e.sessionIdleTimeout;
     case "MEMBERSHIP_INACTIVE":

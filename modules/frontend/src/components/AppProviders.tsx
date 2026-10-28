@@ -19,6 +19,7 @@ type BinContextValue = {
   selectBin: (binId: string) => void;
   refreshSettings: () => Promise<void>;
   refreshSites: () => Promise<SiteNode[]>;
+  refreshAuth: () => Promise<void>;
 };
 
 export const SelectedBinContext = createContext<BinContextValue>({
@@ -54,6 +55,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
   selectBin: () => undefined,
   refreshSettings: async () => undefined,
   refreshSites: async () => [],
+  refreshAuth: async () => undefined,
 });
 
 export function useSelectedBin() {
@@ -162,6 +164,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     window.sessionStorage.setItem(BIN_KEY, binId);
   }
 
+  async function refreshAuth() {
+    const me = await fetch("/api/auth/me", { credentials: "same-origin" });
+    if (!me.ok) {
+      window.location.href = "/login";
+      return;
+    }
+    setAuth((await me.json()) as AuthContext);
+  }
+
   if (error) {
     return (
       <div className="p-8">
@@ -196,6 +207,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           selectBin: onSelectBin,
           refreshSettings,
           refreshSites,
+          refreshAuth,
         }}
       >
         {children}

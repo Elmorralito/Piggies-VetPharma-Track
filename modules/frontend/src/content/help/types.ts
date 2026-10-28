@@ -3,7 +3,7 @@
  * Every locale must provide every module, every glossary term, and only anchors from HELP_ANCHORS.
  */
 
-import type { HelpAnchor, HelpSlug } from "@/lib/modules";
+import type { HelpAnchor, HelpSlug, ModuleAccess } from "@/lib/modules";
 
 export type GlossaryId =
   | "tenant"
@@ -109,6 +109,12 @@ export type HelpSection<A extends string> = {
   id: A;
   title: string;
   blocks: readonly HelpBlock[];
+  /**
+   * Optional tighter gate than the parent guide. When set, the section is hidden
+   * unless the signed-in user passes the same roles / permissions / module-flag
+   * check used for the sidebar.
+   */
+  access?: ModuleAccess;
 };
 
 export type HelpModuleContent<S extends HelpSlug> = {
