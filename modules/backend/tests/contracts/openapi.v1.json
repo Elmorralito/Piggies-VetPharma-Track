@@ -362,9 +362,31 @@
       "AuthContextResponse": {
         "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.\n``site_permissions`` is the catalog each grant bundles, for the workbench.",
         "properties": {
+          "display_name": {
+            "default": "",
+            "title": "Display Name",
+            "type": "string"
+          },
+          "display_name_provisional": {
+            "default": false,
+            "title": "Display Name Provisional",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "linked_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Linked Providers",
+            "type": "array"
+          },
+          "password_changeable": {
+            "default": true,
+            "title": "Password Changeable",
+            "type": "boolean"
           },
           "role_codes": {
             "description": "Display-only distinct role codes; do not authorize from this alone.",
@@ -4616,6 +4638,42 @@
         "title": "MedicalProductAttributesResponse",
         "type": "object"
       },
+      "MyProfileResponse": {
+        "description": "Self-service profile after load or update.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "display_name_provisional": {
+            "title": "Display Name Provisional",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "linked_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Linked Providers",
+            "type": "array"
+          },
+          "password_changeable": {
+            "title": "Password Changeable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "email",
+          "display_name",
+          "display_name_provisional",
+          "password_changeable"
+        ],
+        "title": "MyProfileResponse",
+        "type": "object"
+      },
       "OAuthAuthorizeRequest": {
         "description": "Start a provider redirect. An empty slug is allowed once the account is already linked.",
         "properties": {
@@ -7530,6 +7588,52 @@
         "title": "UpdateAnimalGroupRequestBody",
         "type": "object"
       },
+      "UpdateMyProfileRequestBody": {
+        "description": "Self-service profile update. At least one field required.",
+        "properties": {
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          }
+        },
+        "title": "UpdateMyProfileRequestBody",
+        "type": "object"
+      },
       "UpdatePurchaseOrderRequestBody": {
         "additionalProperties": false,
         "description": "PATCH draft purchase order (unconfirmed only).",
@@ -9268,7 +9372,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "Return identity, grants, and the permissions those grants bundle.",
+        "description": "Return identity, grants, profile fields, and the permissions those grants bundle.",
         "operationId": "read_me_api_v1_auth_me_get",
         "responses": {
           "200": {
@@ -9288,6 +9392,51 @@
           }
         ],
         "summary": "Read Me",
+        "tags": [
+          "auth"
+        ]
+      },
+      "patch": {
+        "description": "Update the caller's display name and/or local password (social: password disabled).",
+        "operationId": "update_me_api_v1_auth_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMyProfileRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Me",
         "tags": [
           "auth"
         ]

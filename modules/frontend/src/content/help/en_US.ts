@@ -94,13 +94,27 @@ export const help_en: HelpContent = {
           ],
         },
         {
+          id: "account",
+          title: "My account",
+          blocks: [
+            {
+              kind: "p",
+              text: "Open `My account` in the sidebar to change the display name shown in the workbench. Every signed-in person can do this — it is not limited to organization administrators.",
+            },
+            {
+              kind: "p",
+              text: "If your account uses email/password (including Cognito password invite on LAN hosts), you can also set a new local password: enter the current password and a new one (at least 8 characters). Accounts linked with Google or GitHub show a notice instead — password changes stay with that provider (`PASSWORD_CHANGE_NOT_ALLOWED`).",
+            },
+          ],
+        },
+        {
           id: "layout",
           title: "The workbench layout",
           blocks: [
             {
               kind: "list",
               items: [
-                "**Sidebar (left):** brand, your email, the modules you are allowed to open, the language switcher, and `Sign out`. Only modules your roles allow are shown.",
+                "**Sidebar (left):** brand, your email, the modules you are allowed to open, `My account`, the language switcher, and `Sign out`. Only modules your roles allow are shown.",
                 "**Collapse button:** the three-line button at the top of the sidebar shrinks it to an icon rail. Hover an icon to see its name. The choice is remembered on this device.",
                 "**Mobile:** on small screens the sidebar is hidden. Use the round menu button at the bottom-left to open it; press `Esc` or tap outside to close.",
                 "**Header (top, dark):** your `Working location`, the `Change` / `Done` button, and the global search box.",

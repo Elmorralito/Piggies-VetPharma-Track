@@ -46,6 +46,7 @@ export const HELP_ANCHORS = {
   "getting-started": [
     "overview",
     "sign-in",
+    "account",
     "layout",
     "working-location",
     "search",
@@ -215,6 +216,7 @@ export const NAV_MODULES: readonly NavModule[] = [
   { href: "/compliance", labelKey: "compliance", helpSlug: "compliance", access: ACCESS.compliance },
   { href: "/feed-mill", labelKey: "feedMill", helpSlug: "feed-mill", access: ACCESS.feedMill },
   { href: "/admin", labelKey: "adminConsole", helpSlug: "admin", access: ACCESS.adminConsole },
+  { href: "/account", labelKey: "account", helpSlug: "getting-started", access: OPEN },
   { href: "/help", labelKey: "help", helpSlug: "getting-started", access: OPEN },
 ];
 

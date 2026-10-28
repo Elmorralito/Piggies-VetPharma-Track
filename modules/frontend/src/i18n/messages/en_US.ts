@@ -47,7 +47,26 @@ export const en_US = {
     users: "Users",
     uomCatalog: "UoM catalog",
     roleGrants: "Role grants",
+    account: "My account",
     help: "User manual",
+  },
+
+  account: {
+    title: "My account",
+    subtitle: "Update the name shown in the workbench. Change your local password when email sign-in is enabled for your account.",
+    email: "Email",
+    emailHelp: "Sign-in email cannot be changed here.",
+    displayName: "Display name",
+    displayNameHelp: "How you appear in activity and workbench labels. This is not the admin directory label.",
+    saveProfile: "Save profile",
+    saved: "Profile saved.",
+    currentPassword: "Current password",
+    newPassword: "New password",
+    newPasswordHelp: "Minimum 8 characters. Leave blank to keep your current password.",
+    passwordDisabledTitle: "Password managed by your sign-in provider",
+    passwordDisabledHelp:
+      "This account signed in with Google or GitHub. Change or reset the password with that provider — local password changes are disabled here.",
+    linkedProviders: "Linked sign-in",
   },
 
   help: {
@@ -1000,6 +1019,8 @@ export const en_US = {
     cannotDeactivateSelf: "You cannot deactivate your own account. Ask another organization administrator.",
     cannotDeactivateLastAdmin:
       "Cannot deactivate the last organization administrator. Assign tenant_admin to someone else first.",
+    passwordChangeNotAllowed:
+      "This account uses Google or GitHub sign-in. Change the password with that provider instead.",
     sessionIdleTimeout: "Your session ended due to inactivity. Sign in again.",
     membershipInactive:
       "This account is no longer active in the organization. Sign in again or ask an administrator.",

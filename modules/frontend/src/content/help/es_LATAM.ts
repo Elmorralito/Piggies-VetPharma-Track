@@ -94,13 +94,27 @@ export const help_es: HelpContent = {
           ],
         },
         {
+          id: "account",
+          title: "Mi cuenta",
+          blocks: [
+            {
+              kind: "p",
+              text: "Abre `Mi cuenta` en la barra lateral para cambiar el nombre para mostrar en el escritorio. Cualquier persona con sesión iniciada puede hacerlo — no está limitado a los administradores de la organización.",
+            },
+            {
+              kind: "p",
+              text: "Si tu cuenta usa correo y contraseña (incluida la invitación Cognito con contraseña en hosts LAN), también puedes fijar una contraseña local nueva: escribe la actual y una nueva (al menos 8 caracteres). Las cuentas vinculadas con Google o GitHub muestran un aviso en su lugar — el cambio de contraseña queda en ese proveedor (`PASSWORD_CHANGE_NOT_ALLOWED`).",
+            },
+          ],
+        },
+        {
           id: "layout",
           title: "La disposición de la bancada",
           blocks: [
             {
               kind: "list",
               items: [
-                "**Barra lateral (izquierda):** marca, tu correo, los módulos que puedes abrir, el selector de idioma y `Cerrar sesión`. Solo aparecen los módulos que tus roles permiten.",
+                "**Barra lateral (izquierda):** marca, tu correo, los módulos que puedes abrir, `Mi cuenta`, el selector de idioma y `Cerrar sesión`. Solo aparecen los módulos que tus roles permiten.",
                 "**Botón de contraer:** el botón de tres líneas arriba de la barra la reduce a una franja de íconos. Pasa el cursor sobre un ícono para ver su nombre. La elección se recuerda en este dispositivo.",
                 "**Móvil:** en pantallas pequeñas la barra se oculta. Usa el botón redondo de menú abajo a la izquierda para abrirla; pulsa `Esc` o toca fuera para cerrarla.",
                 "**Encabezado (arriba, oscuro):** tu `Ubicación de trabajo`, el botón `Cambiar` / `Listo` y la búsqueda global.",

@@ -60,6 +60,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     LocationScopeError,
     MembershipInactiveError,
     OAuthProviderDisabledError,
+    PasswordChangeNotAllowedError,
     SessionIdleTimeoutError,
     SessionRevokeFailedError,
     TokenExpiredError,
@@ -460,6 +461,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PasswordChangeNotAllowedError)
+    async def handle_password_change_not_allowed(
+        _request: Request,
+        exc: PasswordChangeNotAllowedError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

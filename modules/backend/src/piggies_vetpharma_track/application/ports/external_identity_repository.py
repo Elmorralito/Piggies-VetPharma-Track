@@ -76,5 +76,13 @@ class ExternalIdentityRepository(Protocol):
     ) -> str | None:
         """Return the subject already bound to this user and provider, if any."""
 
+    def list_providers_for_user(
+        self,
+        *,
+        tenant_id: UUID,
+        user_id: UUID,
+    ) -> frozenset[str]:
+        """Return every provider code linked to this user in the tenant."""
+
     def link(self, identity: NewExternalIdentity) -> None:
         """Insert the binding. Raise ExternalIdentityConflictError on a unique collision."""

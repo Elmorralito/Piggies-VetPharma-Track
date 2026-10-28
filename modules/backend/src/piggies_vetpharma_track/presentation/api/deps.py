@@ -196,6 +196,7 @@ from piggies_vetpharma_track.application.use_cases.select_external_tenant import
     SelectExternalTenantHandler,
 )
 from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
+from piggies_vetpharma_track.application.use_cases.update_my_profile import UpdateMyProfileHandler
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
     UpdateStockTransferHandler,
 )
@@ -648,6 +649,19 @@ def get_list_user_activity_handler(
     return ListUserActivityHandler(
         activity=SqlAlchemyUserActivityRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_update_my_profile_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    passwords: Annotated[Argon2PasswordHasher, Depends(get_password_hasher)],
+) -> UpdateMyProfileHandler:
+    """Compose self-service display name / local password updates."""
+    return UpdateMyProfileHandler(
+        users=SqlAlchemyTenantUserRepository(session),
+        identities=SqlAlchemyExternalIdentityRepository(session),
+        passwords=passwords,
+        uow=_http_uow(session),
     )
 
 
