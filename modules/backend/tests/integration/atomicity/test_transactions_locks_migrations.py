@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
@@ -48,7 +49,9 @@ def test_atomicity_migrations_upgrade_to_head() -> None:
                         text("SELECT column_name FROM information_schema.columns WHERE table_name = 'tenant'")
                     )
                 }
-            assert version == "0057_tenant_access_request"
+            heads = ScriptDirectory.from_config(cfg).get_heads()
+            assert len(heads) == 1
+            assert version == heads[0]
             assert "idempotency_key" in names
             assert "correlation_id" in names
             assert "default_locale" in tenant_columns
