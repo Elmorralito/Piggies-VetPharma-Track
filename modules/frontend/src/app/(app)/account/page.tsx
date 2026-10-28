@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -8,6 +9,7 @@ import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
+import { grantRoleCodes, hasTenantAdmin } from "@/lib/acl";
 
 type ProfileResponse = {
   email: string;
@@ -18,20 +20,21 @@ type ProfileResponse = {
 };
 
 export default function AccountPage() {
-  const { auth, refreshAuth } = useSelectedBin();
+  const { auth, sites, refreshAuth } = useSelectedBin();
   const t = useMessages();
   const [displayName, setDisplayName] = useState(auth.display_name ?? "");
   const [savedDisplayName, setSavedDisplayName] = useState(auth.display_name ?? "");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [passwordChangeable, setPasswordChangeable] = useState(
-    auth.password_changeable !== false,
-  );
+  const [passwordChangeable, setPasswordChangeable] = useState(auth.password_changeable === true);
   const [linkedProviders, setLinkedProviders] = useState<string[]>(auth.linked_providers ?? []);
   const [email, setEmail] = useState(auth.email);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [profileReady, setProfileReady] = useState(auth.password_changeable !== undefined);
+
+  const canManageGrants = hasTenantAdmin(auth) || grantRoleCodes(auth).has("inventory_manager");
 
   useEffect(() => {
     let cancelled = false;
@@ -42,8 +45,9 @@ export default function AccountPage() {
         setEmail(me.email);
         setDisplayName(me.display_name ?? "");
         setSavedDisplayName(me.display_name ?? "");
-        setPasswordChangeable(me.password_changeable !== false);
+        setPasswordChangeable(me.password_changeable === true);
         setLinkedProviders(me.linked_providers ?? []);
+        setProfileReady(true);
       } catch (err) {
         if (!cancelled) setError(formatApiError(err));
       }
@@ -96,17 +100,130 @@ export default function AccountPage() {
     }
   }
 
+  function roleLabel(code: string): string {
+    switch (code) {
+      case "tenant_admin":
+        return t.admin.roleTenantAdmin;
+      case "inventory_manager":
+        return t.admin.roleInventoryManager;
+      case "approver":
+        return t.admin.roleApprover;
+      case "veterinarian":
+        return t.admin.roleVeterinarian;
+      case "procurement_requests":
+        return t.admin.rolePurchaseRequests;
+      case "procurement_orders":
+        return t.admin.rolePurchaseOrders;
+      case "procurement_receive":
+        return t.admin.roleReceiveAtSite;
+      default:
+        return code;
+    }
+  }
+
+  function siteLabel(siteId: string): string {
+    const site = sites.find((row) => row.id === siteId);
+    if (!site) return siteId.slice(0, 8);
+    return site.name || site.code;
+  }
+
+  const roleCards = auth.site_role_grants.map((grant) => {
+    const isTenantWide = grant.role_code === "tenant_admin";
+    return {
+      key: `${grant.site_id}-${grant.role_code}`,
+      role: roleLabel(grant.role_code),
+      scope: isTenantWide ? t.admin.accessScopeTenant : t.admin.accessScopeSite,
+      where: isTenantWide ? null : siteLabel(grant.site_id),
+      isTenantWide,
+    };
+  });
+
   return (
-    <div className="space-y-6 w-full min-w-0 max-w-xl">
+    <div className="space-y-8 w-full min-w-0">
       <header>
         <ModuleTitle title={t.account.title} helpSlug="getting-started" helpAnchor="account" />
-        <p className="text-ink-muted mt-1.5 leading-relaxed">{t.account.subtitle}</p>
+        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.account.subtitle}</p>
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <section className="vp-panel space-y-4">
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-lg font-semibold tracking-tight">{t.admin.accessSectionTitle}</h3>
+          <p className="text-sm text-ink-muted mt-1 max-w-3xl">{t.admin.accessSectionHelp}</p>
+        </div>
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <div className="vp-panel text-sm h-full space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-ink-muted">
+                  {t.admin.signedInAs}
+                </p>
+                <p className="font-medium mt-0.5">{auth.email}</p>
+              </div>
+              {canManageGrants ? (
+                <Link
+                  href="/admin/grants"
+                  className="text-sm text-teal underline underline-offset-2 hover:text-teal-deep"
+                >
+                  {t.admin.accessManageCta}
+                </Link>
+              ) : null}
+            </div>
+            <p className="text-xs text-ink-muted">{t.admin.yourGrantsHelp}</p>
+            {roleCards.length === 0 ? (
+              <p className="text-sm text-ink-muted">{t.admin.yourGrantsEmpty}</p>
+            ) : (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {roleCards.map((card) => (
+                  <li
+                    key={card.key}
+                    className={`rounded border px-3 py-2.5 ${
+                      card.isTenantWide
+                        ? "border-teal/35 bg-teal-soft/40"
+                        : "border-line bg-surface-raised"
+                    }`}
+                  >
+                    <p className="font-medium text-sm">{card.role}</p>
+                    <p className="text-xs text-ink-muted mt-1">
+                      {card.where ? (
+                        <>
+                          <span className="text-ink">{card.where}</span>
+                          <span aria-hidden="true"> · </span>
+                          {card.scope}
+                        </>
+                      ) : (
+                        card.scope
+                      )}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="vp-panel text-sm h-full space-y-3">
+            <p className="font-medium">{t.admin.aclTitle}</p>
+            <dl className="space-y-3">
+              <div className="border-l-2 border-line pl-3">
+                <dt className="text-sm font-medium">{t.admin.accessSiteRolesLabel}</dt>
+                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  {t.admin.accessSiteRolesBody}
+                </dd>
+              </div>
+              <div className="border-l-2 border-teal pl-3">
+                <dt className="text-sm font-medium">{t.admin.accessTenantAdminLabel}</dt>
+                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  {t.admin.accessTenantAdminBody}
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section className="vp-panel space-y-4 max-w-xl">
         <form onSubmit={(event) => void onSubmit(event)} className="grid gap-4">
           <FormField label={t.account.email} description={t.account.emailHelp}>
             <input
@@ -126,7 +243,7 @@ export default function AccountPage() {
             />
           </FormField>
 
-          {passwordChangeable ? (
+          {profileReady && passwordChangeable ? (
             <>
               <FormField
                 label={t.account.currentPassword}
@@ -151,7 +268,8 @@ export default function AccountPage() {
                 />
               </FormField>
             </>
-          ) : (
+          ) : null}
+          {profileReady && !passwordChangeable ? (
             <div className="rounded border border-line/80 bg-surface-raised/50 px-3 py-3 space-y-1">
               <p className="text-sm font-medium text-ink">{t.account.passwordDisabledTitle}</p>
               <p className="text-sm text-ink-muted">{t.account.passwordDisabledHelp}</p>
@@ -161,7 +279,7 @@ export default function AccountPage() {
                 </p>
               ) : null}
             </div>
-          )}
+          ) : null}
 
           <button
             type="submit"

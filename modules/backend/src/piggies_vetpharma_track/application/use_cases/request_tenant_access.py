@@ -86,17 +86,16 @@ class RequestTenantAccessHandler:
         message = _sanitize_message(command.message)
         since = datetime.now(UTC) - timedelta(hours=1)
         try:
-            if self._requests.count_recent_by_sub(requester_sub=subject, since=since) >= _MAX_REQUESTS_PER_HOUR:
-                self._uow.rollback()
+            target = self._requests.find_tenant_by_slug(slug=slug)
+            if target is None or not target.is_active or not target.allow_access_requests:
+                self._uow.commit()
                 return RequestTenantAccessResult()
 
-            target = self._requests.find_tenant_by_slug(slug=slug)
+            # Bind tenant RLS before membership / pending / create (FORCE RLS).
             if (
-                target is None
-                or not target.is_active
-                or not target.allow_access_requests
-                or self._requests.email_is_member(tenant_id=target.tenant_id, email=selection.email)
+                self._requests.email_is_member(tenant_id=target.tenant_id, email=selection.email)
                 or self._requests.find_pending(tenant_id=target.tenant_id, requester_sub=subject) is not None
+                or self._requests.count_recent_by_sub(requester_sub=subject, since=since) >= _MAX_REQUESTS_PER_HOUR
             ):
                 self._uow.commit()
                 return RequestTenantAccessResult()

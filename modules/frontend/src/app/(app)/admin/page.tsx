@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -26,69 +27,121 @@ type ModuleFlag =
   | "feed_mill_module_enabled"
   | "fefo_consume_enabled";
 
-const MODULE_TOGGLES: readonly {
-  flag: ModuleFlag;
-  labelKey:
-    | "accessRequestsToggle"
-    | "penBinToggle"
-    | "complianceModuleToggle"
-    | "replenishmentModuleToggle"
-    | "transfersModuleToggle"
-    | "ledgerModuleToggle"
-    | "feedMillModuleToggle"
-    | "fefoConsumeToggle";
-  helpKey:
-    | "accessRequestsToggleHelp"
-    | "penBinToggleHelp"
-    | "complianceModuleToggleHelp"
-    | "replenishmentModuleToggleHelp"
-    | "transfersModuleToggleHelp"
-    | "ledgerModuleToggleHelp"
-    | "feedMillModuleToggleHelp"
-    | "fefoConsumeToggleHelp";
-}[] = [
+type ToggleLabelKey =
+  | "accessRequestsToggle"
+  | "penBinToggle"
+  | "complianceModuleToggle"
+  | "replenishmentModuleToggle"
+  | "transfersModuleToggle"
+  | "ledgerModuleToggle"
+  | "feedMillModuleToggle"
+  | "fefoConsumeToggle";
+
+type ToggleHelpKey =
+  | "accessRequestsToggleHelp"
+  | "penBinToggleHelp"
+  | "complianceModuleToggleHelp"
+  | "replenishmentModuleToggleHelp"
+  | "transfersModuleToggleHelp"
+  | "ledgerModuleToggleHelp"
+  | "feedMillModuleToggleHelp"
+  | "fefoConsumeToggleHelp";
+
+type ModuleEntry =
+  | {
+      id: ModuleFlag;
+      kind: "toggle";
+      flag: ModuleFlag;
+      labelKey: ToggleLabelKey;
+      helpKey: ToggleHelpKey;
+      manageHref?: "/admin/access-requests";
+    }
+  | {
+      id: "balance_window";
+      kind: "balance";
+      labelKey: "trackingTitle";
+      helpKey: "trackingHelp";
+    }
+  | {
+      id: "inventory_counts";
+      kind: "counts";
+      labelKey: "countsPolicyTitle";
+      helpKey: "countsPolicyHelp";
+    };
+
+/** Keep toggle order aligned with NAV_MODULES (skip items with no org flag). */
+const MODULE_ENTRIES: readonly ModuleEntry[] = [
   {
+    id: "allow_access_requests",
+    kind: "toggle",
     flag: "allow_access_requests",
     labelKey: "accessRequestsToggle",
     helpKey: "accessRequestsToggleHelp",
+    manageHref: "/admin/access-requests",
   },
-  // Keep in sync with NAV_ITEMS order in WorkbenchShell.tsx (skip items with no toggle).
   {
+    id: "pen_bin_hierarchy_enabled",
+    kind: "toggle",
     flag: "pen_bin_hierarchy_enabled",
     labelKey: "penBinToggle",
     helpKey: "penBinToggleHelp",
   },
   {
+    id: "fefo_consume_enabled",
+    kind: "toggle",
     flag: "fefo_consume_enabled",
     labelKey: "fefoConsumeToggle",
     helpKey: "fefoConsumeToggleHelp",
   },
   {
+    id: "transfers_module_enabled",
+    kind: "toggle",
     flag: "transfers_module_enabled",
     labelKey: "transfersModuleToggle",
     helpKey: "transfersModuleToggleHelp",
   },
   {
+    id: "ledger_module_enabled",
+    kind: "toggle",
     flag: "ledger_module_enabled",
     labelKey: "ledgerModuleToggle",
     helpKey: "ledgerModuleToggleHelp",
   },
   {
+    id: "replenishment_module_enabled",
+    kind: "toggle",
     flag: "replenishment_module_enabled",
     labelKey: "replenishmentModuleToggle",
     helpKey: "replenishmentModuleToggleHelp",
   },
   {
+    id: "compliance_module_enabled",
+    kind: "toggle",
     flag: "compliance_module_enabled",
     labelKey: "complianceModuleToggle",
     helpKey: "complianceModuleToggleHelp",
   },
   {
+    id: "feed_mill_module_enabled",
+    kind: "toggle",
     flag: "feed_mill_module_enabled",
     labelKey: "feedMillModuleToggle",
     helpKey: "feedMillModuleToggleHelp",
   },
+  {
+    id: "inventory_counts",
+    kind: "counts",
+    labelKey: "countsPolicyTitle",
+    helpKey: "countsPolicyHelp",
+  },
 ];
+
+const BALANCE_ENTRY = {
+  id: "balance_window",
+  kind: "balance",
+  labelKey: "trackingTitle",
+  helpKey: "trackingHelp",
+} as const satisfies Extract<ModuleEntry, { kind: "balance" }>;
 
 function TileSection({
   title,
@@ -121,12 +174,13 @@ function Tile({
 }
 
 export default function AdminConsolePage() {
-  const { auth, settings, sites, refreshSettings } = useSelectedBin();
+  const { auth, settings, refreshSettings } = useSelectedBin();
   const t = useMessages();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
+  const [configModuleId, setConfigModuleId] = useState<ModuleEntry["id"] | null>(null);
   const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
     settings.tracking_granularity,
   );
@@ -137,17 +191,33 @@ export default function AdminConsolePage() {
     settings.tracking_tolerance_mode,
   );
   const [trackingValue, setTrackingValue] = useState(settings.tracking_tolerance_value);
+  const [countVariance, setCountVariance] = useState(settings.count_variance_tolerance);
+  const [countApproverThreshold, setCountApproverThreshold] = useState(
+    settings.count_approver_threshold ?? "",
+  );
+  const [countStaleDays, setCountStaleDays] = useState(String(settings.count_stale_days));
+  const [sessionIdleDraft, setSessionIdleDraft] = useState(
+    String(settings.session_idle_timeout_minutes ?? 15),
+  );
 
   useEffect(() => {
     setTrackingGranularity(settings.tracking_granularity);
     setTrackingLookback(String(settings.tracking_lookback_periods));
     setTrackingMode(settings.tracking_tolerance_mode);
     setTrackingValue(settings.tracking_tolerance_value);
+    setCountVariance(settings.count_variance_tolerance);
+    setCountApproverThreshold(settings.count_approver_threshold ?? "");
+    setCountStaleDays(String(settings.count_stale_days));
+    setSessionIdleDraft(String(settings.session_idle_timeout_minutes ?? 15));
   }, [
     settings.tracking_granularity,
     settings.tracking_lookback_periods,
     settings.tracking_tolerance_mode,
     settings.tracking_tolerance_value,
+    settings.count_variance_tolerance,
+    settings.count_approver_threshold,
+    settings.count_stale_days,
+    settings.session_idle_timeout_minutes,
   ]);
 
   useEffect(() => {
@@ -266,70 +336,62 @@ export default function AdminConsolePage() {
     }
   }
 
+  async function saveCountPolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const threshold = countApproverThreshold.trim();
+      const next = await apiFetch<TenantSettings>("tenant/settings", {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          count_variance_tolerance: countVariance.trim() || "0",
+          count_stale_days: Math.min(365, Math.max(1, Math.trunc(Number(countStaleDays) || 7))),
+          ...(threshold
+            ? { count_approver_threshold: threshold }
+            : { clear_count_approver_threshold: true }),
+        },
+      });
+      await refreshSettings();
+      setCountVariance(next.count_variance_tolerance);
+      setCountApproverThreshold(next.count_approver_threshold ?? "");
+      setCountStaleDays(String(next.count_stale_days));
+      setMessage(t.admin.settingsSaved);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function isToggleEnabled(flag: ModuleFlag): boolean {
+    if (flag === "fefo_consume_enabled") return settings.fefo_consume_enabled !== false;
+    return settings[flag];
+  }
+
+  const activeModule =
+    (configModuleId === BALANCE_ENTRY.id
+      ? BALANCE_ENTRY
+      : MODULE_ENTRIES.find((entry) => entry.id === configModuleId)) ?? null;
+
   const manageLinks = [
     {
-      href: "/admin/users",
-      label: t.admin.openUsers,
-      help: t.admin.openUsersHelp,
+      href: "/admin/user-management",
+      label: t.admin.openUserManagement,
+      help: t.admin.openUserManagementHelp,
       primary: true,
-    },
-    {
-      href: "/admin/access-requests",
-      label: t.admin.openAccessRequests,
-      help: t.admin.openAccessRequestsHelp,
-      primary: false,
+      badge: "access-requests" as const,
     },
     {
       href: "/admin/uom",
       label: t.admin.openUom,
       help: t.admin.openUomHelp,
       primary: false,
-    },
-    {
-      href: "/admin/grants",
-      label: t.admin.openGrants,
-      help: t.admin.openGrantsHelp,
-      primary: false,
+      badge: null,
     },
   ] as const;
-
-  function roleLabel(code: string): string {
-    switch (code) {
-      case "tenant_admin":
-        return t.admin.roleTenantAdmin;
-      case "inventory_manager":
-        return t.admin.roleInventoryManager;
-      case "approver":
-        return t.admin.roleApprover;
-      case "veterinarian":
-        return t.admin.roleVeterinarian;
-      case "procurement_requests":
-        return t.admin.rolePurchaseRequests;
-      case "procurement_orders":
-        return t.admin.rolePurchaseOrders;
-      case "procurement_receive":
-        return t.admin.roleReceiveAtSite;
-      default:
-        return code;
-    }
-  }
-
-  function siteLabel(siteId: string): string {
-    const site = sites.find((row) => row.id === siteId);
-    if (!site) return siteId.slice(0, 8);
-    return site.name || site.code;
-  }
-
-  const roleCards = auth.site_role_grants.map((grant) => {
-    const isTenantWide = grant.role_code === "tenant_admin";
-    return {
-      key: `${grant.site_id}-${grant.role_code}`,
-      role: roleLabel(grant.role_code),
-      scope: isTenantWide ? t.admin.accessScopeTenant : t.admin.accessScopeSite,
-      where: isTenantWide ? null : siteLabel(grant.site_id),
-      isTenantWide,
-    };
-  });
 
   return (
     <div className="space-y-8 w-full min-w-0">
@@ -343,80 +405,11 @@ export default function AdminConsolePage() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <TileSection title={t.admin.accessSectionTitle} help={t.admin.accessSectionHelp}>
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <Tile className="space-y-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div>
-                <p className="text-xs uppercase tracking-wide text-ink-muted">
-                  {t.admin.signedInAs}
-                </p>
-                <p className="font-medium mt-0.5">{auth.email}</p>
-              </div>
-              <Link
-                href="/admin/grants"
-                className="text-sm text-teal underline underline-offset-2 hover:text-teal-deep"
-              >
-                {t.admin.accessManageCta}
-              </Link>
-            </div>
-            <p className="text-xs text-ink-muted">{t.admin.yourGrantsHelp}</p>
-            {roleCards.length === 0 ? (
-              <p className="text-sm text-ink-muted">{t.admin.yourGrantsEmpty}</p>
-            ) : (
-              <ul className="grid gap-2 sm:grid-cols-2">
-                {roleCards.map((card) => (
-                  <li
-                    key={card.key}
-                    className={`rounded border px-3 py-2.5 ${
-                      card.isTenantWide
-                        ? "border-teal/35 bg-teal-soft/40"
-                        : "border-line bg-surface-raised"
-                    }`}
-                  >
-                    <p className="font-medium text-sm">{card.role}</p>
-                    <p className="text-xs text-ink-muted mt-1">
-                      {card.where ? (
-                        <>
-                          <span className="text-ink">{card.where}</span>
-                          <span aria-hidden="true"> · </span>
-                          {card.scope}
-                        </>
-                      ) : (
-                        card.scope
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Tile>
-
-          <Tile className="space-y-3">
-            <p className="font-medium">{t.admin.aclTitle}</p>
-            <dl className="space-y-3">
-              <div className="border-l-2 border-line pl-3">
-                <dt className="text-sm font-medium">{t.admin.accessSiteRolesLabel}</dt>
-                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
-                  {t.admin.accessSiteRolesBody}
-                </dd>
-              </div>
-              <div className="border-l-2 border-teal pl-3">
-                <dt className="text-sm font-medium">{t.admin.accessTenantAdminLabel}</dt>
-                <dd className="text-xs text-ink-muted mt-1 leading-relaxed">
-                  {t.admin.accessTenantAdminBody}
-                </dd>
-              </div>
-            </dl>
-          </Tile>
-        </div>
-      </TileSection>
-
       <TileSection title={t.admin.manageTitle} help={t.admin.manageHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {manageLinks.map((item) => {
             const showBadge =
-              item.href === "/admin/access-requests" && pendingAccessRequests > 0;
+              item.badge === "access-requests" && pendingAccessRequests > 0;
             const badgeCount =
               pendingAccessRequests > 99 ? "99+" : String(pendingAccessRequests);
             return (
@@ -445,11 +438,6 @@ export default function AdminConsolePage() {
               </Link>
             );
           })}
-        </div>
-      </TileSection>
-
-      <TileSection title={t.admin.preferencesTitle}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <Tile>
             <label className="block space-y-2">
               <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
@@ -477,60 +465,115 @@ export default function AdminConsolePage() {
                 max={240}
                 step={1}
                 className="w-full border border-line px-2.5 py-2"
-                value={settings.session_idle_timeout_minutes ?? 15}
+                value={sessionIdleDraft}
                 disabled={busy}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (!Number.isFinite(next)) return;
-                  // Defer PATCH until blur/Enter via onBlur to avoid flooding.
-                  event.currentTarget.dataset.pending = String(next);
-                }}
-                onBlur={(event) => {
-                  const raw = event.currentTarget.dataset.pending ?? event.currentTarget.value;
-                  const next = Math.min(240, Math.max(5, Math.trunc(Number(raw) || 15)));
-                  if (next === settings.session_idle_timeout_minutes) return;
+                onChange={(event) => setSessionIdleDraft(event.target.value)}
+                onBlur={() => {
+                  const next = Math.min(
+                    240,
+                    Math.max(5, Math.trunc(Number(sessionIdleDraft) || 15)),
+                  );
+                  setSessionIdleDraft(String(next));
+                  if (next === (settings.session_idle_timeout_minutes ?? 15)) return;
                   void patchSessionIdle(next);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== "Enter") return;
+                  event.currentTarget.blur();
                 }}
               />
               <span className="text-xs text-ink-muted block">{t.admin.sessionIdleHelp}</span>
             </label>
           </Tile>
+          <button
+            type="button"
+            className="vp-panel vp-tile-link text-sm h-full text-left w-full"
+            onClick={() => setConfigModuleId(BALANCE_ENTRY.id)}
+          >
+            <span className="font-medium">{t.admin.trackingTitle}</span>
+            <span className="text-ink-muted text-xs leading-relaxed block mt-1.5">
+              {t.admin.trackingHelp}
+            </span>
+          </button>
         </div>
       </TileSection>
 
       <TileSection title={t.admin.modulesTitle} help={t.admin.modulesHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {MODULE_TOGGLES.map((item) => {
-            const enabled =
-              item.flag === "fefo_consume_enabled"
-                ? settings.fefo_consume_enabled !== false
-                : settings[item.flag];
+          {MODULE_ENTRIES.map((item) => {
+            const status =
+              item.kind === "toggle"
+                ? isToggleEnabled(item.flag)
+                  ? t.admin.moduleOn
+                  : t.admin.moduleOff
+                : t.admin.moduleConfigured;
+            const statusOn = item.kind === "toggle" ? isToggleEnabled(item.flag) : true;
             return (
-              <Tile key={item.flag}>
-                <label className="flex items-start gap-3 h-full cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="mt-1 shrink-0"
-                    checked={enabled}
-                    disabled={busy}
-                    onChange={(event) => void patchSetting(item.flag, event.target.checked)}
-                  />
-                  <span className="min-w-0">
-                    <span className="font-medium block">{t.admin[item.labelKey]}</span>
-                    <span className="text-ink-muted text-xs leading-relaxed block mt-1">
-                      {t.admin[item.helpKey]}
-                    </span>
+              <button
+                key={item.id}
+                type="button"
+                className="vp-panel vp-tile-link text-sm h-full text-left w-full"
+                onClick={() => setConfigModuleId(item.id)}
+              >
+                <span className="flex items-start justify-between gap-3">
+                  <span className="font-medium">{t.admin[item.labelKey]}</span>
+                  <span
+                    className={`shrink-0 text-xs font-medium px-1.5 py-0.5 rounded-sm ${
+                      statusOn
+                        ? "bg-teal-soft/70 text-teal-deep"
+                        : "bg-surface text-ink-muted border border-line"
+                    }`}
+                  >
+                    {status}
                   </span>
-                </label>
-              </Tile>
+                </span>
+                <span className="text-ink-muted text-xs leading-relaxed block mt-1.5">
+                  {t.admin[item.helpKey]}
+                </span>
+              </button>
             );
           })}
         </div>
       </TileSection>
 
-      <TileSection title={t.admin.trackingTitle} help={t.admin.trackingHelp}>
-        <form onSubmit={saveTrackingWindow}>
-          <Tile className="space-y-5">
+      <DetailDialog
+        open={activeModule != null}
+        title={activeModule ? t.admin[activeModule.labelKey] : ""}
+        onClose={() => setConfigModuleId(null)}
+        closeLabel={t.common.close}
+      >
+        {activeModule?.kind === "toggle" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">
+              {t.admin[activeModule.helpKey]}
+            </p>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1 shrink-0"
+                checked={isToggleEnabled(activeModule.flag)}
+                disabled={busy}
+                onChange={(event) =>
+                  void patchSetting(activeModule.flag, event.target.checked)
+                }
+              />
+              <span className="font-medium text-sm">{t.admin.moduleEnableLabel}</span>
+            </label>
+            {activeModule.manageHref ? (
+              <Link
+                href={activeModule.manageHref}
+                className="inline-block text-sm text-teal underline underline-offset-2 hover:text-teal-deep"
+                onClick={() => setConfigModuleId(null)}
+              >
+                {t.admin.moduleOpenManage}
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+
+        {activeModule?.kind === "balance" ? (
+          <form onSubmit={saveTrackingWindow} className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">{t.admin.trackingHelp}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block space-y-1">
                 <span className="font-medium">{t.admin.trackingGranularityLabel}</span>
@@ -593,9 +636,66 @@ export default function AdminConsolePage() {
                 {t.admin.trackingSave}
               </button>
             </div>
-          </Tile>
-        </form>
-      </TileSection>
+          </form>
+        ) : null}
+
+        {activeModule?.kind === "counts" ? (
+          <form onSubmit={saveCountPolicy} className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">{t.admin.countsPolicyHelp}</p>
+            <div className="grid gap-4">
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.countVarianceLabel}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  className="w-full border border-line px-2.5 py-2"
+                  value={countVariance}
+                  disabled={busy}
+                  onChange={(e) => setCountVariance(e.target.value)}
+                />
+                <span className="text-xs text-ink-muted">{t.admin.countVarianceHelp}</span>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.countApproverThresholdLabel}</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  className="w-full border border-line px-2.5 py-2"
+                  value={countApproverThreshold}
+                  disabled={busy}
+                  onChange={(e) => setCountApproverThreshold(e.target.value)}
+                />
+                <span className="text-xs text-ink-muted">{t.admin.countApproverThresholdHelp}</span>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium">{t.admin.countStaleDaysLabel}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  step="1"
+                  className="w-full border border-line px-2.5 py-2"
+                  value={countStaleDays}
+                  disabled={busy}
+                  onChange={(e) => setCountStaleDays(e.target.value)}
+                />
+                <span className="text-xs text-ink-muted">{t.admin.countStaleDaysHelp}</span>
+              </label>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+              <button
+                type="submit"
+                disabled={busy}
+                className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
+              >
+                {t.admin.countsPolicySave}
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </DetailDialog>
     </div>
   );
 }

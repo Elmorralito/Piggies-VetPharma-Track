@@ -10,11 +10,11 @@ from pydantic import BaseModel, Field
 
 
 class PurchaseRequestLineBody(BaseModel):
-    """One requested line on POST /purchase-requests."""
+    """One requested product line on POST /purchase-requests."""
 
-    item_id: UUID
+    reference_product_id: UUID
     qty_requested: Decimal = Field(gt=0)
-    qty_uom: str = Field(min_length=1, max_length=32)
+    qty_uom: str | None = Field(default=None, min_length=1, max_length=32)
     line_number: int = Field(default=1, ge=1)
 
 
@@ -41,10 +41,10 @@ class CancelPurchaseRequestBody(BaseModel):
 
 
 class ConvertLinePricingBody(BaseModel):
-    """Unit cost for one PR line when converting to a PO."""
+    """Resolved supplier item + unit cost for one PR line when converting to a PO."""
 
-    item_id: UUID
     line_number: int = Field(ge=1)
+    item_id: UUID
     unit_cost: Decimal = Field(ge=0)
     currency: str = Field(min_length=3, max_length=3)
 
@@ -61,11 +61,12 @@ class ConvertPurchaseRequestBody(BaseModel):
 
 
 class PurchaseRequestLineResponse(BaseModel):
-    """One requested line of a purchase request."""
+    """One requested product line of a purchase request."""
 
     line_id: UUID
     line_number: int
-    item_id: UUID
+    reference_product_id: UUID
+    item_id: UUID | None = None
     qty_requested: Decimal
     qty_uom: str
 

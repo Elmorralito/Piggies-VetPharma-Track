@@ -15,17 +15,17 @@ from piggies_vetpharma_track.application.ports.pagination import PageRequest, Pa
 
 @dataclass(frozen=True, slots=True)
 class PurchaseRequestLineInput:
-    """class PurchaseRequestLineInput."""
+    """Product need line for create (supplier item resolved later at convert)."""
 
-    item_id: UUID
+    reference_product_id: UUID
     line_number: int
     qty_requested: Decimal
-    qty_uom: str
+    qty_uom: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class CreatePurchaseRequestRequest:
-    """class CreatePurchaseRequestRequest."""
+    """Create a draft purchase request."""
 
     destination_site_id: UUID
     requested_by_user_id: UUID
@@ -35,18 +35,19 @@ class CreatePurchaseRequestRequest:
 
 @dataclass(frozen=True, slots=True)
 class PurchaseRequestLineSnapshot:
-    """class PurchaseRequestLineSnapshot."""
+    """Persisted purchase-request line."""
 
     line_id: UUID
     line_number: int
-    item_id: UUID
+    reference_product_id: UUID
     qty_requested: Decimal
     qty_uom: str
+    item_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class PurchaseRequestSnapshot:
-    """class PurchaseRequestSnapshot."""
+    """Persisted purchase request with lines."""
 
     id: UUID
     destination_site_id: UUID
@@ -66,7 +67,7 @@ class PurchaseRequestSnapshot:
 
 @dataclass(frozen=True, slots=True)
 class DecidePurchaseRequestRequest:
-    """class DecidePurchaseRequestRequest."""
+    """Approve or reject at expected_version."""
 
     request_id: UUID
     expected_version: int
@@ -76,7 +77,7 @@ class DecidePurchaseRequestRequest:
 
 @dataclass(frozen=True, slots=True)
 class CancelPurchaseRequestRequest:
-    """class CancelPurchaseRequestRequest."""
+    """Cancel at expected_version."""
 
     request_id: UUID
     expected_version: int
@@ -86,17 +87,17 @@ class CancelPurchaseRequestRequest:
 
 @dataclass(frozen=True, slots=True)
 class ConvertPurchaseRequestLinePricing:
-    """class ConvertPurchaseRequestLinePricing."""
+    """Orders role resolves supplier item + price per request line."""
 
-    item_id: UUID
     line_number: int
+    item_id: UUID
     unit_cost: Decimal
     currency: str
 
 
 @dataclass(frozen=True, slots=True)
 class ConvertPurchaseRequestRequest:
-    """class ConvertPurchaseRequestRequest."""
+    """Convert approved request into a PO."""
 
     request_id: UUID
     expected_version: int
@@ -109,7 +110,7 @@ class ConvertPurchaseRequestRequest:
 
 
 class PurchaseRequestRepository(Protocol):
-    """class PurchaseRequestRepository."""
+    """Persistence port for purchase-request lifecycle."""
 
     def create(
         self,
@@ -131,6 +132,7 @@ class PurchaseRequestRepository(Protocol):
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        destination_site_ids: tuple[UUID, ...] | None = None,
     ) -> PageResult[PurchaseRequestSnapshot]: ...
 
     def approve(

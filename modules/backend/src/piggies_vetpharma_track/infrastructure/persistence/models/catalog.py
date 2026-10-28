@@ -37,8 +37,11 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
+    column,
+    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -46,6 +49,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from piggies_vetpharma_track.domain.catalog import (
     ITEM_CLASS_FEED_INGREDIENT,
     ITEM_CLASS_MEDICAL_PRODUCT,
+    ITEM_CLASS_SUPERVISED_SUPPLY,
     ITEM_CLASS_SUPPLY,
     STAGE_APPLICABILITIES,
     STORAGE_CONDITIONS,
@@ -67,7 +71,31 @@ if TYPE_CHECKING:
     from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 _ITEM_CLASS_CHECK = (
-    f"item_class IN ('{ITEM_CLASS_FEED_INGREDIENT}', '{ITEM_CLASS_MEDICAL_PRODUCT}', '{ITEM_CLASS_SUPPLY}')"
+    "item_class IN ("
+    f"'{ITEM_CLASS_FEED_INGREDIENT}', '{ITEM_CLASS_MEDICAL_PRODUCT}', "
+    f"'{ITEM_CLASS_SUPPLY}', '{ITEM_CLASS_SUPERVISED_SUPPLY}'"
+    ")"
+)
+_MEDICAL_FIELDS_CHECK = (
+    "("
+    f"  item_class NOT IN ('{ITEM_CLASS_MEDICAL_PRODUCT}', '{ITEM_CLASS_SUPERVISED_SUPPLY}')"
+    "  AND requires_vfd IS NULL"
+    "  AND withdrawal_days IS NULL"
+    "  AND storage_condition IS NULL"
+    "  AND controlled_schedule IS NULL"
+    "  AND active_ingredient IS NULL"
+    ") OR ("
+    f"  item_class = '{ITEM_CLASS_MEDICAL_PRODUCT}'"
+    "  AND ("
+    "    (requires_vfd IS NOT NULL AND withdrawal_days IS NOT NULL AND storage_condition IS NOT NULL)"
+    "    OR (requires_vfd IS NULL AND withdrawal_days IS NULL AND storage_condition IS NULL)"
+    "  )"
+    ") OR ("
+    f"  item_class = '{ITEM_CLASS_SUPERVISED_SUPPLY}'"
+    "  AND withdrawal_days IS NULL"
+    "  AND storage_condition IS NULL"
+    "  AND controlled_schedule IS NULL"
+    ")"
 )
 _STORAGE_CONDITION_CHECK = (
     "storage_condition IN (" + ", ".join(f"'{value}'" for value in sorted(STORAGE_CONDITIONS)) + ")"
@@ -86,12 +114,32 @@ class ReferenceProduct(TimestampMixin, Base):
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
         UniqueConstraint("tenant_id", "code"),
+        # Strict unique name per tenant (incl. inactive), case-insensitive after trim —
+        # same lifetime rule as code uniqueness for inventory history integrity.
+        Index(
+            "uq_reference_product_tenant_id_lower_name",
+            "tenant_id",
+            func.lower(func.btrim(column("name"))),
+            unique=True,
+        ),
         CheckConstraint(_ITEM_CLASS_CHECK, name="item_class_allowed"),
         CheckConstraint("char_length(trim(base_uom)) > 0", name="base_uom_nonempty"),
         CheckConstraint(_STAGE_APPLICABILITY_CHECK, name="stage_applicability_allowed"),
         CheckConstraint(
             "presentation IS NULL OR char_length(trim(presentation)) > 0",
             name="presentation_nonempty",
+        ),
+        CheckConstraint(
+            "characteristics IS NULL OR char_length(trim(characteristics)) > 0",
+            name="characteristics_nonempty",
+        ),
+        CheckConstraint(
+            "how_to_apply IS NULL OR char_length(trim(how_to_apply)) > 0",
+            name="how_to_apply_nonempty",
+        ),
+        CheckConstraint(
+            "warnings IS NULL OR char_length(trim(warnings)) > 0",
+            name="warnings_nonempty",
         ),
         CheckConstraint(
             "active_ingredient IS NULL OR char_length(trim(active_ingredient)) > 0",
@@ -105,23 +153,7 @@ class ReferenceProduct(TimestampMixin, Base):
             "storage_condition IS NULL OR " + _STORAGE_CONDITION_CHECK,
             name="storage_condition_allowed",
         ),
-        CheckConstraint(
-            "("
-            f"  item_class <> '{ITEM_CLASS_MEDICAL_PRODUCT}'"
-            "  AND requires_vfd IS NULL"
-            "  AND withdrawal_days IS NULL"
-            "  AND storage_condition IS NULL"
-            "  AND controlled_schedule IS NULL"
-            "  AND active_ingredient IS NULL"
-            ") OR ("
-            f"  item_class = '{ITEM_CLASS_MEDICAL_PRODUCT}'"
-            "  AND ("
-            "    (requires_vfd IS NOT NULL AND withdrawal_days IS NOT NULL AND storage_condition IS NOT NULL)"
-            "    OR (requires_vfd IS NULL AND withdrawal_days IS NULL AND storage_condition IS NULL)"
-            "  )"
-            ")",
-            name="medical_fields",
-        ),
+        CheckConstraint(_MEDICAL_FIELDS_CHECK, name="medical_fields"),
         Index(
             "ix_reference_product_tenant_id_active",
             "tenant_id",
@@ -142,6 +174,9 @@ class ReferenceProduct(TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     presentation: Mapped[str | None] = mapped_column(String(64), nullable=True)
     stage_applicability: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    characteristics: Mapped[str | None] = mapped_column(Text, nullable=True)
+    how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    warnings: Mapped[str | None] = mapped_column(Text, nullable=True)
     requires_vfd: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     withdrawal_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_condition: Mapped[str | None] = mapped_column(String(64), nullable=True)

@@ -35,6 +35,42 @@ function siteForBin(sites: SiteNode[], binId: string | null): SiteNode | null {
   return null;
 }
 
+type ReferenceProduct = {
+  id: string;
+  code: string;
+  name: string;
+  item_class: string;
+  base_uom: string;
+  is_active: boolean;
+};
+
+function productOptionLabel(product: ReferenceProduct): string {
+  const bits = [product.item_class, product.base_uom].filter(Boolean);
+  const suffix = bits.length > 0 ? ` (${bits.join(" · ")})` : "";
+  return `${product.code} — ${product.name}${suffix}`;
+}
+
+/** Prefer supplier-matched SKUs for the requested product; allow other product matches. */
+function itemsForRequestedProduct(
+  items: InventoryItem[],
+  productId: string,
+  supplierId: string,
+): InventoryItem[] {
+  return items
+    .filter(
+      (item) =>
+        item.is_active &&
+        item.reference_product_id === productId &&
+        (!item.supplier_id || !supplierId || item.supplier_id === supplierId),
+    )
+    .sort((a, b) => {
+      const aRank = a.supplier_id && a.supplier_id === supplierId ? 0 : 1;
+      const bRank = b.supplier_id && b.supplier_id === supplierId ? 0 : 1;
+      if (aRank !== bRank) return aRank - bRank;
+      return a.code.localeCompare(b.code);
+    });
+}
+
 type Supplier = { id: string; code: string; name: string };
 
 type PurchaseOrderLine = {
@@ -68,7 +104,8 @@ type PurchaseOrderDetail = PurchaseOrderSummary & {
 type PurchaseRequestLine = {
   line_id: string;
   line_number: number;
-  item_id: string;
+  reference_product_id: string;
+  item_id?: string | null;
   qty_requested: string;
   qty_uom: string;
 };
@@ -120,19 +157,22 @@ export default function ProcurementClient() {
     [sites, selectedBinId],
   );
   const siteId = destinationSite?.id ?? null;
-  const canRequests =
-    hasPermission(auth, "procurement.requests", siteId) || hasPermission(auth, "procurement.approve", siteId);
+  const canRaiseRequests = hasPermission(auth, "procurement.requests", siteId);
+  const canApprove = hasPermission(auth, "procurement.approve", siteId);
   const canOrders = hasPermission(auth, "procurement.orders", siteId);
   const canReceive = hasPermission(auth, "procurement.receive", siteId);
-  const canApprove = hasPermission(auth, "procurement.approve", siteId);
   const canConvert = canOrders;
+  const canRequestsTab = canRaiseRequests || canApprove || canOrders;
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [orders, setOrders] = useState<PurchaseOrderDetail[]>([]);
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [requestItemId, setRequestItemId] = useState("");
+  const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const [requestProductId, setRequestProductId] = useState("");
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertSupplierId, setConvertSupplierId] = useState("");
+  const [convertItemByLine, setConvertItemByLine] = useState<Record<number, string>>({});
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -142,7 +182,18 @@ export default function ProcurementClient() {
     return map;
   }, [items]);
 
-  const requestItem = requestItemId ? itemById[requestItemId] : undefined;
+  const productById = useMemo(() => {
+    const map: Record<string, ReferenceProduct> = {};
+    for (const product of products) map[product.id] = product;
+    return map;
+  }, [products]);
+
+  const activeProducts = useMemo(
+    () => products.filter((product) => product.is_active),
+    [products],
+  );
+
+  const requestProduct = requestProductId ? productById[requestProductId] : undefined;
 
   const receivableLines = useMemo(() => {
     return orders.flatMap((po) =>
@@ -159,7 +210,7 @@ export default function ProcurementClient() {
   const search = searchParams.toString();
   useEffect(() => {
     const allowed = (["requests", "orders", "receive"] as const).filter((name) => {
-      if (name === "requests") return canRequests;
+      if (name === "requests") return canRequestsTab;
       if (name === "orders") return canOrders;
       return canReceive;
     });
@@ -170,7 +221,7 @@ export default function ProcurementClient() {
     else params.set("tab", next);
     const qs = params.toString();
     router.replace(qs ? `/procurement?${qs}` : "/procurement");
-  }, [canRequests, canOrders, canReceive, tab, router, search]);
+  }, [canRequestsTab, canOrders, canReceive, tab, router, search]);
 
   function setTab(next: Tab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -195,12 +246,13 @@ export default function ProcurementClient() {
   }
 
   async function reloadOrdersAndCatalog() {
-    const [s, poList, i] = await Promise.all([
+    const [s, poList, i, prod] = await Promise.all([
       apiFetch<{ items: Supplier[] }>("procurement/suppliers", { searchParams: { limit: "100" } }),
       apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
         searchParams: { limit: "50" },
       }),
       apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+      apiFetch<{ items: ReferenceProduct[] }>("products", { searchParams: { limit: "200" } }),
     ]);
     const summaries = poList.items ?? [];
     const details = await Promise.all(
@@ -209,6 +261,34 @@ export default function ProcurementClient() {
     setSuppliers(s.items ?? []);
     setOrders(details);
     setItems(i.items ?? []);
+    setProducts(prod.items ?? []);
+  }
+
+  function openConvert(req: PurchaseRequest) {
+    setConvertingId((cur) => {
+      if (cur === req.id) {
+        setConvertSupplierId("");
+        setConvertItemByLine({});
+        return null;
+      }
+      setConvertSupplierId("");
+      setConvertItemByLine({});
+      return req.id;
+    });
+  }
+
+  function onConvertSupplierChange(req: PurchaseRequest, supplierId: string) {
+    setConvertSupplierId(supplierId);
+    const next: Record<number, string> = {};
+    for (const line of req.lines) {
+      const suggested = itemsForRequestedProduct(items, line.reference_product_id, supplierId);
+      const preferred =
+        (line.item_id && suggested.some((item) => item.id === line.item_id) && line.item_id) ||
+        suggested[0]?.id ||
+        "";
+      next[line.line_number] = preferred;
+    }
+    setConvertItemByLine(next);
   }
 
   async function reloadRequests(filter: RequestFilter = requestFilter) {
@@ -327,12 +407,12 @@ export default function ProcurementClient() {
     }
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
-    const itemId = String(form.get("item_id"));
-    const item = itemById[itemId];
-    if (!item?.base_uom) {
+    const productId = String(form.get("reference_product_id"));
+    const product = productById[productId];
+    if (!product?.base_uom) {
       setError({
-        title: c.item,
-        guidance: p.uomFromItemHelp,
+        title: p.productOption,
+        guidance: p.uomFromProductHelp,
       });
       return;
     }
@@ -345,16 +425,16 @@ export default function ProcurementClient() {
           note: String(form.get("note") || "").trim() || null,
           lines: [
             {
-              item_id: itemId,
+              reference_product_id: productId,
               qty_requested: String(form.get("qty_requested")),
-              qty_uom: item.base_uom,
+              qty_uom: product.base_uom,
               line_number: 1,
             },
           ],
         },
       });
       formEl.reset();
-      setRequestItemId("");
+      setRequestProductId("");
       setMessage(p.requestCreated);
       setRequestFilter("draft");
       await reloadRequests("draft");
@@ -413,19 +493,29 @@ export default function ProcurementClient() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const currency = String(form.get("currency") || "USD");
+    const supplierId = String(form.get("supplier_id") || convertSupplierId);
     const receiptFiles = selectedReceipts(form);
     if (!receiptsWithinLimit(receiptFiles)) return;
+    for (const line of req.lines) {
+      if (!convertItemByLine[line.line_number]) {
+        setError({
+          title: p.convertItemLabel,
+          guidance: p.convertItemRequiredHelp,
+        });
+        return;
+      }
+    }
     try {
       const converted = await apiFetch<{ purchase_order_id: string | null }>(`purchase-requests/${req.id}/convert`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: req.version,
-          supplier_id: String(form.get("supplier_id")),
+          supplier_id: supplierId,
           po_number: String(form.get("po_number")),
           supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
           line_pricing: req.lines.map((line) => ({
-            item_id: line.item_id,
+            item_id: convertItemByLine[line.line_number],
             line_number: line.line_number,
             unit_cost: String(form.get(`unit_cost_${line.line_number}`)),
             currency,
@@ -434,6 +524,8 @@ export default function ProcurementClient() {
       });
       formEl.reset();
       setConvertingId(null);
+      setConvertSupplierId("");
+      setConvertItemByLine({});
       setMessage(p.requestConverted);
       if (converted.purchase_order_id) await attachAfterSave(converted.purchase_order_id, receiptFiles);
       await Promise.all([reloadRequests(), reloadOrdersAndCatalog()]);
@@ -550,7 +642,7 @@ export default function ProcurementClient() {
       </header>
 
       <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.title}>
-        {canRequests ? (
+        {canRequestsTab ? (
         <button
           type="button"
           role="tab"
@@ -588,10 +680,11 @@ export default function ProcurementClient() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      {tab === "requests" && canRequests ? (
+      {tab === "requests" && canRequestsTab ? (
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.requestsIntro}</p>
 
+          {canRaiseRequests ? (
           <form onSubmit={createRequest} className="grid sm:grid-cols-2 gap-4 vp-panel">
             <p className="sm:col-span-2 font-medium">{p.createRequest}</p>
             <FormField label={p.destinationSiteRequest} description={p.destinationSiteHelp}>
@@ -599,18 +692,18 @@ export default function ProcurementClient() {
                 {destinationSite ? locationLabel(destinationSite) : p.destinationSiteFromSpine}
               </p>
             </FormField>
-            <FormField label={c.item} description={c.itemHelp}>
+            <FormField label={p.productOption} description={p.productHelp}>
               <select
-                name="item_id"
+                name="reference_product_id"
                 required
-                value={requestItemId}
-                onChange={(e) => setRequestItemId(e.target.value)}
+                value={requestProductId}
+                onChange={(e) => setRequestProductId(e.target.value)}
                 className="w-full border border-line px-2.5 py-2"
               >
-                <option value="">{c.item}</option>
-                {items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {itemOptionLabel(i)}
+                <option value="">{p.productOption}</option>
+                {activeProducts.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {productOptionLabel(product)}
                   </option>
                 ))}
               </select>
@@ -623,9 +716,9 @@ export default function ProcurementClient() {
                 className="w-full border border-line px-2.5 py-2"
               />
             </FormField>
-            <FormField label={p.uomFromItem} description={p.uomFromItemHelp}>
+            <FormField label={p.uomFromProduct} description={p.uomFromProductHelp}>
               <p className="border border-line bg-block-soft/40 px-2.5 py-2 text-sm text-ink code">
-                {requestItem?.base_uom || "—"}
+                {requestProduct?.base_uom || "—"}
               </p>
             </FormField>
             <FormField label={p.noteOptional} description={p.noteHelp} className="sm:col-span-2">
@@ -637,12 +730,13 @@ export default function ProcurementClient() {
             </FormField>
             <button
               type="submit"
-              disabled={!destinationSite || !requestItem}
+              disabled={!destinationSite || !requestProduct}
               className="sm:col-span-2 bg-teal text-surface-raised py-2 disabled:opacity-40"
             >
               {p.createRequestButton}
             </button>
           </form>
+          ) : null}
 
           <div className="vp-list">
             <div className="px-4 py-3 border-b border-line flex flex-wrap gap-3 items-center justify-between">
@@ -694,7 +788,7 @@ export default function ProcurementClient() {
                           </button>
                         </>
                       ) : null}
-                      {(req.status === "draft" || req.status === "approved") && (
+                      {(req.status === "draft" || req.status === "approved") && canRaiseRequests ? (
                         <button
                           type="button"
                           className="underline text-block"
@@ -702,14 +796,12 @@ export default function ProcurementClient() {
                         >
                           {c.cancel}
                         </button>
-                      )}
+                      ) : null}
                       {req.status === "approved" && canConvert ? (
                         <button
                           type="button"
                           className="underline text-teal"
-                          onClick={() =>
-                            setConvertingId((cur) => (cur === req.id ? null : req.id))
-                          }
+                          onClick={() => openConvert(req)}
                         >
                           {p.convertToPo}
                         </button>
@@ -717,15 +809,18 @@ export default function ProcurementClient() {
                     </div>
                   </div>
                   <ul className="ml-2 space-y-1 border-l border-line pl-3">
-                    {req.lines.map((line) => (
-                      <li key={line.line_id} className="code text-xs">
-                        L{line.line_number} ·{" "}
-                        {itemById[line.item_id]
-                          ? itemOptionLabel(itemById[line.item_id])
-                          : line.item_id.slice(0, 8)}{" "}
-                        · {line.qty_requested} {line.qty_uom}
-                      </li>
-                    ))}
+                    {req.lines.map((line) => {
+                      const product = productById[line.reference_product_id];
+                      return (
+                        <li key={line.line_id} className="code text-xs">
+                          L{line.line_number} ·{" "}
+                          {product
+                            ? productOptionLabel(product)
+                            : line.reference_product_id.slice(0, 8)}{" "}
+                          · {line.qty_requested} {line.qty_uom}
+                        </li>
+                      );
+                    })}
                   </ul>
                   {convertingId === req.id ? (
                     <form
@@ -737,6 +832,8 @@ export default function ProcurementClient() {
                         <select
                           name="supplier_id"
                           required
+                          value={convertSupplierId}
+                          onChange={(e) => onConvertSupplierChange(req, e.target.value)}
                           className="w-full border border-line px-2.5 py-2"
                         >
                           <option value="">{p.supplierOption}</option>
@@ -774,20 +871,62 @@ export default function ProcurementClient() {
                       <FormField label={p.currency} description={c.currencyHelp}>
                         <CurrencySelect required />
                       </FormField>
-                      {req.lines.map((line) => (
-                        <FormField
-                          key={line.line_id}
-                          label={`${p.unitCostPlaceholder} · L${line.line_number}`}
-                          description={p.unitCostHelp}
-                        >
-                          <input
-                            name={`unit_cost_${line.line_number}`}
-                            required
-                            placeholder={p.unitCostPlaceholder}
-                            className="w-full border border-line px-2.5 py-2"
-                          />
-                        </FormField>
-                      ))}
+                      {req.lines.map((line) => {
+                        const product = productById[line.reference_product_id];
+                        const suggestions = convertSupplierId
+                          ? itemsForRequestedProduct(
+                              items,
+                              line.reference_product_id,
+                              convertSupplierId,
+                            )
+                          : [];
+                        return (
+                          <div key={line.line_id} className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
+                            <FormField
+                              label={`${p.convertItemLabel} · L${line.line_number}`}
+                              description={
+                                product
+                                  ? `${p.convertItemHelp} · ${productOptionLabel(product)}`
+                                  : p.convertItemHelp
+                              }
+                            >
+                              <select
+                                required
+                                disabled={!convertSupplierId}
+                                value={convertItemByLine[line.line_number] ?? ""}
+                                onChange={(e) =>
+                                  setConvertItemByLine((cur) => ({
+                                    ...cur,
+                                    [line.line_number]: e.target.value,
+                                  }))
+                                }
+                                className="w-full border border-line px-2.5 py-2 disabled:opacity-40"
+                              >
+                                <option value="">
+                                  {convertSupplierId ? p.convertItemOption : p.convertPickSupplierFirst}
+                                </option>
+                                {suggestions.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {itemOptionLabel(item)}
+                                    {item.supplier_id === convertSupplierId ? ` · ${p.suggestedItem}` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </FormField>
+                            <FormField
+                              label={`${p.unitCostPlaceholder} · L${line.line_number}`}
+                              description={p.unitCostHelp}
+                            >
+                              <input
+                                name={`unit_cost_${line.line_number}`}
+                                required
+                                placeholder={p.unitCostPlaceholder}
+                                className="w-full border border-line px-2.5 py-2"
+                              />
+                            </FormField>
+                          </div>
+                        );
+                      })}
                       <button
                         type="submit"
                         className="sm:col-span-2 bg-teal text-surface-raised py-2"
@@ -821,7 +960,7 @@ export default function ProcurementClient() {
               {suppliers.length === 0 ? (
                 <p className="text-xs text-ink-muted mt-1.5">
                   {p.noSuppliersHint}{" "}
-                  <Link href="/catalog" className="underline text-teal">
+                  <Link href="/suppliers" className="underline text-teal">
                     {p.registerSuppliersInCatalog}
                   </Link>
                 </p>

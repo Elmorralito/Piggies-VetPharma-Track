@@ -14,6 +14,9 @@ type ClientOptions = {
   idempotencyKey?: string;
 };
 
+/** Coalesce identical in-flight GETs (Strict Mode double-mount, parallel callers). */
+const inflightGets = new Map<string, Promise<unknown>>();
+
 function buildUrl(path: string, searchParams?: Record<string, string | string[] | undefined>) {
   const url = new URL(path, typeof window === "undefined" ? "http://localhost" : window.location.origin);
   if (searchParams) {
@@ -32,8 +35,25 @@ function buildUrl(path: string, searchParams?: Record<string, string | string[] 
   return `${url.pathname}${url.search}`;
 }
 
-/** Browser → same-origin BFF proxy (JWT stays in httpOnly cookie). */
-export async function apiFetch<T>(path: string, options: ClientOptions = {}): Promise<T> {
+function isLocalRateLimitedBody(text: string, parsed: unknown): boolean {
+  if (text.trim() === "local_rate_limited") return true;
+  const body = parsed as ApiErrorBody | null;
+  return body?.error?.message === "local_rate_limited" || body?.error?.error_code === "LOCAL_RATE_LIMITED";
+}
+
+function parseRetryAfterSeconds(response: Response): number | undefined {
+  const raw = response.headers.get("retry-after");
+  if (!raw) return undefined;
+  const asInt = Number.parseInt(raw, 10);
+  if (Number.isFinite(asInt) && asInt >= 0) return asInt;
+  const asDate = Date.parse(raw);
+  if (Number.isFinite(asDate)) {
+    return Math.max(0, Math.ceil((asDate - Date.now()) / 1000));
+  }
+  return undefined;
+}
+
+async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
   const headers: Record<string, string> = { Accept: "application/json" };
   if (method !== "GET" && method !== "HEAD") {
@@ -46,8 +66,9 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
   const proxyPath = path.startsWith("/api/")
     ? path
     : `/api/proxy/${path.replace(/^\//, "")}`;
+  const requestUrl = buildUrl(proxyPath, options.searchParams);
 
-  const response = await fetch(buildUrl(proxyPath, options.searchParams), {
+  const response = await fetch(requestUrl, {
     method,
     headers,
     body:
@@ -68,6 +89,20 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
   }
 
   if (!response.ok) {
+    const retryAfter = parseRetryAfterSeconds(response);
+    if (response.status === 429 || isLocalRateLimitedBody(text, parsed)) {
+      throw new ApiClientError(429, {
+        error: {
+          error_code: "LOCAL_RATE_LIMITED",
+          message: "local_rate_limited",
+          details: {
+            path: requestUrl,
+            method,
+            ...(retryAfter !== undefined ? { retry_after_seconds: retryAfter } : {}),
+          },
+        },
+      });
+    }
     const errBody = parsed as ApiErrorBody | null;
     if (errBody?.error?.error_code) {
       throw new ApiClientError(response.status, errBody);
@@ -86,21 +121,75 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
   return parsed as T;
 }
 
+/** Browser → same-origin BFF proxy (JWT stays in httpOnly cookie). */
+export async function apiFetch<T>(path: string, options: ClientOptions = {}): Promise<T> {
+  const method = (options.method ?? "GET").toUpperCase();
+  if (method !== "GET") {
+    return apiFetchOnce<T>(path, options);
+  }
+
+  const proxyPath = path.startsWith("/api/")
+    ? path
+    : `/api/proxy/${path.replace(/^\//, "")}`;
+  const key = `${method}:${buildUrl(proxyPath, options.searchParams)}`;
+  const existing = inflightGets.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+
+  const pending = apiFetchOnce<T>(path, options).finally(() => {
+    if (inflightGets.get(key) === pending) {
+      inflightGets.delete(key);
+    }
+  });
+  inflightGets.set(key, pending);
+  return pending;
+}
+
+function detailSuffix(details: Record<string, unknown>): string {
+  const parts: string[] = [];
+  const path = details.path;
+  if (typeof path === "string" && path) {
+    parts.push(path);
+  }
+  const retry = details.retry_after_seconds;
+  if (typeof retry === "number" && Number.isFinite(retry)) {
+    parts.push(`retry in ~${retry}s`);
+  }
+  return parts.length ? ` (${parts.join("; ")})` : "";
+}
+
 export function formatApiError(err: unknown): { title: string; guidance: string } {
   if (err instanceof ApiClientError) {
-    const guidance = guidanceForError(err.errorCode);
-    // Known codes: stable code + locale guidance (avoid English backend message).
-    if (hasMappedErrorGuidance(err.errorCode)) {
-      return { title: err.errorCode, guidance };
+    // Plain-text Envoy / legacy CLIENT_ERROR wrapping.
+    const code =
+      err.errorCode === "CLIENT_ERROR" && err.message === "local_rate_limited"
+        ? "LOCAL_RATE_LIMITED"
+        : err.errorCode;
+
+    if (code === "LOCAL_RATE_LIMITED") {
+      const e = getActiveMessages().errors;
+      return {
+        title: e.localRateLimitedTitle,
+        guidance: `${e.localRateLimitedGuidance}${detailSuffix(err.details)}`,
+      };
     }
-    // Unmapped: keep backend detail only for English; Spanish gets defaultGuidance.
+
+    const guidance = guidanceForError(code);
+    if (hasMappedErrorGuidance(code)) {
+      const withDetails = detailSuffix(err.details);
+      return {
+        title: code,
+        guidance: withDetails ? `${guidance}${withDetails}` : guidance,
+      };
+    }
     if (getActiveLocale() === "en_US") {
       return {
-        title: `${err.errorCode}: ${err.message}`,
+        title: `${code}: ${err.message}`,
         guidance,
       };
     }
-    return { title: err.errorCode, guidance };
+    return { title: code, guidance };
   }
   const { common } = getActiveMessages();
   return {

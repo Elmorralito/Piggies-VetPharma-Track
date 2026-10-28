@@ -21,6 +21,8 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests
 from piggies_vetpharma_track.domain.catalog.errors import (
     CatalogDomainError,
     DuplicateInventoryItemCodeError,
+    DuplicateReferenceProductCodeError,
+    DuplicateReferenceProductNameError,
     InventoryItemNotFoundError,
 )
 from piggies_vetpharma_track.domain.compliance.errors import (
@@ -99,6 +101,7 @@ from piggies_vetpharma_track.domain.purchase_request.errors import (
     PurchaseRequestDomainError,
     PurchaseRequestNotApprovedError,
     PurchaseRequestNotFoundError,
+    PurchaseRequestSelfApprovalError,
     PurchaseRequestStateConflictError,
 )
 from piggies_vetpharma_track.domain.purchase_request.errors import (
@@ -338,6 +341,32 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_duplicate_inventory_item_code(
         _request: Request,
         exc: DuplicateInventoryItemCodeError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DuplicateReferenceProductCodeError)
+    async def handle_duplicate_reference_product_code(
+        _request: Request,
+        exc: DuplicateReferenceProductCodeError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(DuplicateReferenceProductNameError)
+    async def handle_duplicate_reference_product_name(
+        _request: Request,
+        exc: DuplicateReferenceProductNameError,
     ) -> JSONResponse:
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
@@ -1026,6 +1055,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PurchaseRequestSelfApprovalError)
+    async def handle_purchase_request_self_approval(
+        _request: Request,
+        exc: PurchaseRequestSelfApprovalError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=403,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

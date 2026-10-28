@@ -141,7 +141,9 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
 )
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
     CreateReferenceProductHandler,
+    DeactivateReferenceProductHandler,
     ListReferenceProductsHandler,
+    UpdateReferenceProductHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests import (
     DecideTenantAccessRequestHandler,
@@ -1178,6 +1180,28 @@ def get_create_reference_product_handler(
         repo=SqlAlchemyCatalogQuery(session),
         authorizer=_authorizer(session),
         uom=_uom_compatibility(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_reference_product_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateReferenceProductHandler:
+    """Compose reference-product update with any-site ledger write + flush-only UoW."""
+    return UpdateReferenceProductHandler(
+        repo=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_deactivate_reference_product_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeactivateReferenceProductHandler:
+    """Compose reference-product soft-deactivate with any-site ledger write + flush-only UoW."""
+    return DeactivateReferenceProductHandler(
+        repo=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 

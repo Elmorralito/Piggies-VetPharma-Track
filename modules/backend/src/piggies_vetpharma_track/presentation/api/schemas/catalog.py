@@ -11,13 +11,18 @@ from piggies_vetpharma_track.presentation.api.schemas.optional_code import Optio
 
 
 class MedicalProductAttributesBody(BaseModel):
-    """Medical subtype fields for reference product create."""
+    """Medical / supervised attributes for reference product create/update.
+
+    ``medical_product`` requires ``withdrawal_days`` and ``storage_condition``.
+    ``supervised_supply`` only uses ``requires_vfd`` and optional
+    ``active_ingredient`` (other fields must be omitted).
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    requires_vfd: bool
-    withdrawal_days: int = Field(ge=0)
-    storage_condition: str = Field(min_length=1, max_length=64)
+    requires_vfd: bool = False
+    withdrawal_days: int | None = Field(default=None, ge=0)
+    storage_condition: str | None = Field(default=None, max_length=64)
     controlled_schedule: str | None = Field(default=None, max_length=64)
     active_ingredient: str | None = Field(default=None, max_length=255)
 
@@ -33,7 +38,54 @@ class CreateReferenceProductRequestBody(BaseModel):
     base_uom: str = Field(min_length=1, max_length=32)
     presentation: str | None = Field(default=None, max_length=64)
     stage_applicability: str | None = Field(default=None, max_length=16)
+    characteristics: str | None = Field(default=None, max_length=2000)
+    how_to_apply: str | None = Field(default=None, max_length=2000)
+    warnings: str | None = Field(default=None, max_length=2000)
     medical: MedicalProductAttributesBody | None = None
+
+
+class UpdateReferenceProductRequestBody(BaseModel):
+    """PATCH /api/v1/products/{id} — mutable fields only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    presentation: str | None = Field(default=None, max_length=64)
+    clear_presentation: bool = False
+    stage_applicability: str | None = Field(default=None, max_length=16)
+    clear_stage_applicability: bool = False
+    characteristics: str | None = Field(default=None, max_length=2000)
+    clear_characteristics: bool = False
+    how_to_apply: str | None = Field(default=None, max_length=2000)
+    clear_how_to_apply: bool = False
+    warnings: str | None = Field(default=None, max_length=2000)
+    clear_warnings: bool = False
+    medical: MedicalProductAttributesBody | None = None
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_change(self) -> UpdateReferenceProductRequestBody:
+        """Reject empty patches."""
+        touched = any(
+            (
+                self.name is not None,
+                self.presentation is not None,
+                self.clear_presentation,
+                self.stage_applicability is not None,
+                self.clear_stage_applicability,
+                self.characteristics is not None,
+                self.clear_characteristics,
+                self.how_to_apply is not None,
+                self.clear_how_to_apply,
+                self.warnings is not None,
+                self.clear_warnings,
+                self.medical is not None,
+                self.is_active is not None,
+            )
+        )
+        if not touched:
+            raise ValueError("Provide at least one field to update")
+        return self
 
 
 class CreateInventoryItemRequestBody(BaseModel):
@@ -44,6 +96,7 @@ class CreateInventoryItemRequestBody(BaseModel):
     reference_product_id: UUID
     code: str | None = Field(default=None, max_length=64)
     name: str | None = Field(default=None, max_length=255)
+    presentation: str | None = Field(default=None, max_length=64)
     supplier_sku: str | None = Field(default=None, max_length=64)
     supplier_id: UUID | None = None
     unit_price: Decimal | None = Field(default=None, ge=0)
@@ -51,24 +104,27 @@ class CreateInventoryItemRequestBody(BaseModel):
 
     @model_validator(mode="after")
     def normalize_and_validate(self) -> CreateInventoryItemRequestBody:
-        """Trim code/name, uppercase currency, and require unit_price and currency together."""
+        """Trim code/name/presentation, uppercase currency, and require unit_price and currency together."""
         code = (self.code or "").strip() or None
         name = (self.name or "").strip() or None
+        presentation = (self.presentation or "").strip() or None
         price_set = self.unit_price is not None
         currency = (self.currency or "").strip().upper() or None
         if price_set != (currency is not None):
             raise ValueError("unit_price and currency must both be set or both omitted")
         if currency is not None and (len(currency) != 3 or not currency.isalpha()):
             raise ValueError("currency must be a 3-letter ISO-4217 code")
-        return self.model_copy(update={"code": code, "name": name, "currency": currency})
+        return self.model_copy(
+            update={"code": code, "name": name, "presentation": presentation, "currency": currency},
+        )
 
 
 class MedicalProductAttributesResponse(BaseModel):
-    """Medical attributes (VFD, withdrawal, storage, active ingredient) of a product."""
+    """Medical / supervised attributes (VFD, withdrawal, storage, active ingredient)."""
 
     requires_vfd: bool
-    withdrawal_days: int
-    storage_condition: str
+    withdrawal_days: int | None = None
+    storage_condition: str | None = None
     controlled_schedule: str | None = None
     active_ingredient: str | None = None
 
@@ -84,6 +140,9 @@ class ReferenceProductResponse(BaseModel):
     is_active: bool
     presentation: str | None = None
     stage_applicability: str | None = None
+    characteristics: str | None = None
+    how_to_apply: str | None = None
+    warnings: str | None = None
     medical: MedicalProductAttributesResponse | None = None
 
 

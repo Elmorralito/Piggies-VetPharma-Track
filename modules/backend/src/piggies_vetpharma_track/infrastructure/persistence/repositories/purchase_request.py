@@ -19,6 +19,10 @@ from piggies_vetpharma_track.application.ports.purchase_request import (
     PurchaseRequestLineSnapshot,
     PurchaseRequestSnapshot,
 )
+from piggies_vetpharma_track.domain.catalog.errors import (
+    InventoryItemNotFoundError,
+    ReferenceProductNotFoundError,
+)
 from piggies_vetpharma_track.domain.platform.cursor import (
     CursorDecodeError,
     decode_cursor,
@@ -42,7 +46,14 @@ from piggies_vetpharma_track.domain.purchase_request import (
     assert_can_reject,
     next_version_after_decision,
 )
-from piggies_vetpharma_track.domain.purchase_request.errors import PurchaseRequestNotFoundError
+from piggies_vetpharma_track.domain.purchase_request.errors import (
+    PurchaseRequestLineInvalidError,
+    PurchaseRequestNotFoundError,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+    InventoryItem,
+    ReferenceProduct,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
@@ -81,15 +92,35 @@ class SqlAlchemyPurchaseRequestRepository:
         )
         self._session.add(row)
         for line in request.lines:
+            product = self._session.execute(
+                select(ReferenceProduct).where(
+                    ReferenceProduct.tenant_id == tenant_id,
+                    ReferenceProduct.id == line.reference_product_id,
+                    ReferenceProduct.is_active.is_(True),
+                )
+            ).scalar_one_or_none()
+            if product is None:
+                raise ReferenceProductNotFoundError()
+            qty_uom = product.base_uom.strip()
+            if line.qty_uom is not None and line.qty_uom.strip() != qty_uom:
+                raise PurchaseRequestLineInvalidError(
+                    message="Request line UoM must match the product base unit",
+                    details={
+                        "reference_product_id": str(line.reference_product_id),
+                        "qty_uom": line.qty_uom,
+                        "base_uom": qty_uom,
+                    },
+                )
             self._session.add(
                 PurchaseRequestLine(
                     tenant_id=tenant_id,
                     id=uuid.uuid4(),
                     purchase_request_id=request_id,
                     line_number=line.line_number,
-                    item_id=line.item_id,
+                    reference_product_id=product.id,
+                    item_id=None,
                     qty_requested=line.qty_requested,
-                    qty_uom=line.qty_uom.strip(),
+                    qty_uom=qty_uom,
                 )
             )
         self._session.flush()
@@ -119,14 +150,19 @@ class SqlAlchemyPurchaseRequestRepository:
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        destination_site_ids: tuple[UUID, ...] | None = None,
     ) -> PageResult[PurchaseRequestSnapshot]:
-        """function list."""
+        """List requests; ``destination_site_ids`` None = tenant-wide, () = empty."""
+        if destination_site_ids is not None and len(destination_site_ids) == 0:
+            return PageResult(items=(), next_cursor=None)
         limit = page.clamped_limit()
         statement = (
             select(PurchaseRequest)
             .where(PurchaseRequest.tenant_id == tenant_id)
             .options(selectinload(PurchaseRequest.lines))
         )
+        if destination_site_ids is not None:
+            statement = statement.where(PurchaseRequest.destination_site_id.in_(destination_site_ids))
         if status is not None:
             statement = statement.where(PurchaseRequest.status == status)
         if page.cursor is not None:
@@ -271,7 +307,7 @@ class SqlAlchemyPurchaseRequestRepository:
         if supplier is None:
             raise SupplierNotFoundError()
 
-        pricing_by_item = {p.item_id: p for p in request.line_pricing}
+        pricing_by_line = {p.line_number: p for p in request.line_pricing}
         lines = sorted(row.lines, key=lambda line: line.line_number)
         if not lines:
             raise PurchaseRequestNotFoundError(message="Purchase request has no lines")
@@ -292,16 +328,60 @@ class SqlAlchemyPurchaseRequestRepository:
         )
         self._session.add(po)
         for line in lines:
-            price = pricing_by_item.get(line.item_id)
+            price = pricing_by_line.get(line.line_number)
             if price is None:
-                raise ValueError(f"Missing pricing for item {line.item_id}")
+                raise PurchaseRequestLineInvalidError(
+                    message="Missing pricing for request line",
+                    details={"line_number": line.line_number},
+                )
+            item = self._session.execute(
+                select(InventoryItem).where(
+                    InventoryItem.tenant_id == tenant_id,
+                    InventoryItem.id == price.item_id,
+                    InventoryItem.is_active.is_(True),
+                )
+            ).scalar_one_or_none()
+            if item is None:
+                raise InventoryItemNotFoundError()
+            if item.reference_product_id != line.reference_product_id:
+                raise PurchaseRequestLineInvalidError(
+                    message="Chosen item does not match the requested product",
+                    details={
+                        "line_number": line.line_number,
+                        "reference_product_id": str(line.reference_product_id),
+                        "item_id": str(price.item_id),
+                        "item_reference_product_id": str(item.reference_product_id)
+                        if item.reference_product_id
+                        else None,
+                    },
+                )
+            if item.supplier_id is not None and item.supplier_id != request.supplier_id:
+                raise PurchaseRequestLineInvalidError(
+                    message="Chosen item does not belong to the purchase-order supplier",
+                    details={
+                        "line_number": line.line_number,
+                        "item_id": str(price.item_id),
+                        "item_supplier_id": str(item.supplier_id),
+                        "supplier_id": str(request.supplier_id),
+                    },
+                )
+            if item.base_uom.strip() != line.qty_uom.strip():
+                raise PurchaseRequestLineInvalidError(
+                    message="Chosen item base UoM must match the requested product UoM",
+                    details={
+                        "line_number": line.line_number,
+                        "item_id": str(price.item_id),
+                        "item_base_uom": item.base_uom,
+                        "qty_uom": line.qty_uom,
+                    },
+                )
             self._session.add(
                 PurchaseOrderLine(
                     tenant_id=tenant_id,
                     id=uuid.uuid4(),
                     purchase_order_id=po_id,
                     line_number=line.line_number,
-                    item_id=line.item_id,
+                    item_id=item.id,
                     qty_ordered=line.qty_requested,
                     qty_uom=line.qty_uom,
                     unit_cost=price.unit_cost,
@@ -428,6 +508,7 @@ class SqlAlchemyPurchaseRequestRepository:
             PurchaseRequestLineSnapshot(
                 line_id=line.id,
                 line_number=line.line_number,
+                reference_product_id=line.reference_product_id,
                 item_id=line.item_id,
                 qty_requested=line.qty_requested,
                 qty_uom=line.qty_uom,

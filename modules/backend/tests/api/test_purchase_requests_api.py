@@ -139,6 +139,15 @@ def _seed(engine: Engine) -> tuple[str, str, str, uuid.UUID, uuid.UUID, uuid.UUI
         conn.execute(
             text(
                 """
+                INSERT INTO supplier (tenant_id, id, code, name, is_active)
+                VALUES (:tenant_id, :id, 'SUP1', 'Supplier One', true)
+                """
+            ),
+            {"tenant_id": tenant_id, "id": supplier_id},
+        )
+        conn.execute(
+            text(
+                """
                 INSERT INTO reference_product
                   (tenant_id, id, code, name, item_class, base_uom, is_active)
                 VALUES
@@ -151,23 +160,21 @@ def _seed(engine: Engine) -> tuple[str, str, str, uuid.UUID, uuid.UUID, uuid.UUI
             text(
                 """
                 INSERT INTO inventory_item
-                  (tenant_id, id, code, name, item_class, base_uom, is_active, reference_product_id)
+                  (tenant_id, id, code, name, item_class, base_uom, is_active,
+                   reference_product_id, supplier_id)
                 VALUES
-                  (:tenant_id, :id, 'ITEM1', 'Item One', 'supply', 'kg', true, :product_id)
+                  (:tenant_id, :id, 'ITEM1', 'Item One', 'supply', 'kg', true,
+                   :product_id, :supplier_id)
                 """
             ),
-            {"tenant_id": tenant_id, "id": item_id, "product_id": product_id},
+            {
+                "tenant_id": tenant_id,
+                "id": item_id,
+                "product_id": product_id,
+                "supplier_id": supplier_id,
+            },
         )
-        conn.execute(
-            text(
-                """
-                INSERT INTO supplier (tenant_id, id, code, name, is_active)
-                VALUES (:tenant_id, :id, 'SUP1', 'Supplier One', true)
-                """
-            ),
-            {"tenant_id": tenant_id, "id": supplier_id},
-        )
-    return slug, password, str(site_id), item_id, supplier_id, site_id
+    return slug, password, str(site_id), product_id, item_id, supplier_id
 
 
 def _login(client: TestClient, slug: str, email: str, password: str) -> dict[str, str]:
@@ -178,7 +185,7 @@ def test_purchase_request_approve_convert_and_stale_version(
     api_client: TestClient,
     db_engine: Engine,
 ) -> None:
-    slug, password, site_id_str, item_id, supplier_id, _site = _seed(db_engine)
+    slug, password, site_id_str, product_id, item_id, supplier_id = _seed(db_engine)
     worker = _login(api_client, slug, "worker@ex.test", password)
     approver = _login(api_client, slug, "approver@ex.test", password)
     manager = _login(api_client, slug, "manager@ex.test", password)
@@ -191,7 +198,7 @@ def test_purchase_request_approve_convert_and_stale_version(
             "note": "Need feed",
             "lines": [
                 {
-                    "item_id": str(item_id),
+                    "reference_product_id": str(product_id),
                     "qty_requested": "25",
                     "qty_uom": "kg",
                     "line_number": 1,
@@ -202,6 +209,8 @@ def test_purchase_request_approve_convert_and_stale_version(
     assert created.status_code == 201, created.text
     request = created.json()
     assert request["status"] == "draft"
+    assert request["lines"][0]["reference_product_id"] == str(product_id)
+    assert request["lines"][0]["item_id"] is None
     version = request["version"]
     listed = api_client.get("/api/v1/purchase-requests", headers=worker)
     assert listed.status_code == 200, listed.text
@@ -251,6 +260,26 @@ def test_purchase_request_approve_convert_and_stale_version(
     )
     assert stale.status_code == 409
     assert stale.json()["error"]["error_code"] == "STALE_VERSION"
+
+    wrong_product = api_client.post(
+        f"/api/v1/purchase-requests/{request['id']}/convert",
+        headers=with_fresh_idempotency(manager),
+        json={
+            "expected_version": new_version,
+            "supplier_id": str(supplier_id),
+            "po_number": "PO-WRONG-ITEM",
+            "converted_at": datetime.now(tz=UTC).isoformat(),
+            "line_pricing": [
+                {
+                    "item_id": str(uuid.uuid4()),
+                    "line_number": 1,
+                    "unit_cost": "1.50",
+                    "currency": "USD",
+                }
+            ],
+        },
+    )
+    assert wrong_product.status_code in {404, 409, 422}, wrong_product.text
 
     converted = api_client.post(
         f"/api/v1/purchase-requests/{request['id']}/convert",

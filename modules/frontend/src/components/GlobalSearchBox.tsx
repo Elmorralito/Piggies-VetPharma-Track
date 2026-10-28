@@ -49,6 +49,11 @@ type Props = {
   inputRef?: RefObject<HTMLInputElement | null>;
   /** Replace the picked title in the box; default echoes the title. */
   echoPick?: boolean;
+  /**
+   * When false, typing still works but the remote `GET /search` round-trip is
+   * skipped (e.g. Catalog reference-product filter via URL `?q=`).
+   */
+  remoteSearch?: boolean;
 };
 
 const INPUT_TONE: Record<Tone, string> = {
@@ -74,6 +79,7 @@ export function GlobalSearchBox({
   siteLabelFor,
   inputRef,
   echoPick = true,
+  remoteSearch = true,
 }: Props) {
   const t = useMessages();
   const s = t.search;
@@ -92,12 +98,14 @@ export function GlobalSearchBox({
     const trimmed = value.trim();
     if (
       disabled ||
+      !remoteSearch ||
       trimmed.length < 2 ||
       (pickedLabel && trimmed === pickedLabel)
     ) {
       setHits([]);
       setSearching(false);
       setSearchedOnce(false);
+      setOpen(false);
       return;
     }
     const handle = window.setTimeout(() => {
@@ -131,7 +139,7 @@ export function GlobalSearchBox({
     return () => window.clearTimeout(handle);
     // onError/onResult are stable callbacks from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, binId, siteId, kindsKey, disabled, pickedLabel]);
+  }, [value, binId, siteId, kindsKey, disabled, pickedLabel, remoteSearch]);
 
   function pick(hit: GlobalSearchHit) {
     setPickedLabel(hit.title);

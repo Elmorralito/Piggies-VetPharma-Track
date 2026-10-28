@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from typing import NoReturn
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select
@@ -21,10 +22,12 @@ from piggies_vetpharma_track.application.ports.reference_product import (
     CreateReferenceProductRequest,
     ReferenceProductMedical,
     ReferenceProductSnapshot,
+    UpdateReferenceProductRequest,
 )
 from piggies_vetpharma_track.domain.catalog import (
     ITEM_CLASS_FEED_INGREDIENT,
     ITEM_CLASS_MEDICAL_PRODUCT,
+    ITEM_CLASS_SUPERVISED_SUPPLY,
     ITEM_CLASSES,
     STAGE_APPLICABILITIES,
     STORAGE_CONDITIONS,
@@ -32,6 +35,7 @@ from piggies_vetpharma_track.domain.catalog import (
 from piggies_vetpharma_track.domain.catalog.errors import (
     DuplicateInventoryItemCodeError,
     DuplicateReferenceProductCodeError,
+    DuplicateReferenceProductNameError,
     InvalidCatalogPriceError,
     InvalidItemClassError,
     InvalidStageApplicabilityError,
@@ -63,19 +67,96 @@ def _optional_text(value: str | None) -> str | None:
     return trimmed or None
 
 
+def _raise_duplicate_reference_product(
+    exc: IntegrityError,
+    *,
+    code: str | None = None,
+    name: str | None = None,
+) -> NoReturn:
+    """Map unique violations to code vs case-insensitive name errors."""
+    orig = getattr(exc, "orig", None)
+    diag = getattr(orig, "diag", None)
+    constraint = str(getattr(diag, "constraint_name", None) or "")
+    blob = f"{constraint} {orig or exc}".lower()
+    if "lower_name" in blob or "uq_reference_product_tenant_id_lower_name" in blob:
+        raise DuplicateReferenceProductNameError(details={"name": name}) from exc
+    raise DuplicateReferenceProductCodeError(details={"code": code}) from exc
+
+
 def _product_medical(row: ReferenceProduct) -> ReferenceProductMedical | None:
-    if row.item_class != ITEM_CLASS_MEDICAL_PRODUCT:
-        return None
-    assert row.requires_vfd is not None
-    assert row.withdrawal_days is not None
-    assert row.storage_condition is not None
-    return ReferenceProductMedical(
-        requires_vfd=row.requires_vfd,
-        withdrawal_days=row.withdrawal_days,
-        storage_condition=row.storage_condition,
-        controlled_schedule=row.controlled_schedule,
-        active_ingredient=row.active_ingredient,
-    )
+    if row.item_class == ITEM_CLASS_MEDICAL_PRODUCT:
+        assert row.requires_vfd is not None
+        assert row.withdrawal_days is not None
+        assert row.storage_condition is not None
+        return ReferenceProductMedical(
+            requires_vfd=row.requires_vfd,
+            withdrawal_days=row.withdrawal_days,
+            storage_condition=row.storage_condition,
+            controlled_schedule=row.controlled_schedule,
+            active_ingredient=row.active_ingredient,
+        )
+    if row.item_class == ITEM_CLASS_SUPERVISED_SUPPLY:
+        if row.requires_vfd is None and row.active_ingredient is None:
+            return None
+        return ReferenceProductMedical(
+            requires_vfd=bool(row.requires_vfd),
+            withdrawal_days=None,
+            storage_condition=None,
+            controlled_schedule=None,
+            active_ingredient=row.active_ingredient,
+        )
+    return None
+
+
+def _parse_medical_attrs(
+    *,
+    item_class: str,
+    medical: ReferenceProductMedical | None,
+) -> tuple[bool | None, int | None, str | None, str | None, str | None]:
+    """Validate and unpack medical/supervised attrs for the given class."""
+    if item_class == ITEM_CLASS_MEDICAL_PRODUCT:
+        if medical is None:
+            raise MedicalAttributesRequiredError()
+        if medical.withdrawal_days is None or not medical.storage_condition:
+            raise MedicalAttributesRequiredError(
+                details={"missing": ["withdrawal_days", "storage_condition"]},
+            )
+        storage = medical.storage_condition.strip()
+        if storage not in STORAGE_CONDITIONS:
+            raise InvalidStorageConditionError(details={"storage_condition": storage})
+        schedule = medical.controlled_schedule
+        return (
+            medical.requires_vfd,
+            medical.withdrawal_days,
+            storage,
+            schedule.strip() if schedule else None,
+            _optional_text(medical.active_ingredient),
+        )
+
+    if item_class == ITEM_CLASS_SUPERVISED_SUPPLY:
+        if medical is None:
+            return None, None, None, None, None
+        if medical.withdrawal_days is not None or medical.storage_condition or medical.controlled_schedule:
+            raise InvalidItemClassError(
+                message=(
+                    "supervised_supply only allows requires_vfd and active_ingredient (not withdrawal/storage/schedule)"
+                ),
+                details={"item_class": item_class},
+            )
+        return (
+            medical.requires_vfd,
+            None,
+            None,
+            None,
+            _optional_text(medical.active_ingredient),
+        )
+
+    if medical is not None:
+        raise InvalidItemClassError(
+            message="medical attributes are only valid for medical_product or supervised_supply",
+            details={"item_class": item_class},
+        )
+    return None, None, None, None, None
 
 
 def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
@@ -88,6 +169,9 @@ def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
         is_active=row.is_active,
         presentation=row.presentation,
         stage_applicability=row.stage_applicability,
+        characteristics=row.characteristics,
+        how_to_apply=row.how_to_apply,
+        warnings=row.warnings,
         medical=_product_medical(row),
     )
 
@@ -199,33 +283,18 @@ class SqlAlchemyCatalogRepository:
         item_class = request.item_class.strip()
         if item_class not in ITEM_CLASSES:
             raise InvalidItemClassError(details={"item_class": item_class})
-        if item_class == ITEM_CLASS_MEDICAL_PRODUCT and request.medical is None:
-            raise MedicalAttributesRequiredError()
-        if item_class != ITEM_CLASS_MEDICAL_PRODUCT and request.medical is not None:
-            raise InvalidItemClassError(
-                message="medical attributes are only valid for medical_product",
-                details={"item_class": item_class},
-            )
 
         stage = _optional_text(request.stage_applicability)
         if stage is not None and stage not in STAGE_APPLICABILITIES:
             raise InvalidStageApplicabilityError(details={"stage_applicability": stage})
 
-        requires_vfd = None
-        withdrawal_days = None
-        storage_condition = None
-        controlled_schedule = None
-        active_ingredient = None
-        if request.medical is not None:
-            storage = request.medical.storage_condition.strip()
-            if storage not in STORAGE_CONDITIONS:
-                raise InvalidStorageConditionError(details={"storage_condition": storage})
-            requires_vfd = request.medical.requires_vfd
-            withdrawal_days = request.medical.withdrawal_days
-            storage_condition = storage
-            schedule = request.medical.controlled_schedule
-            controlled_schedule = schedule.strip() if schedule else None
-            active_ingredient = _optional_text(request.medical.active_ingredient)
+        (
+            requires_vfd,
+            withdrawal_days,
+            storage_condition,
+            controlled_schedule,
+            active_ingredient,
+        ) = _parse_medical_attrs(item_class=item_class, medical=request.medical)
 
         product = ReferenceProduct(
             tenant_id=tenant_id,
@@ -237,6 +306,9 @@ class SqlAlchemyCatalogRepository:
             is_active=True,
             presentation=_optional_text(request.presentation),
             stage_applicability=stage,
+            characteristics=_optional_text(request.characteristics),
+            how_to_apply=_optional_text(request.how_to_apply),
+            warnings=_optional_text(request.warnings),
             requires_vfd=requires_vfd,
             withdrawal_days=withdrawal_days,
             storage_condition=storage_condition,
@@ -247,8 +319,91 @@ class SqlAlchemyCatalogRepository:
         try:
             self._session.flush()
         except IntegrityError as exc:
-            raise DuplicateReferenceProductCodeError(details={"code": request.code}) from exc
+            _raise_duplicate_reference_product(
+                exc,
+                code=request.code,
+                name=request.name,
+            )
         return _to_product(product)
+
+    def update_product(  # pylint: disable=too-many-branches
+        self,
+        *,
+        tenant_id: UUID,
+        product_id: UUID,
+        request: UpdateReferenceProductRequest,
+    ) -> ReferenceProductSnapshot:
+        """function update_product."""
+        row = self._load_product(tenant_id=tenant_id, product_id=product_id)
+        if row is None:
+            raise ReferenceProductNotFoundError()
+
+        if request.name is not None:
+            row.name = request.name.strip()
+
+        if request.clear_presentation:
+            row.presentation = None
+        elif request.presentation is not None:
+            row.presentation = _optional_text(request.presentation)
+
+        if request.clear_stage_applicability:
+            row.stage_applicability = None
+        elif request.stage_applicability is not None:
+            stage = _optional_text(request.stage_applicability)
+            if stage is not None and stage not in STAGE_APPLICABILITIES:
+                raise InvalidStageApplicabilityError(details={"stage_applicability": stage})
+            row.stage_applicability = stage
+
+        if request.clear_characteristics:
+            row.characteristics = None
+        elif request.characteristics is not None:
+            row.characteristics = _optional_text(request.characteristics)
+
+        if request.clear_how_to_apply:
+            row.how_to_apply = None
+        elif request.how_to_apply is not None:
+            row.how_to_apply = _optional_text(request.how_to_apply)
+
+        if request.clear_warnings:
+            row.warnings = None
+        elif request.warnings is not None:
+            row.warnings = _optional_text(request.warnings)
+
+        if request.medical is not None:
+            (
+                requires_vfd,
+                withdrawal_days,
+                storage_condition,
+                controlled_schedule,
+                active_ingredient,
+            ) = _parse_medical_attrs(item_class=row.item_class, medical=request.medical)
+            row.requires_vfd = requires_vfd
+            row.withdrawal_days = withdrawal_days
+            row.storage_condition = storage_condition
+            row.controlled_schedule = controlled_schedule
+            row.active_ingredient = active_ingredient
+
+        if request.is_active is not None:
+            row.is_active = request.is_active
+
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            _raise_duplicate_reference_product(
+                exc,
+                code=row.code,
+                name=row.name,
+            )
+        return _to_product(row)
+
+    def deactivate_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProductSnapshot:
+        """function deactivate_product."""
+        row = self._load_product(tenant_id=tenant_id, product_id=product_id)
+        if row is None:
+            raise ReferenceProductNotFoundError()
+        row.is_active = False
+        self._session.flush()
+        return _to_product(row)
 
     def list_items(  # pylint: disable=too-many-locals
         self,
@@ -351,7 +506,7 @@ class SqlAlchemyCatalogRepository:
             item_class=product.item_class,
             base_uom=product.base_uom,
             is_active=True,
-            presentation=product.presentation,
+            presentation=_optional_text(request.presentation) or product.presentation,
             stage_applicability=product.stage_applicability,
             supplier_sku=_optional_text(request.supplier_sku),
             supplier_id=request.supplier_id,

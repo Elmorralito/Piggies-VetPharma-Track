@@ -72,6 +72,7 @@ def _response(snapshot: PurchaseRequestSnapshot) -> PurchaseRequestResponse:
             PurchaseRequestLineResponse(
                 line_id=line.line_id,
                 line_number=line.line_number,
+                reference_product_id=line.reference_product_id,
                 item_id=line.item_id,
                 qty_requested=line.qty_requested,
                 qty_uom=line.qty_uom,
@@ -133,7 +134,7 @@ def create_purchase_request(
                 note=body.note,
                 lines=tuple(
                     PurchaseRequestLineCommand(
-                        item_id=line.item_id,
+                        reference_product_id=line.reference_product_id,
                         line_number=line.line_number or (index + 1),
                         qty_requested=line.qty_requested,
                         qty_uom=line.qty_uom,
@@ -245,8 +246,8 @@ def convert_purchase_request(
                     supplier_invoice_ref=body.supplier_invoice_ref,
                     line_pricing=tuple(
                         ConvertLinePricingCommand(
-                            item_id=line.item_id,
                             line_number=line.line_number,
+                            item_id=line.item_id,
                             unit_cost=line.unit_cost,
                             currency=line.currency,
                         )

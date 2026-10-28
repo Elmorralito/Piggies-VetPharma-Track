@@ -1,11 +1,15 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { GlobalSearchBox } from "@/components/GlobalSearchBox";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { type GlobalSearchHit, hitHref } from "@/lib/globalSearch";
+import {
+  type GlobalSearchHit,
+  type GlobalSearchKind,
+  hitHref,
+} from "@/lib/globalSearch";
 import type { SiteNode } from "@/lib/types";
 
 type Scope = "all" | "site";
@@ -39,15 +43,26 @@ function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** True when the node participates in layout (rules out `display: none`). */
+function isElementVisible(el: HTMLElement | null): boolean {
+  return !!el && el.getClientRects().length > 0;
+}
+
 /**
  * Header command bar: one search over every entity the caller may read, across
  * all granted locations. The working location only biases ranking unless the
  * user narrows the scope to it. Press `/` anywhere to focus.
+ *
+ * On `/catalog`, typing syncs to `?tab=browse&q=` and scopes remote hits to the
+ * selected entity view (`view=items` → item kinds; `view=products` → list filter
+ * only, no remote dropdown).
  */
 export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
   const t = useMessages();
   const s = t.search;
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState("");
   const [scope, setScope] = useState<Scope>("all");
@@ -55,6 +70,10 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
   const [allowedSiteIds, setAllowedSiteIds] = useState<
     string[] | null | undefined
   >(undefined);
+
+  const onCatalog = pathname === "/catalog";
+  const catalogView = searchParams.get("view") === "items" ? "items" : "products";
+  const catalogQ = onCatalog ? (searchParams.get("q") ?? "") : null;
 
   const workingSite = useMemo(
     () => siteOfBin(sites, selectedBinId),
@@ -78,13 +97,23 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
         return;
       if (isTypingTarget(event.target)) return;
+      // Two bars mount (md+ vs mobile). Only the visible one may focus —
+      // otherwise the hidden instance steals focus and `/` looks broken.
+      const input = inputRef.current;
+      if (input == null || !isElementVisible(input)) return;
       event.preventDefault();
-      inputRef.current?.focus();
-      inputRef.current?.select();
+      input.focus();
+      input.select();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, []);
+
+  // Mirror Catalog URL `q` into the box (e.g. after create → browse with code).
+  useEffect(() => {
+    if (catalogQ === null) return;
+    setValue((prev) => (prev === catalogQ ? prev : catalogQ));
+  }, [catalogQ]);
 
   const siteLabelFor = useCallback(
     (siteId: string) => siteById.get(siteId)?.code ?? null,
@@ -103,11 +132,41 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
     [],
   );
 
+  const syncCatalogQuery = useCallback(
+    (nextQ: string) => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", "browse");
+      if (params.get("view") !== "items" && params.get("view") !== "products") {
+        params.set("view", catalogView);
+      }
+      const trimmed = nextQ.trim();
+      if (trimmed) params.set("q", nextQ);
+      else params.delete("q");
+      const qs = params.toString();
+      router.replace(qs ? `/catalog?${qs}` : "/catalog");
+    },
+    [catalogView, router, searchParams],
+  );
+
+  function onValueChange(next: string) {
+    setValue(next);
+    if (onCatalog) syncCatalogQuery(next);
+  }
+
   function pick(hit: GlobalSearchHit) {
     setValue("");
     inputRef.current?.blur();
     router.push(hitHref(hit));
   }
+
+  const catalogKinds: GlobalSearchKind[] | undefined =
+    onCatalog && catalogView === "items" ? ["item"] : undefined;
+  const remoteSearch = !onCatalog || catalogView === "items";
+  const placeholder = onCatalog
+    ? catalogView === "items"
+      ? s.catalogItemsPlaceholder
+      : s.catalogProductsPlaceholder
+    : s.placeholder;
 
   // Count of locations the API let us read from, for the scope label.
   const reachableCount =
@@ -127,11 +186,11 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <GlobalSearchBox
-            label={s.label}
+            label={onCatalog ? s.catalogLabel : s.label}
             tone="dark"
             inputRef={inputRef}
             value={value}
-            onValueChange={setValue}
+            onValueChange={onValueChange}
             onPick={pick}
             onError={handleError}
             onResult={handleResult}
@@ -140,11 +199,13 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
               effectiveScope === "site" ? (workingSite?.id ?? null) : null
             }
             siteLabelFor={siteLabelFor}
-            placeholder={s.placeholder}
+            placeholder={placeholder}
             echoPick={false}
+            kinds={catalogKinds}
+            remoteSearch={remoteSearch}
           />
         </div>
-        {workingSite ? (
+        {workingSite && !onCatalog ? (
           <div
             role="group"
             aria-label={s.scopeLabel}

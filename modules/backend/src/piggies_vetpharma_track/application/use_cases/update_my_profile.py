@@ -19,12 +19,19 @@ from piggies_vetpharma_track.domain.identity.errors import (
     InvalidCredentialsError,
     PasswordChangeNotAllowedError,
 )
-from piggies_vetpharma_track.domain.identity.external_login import DIRECT_OAUTH_PROVIDERS
+from piggies_vetpharma_track.domain.identity.external_login import (
+    COGNITO_PROVIDER,
+    DIRECT_OAUTH_PROVIDERS,
+)
+
+# Local password changes apply only to direct email/password memberships.
+# Cognito (incl. Hosted UI federation) and direct Google/GitHub manage credentials elsewhere.
+_EXTERNAL_PASSWORD_OWNERS: frozenset[str] = DIRECT_OAUTH_PROVIDERS | {COGNITO_PROVIDER}
 
 
 def password_changeable(providers: frozenset[str]) -> bool:
-    """False when Google/GitHub (or other direct social) is linked to this membership."""
-    return not bool(providers & DIRECT_OAUTH_PROVIDERS)
+    """False when Cognito or direct Google/GitHub is linked to this membership."""
+    return not bool(providers & _EXTERNAL_PASSWORD_OWNERS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +96,7 @@ class UpdateMyProfileHandler:
         if command.new_password is not None:
             if not can_password:
                 raise PasswordChangeNotAllowedError(
-                    details={"linked_providers": sorted(providers & DIRECT_OAUTH_PROVIDERS)},
+                    details={"linked_providers": sorted(providers & _EXTERNAL_PASSWORD_OWNERS)},
                 )
             if not command.current_password:
                 raise InvalidCredentialsError("Current password is required")

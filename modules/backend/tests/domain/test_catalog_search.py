@@ -30,6 +30,7 @@ def test_parse_feed_and_supply_aliases() -> None:
 
 def test_item_classes_for_token() -> None:
     assert item_classes_for_token("Feed") == frozenset({ITEM_CLASS_FEED_INGREDIENT})
+    assert item_classes_for_token("supervised") == frozenset({"supervised_supply"})
     assert item_classes_for_token("grower") is None
 
 

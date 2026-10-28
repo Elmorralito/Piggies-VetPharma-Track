@@ -25,7 +25,10 @@ from piggies_vetpharma_track.domain.purchase_request import REQUEST_STATUSES
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
 
 if TYPE_CHECKING:
-    from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+    from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+        InventoryItem,
+        ReferenceProduct,
+    )
     from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
     from piggies_vetpharma_track.infrastructure.persistence.models.location import Site
     from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder
@@ -136,6 +139,11 @@ class PurchaseRequestLine(TimestampMixin, Base):
             ["inventory_item.tenant_id", "inventory_item.id"],
             name="fk_purchase_request_line_item",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "reference_product_id"],
+            ["reference_product.tenant_id", "reference_product.id"],
+            name="fk_purchase_request_line_product",
+        ),
         UniqueConstraint(
             "tenant_id",
             "purchase_request_id",
@@ -153,6 +161,11 @@ class PurchaseRequestLine(TimestampMixin, Base):
             "tenant_id",
             "purchase_request_id",
         ),
+        Index(
+            "ix_purchase_request_line_product",
+            "tenant_id",
+            "reference_product_id",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -163,9 +176,11 @@ class PurchaseRequestLine(TimestampMixin, Base):
     )
     purchase_request_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     line_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    reference_product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     qty_requested: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
     qty_uom: Mapped[str] = mapped_column(String(32), nullable=False)
 
     purchase_request: Mapped[PurchaseRequest] = relationship(back_populates="lines")
-    inventory_item: Mapped[InventoryItem] = relationship()
+    reference_product: Mapped[ReferenceProduct] = relationship()
+    inventory_item: Mapped[InventoryItem | None] = relationship()

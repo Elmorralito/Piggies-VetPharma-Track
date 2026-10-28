@@ -1,7 +1,9 @@
 """Cognito admin API for platform invite/offboard (least-privilege principal).
 
-Uses IAM credentials for AdminDisableUser / AdminUserGlobalSignOut — never the
-app-client secret. Intended for the outbox worker, not the public API role.
+Uses IAM credentials for AdminCreateUser / AdminDisableUser /
+AdminUserGlobalSignOut — never the app-client secret. Intended for the outbox
+worker, not the public API role. App code further limits AdminCreateUser to
+allowlisted tenant slugs (``COGNITO_INVITE_TENANT_SLUGS``).
 """
 
 from __future__ import annotations
@@ -23,12 +25,21 @@ def _email_fingerprint(email: str) -> str:
 class CognitoAdminPort(Protocol):
     """Platform Cognito admin operations."""
 
+    def invite_user_by_email(self, *, email: str) -> None:
+        """AdminCreateUser (email delivery). Idempotent when the user already exists."""
+
     def disable_user_by_email(self, *, email: str) -> None:
         """Resolve Cognito username(s) for email, disable, and global sign-out."""
 
 
 class NullCognitoAdmin:
     """No-op when the invite/offboard principal is not configured."""
+
+    def invite_user_by_email(self, *, email: str) -> None:
+        logger.info(
+            "cognito admin disabled; skip invite email_fp=%s",
+            _email_fingerprint(email),
+        )
 
     def disable_user_by_email(self, *, email: str) -> None:
         logger.info(
@@ -56,6 +67,32 @@ class CognitoAdminClient:
             kwargs["aws_secret_access_key"] = secret_access_key.strip()
         self._client = boto3.client("cognito-idp", **kwargs)
         self._user_pool_id = user_pool_id.strip()
+
+    def invite_user_by_email(self, *, email: str) -> None:
+        """Create a Cognito user and send the invite email (idempotent)."""
+        cleaned = email.strip()
+        if not cleaned:
+            return
+        if '"' in cleaned or "\\" in cleaned:
+            msg = "email contains characters unsafe for Cognito"
+            raise ValueError(msg)
+        try:
+            self._client.admin_create_user(
+                UserPoolId=self._user_pool_id,
+                Username=cleaned,
+                UserAttributes=[
+                    {"Name": "email", "Value": cleaned},
+                    {"Name": "email_verified", "Value": "true"},
+                ],
+                DesiredDeliveryMediums=["EMAIL"],
+            )
+        except self._client.exceptions.UsernameExistsException:
+            logger.info(
+                "cognito user already exists; invite treated as done email_fp=%s",
+                _email_fingerprint(cleaned),
+            )
+            return
+        logger.info("cognito AdminCreateUser ok email_fp=%s", _email_fingerprint(cleaned))
 
     def disable_user_by_email(self, *, email: str) -> None:
         """Disable + global sign-out for every Cognito user matching the email."""

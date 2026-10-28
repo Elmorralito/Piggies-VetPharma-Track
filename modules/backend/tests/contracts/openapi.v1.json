@@ -2295,6 +2295,18 @@
             ],
             "title": "Name"
           },
+          "presentation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
           "reference_product_id": {
             "format": "uuid",
             "title": "Reference Product Id",
@@ -2629,12 +2641,36 @@
             "title": "Base Uom",
             "type": "string"
           },
+          "characteristics": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Characteristics"
+          },
           "code": {
             "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Code",
             "type": "string"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
           },
           "item_class": {
             "maxLength": 64,
@@ -2681,6 +2717,18 @@
               }
             ],
             "title": "Stage Applicability"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "required": [
@@ -4542,7 +4590,7 @@
       },
       "MedicalProductAttributesBody": {
         "additionalProperties": false,
-        "description": "Medical subtype fields for reference product create.",
+        "description": "Medical / supervised attributes for reference product create/update.\n\n``medical_product`` requires ``withdrawal_days`` and ``storage_condition``.\n``supervised_supply`` only uses ``requires_vfd`` and optional\n``active_ingredient`` (other fields must be omitted).",
         "properties": {
           "active_ingredient": {
             "anyOf": [
@@ -4569,31 +4617,40 @@
             "title": "Controlled Schedule"
           },
           "requires_vfd": {
+            "default": false,
             "title": "Requires Vfd",
             "type": "boolean"
           },
           "storage_condition": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Storage Condition",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Condition"
           },
           "withdrawal_days": {
-            "minimum": 0.0,
-            "title": "Withdrawal Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Days"
           }
         },
-        "required": [
-          "requires_vfd",
-          "withdrawal_days",
-          "storage_condition"
-        ],
         "title": "MedicalProductAttributesBody",
         "type": "object"
       },
       "MedicalProductAttributesResponse": {
-        "description": "Medical attributes (VFD, withdrawal, storage, active ingredient) of a product.",
+        "description": "Medical / supervised attributes (VFD, withdrawal, storage, active ingredient).",
         "properties": {
           "active_ingredient": {
             "anyOf": [
@@ -4622,18 +4679,30 @@
             "type": "boolean"
           },
           "storage_condition": {
-            "title": "Storage Condition",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Condition"
           },
           "withdrawal_days": {
-            "title": "Withdrawal Days",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Days"
           }
         },
         "required": [
-          "requires_vfd",
-          "withdrawal_days",
-          "storage_condition"
+          "requires_vfd"
         ],
         "title": "MedicalProductAttributesResponse",
         "type": "object"
@@ -5934,9 +6003,31 @@
             "title": "Base Uom",
             "type": "string"
           },
+          "characteristics": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Characteristics"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
           },
           "id": {
             "format": "uuid",
@@ -5986,6 +6077,17 @@
               }
             ],
             "title": "Stage Applicability"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
           }
         },
         "required": [
@@ -7652,6 +7754,133 @@
           }
         },
         "title": "UpdatePurchaseOrderRequestBody",
+        "type": "object"
+      },
+      "UpdateReferenceProductRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/products/{id} \u2014 mutable fields only.",
+        "properties": {
+          "characteristics": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Characteristics"
+          },
+          "clear_characteristics": {
+            "default": false,
+            "title": "Clear Characteristics",
+            "type": "boolean"
+          },
+          "clear_how_to_apply": {
+            "default": false,
+            "title": "Clear How To Apply",
+            "type": "boolean"
+          },
+          "clear_presentation": {
+            "default": false,
+            "title": "Clear Presentation",
+            "type": "boolean"
+          },
+          "clear_stage_applicability": {
+            "default": false,
+            "title": "Clear Stage Applicability",
+            "type": "boolean"
+          },
+          "clear_warnings": {
+            "default": false,
+            "title": "Clear Warnings",
+            "type": "boolean"
+          },
+          "how_to_apply": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How To Apply"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "medical": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MedicalProductAttributesBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "stage_applicability": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Applicability"
+          },
+          "warnings": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warnings"
+          }
+        },
+        "title": "UpdateReferenceProductRequestBody",
         "type": "object"
       },
       "UpdateStockTransferRequestBody": {
@@ -13737,6 +13966,116 @@
           }
         ],
         "summary": "Create Reference Product",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}": {
+      "patch": {
+        "description": "Update mutable reference-product fields (Idempotency-Key required).",
+        "operationId": "update_reference_product_api_v1_products__product_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateReferenceProductRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Reference Product",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/{product_id}/deactivate": {
+      "post": {
+        "description": "Soft-deactivate a reference product (Idempotency-Key required).",
+        "operationId": "deactivate_reference_product_api_v1_products__product_id__deactivate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Deactivate Reference Product",
         "tags": [
           "catalog",
           "catalog"

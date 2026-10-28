@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -46,7 +46,11 @@ from piggies_vetpharma_track.infrastructure.persistence.lot_locks import (
     lock_inventory_lots_fefo,
     lot_ledger_balances,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.catalog import MedicalProduct
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+    InventoryItem,
+    MedicalProduct,
+    ReferenceProduct,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import DoseLimitAlert
@@ -236,10 +240,28 @@ class SqlAlchemyInventoryConsumer:
         Returns ``None`` for products that do not require a VFD. The row lock is
         what makes the dose-headroom check safe against concurrent consumption.
         """
+        # Medical products store the flag on the subtype; supervised supplies
+        # store it on the reference product (no medical_product row).
         requires_vfd = self._session.execute(
-            select(MedicalProduct.requires_vfd).where(
-                MedicalProduct.tenant_id == tenant_id,
-                MedicalProduct.id == request.item_id,
+            select(func.coalesce(MedicalProduct.requires_vfd, ReferenceProduct.requires_vfd))
+            .select_from(InventoryItem)
+            .outerjoin(
+                MedicalProduct,
+                and_(
+                    MedicalProduct.tenant_id == InventoryItem.tenant_id,
+                    MedicalProduct.id == InventoryItem.id,
+                ),
+            )
+            .join(
+                ReferenceProduct,
+                and_(
+                    ReferenceProduct.tenant_id == InventoryItem.tenant_id,
+                    ReferenceProduct.id == InventoryItem.reference_product_id,
+                ),
+            )
+            .where(
+                InventoryItem.tenant_id == tenant_id,
+                InventoryItem.id == request.item_id,
             )
         ).scalar_one_or_none()
         if not requires_vfd:

@@ -17,6 +17,7 @@ from piggies_vetpharma_track.domain.identity.external_login import normalize_ema
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, TenantAccessRequest
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
+from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
 
 
 def _to_record(row: TenantAccessRequest) -> TenantAccessRequestRecord:
@@ -38,10 +39,13 @@ def _to_record(row: TenantAccessRequest) -> TenantAccessRequestRecord:
 
 
 class SqlAlchemyTenantAccessRequestRepository:
-    """Access-request persistence. Create path uses an unscoped session."""
+    """Access-request persistence. Bind tenant RLS before scoped reads/writes."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def _bind_tenant(self, tenant_id: UUID) -> None:
+        set_tenant_rls_context(self._session, tenant_id)
 
     def find_tenant_by_slug(self, *, slug: str) -> TargetTenantRef | None:
         statement = select(Tenant).where(func.lower(Tenant.slug) == slug.lower())
@@ -56,6 +60,11 @@ class SqlAlchemyTenantAccessRequestRepository:
         )
 
     def count_recent_by_sub(self, *, requester_sub: str, since: datetime) -> int:
+        """Count recent pending/created rows visible under the current RLS bind.
+
+        Callers must bind the target tenant first. Cross-tenant probing is
+        throttled separately via the HTTP attempt rate limit.
+        """
         statement = (
             select(func.count())
             .select_from(TenantAccessRequest)
@@ -67,6 +76,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         return int(self._session.execute(statement).scalar_one())
 
     def find_pending(self, *, tenant_id: UUID, requester_sub: str) -> TenantAccessRequestRecord | None:
+        self._bind_tenant(tenant_id)
         statement = select(TenantAccessRequest).where(
             TenantAccessRequest.tenant_id == tenant_id,
             TenantAccessRequest.requester_sub == requester_sub,
@@ -76,6 +86,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         return _to_record(row) if row is not None else None
 
     def email_is_member(self, *, tenant_id: UUID, email: str) -> bool:
+        self._bind_tenant(tenant_id)
         normalized = normalize_email(email)
         statement = select(AppUser.id).where(
             AppUser.tenant_id == tenant_id,
@@ -94,6 +105,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         message: str | None,
         expires_at: datetime,
     ) -> TenantAccessRequestRecord:
+        self._bind_tenant(tenant_id)
         request_id = uuid.uuid4()
         row = TenantAccessRequest(
             tenant_id=tenant_id,
@@ -127,6 +139,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         tenant_id: UUID,
         status: str | None = "pending",
     ) -> tuple[TenantAccessRequestRecord, ...]:
+        self._bind_tenant(tenant_id)
         statement = select(TenantAccessRequest).where(TenantAccessRequest.tenant_id == tenant_id)
         if status is not None:
             statement = statement.where(TenantAccessRequest.status == status)
@@ -135,6 +148,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         return tuple(_to_record(row) for row in rows)
 
     def get_for_tenant(self, *, tenant_id: UUID, request_id: UUID) -> TenantAccessRequestRecord | None:
+        self._bind_tenant(tenant_id)
         statement = select(TenantAccessRequest).where(
             TenantAccessRequest.tenant_id == tenant_id,
             TenantAccessRequest.id == request_id,
@@ -152,6 +166,7 @@ class SqlAlchemyTenantAccessRequestRepository:
         decision_note: str | None,
         decided_at: datetime,
     ) -> TenantAccessRequestRecord:
+        self._bind_tenant(tenant_id)
         statement = select(TenantAccessRequest).where(
             TenantAccessRequest.tenant_id == tenant_id,
             TenantAccessRequest.id == request_id,

@@ -29,6 +29,7 @@ from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_ORDERS,
     PROCUREMENT_PO_READ,
     PROCUREMENT_SUPPLIER_READ,
+    SUPPLIERS_MANAGE,
 )
 from piggies_vetpharma_track.reference import require_currency
 
@@ -42,7 +43,7 @@ class ListSuppliersCommand:
 
 
 class ListSuppliersHandler:
-    """List suppliers for callers who order, receive, or intake receipts."""
+    """List suppliers for catalog, supplier admin, orders, receive, or receipt intake."""
 
     def __init__(
         self,
@@ -54,7 +55,7 @@ class ListSuppliersHandler:
         self._authorizer = authorizer
 
     def handle(self, *, context: AuthContext, command: ListSuppliersCommand) -> PageResult[SupplierSnapshot]:
-        """Reject callers with no procurement or receipt-intake grant."""
+        """Reject callers with no supplier-read grant."""
         self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_SUPPLIER_READ))
         return self._repo.list_suppliers(
             tenant_id=context.tenant_id,
@@ -86,10 +87,7 @@ class CreateSupplierHandler:
 
     def handle(self, *, context: AuthContext, command: CreateSupplierCommand) -> SupplierSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(
-            context,
-            PROCUREMENT_ORDERS,
-        )
+        self._authorizer.assert_any_permission_any_site(context, (SUPPLIERS_MANAGE,))
         try:
             result = self._repo.create_supplier(
                 tenant_id=context.tenant_id,
@@ -116,7 +114,7 @@ class UpdateSupplierCommand:
 
 
 class UpdateSupplierHandler:
-    """Update supplier name/active flag; requires any-site ledger write."""
+    """Update supplier name/active flag; requires suppliers.manage."""
 
     def __init__(
         self,
@@ -131,10 +129,7 @@ class UpdateSupplierHandler:
 
     def handle(self, *, context: AuthContext, command: UpdateSupplierCommand) -> SupplierSnapshot:
         """function handle."""
-        self._authorizer.assert_any_site_ledger_write(
-            context,
-            PROCUREMENT_ORDERS,
-        )
+        self._authorizer.assert_any_permission_any_site(context, (SUPPLIERS_MANAGE,))
         try:
             result = self._repo.update_supplier(
                 tenant_id=context.tenant_id,

@@ -161,8 +161,8 @@ export type InventoryItem = {
   storage_condition?: string | null;
   medical?: {
     requires_vfd?: boolean;
-    withdrawal_days?: number;
-    storage_condition?: string;
+    withdrawal_days?: number | null;
+    storage_condition?: string | null;
     controlled_schedule?: string | null;
     active_ingredient?: string | null;
   } | null;

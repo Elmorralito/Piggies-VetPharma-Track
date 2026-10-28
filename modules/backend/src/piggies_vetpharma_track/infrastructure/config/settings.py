@@ -40,11 +40,14 @@ class Settings(BaseSettings):
     session_require_redis: bool = False
     # Cap concurrent live JWTs per user when Redis is enabled (anti session-flood).
     session_max_concurrent: int = Field(default=5, ge=1, le=50)
-    # Cognito user pool for AdminDisableUser (outbox worker / invite principal).
+    # Cognito user pool for AdminCreateUser / AdminDisableUser (outbox worker / invite principal).
     cognito_user_pool_id: str = ""
     # Optional explicit IAM user keys; blank → default AWS credential chain (worker role).
     cognito_admin_access_key_id: str = ""
     cognito_admin_secret_access_key: str = ""
+    # Comma-separated tenant slugs allowed to enqueue Cognito AdminCreateUser invites.
+    # Empty = never invite (disable). Public cutover: set to the admin tenant slug only.
+    cognito_invite_tenant_slugs: str = ""
 
     # Scheduled scan intervals (seconds). Headroom target: duration ≤ 50% of interval.
     lot_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
@@ -121,6 +124,10 @@ class Settings(BaseSettings):
     def cognito_enabled(self) -> bool:
         """True when Cognito ID-token exchange is fully configured."""
         return bool(self.cognito_issuer_url.strip() and self.cognito_app_client_id.strip())
+
+    def cognito_invite_allowed_slugs(self) -> frozenset[str]:
+        """Tenant slugs that may trigger Cognito AdminCreateUser (empty = none)."""
+        return frozenset(part.strip().lower() for part in self.cognito_invite_tenant_slugs.split(",") if part.strip())
 
     def cognito_password_enabled(self) -> bool:
         """True when password + code flows against Cognito are fully configured."""

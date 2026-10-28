@@ -36,7 +36,10 @@ from piggies_vetpharma_track.domain.search import (
     parse_uuid_token,
     split_search_tokens,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+    InventoryItem,
+    ReferenceProduct,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
@@ -464,6 +467,13 @@ class PurchaseRequestSearchSource:
             line_item_match = (
                 select(PurchaseRequestLine.id)
                 .join(
+                    ReferenceProduct,
+                    and_(
+                        ReferenceProduct.tenant_id == PurchaseRequestLine.tenant_id,
+                        ReferenceProduct.id == PurchaseRequestLine.reference_product_id,
+                    ),
+                )
+                .outerjoin(
                     InventoryItem,
                     and_(
                         InventoryItem.tenant_id == PurchaseRequestLine.tenant_id,
@@ -473,7 +483,12 @@ class PurchaseRequestSearchSource:
                 .where(
                     PurchaseRequestLine.tenant_id == PurchaseRequest.tenant_id,
                     PurchaseRequestLine.purchase_request_id == PurchaseRequest.id,
-                    or_(InventoryItem.code.ilike(pattern), InventoryItem.name.ilike(pattern)),
+                    or_(
+                        ReferenceProduct.code.ilike(pattern),
+                        ReferenceProduct.name.ilike(pattern),
+                        InventoryItem.code.ilike(pattern),
+                        InventoryItem.name.ilike(pattern),
+                    ),
                 )
                 .exists()
             )

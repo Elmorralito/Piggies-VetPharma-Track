@@ -58,10 +58,10 @@ export const HELP_ANCHORS = {
   ],
   dashboard: ["overview", "before", "working-stock", "balance", "filters", "chart", "statuses", "faq"],
   locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
+  suppliers: ["overview", "before", "register", "list", "rules", "errors", "faq"],
   catalog: [
     "overview",
     "before",
-    "suppliers",
     "products",
     "medical",
     "items",
@@ -103,7 +103,21 @@ export const HELP_ANCHORS = {
     "faq",
   ],
   "feed-mill": ["overview", "before", "rations", "batches", "lists", "rules", "errors", "faq"],
-  admin: ["overview", "before", "console", "settings", "balance-window", "users", "access-requests", "grants", "custom-roles", "uom", "errors", "faq"],
+  admin: [
+    "overview",
+    "before",
+    "console",
+    "user-management",
+    "settings",
+    "balance-window",
+    "users",
+    "access-requests",
+    "grants",
+    "custom-roles",
+    "uom",
+    "errors",
+    "faq",
+  ],
 } as const;
 
 export type HelpSlug = keyof typeof HELP_ANCHORS;
@@ -121,6 +135,7 @@ const OPEN: ModuleAccess = { roles: null };
 /** Shared access rules for nav, help guides, and optional help sections. */
 export const MODULE_ACCESS = {
   locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
+  suppliers: { roles: ["inventory_manager"], permissions: ["suppliers.manage"] },
   catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
   consume: { roles: ["inventory_manager"], permissions: ["stock.consume"] },
   procurement: {
@@ -134,8 +149,8 @@ export const MODULE_ACCESS = {
     permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
   },
   procurementRequests: {
-    roles: ["inventory_manager", "approver", "procurement_requests"],
-    permissions: ["procurement.requests", "procurement.approve"],
+    roles: ["inventory_manager", "approver", "procurement_requests", "procurement_orders"],
+    permissions: ["procurement.requests", "procurement.approve", "procurement.orders"],
   },
   procurementOrders: {
     roles: ["inventory_manager", "procurement_orders"],
@@ -201,6 +216,7 @@ export type NavModule = {
 export const NAV_MODULES: readonly NavModule[] = [
   { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN },
   { href: "/locations", labelKey: "locations", helpSlug: "locations", access: ACCESS.locations },
+  { href: "/suppliers", labelKey: "suppliers", helpSlug: "suppliers", access: ACCESS.suppliers },
   { href: "/catalog", labelKey: "catalog", helpSlug: "catalog", access: ACCESS.catalog },
   { href: "/stock/consume", labelKey: "consume", helpSlug: "consume", access: ACCESS.consume },
   { href: "/procurement", labelKey: "procurement", helpSlug: "procurement", access: ACCESS.procurement },

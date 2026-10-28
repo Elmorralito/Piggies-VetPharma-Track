@@ -8,6 +8,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { ApiClientError } from "@/lib/errors";
 
 type UomType = { id: string; code: string; name: string; is_active: boolean };
 type UomUnit = {
@@ -18,6 +19,7 @@ type UomUnit = {
   name: string;
   is_active: boolean;
 };
+type FormFeedback = { tone: "ok" | "exists"; text: string };
 
 export default function AdminUomPage() {
   const { auth } = useSelectedBin();
@@ -26,6 +28,8 @@ export default function AdminUomPage() {
   const [units, setUnits] = useState<UomUnit[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [typeFeedback, setTypeFeedback] = useState<FormFeedback | null>(null);
+  const [unitFeedback, setUnitFeedback] = useState<FormFeedback | null>(null);
 
   async function reload() {
     const data = await apiFetch<{ types: UomType[]; units: UomUnit[] }>("admin/uom", {
@@ -55,6 +59,8 @@ export default function AdminUomPage() {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    setTypeFeedback(null);
+    setUnitFeedback(null);
     const form = new FormData(event.currentTarget);
     try {
       await apiFetch("admin/uom/types", {
@@ -66,9 +72,13 @@ export default function AdminUomPage() {
         },
       });
       event.currentTarget.reset();
-      setMessage(t.admin.uomTypeCreated);
+      setTypeFeedback({ tone: "ok", text: t.admin.uomTypeCreated });
       await reload();
     } catch (err) {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
+        setTypeFeedback({ tone: "exists", text: t.admin.uomTypeExists });
+        return;
+      }
       setError(formatApiError(err));
     }
   }
@@ -77,6 +87,8 @@ export default function AdminUomPage() {
     event.preventDefault();
     setError(null);
     setMessage(null);
+    setTypeFeedback(null);
+    setUnitFeedback(null);
     const form = new FormData(event.currentTarget);
     try {
       await apiFetch("admin/uom/units", {
@@ -89,9 +101,13 @@ export default function AdminUomPage() {
         },
       });
       event.currentTarget.reset();
-      setMessage(t.admin.uomUnitCreated);
+      setUnitFeedback({ tone: "ok", text: t.admin.uomUnitCreated });
       await reload();
     } catch (err) {
+      if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
+        setUnitFeedback({ tone: "exists", text: t.admin.uomUnitExists });
+        return;
+      }
       setError(formatApiError(err));
     }
   }
@@ -99,6 +115,8 @@ export default function AdminUomPage() {
   async function seedDefaults() {
     setError(null);
     setMessage(null);
+    setTypeFeedback(null);
+    setUnitFeedback(null);
     try {
       await apiFetch("admin/uom/seed-defaults", {
         method: "POST",
@@ -168,6 +186,14 @@ export default function AdminUomPage() {
         <button type="submit" className="bg-teal text-surface-raised px-4 py-2 text-sm">
           {t.admin.uomCreateType}
         </button>
+        {typeFeedback ? (
+          <p
+            role="status"
+            className={`text-sm font-medium ${typeFeedback.tone === "ok" ? "vp-success" : "text-[var(--warn)]"}`}
+          >
+            {typeFeedback.text}
+          </p>
+        ) : null}
       </form>
 
       <form onSubmit={createUnit} className="space-y-3 vp-panel">
@@ -187,6 +213,14 @@ export default function AdminUomPage() {
         <button type="submit" className="bg-teal text-surface-raised px-4 py-2 text-sm">
           {t.admin.uomCreateUnit}
         </button>
+        {unitFeedback ? (
+          <p
+            role="status"
+            className={`text-sm font-medium ${unitFeedback.tone === "ok" ? "vp-success" : "text-[var(--warn)]"}`}
+          >
+            {unitFeedback.text}
+          </p>
+        ) : null}
       </form>
 
       <section className="vp-panel space-y-2">

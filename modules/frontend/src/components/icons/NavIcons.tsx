@@ -67,6 +67,19 @@ export function CatalogIcon(props: IconProps) {
   );
 }
 
+export function SuppliersIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M4 20h16" />
+      <path d="M6 20V9l6-4 6 4v11" />
+      <path d="M10 20v-5h4v5" />
+      <path d="M9 12h.01" />
+      <path d="M15 12h.01" />
+    </>,
+    props,
+  );
+}
+
 export function ConsumeIcon(props: IconProps) {
   return strokeIcon(
     <>
@@ -174,6 +187,16 @@ export function HelpIcon(props: IconProps) {
       <circle cx="12" cy="12" r="8.5" />
       <path d="M9.6 9.4a2.5 2.5 0 0 1 4.85.85c0 1.65-2.45 2.2-2.45 3.6" />
       <path d="M12 16.9h.01" />
+    </>,
+    props,
+  );
+}
+
+export function AccountIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <circle cx="12" cy="8" r="3.25" />
+      <path d="M5.5 19.5c1.4-3.2 3.7-4.75 6.5-4.75s5.1 1.55 6.5 4.75" />
     </>,
     props,
   );

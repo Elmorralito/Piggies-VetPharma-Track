@@ -52,8 +52,10 @@ class MedicalAttributesRequiredError(CatalogDomainError):
     def __init__(
         self,
         message: str = "medical_product items require medical subtype attributes",
+        *,
+        details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, details=details)
 
 
 class InvalidStorageConditionError(CatalogDomainError):
@@ -115,6 +117,20 @@ class DuplicateReferenceProductCodeError(CatalogDomainError):
     def __init__(
         self,
         message: str = "Reference product code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicateReferenceProductNameError(CatalogDomainError):
+    """Tenant-scoped case-insensitive name collision (including inactive)."""
+
+    error_code = "DUPLICATE_REFERENCE_PRODUCT_NAME"
+
+    def __init__(
+        self,
+        message: str = "Reference product name already exists in tenant",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:

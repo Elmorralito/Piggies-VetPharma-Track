@@ -160,8 +160,11 @@ export default function GrantsPage() {
     <div className="space-y-6 w-full min-w-0">
       <header className="space-y-2">
         <p className="text-sm">
-          <Link href="/admin" className="underline text-ink-muted hover:text-ink">
-            {t.admin.backToConsole}
+          <Link
+            href={hasTenantAdmin(auth) ? "/admin/user-management" : "/account"}
+            className="underline text-ink-muted hover:text-ink"
+          >
+            {hasTenantAdmin(auth) ? t.admin.backToUserManagement : t.admin.backToConsole}
           </Link>
         </p>
         <ModuleTitle title={t.admin.grantsTitle} helpSlug="admin" helpAnchor="grants" />

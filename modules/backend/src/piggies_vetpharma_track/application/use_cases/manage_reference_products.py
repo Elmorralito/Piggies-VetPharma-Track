@@ -1,5 +1,7 @@
 """Create and list reference products (canonical catalog identity)."""
 
+# pylint: disable=too-many-instance-attributes
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,6 +13,7 @@ from piggies_vetpharma_track.application.ports.reference_product import (
     ReferenceProductMedical,
     ReferenceProductRepository,
     ReferenceProductSnapshot,
+    UpdateReferenceProductRequest,
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
@@ -51,7 +54,7 @@ class ListReferenceProductsHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class CreateReferenceProductCommand:
+class CreateReferenceProductCommand:  # pylint: disable=too-many-instance-attributes
     """class CreateReferenceProductCommand."""
 
     code: str
@@ -60,6 +63,9 @@ class CreateReferenceProductCommand:
     base_uom: str
     presentation: str | None = None
     stage_applicability: str | None = None
+    characteristics: str | None = None
+    how_to_apply: str | None = None
+    warnings: str | None = None
     medical: ReferenceProductMedical | None = None
 
 
@@ -101,8 +107,121 @@ class CreateReferenceProductHandler:
                     base_uom=command.base_uom,
                     presentation=command.presentation,
                     stage_applicability=command.stage_applicability,
+                    characteristics=command.characteristics,
+                    how_to_apply=command.how_to_apply,
+                    warnings=command.warnings,
                     medical=command.medical,
                 ),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateReferenceProductCommand:  # pylint: disable=too-many-instance-attributes
+    """Partial update for an existing reference product."""
+
+    product_id: UUID
+    name: str | None = None
+    presentation: str | None = None
+    clear_presentation: bool = False
+    stage_applicability: str | None = None
+    clear_stage_applicability: bool = False
+    characteristics: str | None = None
+    clear_characteristics: bool = False
+    how_to_apply: str | None = None
+    clear_how_to_apply: bool = False
+    warnings: str | None = None
+    clear_warnings: bool = False
+    medical: ReferenceProductMedical | None = None
+    is_active: bool | None = None
+
+
+class UpdateReferenceProductHandler:
+    """Update mutable product fields; requires catalog.manage."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReferenceProductRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: UpdateReferenceProductCommand,
+    ) -> ReferenceProductSnapshot:
+        """function handle."""
+        self._authorizer.assert_any_site_ledger_write(context, CATALOG_MANAGE)
+        try:
+            result = self._repo.update_product(
+                tenant_id=context.tenant_id,
+                product_id=command.product_id,
+                request=UpdateReferenceProductRequest(
+                    name=command.name,
+                    presentation=command.presentation,
+                    clear_presentation=command.clear_presentation,
+                    stage_applicability=command.stage_applicability,
+                    clear_stage_applicability=command.clear_stage_applicability,
+                    characteristics=command.characteristics,
+                    clear_characteristics=command.clear_characteristics,
+                    how_to_apply=command.how_to_apply,
+                    clear_how_to_apply=command.clear_how_to_apply,
+                    warnings=command.warnings,
+                    clear_warnings=command.clear_warnings,
+                    medical=command.medical,
+                    is_active=command.is_active,
+                ),
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class DeactivateReferenceProductCommand:
+    """Soft-deactivate one reference product."""
+
+    product_id: UUID
+
+
+class DeactivateReferenceProductHandler:
+    """Soft-deactivate a reference product; requires catalog.manage."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReferenceProductRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: DeactivateReferenceProductCommand,
+    ) -> ReferenceProductSnapshot:
+        """function handle."""
+        self._authorizer.assert_any_site_ledger_write(context, CATALOG_MANAGE)
+        try:
+            result = self._repo.deactivate_product(
+                tenant_id=context.tenant_id,
+                product_id=command.product_id,
             )
             self._uow.commit()
         except Exception:

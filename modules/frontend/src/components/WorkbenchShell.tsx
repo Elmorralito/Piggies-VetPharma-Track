@@ -2,12 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useMemo, useState, type CSSProperties, type ComponentType } from "react";
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type ComponentType,
+} from "react";
 
 import { GlobalSearchBar } from "@/components/GlobalSearchBar";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { BackButtonIcon } from "@/components/icons/BackButtonIcon";
 import {
+  AccountIcon,
   AdminIcon,
   CatalogIcon,
   ComplianceIcon,
@@ -22,6 +30,7 @@ import {
   ReceiptIntakeIcon,
   ReplenishmentIcon,
   SignOutIcon,
+  SuppliersIcon,
   TransfersIcon,
 } from "@/components/icons/NavIcons";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -49,6 +58,7 @@ type NavIcon = ComponentType<{ className?: string }>;
 const NAV_ICONS: Record<string, NavIcon> = {
   "/": HomeIcon,
   "/locations": LocationsIcon,
+  "/suppliers": SuppliersIcon,
   "/catalog": CatalogIcon,
   "/stock/consume": ConsumeIcon,
   "/procurement": ProcurementIcon,
@@ -65,6 +75,14 @@ const NAV_ICONS: Record<string, NavIcon> = {
 function navHrefMatches(href: string, pathname: string): boolean {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function isUserManagementChildPath(pathname: string, isTenantAdmin: boolean): boolean {
+  if (navHrefMatches("/admin/users", pathname) || navHrefMatches("/admin/access-requests", pathname)) {
+    return true;
+  }
+  // Grants is also reachable by inventory managers; only tenant admins use the hub.
+  return isTenantAdmin && navHrefMatches("/admin/grants", pathname);
 }
 
 /** A nav item is active only when no other item is a more specific match (e.g. `/procurement` vs `/procurement/receipt-intake`). */
@@ -217,8 +235,23 @@ export function WorkbenchShell({
   }
 
   const visibleNav = NAV_MODULES.filter(
-    (item) => moduleAccessDecision(item.access, auth, settings) === "allowed",
+    (item) =>
+      item.href !== "/account" &&
+      moduleAccessDecision(item.access, auth, settings) === "allowed",
   );
+  const accountActive = pathname === "/account" || pathname.startsWith("/account/");
+  const onGrantsAsInventoryManager =
+    !isTenantAdmin && navHrefMatches("/admin/grants", pathname);
+  const adminBackHref = isUserManagementChildPath(pathname, isTenantAdmin)
+    ? "/admin/user-management"
+    : onGrantsAsInventoryManager
+      ? "/account"
+      : "/admin";
+  const adminBackLabel = isUserManagementChildPath(pathname, isTenantAdmin)
+    ? t.admin.backToUserManagement
+    : onGrantsAsInventoryManager
+      ? t.account.title
+      : t.admin.backToConsole;
 
   const activeSites = useMemo(
     () =>
@@ -506,6 +539,27 @@ export function WorkbenchShell({
               {auth.email}
             </p>
           </div>
+          <Link
+            href="/account"
+            aria-label={t.nav.account}
+            title={t.nav.account}
+            onClick={() => setMobileNavOpen(false)}
+            className={`group relative shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border transition-colors ${
+              accountActive
+                ? "border-teal bg-teal text-white ring-1 ring-inset ring-teal-deep/40"
+                : "border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70"
+            }`}
+          >
+            <AccountIcon className="h-5 w-5" />
+            {iconRail ? (
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
+              >
+                {t.nav.account}
+              </span>
+            ) : null}
+          </Link>
           {iconRail ? (
             <p className="sr-only max-lg:hidden">
               {t.brand} — {auth.email}
@@ -632,9 +686,9 @@ export function WorkbenchShell({
           <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex items-center gap-3 min-w-0">
             {pathname.startsWith("/admin/") ? (
               <Link
-                href="/admin"
-                aria-label={t.admin.backToConsole}
-                title={t.admin.backToConsole}
+                href={adminBackHref}
+                aria-label={adminBackLabel}
+                title={adminBackLabel}
                 className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
               >
                 <BackButtonIcon className="h-8 w-8" />
@@ -689,18 +743,22 @@ export function WorkbenchShell({
               </button>
             ) : null}
             {/* Desktop: search sits in the same row, after the location context. */}
+            <Suspense fallback={<div className="hidden md:block min-w-0 flex-1" />}>
+              <GlobalSearchBar
+                sites={sites}
+                selectedBinId={selectedBinId}
+                className="hidden md:block min-w-0 flex-1"
+              />
+            </Suspense>
+          </div>
+          {/* Mobile: full-width search on its own row. */}
+          <Suspense fallback={<div className="md:hidden px-4 pb-2.5 h-9" />}>
             <GlobalSearchBar
               sites={sites}
               selectedBinId={selectedBinId}
-              className="hidden md:block min-w-0 flex-1"
+              className="md:hidden px-4 pb-2.5"
             />
-          </div>
-          {/* Mobile: full-width search on its own row. */}
-          <GlobalSearchBar
-            sites={sites}
-            selectedBinId={selectedBinId}
-            className="md:hidden px-4 pb-2.5"
-          />
+          </Suspense>
 
           {pickerOpen && activeSites.length > 0 ? (
             <div className="px-4 sm:px-8 lg:px-10 pb-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface-raised/10 bg-ink/95">

@@ -196,7 +196,12 @@ export default function CompliancePage() {
         <FormField label={cp.medicalItem} description={cp.medicalItemHelp}>
           <select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{cp.medicalItem}</option>
-            {items.filter((i) => i.item_class === "medical_product").map((i) => (
+            {items
+              .filter(
+                (i) =>
+                  i.item_class === "medical_product" || i.item_class === "supervised_supply",
+              )
+              .map((i) => (
               <option key={i.id} value={i.id}>{i.code}</option>
             ))}
           </select>

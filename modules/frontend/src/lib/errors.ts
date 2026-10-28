@@ -92,10 +92,18 @@ function mappedGuidance(errorCode: string): string | null {
       return e.invalidCredentials;
     case "DUPLICATE_INVENTORY_ITEM_CODE":
       return e.duplicateInventoryItemCode;
+    case "DUPLICATE_REFERENCE_PRODUCT_CODE":
+      return e.duplicateReferenceProductCode;
+    case "DUPLICATE_REFERENCE_PRODUCT_NAME":
+      return e.duplicateReferenceProductName;
+    case "DUPLICATE_UOM_CODE":
+      return e.duplicateUomCode;
     case "ATTACHMENT_INVALID":
       return e.attachmentInvalid;
     case "ATTACHMENT_NOT_FOUND":
       return e.attachmentNotFound;
+    case "LOCAL_RATE_LIMITED":
+      return e.localRateLimitedGuidance;
     default:
       return null;
   }

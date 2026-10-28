@@ -71,6 +71,7 @@ class CreateInventoryItemRequest:
     reference_product_id: UUID
     code: str | None = None
     name: str | None = None
+    presentation: str | None = None
     supplier_sku: str | None = None
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None

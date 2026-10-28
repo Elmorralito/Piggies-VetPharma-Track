@@ -5,7 +5,7 @@ export const en_US = {
 
   brand: "VetPharma Track",
   brandEyebrow: "AgroRB",
-  workbenchTitle: "Barn workbench",
+  workbenchTitle: "Workbench",
   loadingWorkbench: "Loading workbench…",
   signOut: "Sign out",
   language: "Language",
@@ -30,9 +30,25 @@ export const en_US = {
   navOpenMenu: "Open menu",
   navCloseMenu: "Close menu",
 
+  tablePrefs: {
+    organizeAria: "Organize columns and sorting",
+    panelTitle: "Columns & sorting",
+    columnsHeading: "Columns",
+    sortHeading: "Sort rows",
+    sortBy: "Sort by",
+    sortNone: "None",
+    sortAsc: "Ascending",
+    sortDesc: "Descending",
+    moveUp: "Move up",
+    moveDown: "Move down",
+    reset: "Reset to defaults",
+    close: "Close",
+  },
+
   nav: {
     siteHome: "Dashboard",
     locations: "Locations",
+    suppliers: "Suppliers",
     catalog: "Catalog",
     consume: "Consume",
     procurement: "Procurement",
@@ -53,7 +69,8 @@ export const en_US = {
 
   account: {
     title: "My account",
-    subtitle: "Update the name shown in the workbench. Change your local password when email sign-in is enabled for your account.",
+    subtitle:
+      "See your roles in this organization, update the name shown in the workbench, and change your local password when email sign-in is enabled for your account.",
     email: "Email",
     emailHelp: "Sign-in email cannot be changed here.",
     displayName: "Display name",
@@ -66,7 +83,7 @@ export const en_US = {
     newPasswordHelp: "Minimum 8 characters. Leave blank to keep your current password.",
     passwordDisabledTitle: "Password managed by your sign-in provider",
     passwordDisabledHelp:
-      "This account signed in with Google or GitHub. Change or reset the password with that provider — local password changes are disabled here.",
+      "This account signs in with Google, GitHub, or Cognito. Change or reset the password with that provider — local password fields are hidden here.",
     linkedProviders: "Linked sign-in",
   },
 
@@ -210,10 +227,17 @@ export const en_US = {
     openUsers: "Manage users",
     openAccessRequests: "Access requests",
     openUom: "Manage UoM catalog",
+    openUserManagement: "User management",
+    openUserManagementHelp:
+      "Users, access requests, and role grants for this organization.",
     openUsersHelp: "Create and update users in this organization.",
     openAccessRequestsHelp: "Approve or reject people who asked to join this organization.",
     openUomHelp: "Define unit types and units used by catalog quantities.",
     openGrantsHelp: "Assign site roles or organization admin.",
+    userManagementTitle: "User management",
+    userManagementSubtitle:
+      "Invite and maintain people in this organization, decide join requests, and assign roles.",
+    backToUserManagement: "Back to user management",
     accessRequestsTitle: "Access requests",
     accessRequestsSubtitle:
       "People who already signed in elsewhere can request to join by slug. Approve with a site role — never tenant_admin from this screen.",
@@ -243,6 +267,8 @@ export const en_US = {
     uomCreateUnit: "Create unit",
     uomTypeCreated: "Unit type created.",
     uomUnitCreated: "Unit created.",
+    uomTypeExists: "That unit type code already exists. Use another code, or reactivate it in the list below.",
+    uomUnitExists: "That unit code already exists. Use another code, or reactivate it in the list below.",
     uomTypesHeading: "Types",
     uomUnitsHeading: "Units",
     uomTypeCode: "Type code (e.g. dose)",
@@ -337,9 +363,27 @@ export const en_US = {
     sessionIdleSaved: "Session idle timeout saved.",
     modulesTitle: "Modules",
     modulesHelp:
-      "Turn modules on or off for this organization. Hidden modules leave the sidebar; historical data is kept.",
-    manageTitle: "Management",
-    manageHelp: "Open organization administration tools.",
+      "Click a tile to configure that module. Turn optional modules on or off for this organization; hidden modules leave the sidebar and historical data is kept.",
+    moduleOn: "On",
+    moduleOff: "Off",
+    moduleConfigured: "Configured",
+    moduleEnableLabel: "Enable for this organization",
+    moduleOpenManage: "Open related tools",
+    countsPolicyTitle: "Inventory counts",
+    countsPolicyHelp:
+      "Organization policy for physical inventory counts. There is no workbench screen yet; these values apply to the count APIs.",
+    countVarianceLabel: "Variance tolerance",
+    countVarianceHelp:
+      "Absolute quantity soft-drift band. Variances at or below this value are within tolerance.",
+    countApproverThresholdLabel: "Distinct-approver threshold",
+    countApproverThresholdHelp:
+      "When |variance| exceeds this value, a distinct approver is required. Leave blank to disable.",
+    countStaleDaysLabel: "Stale after (days)",
+    countStaleDaysHelp: "Bins without a completed count in this many days are treated as stale (1–365).",
+    countsPolicySave: "Save count policy",
+    manageTitle: "Management & preferences",
+    manageHelp:
+      "Organization tools, default language, session idle timeout, and balance window.",
     defaultLocaleLabel: "Default language",
     defaultLocaleHelp:
       "Used for users who have not chosen a language yet. Anyone can still change their personal language anytime from the sidebar control.",
@@ -485,15 +529,43 @@ export const en_US = {
     itemFallback: "Item",
   },
 
+  suppliers: {
+    title: "Suppliers",
+    subtitle: "Vendors you buy from. Register them here, then pick them on catalog items and purchase orders.",
+    accessDeniedTitle: "Suppliers access required",
+    accessDeniedGuidance:
+      "You need the inventory manager role or the suppliers.manage permission to open this screen.",
+    register: "Register supplier",
+    registerHelp: "Create a supplier, then select it when creating catalog items or purchase orders.",
+    created: "Supplier registered.",
+    exists: "That supplier code already exists. Use another code, or reactivate it in the list below.",
+    codePlaceholder: "Supplier code",
+    namePlaceholder: "Supplier name",
+    listHeading: "Registered suppliers",
+    empty: "No suppliers yet.",
+    activate: "Activate",
+    updated: "Supplier updated.",
+  },
+
   catalog: {
     title: "Catalog",
     subtitle:
       "Reference products are the canonical identity. Items are stockable supplier SKUs linked to a product.",
+    tabCreate: "Create",
+    tabBrowse: "Search & list",
+    viewLabel: "Show",
+    viewProducts: "Reference products",
+    viewItems: "Supplier items",
+    activeCatalogSummary: "{products} active products · {items} active supplier items",
+    browseFilterHint: "Filtering by “{q}” from the header search.",
+    noProductMatches: "No products match your search.",
+    noItemMatches: "No supplier items match your search.",
     createItem: "Create supplier item",
     createItemButton: "Create item",
     classColumn: "Class",
     itemClassSupply: "Supply",
     itemClassFeedIngredient: "Feed ingredient",
+    itemClassSupervisedSupply: "Supervised supply",
     itemClassMedicalProduct: "Medical product",
     baseUomPlaceholder: "Base UoM",
     baseUomHelp:
@@ -502,7 +574,10 @@ export const en_US = {
     baseUomEmptyHint:
       "Seed or create standardized units in Admin → Units of measure before creating products.",
     baseUomManageLink: "Open UoM catalog",
-    itemClassHelp: "Supply, feed ingredient, or medical product. Medical unlocks VFD and withdrawal fields.",
+    itemClassHelp:
+      "Supply, feed ingredient, supervised supply, or medical product. Supervised supply adds active ingredient and optional VFD; medical adds full withdrawal and storage fields.",
+    supervisedSupplyHelp:
+      "Supply with an active ingredient that may require VFD — not a full medical product (no withdrawal/storage/schedule).",
     requiresVfdHelp:
       "VFD = Veterinary Feed Directive: a licensed veterinarian’s written authorization to use this medicated product. When checked, consume requires picking that VFD explicitly — it is never auto-selected.",
     withdrawalDaysHelp: "Minimum days after last dose before animals may ship (withdrawal period).",
@@ -516,37 +591,57 @@ export const en_US = {
     storageFrozen: "Frozen",
     controlledScheduleOptional: "Controlled schedule (optional)",
     presentation: "Presentation",
-    presentationHelp: "Pack / presentation size as on the label (e.g. 100 ML, 10 KG).",
-    presentationPlaceholder: "e.g. 100 ML",
+    presentationHelp:
+      "Pack / presentation size as on the label for this supplier SKU (e.g. 100 ML, 10 KG). Uses the reference product's base UoM.",
+    presentationPlaceholder: "e.g. 100",
     stageApplicability: "Stage applicability",
     stageApplicabilityHelp: "Which production stage this product applies to (ambos, ceba, or cria).",
     stageAmbos: "Ambos (both)",
     stageCeba: "Ceba",
     stageCria: "Cria",
+    characteristics: "Characteristics",
+    characteristicsHelp: "Optional product description — composition, form, or other distinguishing traits (all item classes).",
+    howToApply: "How to apply",
+    howToApplyHelp: "Optional usage or application instructions for this product.",
+    warnings: "Warnings",
+    warningsHelp: "Optional safety, handling, or other caution notes.",
     supplierSku: "Supplier SKU",
     supplierSkuHelp: "Vendor product code from the factura (optional).",
     activeIngredient: "Active ingredient",
     activeIngredientHelp: "Principio activo for medical products (searchable catalog attribute).",
+    activeIngredientEncouragedHelp:
+      "Optional but encouraged — searchable active ingredient for this supervised supply.",
     supplier: "Supplier",
-    supplierHelp: "Preferred supplier for this catalog item (register below if missing).",
+    supplierHelp: "Preferred supplier for this catalog item.",
     supplierOptional: "Supplier (optional)",
+    noSuppliersHint: "No suppliers yet.",
+    registerSuppliersLink: "Register suppliers",
     unitPrice: "Unit price",
     unitPriceHelp: "Reference list price per base UoM. Requires currency when set.",
     currency: "Currency",
     currencyHelp: "Currency from the shared catalog (ISO-4217 code).",
-    registerSupplier: "Register supplier",
-    registerSupplierHelp: "Create a supplier, then select it on the item form.",
-    supplierCreated: "Supplier registered.",
-    supplierCodePlaceholder: "Supplier code",
-    supplierNamePlaceholder: "Supplier name",
     createProduct: "Create reference product",
     createProductHelp:
-      "Canonical product identity (principle activo, presentation, stage). Stockable SKUs are created separately.",
+      "Canonical product identity (active ingredient, stage, medical facts). Stockable SKUs — including pack presentation — are created separately.",
+    productNameHelp:
+      "Unique display name in this organization (case-insensitive). Exact match only — similar names are allowed. Reuse is blocked even if the prior product is inactive.",
+    duplicateProductNameLocal:
+      "A reference product named “{name}” already exists (code {code}). Use a different name, or open that product instead.",
     createProductButton: "Create product",
-    productCreated: "Reference product created.",
+    productCreated: "Reference product registered.",
+    productUpdated: "Reference product updated.",
+    productDeactivated: "Reference product deactivated.",
+    productEdit: "Edit product",
+    productActionEdit: "Edit reference product",
+    productActionDeactivate: "Deactivate reference product",
+    productAlreadyInactive: "Already inactive",
+    productActiveOn: "Active",
+    productActiveOff: "Inactive",
+    productInactiveBadge: "Inactive",
+    productInactiveEditHint: "This product is inactive. You can still edit its details or leave it inactive.",
     createItemHelp:
-      "Stockable / orderable SKU linked to a reference product — typically a supplier offer with price.",
-    itemCreated: "Supplier item created.",
+      "Stockable / orderable SKU linked to a reference product — typically a supplier offer with pack presentation and price.",
+    itemCreated: "Supplier item registered.",
     referenceProduct: "Reference product",
     referenceProductHelp: "Canonical product this stockable item represents.",
     itemCodeHelp: "Optional SKU code. Leave blank to auto-generate from the product code.",
@@ -557,6 +652,11 @@ export const en_US = {
     itemDetailBreadcrumb: "Item",
     backToCatalog: "Back to catalog",
     viewItem: "View",
+    productDetailTitle: "Reference product",
+    openProductDetail: "Open product details for {name}",
+    openItemDetail: "Open item details for {code}",
+    openSupplierPage: "Open suppliers",
+    viewFullItemPage: "Open full item page",
   },
 
   consume: {
@@ -615,7 +715,7 @@ export const en_US = {
     ordersIntro:
       "Create and confirm purchase orders for the farm in the location header. Confirming makes lines available for arrival.",
     requestsIntro:
-      "Workers request what the barn needs (no supplier or price). Approvers decide; inventory managers convert approved requests into purchase orders.",
+      "Request the product and quantity the barn needs (no supplier or SKU). Approvers decide; the orders role converts approved requests by choosing supplier items.",
     receiveIntro:
       "Record goods arriving at the working barn/bin. Only confirmed PO lines appear here — stock always comes from a PO receive.",
     arrivalLocation: "Arrival location",
@@ -637,7 +737,9 @@ export const en_US = {
     filterApproved: "Ready for PO",
     filterClosed: "Rejected / cancelled / converted",
     qtyRequestedPlaceholder: "Qty requested",
-    qtyRequestedHelp: "Quantity needed in the item base unit of measure.",
+    qtyRequestedHelp: "Quantity needed in the product base unit of measure.",
+    productOption: "Product",
+    productHelp: "Canonical product needed at the barn — supplier SKU is chosen when converting to a PO.",
     noteOptional: "Note (optional)",
     noteHelp: "Short context for the approver (e.g. barn shortage, animal group).",
     approve: "Approve",
@@ -645,6 +747,12 @@ export const en_US = {
     convertToPo: "Convert to PO",
     convertTitle: "Convert to purchase order",
     convertButton: "Create PO from request",
+    convertItemLabel: "Supplier item",
+    convertItemOption: "Supplier item",
+    convertItemHelp: "Suggested items match the requested product for this supplier; pick another matching SKU if needed.",
+    convertItemRequiredHelp: "Choose a supplier item for each request line before creating the PO.",
+    convertPickSupplierFirst: "Select a supplier first",
+    suggestedItem: "suggested",
     cancelPo: "Cancel PO",
     poCancelled: "Purchase order cancelled.",
     poNumberPlaceholder: "PO number",
@@ -673,7 +781,7 @@ export const en_US = {
     lineReceivedTxn: "Line received into the working location. txn {txnId}",
     supplierHelp: "Vendor who will fulfill this purchase order. Register new vendors in Catalog.",
     noSuppliersHint: "No suppliers yet.",
-    registerSuppliersInCatalog: "Register suppliers in Catalog",
+    registerSuppliersInCatalog: "Register suppliers",
     destinationSiteHelp:
       "Farm this order is for — taken from the working location in the header (not the receiving bin yet).",
     destinationSiteFromSpine: "Select a working location in the header first.",
@@ -706,6 +814,8 @@ export const en_US = {
     currency: "Currency",
     uomFromItem: "UoM (from item)",
     uomFromItemHelp: "Taken from the catalog item base unit — not editable here.",
+    uomFromProduct: "UoM (from product)",
+    uomFromProductHelp: "Taken from the reference product base unit — not editable here.",
     receiptIntakeTitle: "Receipt intake",
     receiptIntakeSubtitle:
       "Choose the supplier, site, and barn, then keep the original PDF. Extraction is queued after upload. This screen does not receive stock.",
@@ -968,7 +1078,10 @@ export const en_US = {
 
   search: {
     label: "Search everything",
+    catalogLabel: "Search catalog",
     placeholder: "Search… try author:me, created:>=2024-01-01 ( / )",
+    catalogProductsPlaceholder: "Filter reference products by code or name…",
+    catalogItemsPlaceholder: "Filter supplier items by code, name, or presentation…",
     searching: "Searching…",
     noResults: "No matches in the locations you have access to.",
     scopeLabel: "Search scope",
@@ -1033,8 +1146,17 @@ export const en_US = {
     locationNotFound: "No location matches that id in your organization.",
     invalidCredentials: "Email or password is incorrect for this organization.",
     duplicateInventoryItemCode: "That inventory item code already exists. Use a different code.",
+    duplicateReferenceProductCode:
+      "That reference product code already exists. Use a different code.",
+    duplicateReferenceProductName:
+      "That reference product name already exists in this organization (case-insensitive, including inactive). Use a different name.",
+    duplicateUomCode:
+      "That unit or type code already exists. Use another code, or reactivate the existing one.",
     attachmentInvalid: "Receipts must be a PDF, JPEG, PNG, or WebP file of at most 10 MB.",
     attachmentNotFound: "That receipt was already removed. Refresh the purchase order list.",
+    localRateLimitedTitle: "Too many requests",
+    localRateLimitedGuidance:
+      "The edge gateway briefly rate-limited this browser. Wait a few seconds, then retry. Prefer one screen refresh over rapid tab switching.",
     defaultGuidance: "Review the message above and retry, or open the related workbench screen.",
   },
 };

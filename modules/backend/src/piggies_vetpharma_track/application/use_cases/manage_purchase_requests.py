@@ -31,17 +31,25 @@ from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_REQUEST_READ,
     PROCUREMENT_REQUESTS,
 )
+from piggies_vetpharma_track.domain.purchase_request.errors import PurchaseRequestSelfApprovalError
 from piggies_vetpharma_track.reference import require_currency
+
+
+def _reject_self_decision(*, requester_id: UUID, actor_id: UUID) -> None:
+    if requester_id == actor_id:
+        raise PurchaseRequestSelfApprovalError(
+            details={"requested_by_user_id": str(requester_id)},
+        )
 
 
 @dataclass(frozen=True, slots=True)
 class PurchaseRequestLineCommand:
-    """class PurchaseRequestLineCommand."""
+    """Product need line; supplier item is chosen later at convert."""
 
-    item_id: UUID
+    reference_product_id: UUID
     line_number: int
     qty_requested: Decimal
-    qty_uom: str
+    qty_uom: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +95,7 @@ class CreatePurchaseRequestHandler:
                     note=command.note,
                     lines=tuple(
                         PurchaseRequestLineInput(
-                            item_id=line.item_id,
+                            reference_product_id=line.reference_product_id,
                             line_number=line.line_number,
                             qty_requested=line.qty_requested,
                             qty_uom=line.qty_uom,
@@ -130,12 +138,14 @@ class ListPurchaseRequestsHandler:
         context: AuthContext,
         command: ListPurchaseRequestsCommand,
     ) -> PageResult[PurchaseRequestSnapshot]:
-        """Reject callers with neither requests nor approve permission."""
+        """List only sites where the caller holds a request-read capability."""
         self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_REQUEST_READ))
+        site_scope = self._authorizer.sites_with_any_permission(context, tuple(PROCUREMENT_REQUEST_READ))
         return self._repo.list(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            destination_site_ids=site_scope,
         )
 
 
@@ -193,7 +203,7 @@ class ApprovePurchaseRequestHandler:
         self._uow = uow
 
     def handle(self, *, context: AuthContext, command: DecidePurchaseRequestCommand) -> PurchaseRequestSnapshot:
-        """function handle."""
+        """Approve when the actor is not the requester (SoD)."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
         self._authorizer.assert_permission(
             context,
@@ -201,6 +211,10 @@ class ApprovePurchaseRequestHandler:
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
             PROCUREMENT_APPROVE,
+        )
+        _reject_self_decision(
+            requester_id=current.requested_by_user_id,
+            actor_id=context.user_id,
         )
         try:
             result = self._repo.approve(
@@ -234,7 +248,7 @@ class RejectPurchaseRequestHandler:
         self._uow = uow
 
     def handle(self, *, context: AuthContext, command: DecidePurchaseRequestCommand) -> PurchaseRequestSnapshot:
-        """function handle."""
+        """Reject when the actor is not the requester (SoD)."""
         current = self._repo.get(tenant_id=context.tenant_id, request_id=command.request_id)
         self._authorizer.assert_permission(
             context,
@@ -242,6 +256,10 @@ class RejectPurchaseRequestHandler:
                 location=LocationScopeRef(site_id=current.destination_site_id),
             ),
             PROCUREMENT_APPROVE,
+        )
+        _reject_self_decision(
+            requester_id=current.requested_by_user_id,
+            actor_id=context.user_id,
         )
         try:
             result = self._repo.reject(
@@ -313,10 +331,10 @@ class CancelPurchaseRequestHandler:
 
 @dataclass(frozen=True, slots=True)
 class ConvertLinePricingCommand:
-    """class ConvertLinePricingCommand."""
+    """Orders role resolves supplier item + price for one request line."""
 
-    item_id: UUID
     line_number: int
+    item_id: UUID
     unit_cost: Decimal
     currency: str
 
@@ -371,8 +389,8 @@ class ConvertPurchaseRequestHandler:
                     supplier_invoice_ref=command.supplier_invoice_ref,
                     line_pricing=tuple(
                         ConvertPurchaseRequestLinePricing(
-                            item_id=line.item_id,
                             line_number=line.line_number,
+                            item_id=line.item_id,
                             unit_cost=line.unit_cost,
                             currency=require_currency(line.currency),
                         )

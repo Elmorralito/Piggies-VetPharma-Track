@@ -6,8 +6,8 @@ export const es_LATAM: MessageCatalog = {
 
   brand: "VetPharma Track",
   brandEyebrow: "AgroRB",
-  workbenchTitle: "Bancada de trabajo",
-  loadingWorkbench: "Cargando bancada…",
+  workbenchTitle: "Área de trabajo",
+  loadingWorkbench: "Cargando área de trabajo…",
   signOut: "Cerrar sesión",
   language: "Idioma",
   locationTree: "Sitio → galpón → corral → tolva",
@@ -32,9 +32,25 @@ export const es_LATAM: MessageCatalog = {
   navOpenMenu: "Abrir menú",
   navCloseMenu: "Cerrar menú",
 
+  tablePrefs: {
+    organizeAria: "Organizar columnas y orden",
+    panelTitle: "Columnas y orden",
+    columnsHeading: "Columnas",
+    sortHeading: "Ordenar filas",
+    sortBy: "Ordenar por",
+    sortNone: "Ninguno",
+    sortAsc: "Ascendente",
+    sortDesc: "Descendente",
+    moveUp: "Subir",
+    moveDown: "Bajar",
+    reset: "Restablecer valores",
+    close: "Cerrar",
+  },
+
   nav: {
     siteHome: "Panel",
     locations: "Ubicaciones",
+    suppliers: "Proveedores",
     catalog: "Catálogo",
     consume: "Consumir",
     procurement: "Compras",
@@ -56,7 +72,7 @@ export const es_LATAM: MessageCatalog = {
   account: {
     title: "Mi cuenta",
     subtitle:
-      "Actualiza el nombre que se muestra en el escritorio. Cambia tu contraseña local cuando el inicio por correo esté habilitado para tu cuenta.",
+      "Consulta tus roles en esta organización, actualiza el nombre que se muestra en el escritorio y cambia tu contraseña local cuando el inicio por correo esté habilitado para tu cuenta.",
     email: "Correo",
     emailHelp: "El correo de inicio de sesión no se puede cambiar aquí.",
     displayName: "Nombre para mostrar",
@@ -70,7 +86,7 @@ export const es_LATAM: MessageCatalog = {
     newPasswordHelp: "Mínimo 8 caracteres. Déjala en blanco para mantener la actual.",
     passwordDisabledTitle: "Contraseña gestionada por tu proveedor de inicio de sesión",
     passwordDisabledHelp:
-      "Esta cuenta inició sesión con Google o GitHub. Cambia o restablece la contraseña con ese proveedor — aquí los cambios de contraseña local están deshabilitados.",
+      "Esta cuenta inicia sesión con Google, GitHub o Cognito. Cambia o restablece la contraseña con ese proveedor — aquí no se muestran campos de contraseña local.",
     linkedProviders: "Inicio de sesión vinculado",
   },
 
@@ -216,10 +232,17 @@ export const es_LATAM: MessageCatalog = {
     openUsers: "Gestionar usuarios",
     openAccessRequests: "Solicitudes de acceso",
     openUom: "Gestionar catálogo de UdM",
+    openUserManagement: "Gestión de usuarios",
+    openUserManagementHelp:
+      "Usuarios, solicitudes de acceso y asignación de roles de esta organización.",
     openUsersHelp: "Crear y actualizar usuarios de esta organización.",
     openAccessRequestsHelp: "Aprobar o rechazar a quienes pidieron unirse a esta organización.",
     openUomHelp: "Definir tipos y unidades usados por las cantidades del catálogo.",
     openGrantsHelp: "Asignar roles de sitio o admin de la organización.",
+    userManagementTitle: "Gestión de usuarios",
+    userManagementSubtitle:
+      "Invita y mantén personas en esta organización, resuelve solicitudes de acceso y asigna roles.",
+    backToUserManagement: "Volver a gestión de usuarios",
     accessRequestsTitle: "Solicitudes de acceso",
     accessRequestsSubtitle:
       "Quienes ya iniciaron sesión en otra organización pueden pedir unirse por código. Aprueba con un rol de sitio — nunca tenant_admin desde esta pantalla.",
@@ -249,6 +272,10 @@ export const es_LATAM: MessageCatalog = {
     uomCreateUnit: "Crear unidad",
     uomTypeCreated: "Tipo de unidad creado.",
     uomUnitCreated: "Unidad creada.",
+    uomTypeExists:
+      "Ese código de tipo de unidad ya existe. Usa otro código, o reactiva el existente en la lista de abajo.",
+    uomUnitExists:
+      "Ese código de unidad ya existe. Usa otro código, o reactivar el existente en la lista de abajo.",
     uomTypesHeading: "Tipos",
     uomUnitsHeading: "Unidades",
     uomTypeCode: "Código de tipo (p. ej. dose)",
@@ -345,9 +372,28 @@ export const es_LATAM: MessageCatalog = {
     sessionIdleSaved: "Tiempo de inactividad guardado.",
     modulesTitle: "Módulos",
     modulesHelp:
-      "Activa o desactiva módulos para esta organización. Los módulos ocultos salen del menú lateral; se conservan los datos históricos.",
-    manageTitle: "Administración",
-    manageHelp: "Abrir herramientas de administración de la organización.",
+      "Haz clic en un mosaico para configurar ese módulo. Activa o desactiva módulos opcionales para esta organización; los ocultos salen del menú lateral y se conservan los datos históricos.",
+    moduleOn: "Activo",
+    moduleOff: "Inactivo",
+    moduleConfigured: "Configurado",
+    moduleEnableLabel: "Activar para esta organización",
+    moduleOpenManage: "Abrir herramientas relacionadas",
+    countsPolicyTitle: "Conteos de inventario",
+    countsPolicyHelp:
+      "Política de la organización para conteos físicos. Aún no hay pantalla en la bancada; estos valores aplican a las APIs de conteo.",
+    countVarianceLabel: "Tolerancia de variación",
+    countVarianceHelp:
+      "Banda absoluta de deriva suave. Las variaciones menores o iguales quedan dentro de tolerancia.",
+    countApproverThresholdLabel: "Umbral de aprobador distinto",
+    countApproverThresholdHelp:
+      "Cuando |variación| supera este valor, se exige un aprobador distinto. Déjalo en blanco para desactivar.",
+    countStaleDaysLabel: "Obsoleto tras (días)",
+    countStaleDaysHelp:
+      "Las tolvas sin un conteo completado en estos días se tratan como obsoletas (1–365).",
+    countsPolicySave: "Guardar política de conteo",
+    manageTitle: "Administración y preferencias",
+    manageHelp:
+      "Herramientas de la organización, idioma predeterminado, tiempo de inactividad de sesión y ventana de balance.",
     defaultLocaleLabel: "Idioma predeterminado",
     defaultLocaleHelp:
       "Se usa para usuarios que aún no eligieron un idioma. Cualquiera puede seguir cambiando su idioma personal en cualquier momento desde el control de la barra lateral.",
@@ -498,15 +544,46 @@ export const es_LATAM: MessageCatalog = {
     itemFallback: "Artículo",
   },
 
+  suppliers: {
+    title: "Proveedores",
+    subtitle:
+      "Proveedores de los que compras. Regístralos aquí y luego selecciónalos en artículos del catálogo y órdenes de compra.",
+    accessDeniedTitle: "Se requiere acceso a proveedores",
+    accessDeniedGuidance:
+      "Necesitas el rol de gestor de inventario o el permiso suppliers.manage para abrir esta pantalla.",
+    register: "Registrar proveedor",
+    registerHelp:
+      "Crea un proveedor y luego selecciónalo al crear artículos del catálogo u órdenes de compra.",
+    created: "Proveedor registrado.",
+    exists:
+      "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en la lista de abajo.",
+    codePlaceholder: "Código de proveedor",
+    namePlaceholder: "Nombre del proveedor",
+    listHeading: "Proveedores registrados",
+    empty: "Aún no hay proveedores.",
+    activate: "Activar",
+    updated: "Proveedor actualizado.",
+  },
+
   catalog: {
     title: "Catálogo",
     subtitle:
       "Los productos de referencia son la identidad canónica. Los artículos son SKUs inventariables de proveedor ligados a un producto.",
+    tabCreate: "Crear",
+    tabBrowse: "Buscar y listar",
+    viewLabel: "Mostrar",
+    viewProducts: "Productos de referencia",
+    viewItems: "Artículos de proveedor",
+    activeCatalogSummary: "{products} productos activos · {items} artículos de proveedor activos",
+    browseFilterHint: "Filtrando por “{q}” desde la búsqueda del encabezado.",
+    noProductMatches: "Ningún producto coincide con tu búsqueda.",
+    noItemMatches: "Ningún artículo de proveedor coincide con tu búsqueda.",
     createItem: "Crear artículo de proveedor",
     createItemButton: "Crear artículo",
     classColumn: "Clase",
     itemClassSupply: "Insumo",
     itemClassFeedIngredient: "Ingrediente de alimento",
+    itemClassSupervisedSupply: "Insumo supervisado",
     itemClassMedicalProduct: "Producto médico",
     baseUomPlaceholder: "UdM base",
     baseUomHelp:
@@ -516,7 +593,9 @@ export const es_LATAM: MessageCatalog = {
       "Siembra o crea unidades estandarizadas en Admin → Unidades de medida antes de crear productos.",
     baseUomManageLink: "Abrir catálogo de UdM",
     itemClassHelp:
-      "Insumo, ingrediente de alimento o producto médico. Médico habilita campos de VFD y retiro.",
+      "Insumo, ingrediente, insumo supervisado o producto médico. El supervisado agrega principio activo y VFD opcional; el médico agrega retiro y almacenamiento.",
+    supervisedSupplyHelp:
+      "Insumo con principio activo que puede requerir VFD — no es un producto médico completo (sin retiro/almacenamiento/programa).",
     requiresVfdHelp:
       "VFD = Veterinary Feed Directive (autorización veterinaria escrita para usar este producto medicado). Si está marcado, el consumo exige elegir ese VFD de forma explícita — nunca se selecciona solo.",
     withdrawalDaysHelp:
@@ -532,37 +611,59 @@ export const es_LATAM: MessageCatalog = {
     storageFrozen: "Congelado",
     controlledScheduleOptional: "Programa controlado (opcional)",
     presentation: "Presentación",
-    presentationHelp: "Tamaño de empaque / presentación de la etiqueta (p. ej. 100 ML, 10 KG).",
-    presentationPlaceholder: "p. ej. 100 ML",
+    presentationHelp:
+      "Tamaño de empaque / presentación según la etiqueta de este SKU de proveedor (p. ej. 100 ML, 10 KG). Usa la UdM base del producto de referencia.",
+    presentationPlaceholder: "p. ej. 100",
     stageApplicability: "Aplicabilidad por etapa",
     stageApplicabilityHelp: "Etapa productiva a la que aplica el producto (ambos, ceba o cría).",
     stageAmbos: "Ambos",
     stageCeba: "Ceba",
     stageCria: "Cría",
+    characteristics: "Características",
+    characteristicsHelp:
+      "Descripción opcional del producto — composición, forma u otros rasgos (todas las clases).",
+    howToApply: "Modo de uso",
+    howToApplyHelp: "Instrucciones opcionales de aplicación o uso de este producto.",
+    warnings: "Advertencias",
+    warningsHelp: "Notas opcionales de seguridad, manejo u otras precauciones.",
     supplierSku: "SKU del proveedor",
     supplierSkuHelp: "Código de producto del proveedor en la factura (opcional).",
     activeIngredient: "Principio activo",
     activeIngredientHelp: "Principio activo del producto médico (atributo buscable del catálogo).",
+    activeIngredientEncouragedHelp:
+      "Opcional pero recomendado — principio activo buscable de este insumo supervisado.",
     supplier: "Proveedor",
-    supplierHelp: "Proveedor preferido de este artículo (regístralo abajo si falta).",
+    supplierHelp: "Proveedor preferido de este artículo.",
     supplierOptional: "Proveedor (opcional)",
+    noSuppliersHint: "Aún no hay proveedores.",
+    registerSuppliersLink: "Registrar proveedores",
     unitPrice: "Precio unitario",
     unitPriceHelp: "Precio de lista de referencia por UdM base. Requiere moneda si se indica.",
     currency: "Moneda",
     currencyHelp: "Moneda del catálogo compartido (código ISO-4217).",
-    registerSupplier: "Registrar proveedor",
-    registerSupplierHelp: "Crea un proveedor y luego selecciónalo en el formulario del artículo.",
-    supplierCreated: "Proveedor registrado.",
-    supplierCodePlaceholder: "Código de proveedor",
-    supplierNamePlaceholder: "Nombre del proveedor",
     createProduct: "Crear producto de referencia",
     createProductHelp:
-      "Identidad canónica del producto (principio activo, presentación, etapa). Los SKUs de inventario se crean aparte.",
+      "Identidad canónica del producto (principio activo, etapa, datos médicos). Los SKUs de inventario — incluida la presentación de empaque — se crean aparte.",
+    productNameHelp:
+      "Nombre único en esta organización (sin distinguir mayúsculas). Solo coincidencia exacta — nombres parecidos sí se permiten. No se puede reutilizar aunque el producto previo esté inactivo.",
+    duplicateProductNameLocal:
+      "Ya existe un producto de referencia llamado “{name}” (código {code}). Usa otro nombre, o abre ese producto.",
     createProductButton: "Crear producto",
-    productCreated: "Producto de referencia creado.",
+    productCreated: "Producto de referencia registrado.",
+    productUpdated: "Producto de referencia actualizado.",
+    productDeactivated: "Producto de referencia desactivado.",
+    productEdit: "Editar producto",
+    productActionEdit: "Editar producto de referencia",
+    productActionDeactivate: "Desactivar producto de referencia",
+    productAlreadyInactive: "Ya inactivo",
+    productActiveOn: "Activo",
+    productActiveOff: "Inactivo",
+    productInactiveBadge: "Inactivo",
+    productInactiveEditHint:
+      "Este producto está inactivo. Aún puedes editar sus datos o dejarlo inactivo.",
     createItemHelp:
-      "SKU inventariable / pedible ligado a un producto de referencia — normalmente una oferta de proveedor con precio.",
-    itemCreated: "Artículo de proveedor creado.",
+      "SKU inventariable / pedible ligado a un producto de referencia — normalmente una oferta de proveedor con presentación de empaque y precio.",
+    itemCreated: "Artículo de proveedor registrado.",
     referenceProduct: "Producto de referencia",
     referenceProductHelp: "Producto canónico que representa este artículo inventariable.",
     itemCodeHelp: "Código SKU opcional. Vacío genera uno a partir del código del producto.",
@@ -573,6 +674,11 @@ export const es_LATAM: MessageCatalog = {
     itemDetailBreadcrumb: "Artículo",
     backToCatalog: "Volver al catálogo",
     viewItem: "Ver",
+    productDetailTitle: "Producto de referencia",
+    openProductDetail: "Abrir detalles del producto {name}",
+    openItemDetail: "Abrir detalles del artículo {code}",
+    openSupplierPage: "Abrir proveedores",
+    viewFullItemPage: "Abrir página completa del artículo",
   },
 
   consume: {
@@ -632,7 +738,7 @@ export const es_LATAM: MessageCatalog = {
     ordersIntro:
       "Crea y confirma órdenes de compra para la granja del encabezado. Al confirmar, las líneas quedan disponibles para la llegada.",
     requestsIntro:
-      "Los trabajadores solicitan lo que el galpón necesita (sin proveedor ni precio). Los aprobadores deciden; los gestores de inventario convierten solicitudes aprobadas en órdenes de compra.",
+      "Solicita el producto y la cantidad que el galpón necesita (sin proveedor ni SKU). Los aprobadores deciden; el rol de órdenes convierte solicitudes aprobadas eligiendo artículos de proveedor.",
     receiveIntro:
       "Registra la mercancía que llega al galpón/tolva de trabajo. Solo aparecen líneas de OC confirmadas — el stock siempre entra por un recibo de OC.",
     arrivalLocation: "Ubicación de llegada",
@@ -654,7 +760,10 @@ export const es_LATAM: MessageCatalog = {
     filterApproved: "Listas para OC",
     filterClosed: "Rechazadas / canceladas / convertidas",
     qtyRequestedPlaceholder: "Cant. solicitada",
-    qtyRequestedHelp: "Cantidad necesaria en la unidad base del ítem.",
+    qtyRequestedHelp: "Cantidad necesaria en la unidad base del producto.",
+    productOption: "Producto",
+    productHelp:
+      "Producto canónico que necesita el galpón — el SKU de proveedor se elige al convertir a OC.",
     noteOptional: "Nota (opcional)",
     noteHelp: "Contexto breve para el aprobador (p. ej. faltante en galpón, grupo animal).",
     approve: "Aprobar",
@@ -662,6 +771,13 @@ export const es_LATAM: MessageCatalog = {
     convertToPo: "Convertir a OC",
     convertTitle: "Convertir a orden de compra",
     convertButton: "Crear OC desde solicitud",
+    convertItemLabel: "Artículo de proveedor",
+    convertItemOption: "Artículo de proveedor",
+    convertItemHelp:
+      "Los artículos sugeridos coinciden con el producto solicitado para este proveedor; elige otro SKU compatible si hace falta.",
+    convertItemRequiredHelp: "Elige un artículo de proveedor por cada línea antes de crear la OC.",
+    convertPickSupplierFirst: "Selecciona un proveedor primero",
+    suggestedItem: "sugerido",
     cancelPo: "Cancelar OC",
     poCancelled: "Orden de compra cancelada.",
     poNumberPlaceholder: "Número de OC",
@@ -691,7 +807,7 @@ export const es_LATAM: MessageCatalog = {
     supplierHelp:
       "Proveedor que cumplirá esta orden de compra. Registra nuevos proveedores en Catálogo.",
     noSuppliersHint: "Aún no hay proveedores.",
-    registerSuppliersInCatalog: "Registrar proveedores en Catálogo",
+    registerSuppliersInCatalog: "Registrar proveedores",
     destinationSiteHelp:
       "Granja a la que va esta orden — tomada de la ubicación de trabajo del encabezado (aún no es la tolva de recibo).",
     destinationSiteFromSpine: "Selecciona primero una ubicación de trabajo en el encabezado.",
@@ -725,6 +841,8 @@ export const es_LATAM: MessageCatalog = {
     currency: "Moneda",
     uomFromItem: "UdM (del ítem)",
     uomFromItemHelp: "Tomada de la unidad base del catálogo — no editable aquí.",
+    uomFromProduct: "UdM (del producto)",
+    uomFromProductHelp: "Tomada de la unidad base del producto de referencia — no editable aquí.",
     receiptIntakeTitle: "Ingreso de comprobante",
     receiptIntakeSubtitle:
       "Elige proveedor, sitio y galpón, y conserva el PDF original. La extracción queda en cola después de la carga. Esta pantalla no recibe mercancía al inventario.",
@@ -998,7 +1116,10 @@ export const es_LATAM: MessageCatalog = {
 
   search: {
     label: "Buscar todo",
+    catalogLabel: "Buscar en el catálogo",
     placeholder: "Busca… prueba author:me, created:>=2024-01-01 ( / )",
+    catalogProductsPlaceholder: "Filtrar productos de referencia por código o nombre…",
+    catalogItemsPlaceholder: "Filtrar artículos de proveedor por código, nombre o presentación…",
     searching: "Buscando…",
     noResults: "Sin coincidencias en las ubicaciones a las que tienes acceso.",
     scopeLabel: "Alcance de búsqueda",
@@ -1067,8 +1188,17 @@ export const es_LATAM: MessageCatalog = {
     invalidCredentials: "Correo o contraseña incorrectos para esta organización.",
     duplicateInventoryItemCode:
       "Ese código de artículo de inventario ya existe. Usa otro código.",
+    duplicateReferenceProductCode:
+      "Ese código de producto de referencia ya existe. Usa otro código.",
+    duplicateReferenceProductName:
+      "Ese nombre de producto de referencia ya existe en esta organización (sin distinguir mayúsculas, incluidos inactivos). Usa otro nombre.",
+    duplicateUomCode:
+      "Ese código de unidad o tipo ya existe. Usa otro código, o reactiva el existente.",
     attachmentInvalid: "Los comprobantes deben ser PDF, JPEG, PNG o WebP de hasta 10 MB.",
     attachmentNotFound: "Ese comprobante ya fue eliminado. Actualiza la lista de órdenes de compra.",
+    localRateLimitedTitle: "Demasiadas solicitudes",
+    localRateLimitedGuidance:
+      "La puerta de enlace limitó temporalmente este navegador. Espera unos segundos e intenta de nuevo. Prefiere una sola recarga en lugar de cambiar de pestaña rápidamente.",
     defaultGuidance:
       "Revisa el mensaje anterior e intenta de nuevo, o abre la pantalla relacionada en la bancada.",
   },

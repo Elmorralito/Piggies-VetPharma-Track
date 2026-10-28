@@ -7,6 +7,7 @@ from uuid import UUID
 from piggies_vetpharma_track.domain.catalog.item_class import (
     ITEM_CLASS_FEED_INGREDIENT,
     ITEM_CLASS_MEDICAL_PRODUCT,
+    ITEM_CLASS_SUPERVISED_SUPPLY,
     ITEM_CLASS_SUPPLY,
 )
 from piggies_vetpharma_track.domain.search import parse_uuid_token, split_search_tokens
@@ -15,13 +16,15 @@ _ITEM_CLASS_ALIASES: dict[str, frozenset[str]] = {
     "medical": frozenset({ITEM_CLASS_MEDICAL_PRODUCT}),
     "med": frozenset({ITEM_CLASS_MEDICAL_PRODUCT}),
     "medicine": frozenset({ITEM_CLASS_MEDICAL_PRODUCT}),
-    "vfd": frozenset({ITEM_CLASS_MEDICAL_PRODUCT}),
+    "vfd": frozenset({ITEM_CLASS_MEDICAL_PRODUCT, ITEM_CLASS_SUPERVISED_SUPPLY}),
     "drug": frozenset({ITEM_CLASS_MEDICAL_PRODUCT}),
     "feed": frozenset({ITEM_CLASS_FEED_INGREDIENT}),
     "ingredient": frozenset({ITEM_CLASS_FEED_INGREDIENT}),
     "feed_ingredient": frozenset({ITEM_CLASS_FEED_INGREDIENT}),
     "supply": frozenset({ITEM_CLASS_SUPPLY}),
     "supplies": frozenset({ITEM_CLASS_SUPPLY}),
+    "supervised": frozenset({ITEM_CLASS_SUPERVISED_SUPPLY}),
+    "supervised_supply": frozenset({ITEM_CLASS_SUPERVISED_SUPPLY}),
 }
 
 
