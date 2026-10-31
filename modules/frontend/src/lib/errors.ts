@@ -102,6 +102,24 @@ function mappedGuidance(errorCode: string): string | null {
       return e.attachmentInvalid;
     case "ATTACHMENT_NOT_FOUND":
       return e.attachmentNotFound;
+    case "INVALID_SUPPLIER_CONTACT":
+      return e.invalidSupplierContact;
+    case "DUPLICATE_SUPPLIER_IDENTIFIER_TYPE":
+      return e.duplicateSupplierIdentifierType;
+    case "INVALID_STAGE_APPLICABILITY":
+      return e.invalidStageApplicability;
+    case "DUPLICATE_PRODUCTION_STAGE":
+      return e.duplicateProductionStage;
+    case "INVALID_PRODUCTION_STAGE":
+      return e.invalidProductionStage;
+    case "UNKNOWN_SUPPLIER_IDENTIFIER_TYPE":
+      return e.unknownSupplierIdentifierType;
+    case "INACTIVE_SUPPLIER_IDENTIFIER_TYPE":
+      return e.inactiveSupplierIdentifierType;
+    case "INVALID_SUPPLIER_IDENTIFIER_TYPE":
+      return e.invalidSupplierIdentifierType;
+    case "INVALID_SUPPLIER_IDENTIFICATION_NUMBER":
+      return e.invalidSupplierIdentificationNumber;
     case "LOCAL_RATE_LIMITED":
       return e.localRateLimitedGuidance;
     default:

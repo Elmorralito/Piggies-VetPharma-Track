@@ -1,0 +1,277 @@
+---
+name: VetPharma Track
+description: Calm Workshop — farm-ops workbench with moss/teal discipline and tactile feedback
+colors:
+  working-teal: "#1a5f58"
+  teal-deep: "#124640"
+  teal-soft: "#cfe3df"
+  bark-ink: "#121c18"
+  ink-muted: "#3a4a43"
+  ink-placeholder: "#556860"
+  control: "#2f3a35"
+  control-fg: "#f4f7f3"
+  moss-ground: "#cfd8ce"
+  ground-deep: "#b7c4b4"
+  surface: "#e8eee7"
+  surface-raised: "#f4f7f3"
+  surface-sunken: "#dfe6dd"
+  line: "#a8b5a6"
+  line-strong: "#8a9987"
+  block: "#9a3426"
+  block-soft: "#f0d9d4"
+  warn: "#805c0e"
+  warn-soft: "#f3e8c8"
+  ok: "#2a6b45"
+  ok-soft: "#d5e8dc"
+  focus: "#1a5f58"
+typography:
+  display:
+    fontFamily: "Atkinson Hyperlegible, Segoe UI, sans-serif"
+    fontSize: "3.75rem"
+    fontWeight: 700
+    lineHeight: 0.92
+    letterSpacing: "-0.025em"
+  headline:
+    fontFamily: "Atkinson Hyperlegible, Segoe UI, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Atkinson Hyperlegible, Segoe UI, sans-serif"
+    fontSize: "1.65rem"
+    fontWeight: 700
+    lineHeight: 1.1
+    letterSpacing: "-0.02em"
+  body:
+    fontFamily: "Atkinson Hyperlegible, Segoe UI, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.45
+    letterSpacing: "0.005em"
+  label:
+    fontFamily: "Atkinson Hyperlegible, Segoe UI, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 500
+    lineHeight: 1.3
+    letterSpacing: "0.04em"
+  mono:
+    fontFamily: "IBM Plex Mono, ui-monospace, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.4
+    letterSpacing: "0.02em"
+rounded:
+  sm: "2px"
+  md: "4px"
+  lg: "8px"
+spacing:
+  page-x: "1rem"
+  page-x-sm: "2rem"
+  page-x-lg: "2.5rem"
+  panel: "1.1rem 1.15rem"
+  nav-item: "0.625rem 0.75rem"
+components:
+  button-primary:
+    backgroundColor: "{colors.working-teal}"
+    textColor: "{colors.surface-raised}"
+    rounded: "{rounded.sm}"
+    padding: "0.5rem 1rem"
+    typography: "{typography.body}"
+  button-primary-hover:
+    backgroundColor: "{colors.teal-deep}"
+    textColor: "{colors.surface-raised}"
+    rounded: "{rounded.sm}"
+  button-ghost:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.bark-ink}"
+    rounded: "{rounded.sm}"
+    padding: "0.5rem 1rem"
+  input:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.bark-ink}"
+    rounded: "{rounded.sm}"
+    padding: "0.5rem 0.625rem"
+  panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.bark-ink}"
+    rounded: "{rounded.md}"
+    padding: "{spacing.panel}"
+  nav-active:
+    backgroundColor: "{colors.working-teal}"
+    textColor: "#ffffff"
+    rounded: "{rounded.md}"
+    padding: "{spacing.nav-item}"
+  callout-warn:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn}"
+    rounded: "{rounded.md}"
+    padding: "0.625rem 0.75rem"
+---
+
+# Design System: VetPharma Track
+
+## Overview
+
+**Creative North Star: "The Calm Workshop"**
+
+VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory; Working Teal is the single accent for action, focus, and wayfinding. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.
+
+Personality is **practical, quick and easy, accountable, and flexible**. Interaction should feel organic and smooth: soft-layered surfaces at rest, light lift and teal-tint feedback on hover/active, short transitions (~140–160ms), and respect for `prefers-reduced-motion`. Feedback is enough to teach without theatrical motion. Typography prioritizes legibility (Atkinson Hyperlegible) for mixed skill levels; codes and SKUs use IBM Plex Mono. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross) with an **AgroRB** parent eyebrow and the **VetPharma Track** wordmark. Official lockups and slogans live under `modules/frontend/public/brand/` and `docs/brand/`.
+
+**Key Characteristics:**
+
+- Wink mark + AgroRB eyebrow + VetPharma Track wordmark
+- Moss/leaf grounds + bark ink + one Working Teal accent (`#1a5f58` — matches the mark fill)
+- Soft-layered depth (tonal panels + soft/lift shadows), not heavy Material elevation
+- Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)
+- Tactile-and-quick controls with restrained motion
+- Explicit anti-kits: no cream+terracotta, no purple SaaS glow
+
+## Colors
+
+A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for action and focus, reserved status reds/ambers/greens. Canonical values live as CSS custom properties on `:root` in `modules/frontend/src/app/globals.css`.
+
+### Primary
+
+- **Working Teal** (`#1a5f58` / `--teal`): Primary actions, focus ring, active nav, link emphasis. Pair with **Teal Deep** (`#124640`) in primary button gradients and **Teal Soft** (`#cfe3df`) for hover washes and soft chips. Focus glow uses `--teal-glow` (18% teal over transparent).
+
+### Neutral
+
+- **Bark Ink** (`#121c18` / `--ink`): Primary text and dark chrome (sticky header).
+- **Ink Muted** (`#3a4a43`): Secondary labels and help text.
+- **Ink Placeholder** (`#556860` / `--ink-placeholder`): Input placeholders only — quieter than muted, still AA on raised/surface fields.
+- **Moss Ground** (`#cfd8ce`) / **Ground Deep** (`#b7c4b4`): Fixed atmospheric page background (radial + linear wash).
+- **Surface / Raised / Sunken** (`#e8eee7` / `#f4f7f3` / `#dfe6dd`): Panels, inputs, recessed wells.
+- **Line / Line Strong** (`#a8b5a6` / `#8a9987`): Borders; strengthen on hover.
+- **Control / Control FG** (`#2f3a35` / `#f4f7f3`): Circular/icon controls on dark surfaces.
+
+### Secondary (status only — not brand accents)
+
+- **Block** (`#9a3426`) + soft: destructive / blocked / inactive flags.
+- **Warn** (`#805c0e`) + soft (`#f3e8c8`): caution callouts (`.vp-callout-warn`); warn text must remain AA on soft (≥4.5:1).
+- **Ok** (`#2a6b45`) + soft: success messages (`.vp-success`).
+
+### Named Rules
+
+**The One Teal Rule.** Working Teal is the only brand accent. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.
+
+**The No Purple / No Cream Kit Rule.** Do not introduce purple-indigo SaaS gradients or warm cream + terracotta “editorial farm” kits. Stay in moss, bark, and teal.
+
+## Typography
+
+**Display/Title Font:** Atkinson Hyperlegible (fallback Segoe UI, sans-serif) — loaded weights 400 and 700
+**Body Font:** Atkinson Hyperlegible
+**Label/Mono Font:** IBM Plex Mono (400/500) for codes, SKUs, lot IDs (`.code`)
+
+**Character:** Hyperlegible body type for barn-to-compliance users; mono for accountable identifiers. Titles are tight and bold, not decorative display faces. The AgroRB parent line is a small tracked eyebrow in Teal Deep — confirmed parent brand chrome from PRODUCT.md / brand sheet (not a decorative kicker). Auth may use the short bilingual slogans from the brand sheet (_Every dose accounted for. Allegedly._ / _Cada dosis contada. Supuestamente._) under the wordmark; Operate shell keeps mark + eyebrow + wordmark only.
+
+### Hierarchy
+
+- **Display** (700, `text-5xl`→`text-6xl` ≈ 3–3.75rem, line-height ~0.92): Auth/login brand hero only (`LoginClient`).
+- **Headline** (700, `text-3xl` ≈ 1.875rem, tracking-tight): Module and help page headings (`ModuleTitle`, help surfaces).
+- **Title** (700, ~1.65rem, line-height 1.1, tracking -0.02em): Shell brand wordmark and compact page titles (`.vp-title` / sidebar `h1`).
+- **Body** (400, 1rem, line-height 1.45, tracking 0.005em): Default UI copy and forms.
+- **Label** (500–600, ~0.6875–0.75rem; uppercase + wide tracking for nav groups / AgroRB eyebrow at 11px / 0.2em): Eyebrows, badges, table meta.
+- **Mono** (400–500, ~0.875rem): Codes and technical identifiers only (`.code` — typeface + tracking; no invented chip chrome).
+
+### Named Rules
+
+**The Code is Mono Rule.** Product codes, lot codes, and SKUs use IBM Plex Mono (`.code`). Do not style prose in mono.
+
+## Layout
+
+Operate-mode workbench: sticky dark header + optional sticky sidebar (`--nav-w`), main content in `.vp-page` with horizontal padding scaling `1rem → 2rem → 2.5rem` (`px-4 sm:px-8 lg:px-10`). Forms often use `grid sm:grid-cols-2` (or denser for compliance). Panels use ~1.1rem padding. Mobile: drawer nav + floating menu control; desktop: collapsible rail. Prefer one job per section; avoid dashboard chrome in transactional flows. Auth surfaces use a quieter single-column composition with the same moss ground and brand eyebrow/wordmark — still Calm Workshop, not a separate marketing world.
+
+### Named Rules
+
+**The Working Location Rule.** Site → barn → pen → bin context lives in the shell; page content assumes that scope rather than re-stating the whole hierarchy.
+
+## Elevation & Depth
+
+**Soft-layered:** Resting surfaces are mostly tonal (ground wash → surface panels). Soft shadow (`--shadow-soft`) on panels/lists; lift shadow (`--shadow-lift`) on hover tiles, mobile drawer, and FAB-like controls. Header uses a deeper ink bar shadow. Depth is feedback, not decoration.
+
+### Shadow Vocabulary
+
+- **Soft** (`0 1px 0 rgba(18,28,24,0.04), 0 8px 24px -12px rgba(18,28,24,0.18)`): Panels, lists at rest.
+- **Lift** (`0 1px 0 rgba(18,28,24,0.05), 0 12px 28px -10px rgba(18,28,24,0.22)`): Hover tiles, elevated drawers.
+- **Focus glow** (`0 0 0 3px` via `--teal-glow`): Focused inputs (alongside teal border).
+
+### Named Rules
+
+**The Lift-On-Intent Rule.** Stronger shadows appear when the user can act (hover tile, open drawer), not on every static card.
+
+## Shapes
+
+Tight, slightly squared corners: **2px** inputs/buttons (`.vp-btn-*`, fields), **4px** panels/lists (`.vp-panel`, `.vp-list`), **8px** large mobile overlays only. Borders are 1px line mixes — no heavy outlines. Prefer geometric icon buttons (`rounded-sm`) over pill chrome; circular treatments appear only on rare chrome (header back, help “?”).
+
+### Named Rules
+
+**The Tight Corner Rule.** Default to 2–4px. Do not default to `rounded-full` pills for primary actions.
+
+## Components
+
+Component philosophy: **tactile and quick** — short press feedback (`translateY(1px)`), teal-soft hover washes, clear disabled opacity; never sluggish. Shared primitives live as `.vp-*` classes in `globals.css`; shell chrome is `WorkbenchShell`.
+
+### Buttons
+
+- **Shape:** 2px radius; primary uses teal→teal-deep vertical gradient + inset highlight.
+- **Primary** (`.vp-btn-primary`, submit, `.bg-teal`): Working Teal stack, raised surface text, weight 600.
+- **Ghost / bordered**: Raised surface wash; hover → teal-soft + teal-tinted border.
+- **Text/link actions** (`button.underline`): Thicker underline on hover; opacity dip — for approve/revoke-style actions.
+- **Hover / Focus / Active:** Brightness or teal wash; `:focus-visible` 2px teal outline offset 2px; active nudges down 1px.
+
+### Cards / Containers
+
+- **Corner:** 4px (`.vp-panel`, `.vp-list`).
+- **Background:** Raised→surface gradient on panels; flat raised on lists.
+- **Shadow:** Soft at rest; lift on `.vp-tile-link:hover`.
+- **Border:** Line mixed slightly toward ink.
+- **Tiles:** Clickable panels replace gradient on hover with teal-soft mix (background-color utilities alone are insufficient).
+- **Warn callout** (`.vp-callout-warn`): Soft amber wash + warn-tinted border for in-progress / caution copy.
+
+### Inputs / Fields
+
+- **Style:** 2px radius, line border, raised fill (`.vp-input` / main form controls).
+- **Hover:** Line strong.
+- **Focus:** Teal border + 3px teal glow; outline none (custom ring).
+- **Labels:** `.vp-field` stack with 1.5 gap; optional “?” help affordance beside the label (`FormField`).
+
+### Brand mark
+
+- **Wink mark:** Working Teal (`#1a5f58`) rounded square with off-white (`#f4f7f3`) medical cross whose lower arm dissolves into short bars — dose accounted for. Source: `public/brand/wink-mark.png`; size ladder in `public/icons/icon-{16…512}.png`; `public/favicon.ico` (16/32/48); App Router `app/icon.png` + `app/apple-icon.png`; `public/apple-touch-icon.png`. Collapsed nav rail uses the mark alone.
+- **Horizontal lockups (locale):** Operate nav uses `.vp-brand-lockup` images — `public/brand/lockup-horizontal-en.png` (`en_US`) and `lockup-horizontal-es.png` (`es_LATAM`) — mark + AgroRB + VetPharma Track + bilingual slogan from the brand sheet. Auth may still use mark + live type + `brandSlogan`. Dark reference lockup: `lockup-horizontal.png`. Sheet: `docs/brand/vetpharma-track-wink-sheet.png`.
+- **Usage:** Do not recolor, outline, or drop shadow the mark or lockups; do not invent alternate glyphs.
+
+### Navigation
+
+- **Sidebar:** Raised translucent rail; Wink mark + AgroRB eyebrow + VetPharma Track wordmark; active item solid Working Teal + white text + inset ring; inactive hover teal-soft wash.
+- **Header:** Bark Ink bar, surface-raised text; working-location crumbs + global search on dark chrome.
+- **Mobile:** Floating control + rounded-lg drawer with lift shadow.
+
+### Signature: Detail dialog / help target
+
+- **DetailDialog:** Panel surface, sticky title row, max-width ~lg (`max-w-lg`), soft panel elevation; close control is a small bordered ghost, not a text-link.
+- **Help target:** Left teal bar accent + fade-in when section is `:target` (`.vp-help-section`).
+- **Page enter:** `.vp-page` fades in over 280ms (distinct from 140–160ms control feedback).
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** keep Working Teal as the sole brand accent and reuse `--teal` / `--teal-soft` / `--teal-deep` tokens.
+- **Do** use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.
+- **Do** give hover/focus/active feedback within ~140–160ms; honor `prefers-reduced-motion`.
+- **Do** use soft/lift shadows as intent feedback, not as default decoration on every box.
+- **Do** keep radii tight (2–4px) for controls and panels.
+- **Do** brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.
+- **Do** keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).
+
+### Don't:
+
+- **Don't** introduce purple-indigo or cream+terracotta “AI farm” aesthetics.
+- **Don't** use large pill (`rounded-full`) primary buttons or multi-layer neon glows.
+- **Don't** invent alternate logo glyphs or invent external customers / testimonials.
+- **Don't** recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.
+- **Don't** make status colors (block/warn/ok) into decorative theme accents.
+- **Don't** skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.

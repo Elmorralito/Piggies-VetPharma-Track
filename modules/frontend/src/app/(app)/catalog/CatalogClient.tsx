@@ -7,6 +7,7 @@ import {
   Fragment,
   type ReactNode,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useState,
@@ -14,17 +15,21 @@ import {
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { DetailDialog } from "@/components/DetailDialog";
+import { AuditStamp } from "@/components/AuditStamp";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
+  TablePagination,
   TablePrefsControl,
   TableSortHeader,
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
 
 type CatalogTab = "create" | "browse";
@@ -46,6 +51,29 @@ function SpecField({ label, children }: { label: string; children: ReactNode }) 
       <dd className="text-sm text-ink mt-0.5 whitespace-pre-wrap break-words">{children}</dd>
     </div>
   );
+}
+
+function itemClassLabel(
+  code: string,
+  cat: {
+    itemClassSupply: string;
+    itemClassFeedIngredient: string;
+    itemClassSupervisedSupply: string;
+    itemClassMedicalProduct: string;
+  },
+): string {
+  switch (code) {
+    case "supply":
+      return cat.itemClassSupply;
+    case "feed_ingredient":
+      return cat.itemClassFeedIngredient;
+    case "supervised_supply":
+      return cat.itemClassSupervisedSupply;
+    case "medical_product":
+      return cat.itemClassMedicalProduct;
+    default:
+      return code;
+  }
 }
 
 type Supplier = { id: string; code: string; name: string; is_active: boolean };
@@ -103,6 +131,25 @@ function PencilIcon({ className }: { className?: string }) {
   );
 }
 
+function MagnifyingGlassIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16.5 16.5 4 4" />
+    </svg>
+  );
+}
+
 function composePresentation(quantity: string, uomCode: string): string | null {
   const qty = quantity.trim().replace(",", ".");
   if (!qty) return null;
@@ -152,16 +199,19 @@ function PresentationQuantityField({
 
 export default function CatalogClient() {
   const t = useMessages();
+  const { locale } = useLocale();
   const c = t.common;
   const cat = t.catalog;
   const tablePrefsLabels = t.tablePrefs;
+  const tablePaginationLabels = t.tablePagination;
   const { auth } = useSelectedBin();
   const router = useRouter();
   const searchParams = useSearchParams();
   const tab = resolveTab(searchParams.get("tab"));
   const view = resolveView(searchParams.get("view"));
   const query = searchParams.get("q") ?? "";
-  const queryNorm = query.trim().toLowerCase();
+  const deferredQuery = useDeferredValue(query);
+  const queryNorm = deferredQuery.trim().toLowerCase();
 
   const productColumns = useMemo<TableColumnDef[]>(
     () => [
@@ -196,8 +246,12 @@ export default function CatalogClient() {
 
   const [products, setProducts] = useState<ReferenceProduct[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
+  /** Active products for create dropdowns / name checks (loaded on demand). */
+  const [productOptions, setProductOptions] = useState<ReferenceProduct[]>([]);
+  const [detailExtras, setDetailExtras] = useState<Record<string, ReferenceProduct>>({});
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
@@ -207,6 +261,14 @@ export default function CatalogClient() {
   const [editProductId, setEditProductId] = useState<string | null>(null);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
   const [detailStack, setDetailStack] = useState<DetailTarget[]>([]);
+  /** Cursor used to fetch the current products page (`null` = first page). */
+  const [productPageCursor, setProductPageCursor] = useState<string | null>(null);
+  const [productPrevCursors, setProductPrevCursors] = useState<(string | null)[]>([]);
+  const [productNextCursor, setProductNextCursor] = useState<string | null>(null);
+  const [itemPageCursor, setItemPageCursor] = useState<string | null>(null);
+  const [itemPrevCursors, setItemPrevCursors] = useState<(string | null)[]>([]);
+  const [itemNextCursor, setItemNextCursor] = useState<string | null>(null);
+  const [listBusy, setListBusy] = useState(false);
 
   const replaceCatalogParams = useCallback(
     (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null }) => {
@@ -265,73 +327,33 @@ export default function CatalogClient() {
   }, [suppliers]);
 
   const productById = useMemo(() => {
-    const map: Record<string, ReferenceProduct> = {};
+    const map: Record<string, ReferenceProduct> = { ...detailExtras };
+    for (const p of productOptions) map[p.id] = p;
     for (const p of products) map[p.id] = p;
     return map;
-  }, [products]);
+  }, [detailExtras, productOptions, products]);
 
-  const activeProducts = useMemo(() => products.filter((p) => p.is_active), [products]);
+  const activeProducts = useMemo(
+    () => productOptions.filter((p) => p.is_active),
+    [productOptions],
+  );
   const activeProductCount = activeProducts.length;
   const activeItemCount = useMemo(
     () => items.filter((item) => item.is_active).length,
     [items],
   );
 
-  const filteredProducts = useMemo(() => {
-    if (!queryNorm) return products;
-    return products.filter((product) => {
-      const haystack = [
-        product.code,
-        product.name,
-        product.item_class,
-        product.base_uom,
-        product.stage_applicability,
-        product.characteristics,
-        product.how_to_apply,
-        product.warnings,
-        product.medical?.active_ingredient,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(queryNorm);
-    });
-  }, [products, queryNorm]);
-
-  const filteredItems = useMemo(() => {
-    if (!queryNorm) return items;
-    return items.filter((item) => {
-      const product = item.reference_product_id
-        ? productById[item.reference_product_id]
-        : undefined;
-      const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
-      const haystack = [
-        item.code,
-        item.name,
-        item.presentation,
-        item.supplier_sku,
-        product?.code,
-        product?.name,
-        supplier?.code,
-        supplier?.name,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-      return haystack.includes(queryNorm);
-    });
-  }, [items, productById, queryNorm, supplierById]);
-
+  // Server already filtered by `q`; sort only the current page (Operate: snappy).
   const sortedProducts = useMemo(
     () =>
-      productPrefs.sortRows(filteredProducts, (product, columnId) => {
+      productPrefs.sortRows(products, (product, columnId) => {
         switch (columnId) {
           case "name":
             return product.name;
           case "code":
             return product.code;
           case "item_class":
-            return product.item_class;
+            return itemClassLabel(product.item_class, cat);
           case "base_uom":
             return product.base_uom;
           case "stage":
@@ -342,12 +364,12 @@ export default function CatalogClient() {
             return "";
         }
       }),
-    [filteredProducts, productPrefs.sort, productPrefs.sortRows],
+    [cat, products, productPrefs.sort, productPrefs.sortRows],
   );
 
   const sortedItems = useMemo(
     () =>
-      itemPrefs.sortRows(filteredItems, (item, columnId) => {
+      itemPrefs.sortRows(items, (item, columnId) => {
         const product = item.reference_product_id
           ? productById[item.reference_product_id]
           : undefined;
@@ -365,7 +387,7 @@ export default function CatalogClient() {
             return "";
         }
       }),
-    [filteredItems, itemPrefs.sort, itemPrefs.sortRows, productById, supplierById],
+    [items, itemPrefs.sort, itemPrefs.sortRows, productById, supplierById],
   );
 
   const detail = detailStack[detailStack.length - 1] ?? null;
@@ -381,29 +403,72 @@ export default function CatalogClient() {
   const tabClass = (active: boolean) =>
     `px-3 py-2 text-sm border-b-2 -mb-px transition-colors ${
       active
-        ? "border-teal text-ink font-medium"
+        ? "border-teal text-teal-deep font-semibold"
         : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
     }`;
 
   const viewClass = (active: boolean) =>
-    `px-3 py-1.5 text-sm border transition-colors ${
+    `px-3 py-1.5 text-sm border rounded-sm transition-colors ${
       active
-        ? "border-teal bg-teal/10 text-teal-deep font-medium"
+        ? "border-teal bg-teal/10 text-teal-deep font-semibold"
         : "border-line text-ink-muted hover:text-ink hover:bg-teal-soft/40"
     }`;
 
-  async function reloadProducts() {
-    const data = await apiFetch<{ items: ReferenceProduct[] }>("products", {
-      searchParams: { limit: "200", include_inactive: "true" },
-    });
-    setProducts(data.items ?? []);
-  }
+  const loadProductPage = useCallback(
+    async (cursor: string | null) => {
+      setListBusy(true);
+      try {
+        const data = await apiFetch<{ items: ReferenceProduct[]; next_cursor: string | null }>(
+          "products",
+          {
+            searchParams: {
+              limit: String(productPrefs.pageSize),
+              include_inactive: "true",
+              ...(cursor ? { cursor } : {}),
+              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            },
+          },
+        );
+        setProducts(data.items ?? []);
+        setProductPageCursor(cursor);
+        setProductNextCursor(data.next_cursor ?? null);
+      } finally {
+        setListBusy(false);
+      }
+    },
+    [deferredQuery, productPrefs.pageSize, queryNorm],
+  );
 
-  async function reloadItems() {
-    const data = await apiFetch<{ items: InventoryItem[] }>("items", {
-      searchParams: { limit: "200" },
+  const loadItemPage = useCallback(
+    async (cursor: string | null) => {
+      setListBusy(true);
+      try {
+        const data = await apiFetch<{ items: InventoryItem[]; next_cursor: string | null }>(
+          "items",
+          {
+            searchParams: {
+              limit: String(itemPrefs.pageSize),
+              include_inactive: "true",
+              ...(cursor ? { cursor } : {}),
+              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            },
+          },
+        );
+        setItems(data.items ?? []);
+        setItemPageCursor(cursor);
+        setItemNextCursor(data.next_cursor ?? null);
+      } finally {
+        setListBusy(false);
+      }
+    },
+    [deferredQuery, itemPrefs.pageSize, queryNorm],
+  );
+
+  async function reloadProductOptions() {
+    const data = await apiFetch<{ items: ReferenceProduct[] }>("products", {
+      searchParams: { limit: "200", include_inactive: "false" },
     });
-    setItems(data.items ?? []);
+    setProductOptions(data.items ?? []);
   }
 
   async function reloadSuppliers() {
@@ -413,35 +478,78 @@ export default function CatalogClient() {
     setSuppliers((data.items ?? []).filter((s) => s.is_active));
   }
 
+  async function reloadUnits() {
+    const data = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
+      "uom/units",
+    );
+    setUnits(data.items ?? []);
+  }
+
+  async function reloadStages() {
+    const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+    setStages(data.items ?? []);
+  }
+
   useEffect(() => {
+    void reloadStages().catch((err) => setError(formatApiError(err)));
+  }, []);
+
+  // Browse products: one page sized by table prefs (cursor API).
+  useEffect(() => {
+    if (tab !== "browse" || view !== "products") return;
     let cancelled = false;
+    setProductPrevCursors([]);
+    void loadProductPage(null).catch((err) => {
+      if (!cancelled) setError(formatApiError(err));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, view, loadProductPage]);
+
+  // Browse items: same; also warm product lookup for the reference column.
+  useEffect(() => {
+    if (tab !== "browse" || view !== "items") return;
+    let cancelled = false;
+    setItemPrevCursors([]);
     void (async () => {
-      // One coordinated mount load (products+items+suppliers+uom). In-flight GET
-      // coalescing in apiFetch also collapses Strict Mode double-mount duplicates.
-      const results = await Promise.allSettled([
-        reloadProducts(),
-        reloadItems(),
-        reloadSuppliers(),
-        apiFetch<{ items: { code: string; name: string; type_code: string }[] }>("uom/units").then(
-          (data) => {
-            if (!cancelled) setUnits(data.items ?? []);
-          },
-        ),
-      ]);
-      if (cancelled) return;
-      const firstHard = results.find(
-        (r, i) => r.status === "rejected" && (i === 0 || i === 1),
-      );
-      if (firstHard && firstHard.status === "rejected") {
-        setError(formatApiError(firstHard.reason));
+      try {
+        await Promise.all([
+          loadItemPage(null),
+          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
+          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
+        ]);
+      } catch (err) {
+        if (!cancelled) setError(formatApiError(err));
       }
-      if (results[2]?.status === "rejected") setSuppliers([]);
-      if (results[3]?.status === "rejected") setUnits([]);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+    // productOptions/suppliers lengths intentionally omitted — warm once when empty
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, view, loadItemPage]);
+
+  // Create tab: dropdown options only when needed (skip on browse-first visits).
+  useEffect(() => {
+    if (tab !== "create") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await Promise.all([
+          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
+          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
+          units.length === 0 ? reloadUnits() : Promise.resolve(),
+        ]);
+      } catch (err) {
+        if (!cancelled) setError(formatApiError(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   function normalizeProductName(value: string): string {
     return value.trim().toLowerCase();
@@ -450,9 +558,36 @@ export default function CatalogClient() {
   function findProductByNormalizedName(name: string, excludeId?: string): ReferenceProduct | undefined {
     const key = normalizeProductName(name);
     if (!key) return undefined;
-    return products.find(
+    const pool = [...productOptions, ...products];
+    return pool.find(
       (product) => normalizeProductName(product.name) === key && product.id !== excludeId,
     );
+  }
+
+  function goProductNext() {
+    if (!productNextCursor || listBusy) return;
+    setProductPrevCursors((stack) => [...stack, productPageCursor]);
+    void loadProductPage(productNextCursor).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goProductPrev() {
+    if (productPrevCursors.length === 0 || listBusy) return;
+    const prev = productPrevCursors[productPrevCursors.length - 1] ?? null;
+    setProductPrevCursors((stack) => stack.slice(0, -1));
+    void loadProductPage(prev).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goItemNext() {
+    if (!itemNextCursor || listBusy) return;
+    setItemPrevCursors((stack) => [...stack, itemPageCursor]);
+    void loadItemPage(itemNextCursor).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goItemPrev() {
+    if (itemPrevCursors.length === 0 || listBusy) return;
+    const prev = itemPrevCursors[itemPrevCursors.length - 1] ?? null;
+    setItemPrevCursors((stack) => stack.slice(0, -1));
+    void loadItemPage(prev).catch((err) => setError(formatApiError(err)));
   }
 
   async function onCreateProduct(event: FormEvent<HTMLFormElement>) {
@@ -514,8 +649,13 @@ export default function CatalogClient() {
       setItemClass("supply");
       setCreateBaseUom("");
       setRegistration({ kind: "product", code: created.code, name: created.name });
-      await reloadProducts();
-      replaceCatalogParams({ tab: "browse", view: "products", q: created.code });
+      setDetailExtras((prev) => ({ ...prev, [created.id]: created }));
+      setProductOptions((prev) =>
+        prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
+      );
+      setProductPrevCursors([]);
+      replaceCatalogParams({ tab: "browse", view: "products", q: null });
+      await loadProductPage(null);
       openDetail({ kind: "product", id: created.id });
     } catch (err) {
       setError(formatApiError(err));
@@ -580,7 +720,7 @@ export default function CatalogClient() {
       });
       setMessage(cat.productUpdated);
       setEditProductId(null);
-      await reloadProducts();
+      await loadProductPage(productPageCursor);
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -596,7 +736,9 @@ export default function CatalogClient() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const referenceProductId = String(form.get("reference_product_id"));
-    const selectedProduct = products.find((p) => p.id === referenceProductId);
+    const selectedProduct =
+      productById[referenceProductId] ??
+      activeProducts.find((p) => p.id === referenceProductId);
     const body: Record<string, unknown> = {
       reference_product_id: referenceProductId,
     };
@@ -633,23 +775,27 @@ export default function CatalogClient() {
         presentation: created.presentation?.trim() || undefined,
         supplierLabel: supplier ? `${supplier.code} — ${supplier.name}` : undefined,
       });
-      await reloadItems();
-      replaceCatalogParams({ tab: "browse", view: "items", q: created.code });
+      setItemPrevCursors([]);
+      replaceCatalogParams({ tab: "browse", view: "items", q: null });
+      await loadItemPage(null);
       openDetail({ kind: "item", id: created.id });
     } catch (err) {
       setError(formatApiError(err));
     }
   }
 
-  async function deactivateItem(itemId: string) {
+  async function deactivateItem(item: InventoryItem) {
+    if (!item.is_active) return;
+    const label = item.name?.trim() ? `${item.code} — ${item.name}` : item.code;
+    if (!window.confirm(cat.confirmDeactivateItem.replace("{label}", label))) return;
     setError(null);
     try {
-      await apiFetch(`items/${itemId}/deactivate`, {
+      await apiFetch(`items/${item.id}/deactivate`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {},
       });
-      await reloadItems();
+      await loadItemPage(itemPageCursor);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -657,6 +803,8 @@ export default function CatalogClient() {
 
   async function deactivateProduct(product: ReferenceProduct) {
     if (!product.is_active) return;
+    const label = `${product.code} — ${product.name}`;
+    if (!window.confirm(cat.confirmDeactivateProduct.replace("{label}", label))) return;
     setBusyProductId(product.id);
     setError(null);
     setRegistration(null);
@@ -668,7 +816,10 @@ export default function CatalogClient() {
       });
       setMessage(cat.productDeactivated);
       setEditProductId(null);
-      await reloadProducts();
+      await loadProductPage(productPageCursor);
+      setProductOptions((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, is_active: false } : p)),
+      );
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -678,12 +829,12 @@ export default function CatalogClient() {
 
   return (
     <div className="space-y-6 w-full min-w-0">
-      <header>
+      <header className="space-y-1.5">
         <ModuleTitle title={cat.title} helpSlug="catalog" />
-        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{cat.subtitle}</p>
+        <p className="text-ink-muted text-pretty leading-relaxed max-w-prose">{cat.subtitle}</p>
       </header>
 
-      <div className="flex gap-1 border-b border-line overflow-x-auto" role="tablist" aria-label={cat.title}>
+      <div className="flex gap-1 border-b border-line" role="tablist" aria-label={cat.title}>
         <button
           type="button"
           role="tab"
@@ -707,7 +858,7 @@ export default function CatalogClient() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {registration ? (
         <div role="status" className="vp-panel space-y-2">
-          <p className="font-medium vp-success">
+          <p className="font-semibold tracking-tight vp-success">
             {registration.kind === "product" ? cat.productCreated : cat.itemCreated}
           </p>
           <ul className="space-y-1 text-sm text-ink">
@@ -740,12 +891,12 @@ export default function CatalogClient() {
           </ul>
         </div>
       ) : null}
-      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
+      {message ? <p className="vp-success text-sm font-semibold tracking-tight">{message}</p> : null}
 
       {tab === "create" ? (
-      <div className="space-y-6" role="tabpanel">
+      <div className="space-y-8" role="tabpanel">
       <p
-        className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-line bg-surface-raised/60 px-3 py-2 text-sm text-ink"
+        className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-teal/40 bg-teal-soft/70 px-3 py-2 text-sm text-ink tabular-nums"
         aria-live="polite"
       >
         {cat.activeCatalogSummary
@@ -753,9 +904,13 @@ export default function CatalogClient() {
           .replace("{items}", String(activeItemCount))}
       </p>
 
-      <form onSubmit={(event) => void onCreateProduct(event)} className="space-y-4 vp-panel">
-        <p className="font-medium">{cat.createProduct}</p>
-        <p className="text-sm text-ink-muted">{cat.createProductHelp}</p>
+      <form onSubmit={(event) => void onCreateProduct(event)} className="space-y-5 vp-panel">
+        <div className="space-y-1.5">
+          <p className="font-semibold tracking-tight text-balance">{cat.createProduct}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createProductHelp}
+          </p>
+        </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <FormField label={c.code} description={c.codeHelp}>
             <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
@@ -803,10 +958,19 @@ export default function CatalogClient() {
           <FormField label={cat.stageApplicability} description={cat.stageApplicabilityHelp}>
             <select name="stage_applicability" className="w-full border border-line px-2.5 py-2" defaultValue="">
               <option value="">{c.optional}</option>
-              <option value="ambos">{cat.stageAmbos}</option>
-              <option value="ceba">{cat.stageCeba}</option>
-              <option value="cria">{cat.stageCria}</option>
+              {stages.map((stage) => (
+                <option key={stage.id} value={stage.code}>
+                  {stageLabel(stage, locale)}
+                </option>
+              ))}
             </select>
+            {hasTenantAdmin(auth) ? (
+              <p className="text-sm text-ink-muted">
+                <Link href="/admin/production-stages" className="text-teal underline underline-offset-2">
+                  {cat.stageManageLink}
+                </Link>
+              </p>
+            ) : null}
           </FormField>
           <div className="sm:col-span-2">
             <FormField label={cat.characteristics} description={cat.characteristicsHelp}>
@@ -901,15 +1065,27 @@ export default function CatalogClient() {
         <button
           type="submit"
           disabled={units.length === 0}
-          className="bg-teal text-surface-raised px-4 py-2 disabled:opacity-60"
+          className="vp-btn-primary px-4 py-2 disabled:opacity-60"
         >
           {cat.createProductButton}
         </button>
       </form>
 
-      <form onSubmit={(event) => void onCreateItem(event)} className="space-y-4 vp-panel">
-        <p className="font-medium">{cat.createItem}</p>
-        <p className="text-sm text-ink-muted">{cat.createItemHelp}</p>
+      {activeProductCount === 0 ? (
+        <div className="space-y-1.5 rounded border border-dashed border-line bg-surface-raised/40 px-[1.15rem] py-[1.1rem]">
+          <p className="font-semibold tracking-tight text-balance text-ink-muted">{cat.createItem}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createItemNeedsProduct}
+          </p>
+        </div>
+      ) : (
+      <form onSubmit={(event) => void onCreateItem(event)} className="space-y-5 vp-panel">
+        <div className="space-y-1.5">
+          <p className="font-semibold tracking-tight text-balance">{cat.createItem}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createItemHelp}
+          </p>
+        </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <FormField label={cat.referenceProduct} description={cat.referenceProductHelp}>
             <select
@@ -959,18 +1135,19 @@ export default function CatalogClient() {
             <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
           </FormField>
         </div>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+        <button type="submit" className="vp-btn-primary px-4 py-2">
           {cat.createItemButton}
         </button>
       </form>
+      )}
       </div>
       ) : (
-      <div className="space-y-6" role="tabpanel">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-5" role="tabpanel">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div
           role="group"
           aria-label={cat.viewLabel}
-          className="inline-flex flex-wrap gap-1"
+          className="inline-flex flex-wrap gap-1.5"
         >
           <button
             type="button"
@@ -990,23 +1167,37 @@ export default function CatalogClient() {
           </button>
         </div>
         {queryNorm ? (
-          <p className="text-sm text-ink-muted">
+          <p className="text-sm text-ink-muted text-pretty max-w-prose">
             {cat.browseFilterHint.replace("{q}", query.trim())}
           </p>
         ) : null}
       </div>
 
       {view === "products" ? (
-      <section className="vp-panel space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-medium">{cat.productsHeading}</p>
+      <section className="vp-panel space-y-4" aria-busy={listBusy || undefined}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold tracking-tight text-balance">{cat.productsHeading}</p>
           <TablePrefsControl prefs={productPrefs} labels={tablePrefsLabels} />
         </div>
-        {filteredProducts.length === 0 && queryNorm ? (
-          <p className="text-sm text-ink-muted">{cat.noProductMatches}</p>
+        {products.length === 0 && queryNorm && !listBusy ? (
+          <p className="text-sm text-ink-muted text-pretty">{cat.noProductMatches}</p>
         ) : null}
+        {products.length === 0 && !queryNorm && !listBusy ? (
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+              {cat.emptyProducts}
+            </p>
+            <button
+              type="button"
+              className="vp-btn-primary px-4 py-2"
+              onClick={() => setTab("create")}
+            >
+              {cat.emptyProductsCta}
+            </button>
+          </div>
+        ) : products.length > 0 || listBusy ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm vp-list">
+          <table className="w-full text-sm vp-list [content-visibility:auto]">
             <thead className="text-left text-ink-muted">
               <tr>
                 {productPrefs.visibleColumns.map((col) => (
@@ -1041,7 +1232,7 @@ export default function CatalogClient() {
                             <td key={col.id} className="px-3 py-2">
                               <button
                                 type="button"
-                                className="text-left font-medium text-teal hover:underline"
+                                className="text-left font-medium text-teal hover:underline underline-offset-2"
                                 aria-label={cat.openProductDetail.replace("{name}", product.name)}
                                 onClick={() => openDetail({ kind: "product", id: product.id })}
                               >
@@ -1071,7 +1262,7 @@ export default function CatalogClient() {
                             <td key={col.id} className="px-3 py-2">
                               <button
                                 type="button"
-                                className="code text-xs text-teal hover:underline"
+                                className="code text-xs text-teal hover:underline underline-offset-2"
                                 aria-label={cat.openProductDetail.replace("{name}", product.code)}
                                 onClick={() => openDetail({ kind: "product", id: product.id })}
                               >
@@ -1083,7 +1274,7 @@ export default function CatalogClient() {
                         if (col.id === "item_class") {
                           return (
                             <td key={col.id} className="px-3 py-2 text-ink-muted">
-                              {product.item_class}
+                              {itemClassLabel(product.item_class, cat)}
                             </td>
                           );
                         }
@@ -1097,7 +1288,7 @@ export default function CatalogClient() {
                         if (col.id === "stage") {
                           return (
                             <td key={col.id} className="px-3 py-2 text-ink-muted">
-                              {product.stage_applicability || "—"}
+                              {stageLabelForCode(product.stage_applicability, stages, locale) || "—"}
                             </td>
                           );
                         }
@@ -1172,7 +1363,7 @@ export default function CatalogClient() {
                       <tr className="border-t border-line bg-surface-raised/40">
                         <td colSpan={colSpan} className="px-3 py-3">
                           <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
-                            <p className="font-medium text-sm">{cat.productEdit}</p>
+                            <p className="font-semibold tracking-tight text-sm">{cat.productEdit}</p>
                             {!product.is_active ? (
                               <p className="text-sm text-ink-muted">{cat.productInactiveEditHint}</p>
                             ) : null}
@@ -1198,9 +1389,17 @@ export default function CatalogClient() {
                                   defaultValue={product.stage_applicability ?? ""}
                                 >
                                   <option value="">{c.optional}</option>
-                                  <option value="ambos">{cat.stageAmbos}</option>
-                                  <option value="ceba">{cat.stageCeba}</option>
-                                  <option value="cria">{cat.stageCria}</option>
+                                  {stages.map((stage) => (
+                                    <option key={stage.id} value={stage.code}>
+                                      {stageLabel(stage, locale)}
+                                    </option>
+                                  ))}
+                                  {product.stage_applicability &&
+                                  !stages.some((stage) => stage.code === product.stage_applicability) ? (
+                                    <option value={product.stage_applicability}>
+                                      {product.stage_applicability}
+                                    </option>
+                                  ) : null}
                                 </select>
                               </FormField>
                               <div className="sm:col-span-2">
@@ -1330,7 +1529,7 @@ export default function CatalogClient() {
                                 <button
                                   type="submit"
                                   disabled={rowBusy}
-                                  className="bg-teal text-surface-raised px-4 py-2 text-sm disabled:opacity-40"
+                                  className="vp-btn-primary px-4 py-2 text-sm disabled:opacity-40"
                                 >
                                   {cat.productEdit}
                                 </button>
@@ -1346,18 +1545,45 @@ export default function CatalogClient() {
             </tbody>
           </table>
         </div>
+        ) : null}
+        {products.length > 0 || productPrevCursors.length > 0 || productNextCursor ? (
+          <TablePagination
+            mode="cursor"
+            labels={tablePaginationLabels}
+            count={products.length}
+            hasPrevious={productPrevCursors.length > 0}
+            hasNext={Boolean(productNextCursor)}
+            onPrevious={goProductPrev}
+            onNext={goProductNext}
+            busy={listBusy}
+          />
+        ) : null}
       </section>
       ) : (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-medium">{cat.itemsHeading}</p>
+      <div className="space-y-4 vp-panel" aria-busy={listBusy || undefined}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold tracking-tight text-balance">{cat.itemsHeading}</p>
           <TablePrefsControl prefs={itemPrefs} labels={tablePrefsLabels} />
         </div>
-        {filteredItems.length === 0 && queryNorm ? (
-          <p className="text-sm text-ink-muted">{cat.noItemMatches}</p>
+        {items.length === 0 && queryNorm && !listBusy ? (
+          <p className="text-sm text-ink-muted text-pretty">{cat.noItemMatches}</p>
         ) : null}
+        {items.length === 0 && !queryNorm && !listBusy ? (
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+              {activeProductCount === 0 ? cat.emptyItemsNeedsProduct : cat.emptyItems}
+            </p>
+            <button
+              type="button"
+              className="vp-btn-primary px-4 py-2"
+              onClick={() => setTab("create")}
+            >
+              {activeProductCount === 0 ? cat.emptyProductsCta : cat.emptyItemsCta}
+            </button>
+          </div>
+        ) : items.length > 0 || listBusy ? (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm vp-list">
+          <table className="w-full text-sm vp-list [content-visibility:auto]">
             <thead className="text-left text-ink-muted">
               <tr>
                 {itemPrefs.visibleColumns.map((col) => (
@@ -1393,7 +1619,7 @@ export default function CatalogClient() {
                           <td key={col.id} className="px-3 py-2">
                             <button
                               type="button"
-                              className="code text-xs text-teal hover:underline text-left"
+                              className="code text-xs text-teal hover:underline underline-offset-2 text-left"
                               aria-label={cat.openItemDetail.replace("{code}", item.code)}
                               onClick={() => openDetail({ kind: "item", id: item.id })}
                             >
@@ -1402,13 +1628,17 @@ export default function CatalogClient() {
                             {item.name ? (
                               <button
                                 type="button"
-                                className="block text-xs text-teal hover:underline text-left mt-0.5"
+                                className="block text-xs text-teal hover:underline underline-offset-2 text-left mt-0.5"
                                 aria-label={cat.openItemDetail.replace("{code}", item.name)}
                                 onClick={() => openDetail({ kind: "item", id: item.id })}
                               >
                                 {item.name}
                               </button>
                             ) : null}
+                            <AuditStamp
+                              author={item.author_display_name || item.author_email}
+                              createdAt={item.created_at}
+                            />
                           </td>
                         );
                       }
@@ -1419,7 +1649,7 @@ export default function CatalogClient() {
                               <div>
                                 <button
                                   type="button"
-                                  className="text-left text-teal hover:underline"
+                                  className="text-left text-teal hover:underline underline-offset-2"
                                   aria-label={cat.openProductDetail.replace("{name}", product.name)}
                                   onClick={() =>
                                     openDetail({ kind: "product", id: product.id })
@@ -1453,7 +1683,7 @@ export default function CatalogClient() {
                         return (
                           <td key={col.id} className="px-3 py-2">
                             {supplier ? (
-                              <Link href="/suppliers" className="text-teal hover:underline">
+                              <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
                                 {supplier.code}
                               </Link>
                             ) : (
@@ -1464,24 +1694,52 @@ export default function CatalogClient() {
                       }
                       if (col.id === "actions") {
                         return (
-                          <td key={col.id} className="px-3 py-2 text-right space-x-3">
-                            <Link
-                              href={`/catalog/items/${item.id}`}
-                              className="text-xs underline text-teal"
-                            >
-                              {cat.viewItem}
-                            </Link>
-                            {item.is_active ? (
+                          <td key={col.id} className="px-3 py-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
                               <button
                                 type="button"
-                                onClick={() => void deactivateItem(item.id)}
-                                className="text-block text-xs underline"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70"
+                                aria-label={cat.itemActionView}
+                                title={cat.itemActionView}
+                                onClick={() => openDetail({ kind: "item", id: item.id })}
                               >
-                                {c.deactivate}
+                                <MagnifyingGlassIcon className="h-4 w-4" />
                               </button>
-                            ) : (
-                              <span className="text-xs text-ink-muted">{c.inactive}</span>
-                            )}
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={item.is_active}
+                                aria-label={
+                                  item.is_active
+                                    ? cat.itemActionDeactivate
+                                    : cat.productAlreadyInactive
+                                }
+                                title={
+                                  item.is_active
+                                    ? cat.itemActionDeactivate
+                                    : cat.productAlreadyInactive
+                                }
+                                disabled={!item.is_active}
+                                onClick={() => void deactivateItem(item)}
+                                className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                              >
+                                <span
+                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                    item.is_active ? "bg-teal" : "bg-line"
+                                  }`}
+                                  aria-hidden
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
+                                      item.is_active ? "translate-x-4" : "translate-x-0.5"
+                                    }`}
+                                  />
+                                </span>
+                                <span className="text-xs text-ink-muted whitespace-nowrap">
+                                  {item.is_active ? cat.productActiveOn : cat.productActiveOff}
+                                </span>
+                              </button>
+                            </div>
                           </td>
                         );
                       }
@@ -1493,6 +1751,19 @@ export default function CatalogClient() {
             </tbody>
           </table>
         </div>
+        ) : null}
+        {items.length > 0 || itemPrevCursors.length > 0 || itemNextCursor ? (
+          <TablePagination
+            mode="cursor"
+            labels={tablePaginationLabels}
+            count={items.length}
+            hasPrevious={itemPrevCursors.length > 0}
+            hasNext={Boolean(itemNextCursor)}
+            onPrevious={goItemPrev}
+            onNext={goItemNext}
+            busy={listBusy}
+          />
+        ) : null}
       </div>
       )}
       </div>
@@ -1510,13 +1781,17 @@ export default function CatalogClient() {
               <span className="code">{detailProduct.code}</span>
             </SpecField>
             <SpecField label={c.name}>{detailProduct.name}</SpecField>
-            <SpecField label={cat.classColumn}>{detailProduct.item_class}</SpecField>
+            <SpecField label={cat.classColumn}>
+              {itemClassLabel(detailProduct.item_class, cat)}
+            </SpecField>
             <SpecField label={cat.baseUomPlaceholder}>{detailProduct.base_uom}</SpecField>
             <SpecField label={c.status}>
               {detailProduct.is_active ? cat.productActiveOn : cat.productActiveOff}
             </SpecField>
             {detailProduct.stage_applicability ? (
-              <SpecField label={cat.stageApplicability}>{detailProduct.stage_applicability}</SpecField>
+              <SpecField label={cat.stageApplicability}>
+                {stageLabelForCode(detailProduct.stage_applicability, stages, locale)}
+              </SpecField>
             ) : null}
             {detailProduct.characteristics ? (
               <div className="sm:col-span-2">
@@ -1575,7 +1850,9 @@ export default function CatalogClient() {
                 </SpecField>
               ) : null}
               {detailItem.stage_applicability ? (
-                <SpecField label={cat.stageApplicability}>{detailItem.stage_applicability}</SpecField>
+                <SpecField label={cat.stageApplicability}>
+                  {stageLabelForCode(detailItem.stage_applicability, stages, locale)}
+                </SpecField>
               ) : null}
               {detailItem.supplier_sku ? (
                 <SpecField label={cat.supplierSku}>
@@ -1595,7 +1872,7 @@ export default function CatalogClient() {
                 {detailItemProduct ? (
                   <button
                     type="button"
-                    className="text-left text-teal hover:underline"
+                    className="text-left text-teal hover:underline underline-offset-2"
                     aria-label={cat.openProductDetail.replace("{name}", detailItemProduct.name)}
                     onClick={() => openDetail({ kind: "product", id: detailItemProduct.id })}
                   >
@@ -1609,7 +1886,7 @@ export default function CatalogClient() {
               </SpecField>
               <SpecField label={cat.supplier}>
                 {detailItemSupplier ? (
-                  <Link href="/suppliers" className="text-teal hover:underline">
+                  <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
                     {detailItemSupplier.code}
                     {detailItemSupplier.name ? ` — ${detailItemSupplier.name}` : ""}
                   </Link>

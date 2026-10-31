@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { AuditStamp } from "@/components/AuditStamp";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import {
@@ -58,7 +59,7 @@ type Props = {
 
 const INPUT_TONE: Record<Tone, string> = {
   light: "w-full border border-line px-2.5 py-2",
-  dark: "w-full rounded-sm border border-surface-raised/25 bg-ink/70 px-2.5 py-1.5 text-sm text-surface-raised placeholder:text-surface-raised/40 focus:border-teal-soft/70 focus:outline-none",
+  dark: "w-full rounded-sm border border-surface-raised/25 bg-ink/70 px-2.5 py-1.5 text-sm text-surface-raised placeholder:text-surface-raised/65 focus:border-teal-soft/70 focus:outline-none",
 };
 
 /** Debounced combobox over `GET /search` with typed, badged hits. */
@@ -262,6 +263,10 @@ export function GlobalSearchBox({
                         <span className="text-xs text-ink-muted block mt-0.5">
                           {hit.subtitle}
                         </span>
+                        <AuditStamp
+                          author={hit.actor_display_name || hit.actor_email}
+                          createdAt={hit.occurred_at}
+                        />
                         {hit.flags.includes("already_corrected") ? (
                           <span className="text-xs text-block block mt-0.5">
                             {s.alreadyCorrected}

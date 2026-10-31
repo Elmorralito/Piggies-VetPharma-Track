@@ -8,7 +8,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
-from piggies_vetpharma_track.application.ports.procurement import PurchaseOrderDetail
+from piggies_vetpharma_track.application.ports.procurement import (
+    PurchaseOrderDetail,
+    SupplierContactRecord,
+    SupplierSnapshot,
+)
 from piggies_vetpharma_track.application.ports.purchase_order_line_receiver import ReceiptValuation
 from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     CancelPurchaseOrderCommand,
@@ -69,6 +73,9 @@ from piggies_vetpharma_track.presentation.api.schemas.procurement_ops import (
     PurchaseOrderLineResponse,
     PurchaseOrderListResponse,
     PurchaseOrderSummaryResponse,
+    SupplierContactBody,
+    SupplierContactResponse,
+    SupplierIdentifierTypeOption,
     SupplierListResponse,
     SupplierResponse,
     UpdatePurchaseOrderRequestBody,
@@ -104,6 +111,52 @@ def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailRespo
         supplier_invoice_ref=detail.supplier_invoice_ref,
         cancelled_at=detail.cancelled_at,
         purchase_request_id=detail.purchase_request_id,
+        created_at=detail.created_at,
+        author_email=detail.author_email,
+        author_display_name=detail.author_display_name,
+    )
+
+
+def _contact_records(contacts: list[SupplierContactBody] | None) -> tuple[SupplierContactRecord, ...]:
+    if not contacts:
+        return ()
+    return tuple(
+        SupplierContactRecord(
+            name=item.name,
+            phone=item.phone,
+            email=item.email,
+            webpage=item.webpage,
+            is_primary=item.is_primary,
+        )
+        for item in contacts
+    )
+
+
+def _supplier_response(item: SupplierSnapshot) -> SupplierResponse:
+    return SupplierResponse(
+        id=item.id,
+        code=item.code,
+        name=item.name,
+        is_active=item.is_active,
+        identification_number=item.identification_number,
+        identifier_type_id=item.identifier_type_id,
+        identifier_type_code=item.identifier_type_code,
+        identifier_type_name=item.identifier_type_name,
+        identifier_type_name_es=item.identifier_type_name_es,
+        industry=item.industry,
+        created_at=item.created_at,
+        author_email=item.author_email,
+        author_display_name=item.author_display_name,
+        contacts=[
+            SupplierContactResponse(
+                name=contact.name,
+                phone=contact.phone,
+                email=contact.email,
+                webpage=contact.webpage,
+                is_primary=contact.is_primary,
+            )
+            for contact in item.contacts
+        ],
     )
 
 
@@ -113,23 +166,28 @@ def list_suppliers(
     handler: Annotated[ListSuppliersHandler, Depends(get_list_suppliers_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    profile: Annotated[bool, Query()] = False,
 ) -> SupplierListResponse:
-    """List suppliers, cursor-paginated."""
+    """List suppliers. Contacts and industries load only when profile is true."""
     result = handler.handle(
         context=context,
-        command=ListSuppliersCommand(limit=limit, cursor=cursor),
+        command=ListSuppliersCommand(limit=limit, cursor=cursor, include_profile=profile),
     )
     return SupplierListResponse(
-        items=[
-            SupplierResponse(
+        items=[_supplier_response(item) for item in result.page.items],
+        industries=list(result.industries),
+        identifier_types=[
+            SupplierIdentifierTypeOption(
                 id=item.id,
                 code=item.code,
                 name=item.name,
+                name_es=item.name_es,
+                data_type=item.data_type,
                 is_active=item.is_active,
             )
-            for item in result.items
+            for item in result.identifier_types
         ],
-        next_cursor=result.next_cursor,
+        next_cursor=result.page.next_cursor,
         limit=limit,
     )
 
@@ -146,14 +204,16 @@ def create_supplier(
     def execute() -> tuple[int, SupplierResponse]:
         result = handler.handle(
             context=context,
-            command=CreateSupplierCommand(code=body.code, name=body.name),
+            command=CreateSupplierCommand(
+                code=body.code,
+                name=body.name,
+                identification_number=body.identification_number,
+                identifier_type_id=body.identifier_type_id,
+                industry=body.industry,
+                contacts=_contact_records(body.contacts),
+            ),
         )
-        return status.HTTP_201_CREATED, SupplierResponse(
-            id=result.id,
-            code=result.code,
-            name=result.name,
-            is_active=result.is_active,
-        )
+        return status.HTTP_201_CREATED, _supplier_response(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
@@ -166,8 +226,9 @@ def update_supplier(
     handler: Annotated[UpdateSupplierHandler, Depends(get_update_supplier_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> SupplierResponse | JSONResponse:
-    """Update a supplier's name or active flag (Idempotency-Key required)."""
+    """Update a supplier. Omitted profile fields stay unchanged (Idempotency-Key required)."""
     payload = {**body.model_dump(mode="json"), "supplier_id": str(supplier_id)}
+    fields = body.model_fields_set
 
     def execute() -> tuple[int, SupplierResponse]:
         result = handler.handle(
@@ -176,14 +237,16 @@ def update_supplier(
                 supplier_id=supplier_id,
                 name=body.name,
                 is_active=body.is_active,
+                identification_number=body.identification_number,
+                set_identification_number="identification_number" in fields,
+                identifier_type_id=body.identifier_type_id,
+                set_identifier_type="identifier_type_id" in fields,
+                industry=body.industry,
+                set_industry="industry" in fields,
+                contacts=_contact_records(body.contacts) if "contacts" in fields else None,
             ),
         )
-        return status.HTTP_200_OK, SupplierResponse(
-            id=result.id,
-            code=result.code,
-            name=result.name,
-            is_active=result.is_active,
-        )
+        return status.HTTP_200_OK, _supplier_response(result)
 
     return gate.run(payload=payload, execute=execute)
 
@@ -212,6 +275,9 @@ def list_purchase_orders(
                 supplier_invoice_ref=item.supplier_invoice_ref,
                 cancelled_at=item.cancelled_at,
                 purchase_request_id=item.purchase_request_id,
+                created_at=item.created_at,
+                author_email=item.author_email,
+                author_display_name=item.author_display_name,
             )
             for item in result.items
         ],

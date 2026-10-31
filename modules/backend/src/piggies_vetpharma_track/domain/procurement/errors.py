@@ -178,3 +178,72 @@ class AttachmentNotFoundError(ProcurementDomainError):
 
     def __init__(self, message: str = "Attachment not found on purchase order") -> None:
         super().__init__(message)
+
+
+class DuplicateSupplierIdentifierTypeError(ProcurementDomainError):
+    """class DuplicateSupplierIdentifierTypeError."""
+
+    error_code = "DUPLICATE_SUPPLIER_IDENTIFIER_TYPE"
+
+    def __init__(
+        self,
+        message: str = "Identification type code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class UnknownSupplierIdentifierTypeError(ProcurementDomainError):
+    """class UnknownSupplierIdentifierTypeError."""
+
+    error_code = "UNKNOWN_SUPPLIER_IDENTIFIER_TYPE"
+
+    def __init__(self, message: str = "Identification type was not found") -> None:
+        super().__init__(message)
+
+
+class InactiveSupplierIdentifierTypeError(ProcurementDomainError):
+    """class InactiveSupplierIdentifierTypeError."""
+
+    error_code = "INACTIVE_SUPPLIER_IDENTIFIER_TYPE"
+
+    def __init__(self, message: str = "Identification type is inactive") -> None:
+        super().__init__(message)
+
+
+class InvalidSupplierIdentificationNumberError(ProcurementDomainError):
+    """The number does not match the identification type's data type."""
+
+    error_code = "INVALID_SUPPLIER_IDENTIFICATION_NUMBER"
+
+    def __init__(
+        self,
+        message: str = "Identification number does not match the selected type",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class InvalidSupplierIdentifierTypeError(ProcurementDomainError):
+    """class InvalidSupplierIdentifierTypeError."""
+
+    error_code = "INVALID_SUPPLIER_IDENTIFIER_TYPE"
+
+    def __init__(self, message: str = "Identification type is not valid") -> None:
+        super().__init__(message)
+
+
+class InvalidSupplierContactError(ProcurementDomainError):
+    """Supplier identification or a contact channel failed validation."""
+
+    error_code = "INVALID_SUPPLIER_CONTACT"
+
+    def __init__(
+        self,
+        message: str = "Supplier contact is not valid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

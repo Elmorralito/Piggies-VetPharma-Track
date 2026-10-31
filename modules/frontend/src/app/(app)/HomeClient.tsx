@@ -61,12 +61,10 @@ export default function HomeClient() {
 
         {showWorkingStock ? (
           <aside
-            className="order-1 xl:order-2 xl:sticky xl:top-4"
+            className="order-1 xl:order-2 xl:sticky xl:top-4 space-y-3"
             aria-labelledby="home-stock-heading"
           >
-            <div className="vp-panel py-4">
-              <WorkingStockPanel />
-            </div>
+            <WorkingStockPanel />
           </aside>
         ) : null}
       </div>

@@ -17,7 +17,13 @@ import {
   tablePrefsStorageKey,
   writeTablePrefs,
 } from "./storage";
-import type { TableColumnDef, TablePrefsState, TableSortState } from "./types";
+import {
+  clampTablePageSize,
+  type TableColumnDef,
+  type TablePageSize,
+  type TablePrefsState,
+  type TableSortState,
+} from "./types";
 
 export type UseTablePrefsOptions = {
   /** When set, prefs are scoped per user in localStorage. */
@@ -36,6 +42,8 @@ export type UseTablePrefsResult = {
   setSort: (sort: TableSortState | null) => void;
   /** Header click: asc → desc → clear. */
   cycleSort: (columnId: string) => void;
+  pageSize: TablePageSize;
+  setPageSize: (pageSize: TablePageSize) => void;
   isColumnVisible: (columnId: string) => boolean;
   setColumnVisible: (columnId: string, visible: boolean) => void;
   moveColumn: (columnId: string, direction: "up" | "down") => void;
@@ -114,6 +122,13 @@ export function useTablePrefs(
     [columns, persist],
   );
 
+  const setPageSize = useCallback(
+    (pageSize: TablePageSize) => {
+      persist((prev) => ({ ...prev, pageSize: clampTablePageSize(pageSize) }));
+    },
+    [persist],
+  );
+
   const isColumnVisible = useCallback(
     (columnId: string) => !prefs.hiddenColumnIds.includes(columnId),
     [prefs.hiddenColumnIds],
@@ -174,6 +189,8 @@ export function useTablePrefs(
     sort: prefs.sort,
     setSort,
     cycleSort,
+    pageSize: prefs.pageSize,
+    setPageSize,
     isColumnVisible,
     setColumnVisible,
     moveColumn,

@@ -3,7 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 
 import type { UseTablePrefsResult } from "./useTablePrefs";
-import type { TablePrefsLabels, TableSortState } from "./types";
+import {
+  TABLE_PAGE_SIZE_OPTIONS,
+  type TablePageSize,
+  type TablePrefsLabels,
+  type TableSortState,
+} from "./types";
 
 function GearIcon({ className }: { className?: string }) {
   return (
@@ -221,6 +226,28 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
                   {labels.sortDesc}
                 </button>
               </div>
+            </section>
+
+            <section className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+                {labels.pageSizeHeading}
+              </p>
+              <label className="block space-y-1 text-sm">
+                <span className="text-ink-muted text-xs">{labels.pageSizeLabel}</span>
+                <select
+                  className="w-full border border-line px-2 py-1.5 bg-surface-raised"
+                  value={prefs.pageSize}
+                  onChange={(event) =>
+                    prefs.setPageSize(Number(event.target.value) as TablePageSize)
+                  }
+                >
+                  {TABLE_PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </section>
           </div>
 

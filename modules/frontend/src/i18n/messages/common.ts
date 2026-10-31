@@ -11,6 +11,9 @@ export const common_en = {
   confirm: "Confirm",
   cancel: "Cancel",
   close: "Close",
+  edit: "Edit",
+  save: "Save",
+  saving: "Saving…",
   deactivate: "Deactivate",
   active: "Active",
   inactive: "Inactive",
@@ -43,6 +46,7 @@ export const common_en = {
   lotCodeHelp: "Optional lot identifier. Leave empty to auto-generate.",
   currencyHelp: "Currency from the shared catalog (e.g. USD, EUR).",
   itemHelp: "Inventory catalog item this action applies to.",
+  auditBy: "{author} · created {when}",
 } as const;
 
 export const common_es = {
@@ -57,6 +61,9 @@ export const common_es = {
   confirm: "Confirmar",
   cancel: "Cancelar",
   close: "Cerrar",
+  edit: "Editar",
+  save: "Guardar",
+  saving: "Guardando…",
   deactivate: "Desactivar",
   active: "Activo",
   inactive: "Inactivo",
@@ -89,4 +96,5 @@ export const common_es = {
   lotCodeHelp: "Identificador de lote opcional. Vacío lo genera automáticamente.",
   currencyHelp: "Moneda del catálogo compartido (p. ej. USD, EUR).",
   itemHelp: "Artículo del catálogo al que aplica esta acción.",
+  auditBy: "{author} · creado {when}",
 } as const;

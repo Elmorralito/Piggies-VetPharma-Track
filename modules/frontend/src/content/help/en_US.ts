@@ -645,6 +645,26 @@ export const help_en: HelpContent = {
               rows: [
                 { name: "Code", required: false, text: "Supplier code. Leave empty for an 8-hex code." },
                 { name: "Name", required: true, text: "Supplier name as shown in lists." },
+                {
+                  name: "Identification type",
+                  required: false,
+                  text: "Kind of identification number. The admin console sets the options and the value format: alphanumeric, numeric, or numeric with a check digit (9 to 15 digits, a hyphen, and a verification digit; a 10-digit number uses weight 43).",
+                },
+                {
+                  name: "Identification number",
+                  required: false,
+                  text: "Tax or registry number (NIT, RUC, or similar). Leave blank if you do not have it.",
+                },
+                {
+                  name: "Industry",
+                  required: false,
+                  text: "Sector the supplier works in. Suggestions come from industries already saved. Type a new one to register it.",
+                },
+                {
+                  name: "Contacts",
+                  required: false,
+                  text: "People or desks. Phone, email, and webpage are optional channels on each contact. Mark one as the main contact; if you do not, the first contact becomes the main one.",
+                },
               ],
             },
             { kind: "p", text: "Click `Register supplier`. The supplier becomes available on catalog items, purchase orders, and receipt intake." },
@@ -657,7 +677,8 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "Each row shows name and code.",
+                "Each row shows name, code, and any identification number or contact channels you saved.",
+                "`Edit details` changes the identification number and contacts. Leaving them blank clears them.",
                 "Use the active switch to deactivate, or `Activate` to bring an inactive supplier back.",
                 "Inactive suppliers stay on this list but drop out of catalog and purchase-order pickers.",
               ],
@@ -672,6 +693,8 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Supplier codes are unique per organization.",
+                "Identification type, identification number, industry, contacts, and each channel (phone, email, webpage) are optional.",
+                "A saved contact needs a name or at least one channel. Only one contact can be the main contact.",
                 "Creating a supplier requires `suppliers.manage`.",
               ],
             },
@@ -693,6 +716,11 @@ export const help_en: HelpContent = {
                   code: "AUTHORIZATION_DENIED",
                   meaning: "Your grants do not include `suppliers.manage`.",
                   fix: "Ask an organization administrator for access.",
+                },
+                {
+                  code: "INVALID_SUPPLIER_CONTACT",
+                  meaning: "A contact email or webpage is not usable, or more than one contact is marked main.",
+                  fix: "Correct the channel, or leave it blank. Mark a single main contact.",
                 },
               ],
             },
@@ -2096,7 +2124,7 @@ export const help_en: HelpContent = {
     admin: {
       title: "Admin console",
       summary:
-        "Organization administration: your access overview, organization settings and module switches, the balance window, users, access requests, role grants, custom roles, and units of measure.",
+        "Organization administration: your access overview, organization settings and module switches, the balance window, users, access requests, role grants, custom roles, units of measure, and supplier identification types.",
       audience: "Organization administrators. Inventory managers can also open Role grants.",
       sections: [
         {
@@ -2111,6 +2139,7 @@ export const help_en: HelpContent = {
                 "`/admin/access-requests` — approve or reject people who asked to join.",
                 "`/admin/grants` — assign roles at sites and create custom roles.",
                 "`/admin/uom` — unit types and units of measure.",
+                "`/admin/identifier-types` — kinds of supplier identification number.",
               ],
             },
             { kind: "p", text: "Sub-pages have a round back button in the header that returns to the console." },

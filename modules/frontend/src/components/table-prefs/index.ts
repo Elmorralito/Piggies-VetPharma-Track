@@ -1,5 +1,5 @@
 /**
- * Reusable table organize/configure prefs (column visibility, order, row sort).
+ * Reusable table organize/configure prefs (columns, sort, rows-per-page).
  *
  * Adoption sketch:
  * ```tsx
@@ -9,9 +9,13 @@
  *   { id: "actions", label: "", pinned: "last", sortable: false },
  * ], [t]);
  * const prefs = useTablePrefs("module.tableKey", columns, { userId: auth.user_id });
- * const rows = useMemo(() => prefs.sortRows(data, (row, id) => ...), [prefs, data]);
- * // render gear: <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
- * // render thead from prefs.visibleColumns + TableSortHeader
+ * const sorted = useMemo(() => prefs.sortRows(data, (row, id) => ...), [prefs, data]);
+ * const paging = useMemo(
+ *   () => pageRows(sorted, pageIndex, prefs.pageSize),
+ *   [sorted, pageIndex, prefs.pageSize],
+ * );
+ * // gear: <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
+ * // pager: <TablePagination ... labels={messages.tablePagination} />
  * ```
  *
  * Storage: `vp.tablePrefs.<tableId>` or `vp.tablePrefs.u.<userId>.<tableId>`.
@@ -19,15 +23,23 @@
  */
 export type {
   TableColumnDef,
+  TablePageSize,
+  TablePaginationLabels,
   TablePrefsLabels,
   TablePrefsState,
   TableSortDirection,
   TableSortState,
 } from "./types";
 export {
+  DEFAULT_TABLE_PAGE_SIZE,
+  TABLE_PAGE_SIZE_OPTIONS,
+  clampTablePageSize,
+} from "./types";
+export {
   defaultsFromColumns,
   nextSortState,
   normalizePrefs,
+  pageRows,
   resolveFlexibleColumns,
   resolveVisibleColumns,
   sortRowsByPrefs,
@@ -35,4 +47,6 @@ export {
 export { tablePrefsStorageKey } from "./storage";
 export { useTablePrefs } from "./useTablePrefs";
 export type { UseTablePrefsOptions, UseTablePrefsResult } from "./useTablePrefs";
+export { usePagedList } from "./usePagedList";
 export { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
+export { TablePagination } from "./TablePagination";

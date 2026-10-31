@@ -177,7 +177,7 @@ class Tenant(TimestampMixin, Base):
     )
     rations: Mapped[list[Ration]] = relationship(back_populates="tenant")
     feed_batches: Mapped[list[FeedBatch]] = relationship(back_populates="tenant")
-    suppliers: Mapped[list[Supplier]] = relationship(back_populates="tenant")
+    suppliers: Mapped[list[Supplier]] = relationship(back_populates="tenant", overlaps="suppliers")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="tenant")
     purchase_requests: Mapped[list[PurchaseRequest]] = relationship(back_populates="tenant")
     inventory_lots: Mapped[list[InventoryLot]] = relationship(back_populates="tenant")

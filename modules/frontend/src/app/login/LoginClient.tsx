@@ -266,10 +266,20 @@ export default function LoginClient() {
           }}
         />
         <div className="relative max-w-xl vp-page">
-          <p className="text-sm tracking-[0.2em] text-teal-deep font-medium">{t.brandEyebrow}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
+          <img
+            src="/brand/wink-mark.png"
+            alt=""
+            width={56}
+            height={56}
+            className="vp-brand-mark vp-brand-mark--lg"
+            decoding="async"
+          />
+          <p className="mt-5 text-sm tracking-[0.2em] text-teal-deep font-medium">{t.brandEyebrow}</p>
           <h1 className="mt-4 text-5xl sm:text-6xl font-bold text-ink leading-[0.92] tracking-tight">
             {t.brand}
           </h1>
+          <p className="mt-3 text-base text-teal-deep/90 italic max-w-md leading-snug">{t.brandSlogan}</p>
           <p className="mt-5 text-lg text-ink-muted max-w-md leading-relaxed">{t.login.tagline}</p>
         </div>
       </section>

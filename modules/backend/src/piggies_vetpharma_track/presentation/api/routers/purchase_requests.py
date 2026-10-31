@@ -68,6 +68,9 @@ def _response(snapshot: PurchaseRequestSnapshot) -> PurchaseRequestResponse:
         converted_at=snapshot.converted_at,
         converted_by_user_id=snapshot.converted_by_user_id,
         purchase_order_id=snapshot.purchase_order_id,
+        created_at=snapshot.created_at,
+        author_email=snapshot.author_email,
+        author_display_name=snapshot.author_display_name,
         lines=[
             PurchaseRequestLineResponse(
                 line_id=line.line_id,

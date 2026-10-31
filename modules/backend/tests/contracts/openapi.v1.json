@@ -435,9 +435,55 @@
         "additionalProperties": false,
         "description": "Barn node with optional nested pens.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "effective_production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Production Stage Id"
           },
           "id": {
             "format": "uuid",
@@ -458,6 +504,61 @@
             },
             "title": "Pens",
             "type": "array"
+          },
+          "production_stage_applies_to_all": {
+            "default": false,
+            "title": "Production Stage Applies To All",
+            "type": "boolean"
+          },
+          "production_stage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Code"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
+          "production_stage_inherited": {
+            "default": false,
+            "title": "Production Stage Inherited",
+            "type": "boolean"
+          },
+          "production_stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name"
+          },
+          "production_stage_name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name Es"
           }
         },
         "required": [
@@ -717,6 +818,28 @@
         "additionalProperties": false,
         "description": "Bin node in tree / write responses.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "capacity_quantity": {
             "anyOf": [
               {
@@ -743,6 +866,30 @@
             "title": "Code",
             "type": "string"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "effective_production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Production Stage Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -755,6 +902,61 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "production_stage_applies_to_all": {
+            "default": false,
+            "title": "Production Stage Applies To All",
+            "type": "boolean"
+          },
+          "production_stage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Code"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
+          "production_stage_inherited": {
+            "default": false,
+            "title": "Production Stage Inherited",
+            "type": "boolean"
+          },
+          "production_stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name"
+          },
+          "production_stage_name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name Es"
           }
         },
         "required": [
@@ -1781,7 +1983,7 @@
         "type": "object"
       },
       "ConvertLinePricingBody": {
-        "description": "Unit cost for one PR line when converting to a PO.",
+        "description": "Resolved supplier item + unit cost for one PR line when converting to a PO.",
         "properties": {
           "currency": {
             "maxLength": 3,
@@ -1813,8 +2015,8 @@
           }
         },
         "required": [
-          "item_id",
           "line_number",
+          "item_id",
           "unit_cost",
           "currency"
         ],
@@ -2097,6 +2299,18 @@
             "title": "Name",
             "type": "string"
           },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
           "site_id": {
             "format": "uuid",
             "title": "Site Id",
@@ -2157,6 +2371,18 @@
             "format": "uuid",
             "title": "Pen Id",
             "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
           }
         },
         "required": [
@@ -2379,6 +2605,18 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
           }
         },
         "required": [
@@ -2386,6 +2624,47 @@
           "name"
         ],
         "title": "CreatePenRequest",
+        "type": "object"
+      },
+      "CreateProductionStageRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/admin/production-stages body.",
+        "properties": {
+          "applies_to_all": {
+            "default": false,
+            "title": "Applies To All",
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateProductionStageRequestBody",
         "type": "object"
       },
       "CreatePurchaseOrderLineBody": {
@@ -2769,6 +3048,18 @@
             "title": "Name",
             "type": "string"
           },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
           "timezone": {
             "default": "UTC",
             "maxLength": 64,
@@ -2783,6 +3074,52 @@
         "title": "CreateSiteRequest",
         "type": "object"
       },
+      "CreateSupplierIdentifierTypeRequestBody": {
+        "additionalProperties": false,
+        "description": "POST /api/v1/admin/supplier-identifier-types body.",
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "default": "alphanumeric",
+            "enum": [
+              "alphanumeric",
+              "numeric",
+              "numeric_check_digit"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ],
+        "title": "CreateSupplierIdentifierTypeRequestBody",
+        "type": "object"
+      },
       "CreateSupplierRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/procurement/suppliers body.",
@@ -2793,6 +3130,50 @@
             "minLength": 1,
             "title": "Code",
             "type": "string"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierContactBody"
+            },
+            "maxItems": 20,
+            "title": "Contacts",
+            "type": "array"
+          },
+          "identification_number": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identification Number"
+          },
+          "identifier_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Id"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
           },
           "name": {
             "maxLength": 255,
@@ -3711,6 +4092,28 @@
       "InventoryItemDetailResponse": {
         "description": "Inventory item with medical and feed-ingredient attributes.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "base_uom": {
             "title": "Base Uom",
             "type": "string"
@@ -3718,6 +4121,18 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "currency": {
             "anyOf": [
@@ -3880,6 +4295,28 @@
       "InventoryItemResponse": {
         "description": "Inventory item (supplier SKU) linked to a reference product.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "base_uom": {
             "title": "Base Uom",
             "type": "string"
@@ -3887,6 +4324,18 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "currency": {
             "anyOf": [
@@ -4974,10 +5423,131 @@
         "title": "PageArtifactResponse",
         "type": "object"
       },
+      "PatchProductionStageRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/admin/production-stages/{stage_id} body.",
+        "properties": {
+          "applies_to_all": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Applies To All"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "title": "PatchProductionStageRequestBody",
+        "type": "object"
+      },
+      "PatchSupplierIdentifierTypeRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH identification type: active flag and/or bilingual labels.",
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "title": "PatchSupplierIdentifierTypeRequestBody",
+        "type": "object"
+      },
       "PenResponse": {
         "additionalProperties": false,
         "description": "Pen node with optional nested bins.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "bins": {
             "items": {
               "$ref": "#/components/schemas/BinResponse"
@@ -4988,6 +5558,30 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "effective_production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Production Stage Id"
           },
           "id": {
             "format": "uuid",
@@ -5001,6 +5595,61 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "production_stage_applies_to_all": {
+            "default": false,
+            "title": "Production Stage Applies To All",
+            "type": "boolean"
+          },
+          "production_stage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Code"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
+          "production_stage_inherited": {
+            "default": false,
+            "title": "Production Stage Inherited",
+            "type": "boolean"
+          },
+          "production_stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name"
+          },
+          "production_stage_name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name Es"
           }
         },
         "required": [
@@ -5031,10 +5680,102 @@
         "title": "PermissionCatalogItem",
         "type": "object"
       },
+      "ProductionStageListResponse": {
+        "additionalProperties": false,
+        "description": "GET production stages.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionStageResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ProductionStageListResponse",
+        "type": "object"
+      },
+      "ProductionStageResponse": {
+        "additionalProperties": false,
+        "description": "One production stage.",
+        "properties": {
+          "applies_to_all": {
+            "title": "Applies To All",
+            "type": "boolean"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          },
+          "sort_order": {
+            "title": "Sort Order",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "applies_to_all",
+          "sort_order",
+          "is_active"
+        ],
+        "title": "ProductionStageResponse",
+        "type": "object"
+      },
       "PurchaseOrderDetailResponse": {
         "additionalProperties": false,
         "description": "Purchase order with its lines.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -5058,6 +5799,18 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "destination_site_id": {
             "format": "uuid",
@@ -5235,6 +5988,28 @@
         "additionalProperties": false,
         "description": "Purchase order header without lines.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -5258,6 +6033,18 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "destination_site_id": {
             "format": "uuid",
@@ -5318,13 +6105,8 @@
         "type": "object"
       },
       "PurchaseRequestLineBody": {
-        "description": "One requested line on POST /purchase-requests.",
+        "description": "One requested product line on POST /purchase-requests.",
         "properties": {
-          "item_id": {
-            "format": "uuid",
-            "title": "Item Id",
-            "type": "string"
-          },
           "line_number": {
             "default": 1,
             "minimum": 1.0,
@@ -5344,27 +6126,45 @@
             "title": "Qty Requested"
           },
           "qty_uom": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Qty Uom",
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Uom"
+          },
+          "reference_product_id": {
+            "format": "uuid",
+            "title": "Reference Product Id",
             "type": "string"
           }
         },
         "required": [
-          "item_id",
-          "qty_requested",
-          "qty_uom"
+          "reference_product_id",
+          "qty_requested"
         ],
         "title": "PurchaseRequestLineBody",
         "type": "object"
       },
       "PurchaseRequestLineResponse": {
-        "description": "One requested line of a purchase request.",
+        "description": "One requested product line of a purchase request.",
         "properties": {
           "item_id": {
-            "format": "uuid",
-            "title": "Item Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
           },
           "line_id": {
             "format": "uuid",
@@ -5382,12 +6182,17 @@
           "qty_uom": {
             "title": "Qty Uom",
             "type": "string"
+          },
+          "reference_product_id": {
+            "format": "uuid",
+            "title": "Reference Product Id",
+            "type": "string"
           }
         },
         "required": [
           "line_id",
           "line_number",
-          "item_id",
+          "reference_product_id",
           "qty_requested",
           "qty_uom"
         ],
@@ -5430,6 +6235,28 @@
       "PurchaseRequestResponse": {
         "description": "Purchase request with status, version, decision, and lines.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "cancelled_at": {
             "anyOf": [
               {
@@ -5477,6 +6304,18 @@
               }
             ],
             "title": "Converted By User Id"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "decided_at": {
             "anyOf": [
@@ -6352,6 +7191,28 @@
         "additionalProperties": false,
         "description": "Site node with optional nested barns.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "barns": {
             "items": {
               "$ref": "#/components/schemas/BarnResponse"
@@ -6374,6 +7235,30 @@
             ],
             "title": "Country Code"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "effective_production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Production Stage Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -6386,6 +7271,61 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "production_stage_applies_to_all": {
+            "default": false,
+            "title": "Production Stage Applies To All",
+            "type": "boolean"
+          },
+          "production_stage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Code"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
+          "production_stage_inherited": {
+            "default": false,
+            "title": "Production Stage Inherited",
+            "type": "boolean"
+          },
+          "production_stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name"
+          },
+          "production_stage_name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Name Es"
           },
           "timezone": {
             "title": "Timezone",
@@ -6714,10 +7654,259 @@
         "title": "StockTransferResponse",
         "type": "object"
       },
+      "SupplierContactBody": {
+        "additionalProperties": false,
+        "description": "One optional supplier contact. Every field may be omitted.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_primary": {
+            "default": false,
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "webpage": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webpage"
+          }
+        },
+        "title": "SupplierContactBody",
+        "type": "object"
+      },
+      "SupplierContactResponse": {
+        "additionalProperties": false,
+        "description": "Stored supplier contact channels.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "is_primary": {
+            "default": false,
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "webpage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Webpage"
+          }
+        },
+        "title": "SupplierContactResponse",
+        "type": "object"
+      },
+      "SupplierIdentifierTypeListResponse": {
+        "additionalProperties": false,
+        "description": "Identification types configured for the tenant.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierIdentifierTypeResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SupplierIdentifierTypeListResponse",
+        "type": "object"
+      },
+      "SupplierIdentifierTypeOption": {
+        "additionalProperties": false,
+        "description": "Identification type offered on the supplier profile screen.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "title": "Data Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "data_type",
+          "is_active"
+        ],
+        "title": "SupplierIdentifierTypeOption",
+        "type": "object"
+      },
+      "SupplierIdentifierTypeResponse": {
+        "additionalProperties": false,
+        "description": "One configurable kind of supplier identification number.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "data_type": {
+            "enum": [
+              "alphanumeric",
+              "numeric",
+              "numeric_check_digit"
+            ],
+            "title": "Data Type",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_active": {
+            "title": "Is Active",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "data_type",
+          "is_active"
+        ],
+        "title": "SupplierIdentifierTypeResponse",
+        "type": "object"
+      },
       "SupplierListResponse": {
         "additionalProperties": false,
         "description": "Cursor-paginated page of suppliers.",
         "properties": {
+          "identifier_types": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierIdentifierTypeOption"
+            },
+            "title": "Identifier Types",
+            "type": "array"
+          },
+          "industries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Industries",
+            "type": "array"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/SupplierResponse"
@@ -6754,14 +7943,122 @@
         "additionalProperties": false,
         "description": "Supplier record.",
         "properties": {
+          "author_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Display Name"
+          },
+          "author_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Email"
+          },
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/SupplierContactResponse"
+            },
+            "title": "Contacts",
+            "type": "array"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "identification_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identification Number"
+          },
+          "identifier_type_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Code"
+          },
+          "identifier_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Id"
+          },
+          "identifier_type_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Name"
+          },
+          "identifier_type_name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Name Es"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
           },
           "is_active": {
             "title": "Is Active",
@@ -7690,6 +8987,104 @@
         "title": "UpdateAnimalGroupRequestBody",
         "type": "object"
       },
+      "UpdateBarnRequest": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/locations/barns/{barn_id} body.",
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "UpdateBarnRequest",
+        "type": "object"
+      },
+      "UpdateBinRequest": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/locations/bins/{bin_id} body.",
+        "properties": {
+          "capacity_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Quantity"
+          },
+          "capacity_uom": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Uom"
+          },
+          "code": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "UpdateBinRequest",
+        "type": "object"
+      },
       "UpdateMyProfileRequestBody": {
         "description": "Self-service profile update. At least one field required.",
         "properties": {
@@ -7734,6 +9129,42 @@
           }
         },
         "title": "UpdateMyProfileRequestBody",
+        "type": "object"
+      },
+      "UpdatePenRequest": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/locations/pens/{pen_id} body.",
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "UpdatePenRequest",
         "type": "object"
       },
       "UpdatePurchaseOrderRequestBody": {
@@ -7883,6 +9314,62 @@
         "title": "UpdateReferenceProductRequestBody",
         "type": "object"
       },
+      "UpdateSiteRequest": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/locations/sites/{site_id} body.",
+        "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "production_stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage Id"
+          },
+          "timezone": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "timezone"
+        ],
+        "title": "UpdateSiteRequest",
+        "type": "object"
+      },
       "UpdateStockTransferRequestBody": {
         "additionalProperties": false,
         "description": "PATCH /api/v1/transfers/{id} body (initiated transfers only).",
@@ -7919,6 +9406,57 @@
         "additionalProperties": false,
         "description": "PATCH /api/v1/procurement/suppliers/{id} body.",
         "properties": {
+          "contacts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SupplierContactBody"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contacts"
+          },
+          "identification_number": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identification Number"
+          },
+          "identifier_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Identifier Type Id"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -8882,6 +10420,268 @@
         "summary": "Decide Access Request",
         "tags": [
           "admin-access-requests"
+        ]
+      }
+    },
+    "/api/v1/admin/production-stages": {
+      "get": {
+        "description": "Every stage, including inactive (tenant_admin only).",
+        "operationId": "list_production_stages_api_v1_admin_production_stages_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionStageListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Production Stages",
+        "tags": [
+          "admin-production-stages"
+        ]
+      },
+      "post": {
+        "description": "Create a stage (tenant_admin only; Idempotency-Key required).",
+        "operationId": "create_production_stage_api_v1_admin_production_stages_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProductionStageRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionStageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Production Stage",
+        "tags": [
+          "admin-production-stages"
+        ]
+      }
+    },
+    "/api/v1/admin/production-stages/{stage_id}": {
+      "patch": {
+        "description": "Update labels, the all-stages flag, or active state (tenant_admin only).",
+        "operationId": "patch_production_stage_api_v1_admin_production_stages__stage_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stage_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stage Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchProductionStageRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionStageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Patch Production Stage",
+        "tags": [
+          "admin-production-stages"
+        ]
+      }
+    },
+    "/api/v1/admin/supplier-identifier-types": {
+      "get": {
+        "description": "List identification types, including inactive ones (tenant_admin only).",
+        "operationId": "list_supplier_identifier_types_api_v1_admin_supplier_identifier_types_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierIdentifierTypeListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Supplier Identifier Types",
+        "tags": [
+          "admin-supplier-identifier-types"
+        ]
+      },
+      "post": {
+        "description": "Create an identification type (tenant_admin only; Idempotency-Key required).",
+        "operationId": "create_supplier_identifier_type_api_v1_admin_supplier_identifier_types_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupplierIdentifierTypeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierIdentifierTypeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Supplier Identifier Type",
+        "tags": [
+          "admin-supplier-identifier-types"
+        ]
+      }
+    },
+    "/api/v1/admin/supplier-identifier-types/{type_id}": {
+      "patch": {
+        "description": "Update active flag and/or bilingual labels (tenant_admin only; Idempotency-Key required).",
+        "operationId": "patch_supplier_identifier_type_api_v1_admin_supplier_identifier_types__type_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "type_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Type Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchSupplierIdentifierTypeRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupplierIdentifierTypeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Patch Supplier Identifier Type",
+        "tags": [
+          "admin-supplier-identifier-types"
         ]
       }
     },
@@ -11732,6 +13532,23 @@
               "title": "Include Inactive",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
           }
         ],
         "responses": {
@@ -12070,6 +13887,65 @@
         ]
       }
     },
+    "/api/v1/locations/barns/{barn_id}": {
+      "patch": {
+        "description": "Update barn name/code (LOCATIONS_MANAGE at owning site).",
+        "operationId": "update_barn_api_v1_locations_barns__barn_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "barn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Barn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBarnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Barn",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/barns/{barn_id}/activate": {
       "post": {
         "description": "Soft-reactivate a barn (pens/bins stay inactive until activated).",
@@ -12264,6 +14140,65 @@
         ]
       }
     },
+    "/api/v1/locations/bins/{bin_id}": {
+      "patch": {
+        "description": "Update bin name/code/capacity (requires pen/bin hierarchy + LOCATIONS_MANAGE).",
+        "operationId": "update_bin_api_v1_locations_bins__bin_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bin_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Bin Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BinResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Bin",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/bins/{bin_id}/activate": {
       "post": {
         "description": "Soft-reactivate a bin.",
@@ -12409,6 +14344,65 @@
         ]
       }
     },
+    "/api/v1/locations/pens/{pen_id}": {
+      "patch": {
+        "description": "Update pen name/code (requires pen/bin hierarchy + LOCATIONS_MANAGE).",
+        "operationId": "update_pen_api_v1_locations_pens__pen_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pen_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pen Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Pen",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
     "/api/v1/locations/pens/{pen_id}/activate": {
       "post": {
         "description": "Soft-reactivate a pen (bins stay inactive until activated).",
@@ -12549,6 +14543,65 @@
           }
         ],
         "summary": "Create Site",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/sites/{site_id}": {
+      "patch": {
+        "description": "Update site name/code/timezone/country (LOCATIONS_MANAGE at site).",
+        "operationId": "update_site_api_v1_locations_sites__site_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "site_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Site Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSiteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Site",
         "tags": [
           "locations"
         ]
@@ -13679,7 +15732,7 @@
     },
     "/api/v1/procurement/suppliers": {
       "get": {
-        "description": "List suppliers, cursor-paginated.",
+        "description": "List suppliers. Contacts and industries load only when profile is true.",
         "operationId": "list_suppliers_api_v1_procurement_suppliers_get",
         "parameters": [
           {
@@ -13708,6 +15761,16 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "profile",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Profile",
+              "type": "boolean"
             }
           }
         ],
@@ -13791,7 +15854,7 @@
     },
     "/api/v1/procurement/suppliers/{supplier_id}": {
       "patch": {
-        "description": "Update a supplier's name or active flag (Idempotency-Key required).",
+        "description": "Update a supplier. Omitted profile fields stay unchanged (Idempotency-Key required).",
         "operationId": "update_supplier_api_v1_procurement_suppliers__supplier_id__patch",
         "parameters": [
           {
@@ -13848,6 +15911,33 @@
         ]
       }
     },
+    "/api/v1/production-stages": {
+      "get": {
+        "description": "Active stages for catalog and location forms.",
+        "operationId": "list_active_production_stages_api_v1_production_stages_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionStageListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Active Production Stages",
+        "tags": [
+          "production-stages"
+        ]
+      }
+    },
     "/api/v1/products": {
       "get": {
         "description": "List reference products, cursor-paginated; inactive excluded by default.",
@@ -13889,6 +15979,23 @@
               "default": false,
               "title": "Include Inactive",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           }
         ],

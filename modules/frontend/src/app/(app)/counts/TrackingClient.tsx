@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { TablePagination, usePagedList } from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
@@ -92,6 +93,7 @@ type Props = {
 export default function TrackingClient({ embedded = false }: Props) {
   const t = useMessages();
   const tt = t.tracking;
+  const tablePaginationLabels = t.tablePagination;
   const { auth, sites } = useSelectedBin();
   const router = useRouter();
   const pathname = usePathname();
@@ -172,6 +174,8 @@ export default function TrackingClient({ embedded = false }: Props) {
     if (!alertsOnly) return all;
     return all.filter((row) => metrics.some((key) => isAlert(row[key].status)));
   }, [data, alertsOnly, metrics]);
+
+  const tablePaging = usePagedList(rows);
 
   const chartRow = useMemo(() => {
     if (rows.length === 0) return null;
@@ -300,7 +304,7 @@ export default function TrackingClient({ embedded = false }: Props) {
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
 
-      <section className="vp-panel text-sm space-y-3" aria-label={tt.filtersAria}>
+      <section className="text-sm space-y-3 border-b border-line/70 pb-4" aria-label={tt.filtersAria}>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <label className="space-y-1">
             <span className="block font-medium">{tt.periodLabel}</span>
@@ -382,7 +386,7 @@ export default function TrackingClient({ embedded = false }: Props) {
       </section>
 
       {period === "current" ? (
-        <p className="vp-callout-warn text-sm px-3 py-2.5">{tt.inProgressHint}</p>
+        <p className="vp-inline-warn text-sm leading-relaxed pl-3 py-1">{tt.inProgressHint}</p>
       ) : null}
 
       <section className="space-y-2" aria-label={tt.chartSectionAria}>
@@ -410,7 +414,7 @@ export default function TrackingClient({ embedded = false }: Props) {
             {(data?.items.length ?? 0) === 0 ? tt.empty : tt.emptyFiltered}
           </p>
         ) : (
-          <div className="vp-panel p-0 overflow-x-auto">
+          <div className="overflow-x-auto border border-line/70">
             <table className="w-full text-sm">
               <thead className="bg-surface-sunken text-left">
                 <tr>
@@ -424,7 +428,7 @@ export default function TrackingClient({ embedded = false }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rows.map((row) => (
+                {tablePaging.pageRows.map((row) => (
                   <tr
                     key={`${row.item_id}-${row.site_id}`}
                     tabIndex={0}
@@ -471,6 +475,16 @@ export default function TrackingClient({ embedded = false }: Props) {
                 ))}
               </tbody>
             </table>
+            <div className="px-3 pb-3">
+              <TablePagination
+                labels={tablePaginationLabels}
+                pageIndex={tablePaging.pageIndex}
+                pageCount={tablePaging.pageCount}
+                total={tablePaging.total}
+                pageSize={tablePaging.pageSize}
+                onPageChange={tablePaging.setPageIndex}
+              />
+            </div>
           </div>
         )}
       </section>

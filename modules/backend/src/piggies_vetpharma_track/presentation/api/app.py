@@ -25,6 +25,9 @@ from piggies_vetpharma_track.presentation.api.routers.access_requests import (
 from piggies_vetpharma_track.presentation.api.routers.access_requests import (
     auth_router as tenant_access_requests_auth_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.admin_supplier_identifier_types import (
+    router as admin_supplier_identifier_types_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
     public_units_router as uom_units_router,
 )
@@ -50,6 +53,12 @@ from piggies_vetpharma_track.presentation.api.routers.ledger import router as le
 from piggies_vetpharma_track.presentation.api.routers.locations import router as locations_router
 from piggies_vetpharma_track.presentation.api.routers.procurement import (
     router as procurement_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.production_stages import (
+    public_router as production_stages_public_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.production_stages import (
+    router as admin_production_stages_router,
 )
 from piggies_vetpharma_track.presentation.api.routers.purchase_order_attachments import (
     router as purchase_order_attachments_router,
@@ -110,6 +119,9 @@ def create_app(
     api.include_router(admin_users_router)
     api.include_router(admin_access_requests_router)
     api.include_router(admin_uom_router)
+    api.include_router(admin_supplier_identifier_types_router)
+    api.include_router(admin_production_stages_router)
+    api.include_router(production_stages_public_router)
     api.include_router(uom_units_router)
     api.include_router(tenant_settings_router)
     api.include_router(catalog_router)

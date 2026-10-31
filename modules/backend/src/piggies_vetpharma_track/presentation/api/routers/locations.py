@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, TypedDict
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -32,6 +32,14 @@ from piggies_vetpharma_track.application.use_cases.manage_locations import (
     GetLocationTreeCommand,
     GetLocationTreeHandler,
     LocationKind,
+    UpdateBarnCommand,
+    UpdateBarnHandler,
+    UpdateBinCommand,
+    UpdateBinHandler,
+    UpdatePenCommand,
+    UpdatePenHandler,
+    UpdateSiteCommand,
+    UpdateSiteHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -45,6 +53,10 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_ensure_barn_default_storage_handler,
     get_idempotency_gate,
     get_location_tree_handler,
+    get_update_barn_handler,
+    get_update_bin_handler,
+    get_update_pen_handler,
+    get_update_site_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.locations import (
@@ -57,9 +69,35 @@ from piggies_vetpharma_track.presentation.api.schemas.locations import (
     LocationTreeResponse,
     PenResponse,
     SiteResponse,
+    UpdateBarnRequest,
+    UpdateBinRequest,
+    UpdatePenRequest,
+    UpdateSiteRequest,
 )
 
 router = APIRouter(prefix="/v1/locations", tags=["locations"])
+
+
+class _StageKwargs(TypedDict):
+    production_stage_id: UUID | None
+    production_stage_inherited: bool
+    effective_production_stage_id: UUID | None
+    production_stage_code: str | None
+    production_stage_name: str | None
+    production_stage_name_es: str | None
+    production_stage_applies_to_all: bool
+
+
+def _stage_kwargs(node: SiteNode | BarnNode | PenNode | BinNode) -> _StageKwargs:
+    return {
+        "production_stage_id": node.production_stage_id,
+        "production_stage_inherited": node.production_stage_inherited,
+        "effective_production_stage_id": node.effective_production_stage_id,
+        "production_stage_code": node.production_stage_code,
+        "production_stage_name": node.production_stage_name,
+        "production_stage_name_es": node.production_stage_name_es,
+        "production_stage_applies_to_all": node.production_stage_applies_to_all,
+    }
 
 
 def _bin_response(node: BinNode) -> BinResponse:
@@ -70,6 +108,10 @@ def _bin_response(node: BinNode) -> BinResponse:
         capacity_quantity=node.capacity_quantity,
         capacity_uom=node.capacity_uom,
         is_active=node.is_active,
+        created_at=node.created_at,
+        author_email=node.author_email,
+        author_display_name=node.author_display_name,
+        **_stage_kwargs(node),
     )
 
 
@@ -80,6 +122,10 @@ def _pen_response(node: PenNode) -> PenResponse:
         name=node.name,
         is_active=node.is_active,
         bins=[_bin_response(bin_node) for bin_node in node.bins],
+        created_at=node.created_at,
+        author_email=node.author_email,
+        author_display_name=node.author_display_name,
+        **_stage_kwargs(node),
     )
 
 
@@ -90,6 +136,10 @@ def _barn_response(node: BarnNode) -> BarnResponse:
         name=node.name,
         is_active=node.is_active,
         pens=[_pen_response(pen) for pen in node.pens],
+        created_at=node.created_at,
+        author_email=node.author_email,
+        author_display_name=node.author_display_name,
+        **_stage_kwargs(node),
     )
 
 
@@ -102,6 +152,10 @@ def _site_response(node: SiteNode) -> SiteResponse:
         country_code=node.country_code,
         is_active=node.is_active,
         barns=[_barn_response(barn) for barn in node.barns],
+        created_at=node.created_at,
+        author_email=node.author_email,
+        author_display_name=node.author_display_name,
+        **_stage_kwargs(node),
     )
 
 
@@ -136,6 +190,7 @@ def create_site(
                 name=body.name,
                 timezone=body.timezone,
                 country_code=body.country_code,
+                production_stage_id=body.production_stage_id,
             ),
         )
         return status.HTTP_201_CREATED, _site_response(result)
@@ -159,11 +214,132 @@ def create_barn(
                 site_id=body.site_id,
                 code=body.code,
                 name=body.name,
+                production_stage_id=body.production_stage_id,
             ),
         )
         return status.HTTP_201_CREATED, _barn_response(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.patch("/sites/{site_id}", response_model=SiteResponse)
+def update_site(
+    site_id: UUID,
+    body: UpdateSiteRequest,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateSiteHandler, Depends(get_update_site_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> SiteResponse | JSONResponse:
+    """Update site name/code/timezone/country (LOCATIONS_MANAGE at site)."""
+
+    def execute() -> tuple[int, SiteResponse]:
+        result = handler.handle(
+            context=context,
+            command=UpdateSiteCommand(
+                site_id=site_id,
+                code=body.code or body.name,
+                name=body.name,
+                timezone=body.timezone,
+                country_code=body.country_code,
+                production_stage_id=body.production_stage_id,
+                set_production_stage="production_stage_id" in body.model_fields_set,
+            ),
+        )
+        return status.HTTP_200_OK, _site_response(result)
+
+    return gate.run(
+        payload={"action": "update_site", "site_id": str(site_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
+
+
+@router.patch("/barns/{barn_id}", response_model=BarnResponse)
+def update_barn(
+    barn_id: UUID,
+    body: UpdateBarnRequest,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateBarnHandler, Depends(get_update_barn_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> BarnResponse | JSONResponse:
+    """Update barn name/code (LOCATIONS_MANAGE at owning site)."""
+
+    def execute() -> tuple[int, BarnResponse]:
+        result = handler.handle(
+            context=context,
+            command=UpdateBarnCommand(
+                barn_id=barn_id,
+                code=body.code or body.name,
+                name=body.name,
+                production_stage_id=body.production_stage_id,
+                set_production_stage="production_stage_id" in body.model_fields_set,
+            ),
+        )
+        return status.HTTP_200_OK, _barn_response(result)
+
+    return gate.run(
+        payload={"action": "update_barn", "barn_id": str(barn_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
+
+
+@router.patch("/pens/{pen_id}", response_model=PenResponse)
+def update_pen(
+    pen_id: UUID,
+    body: UpdatePenRequest,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdatePenHandler, Depends(get_update_pen_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> PenResponse | JSONResponse:
+    """Update pen name/code (requires pen/bin hierarchy + LOCATIONS_MANAGE)."""
+
+    def execute() -> tuple[int, PenResponse]:
+        result = handler.handle(
+            context=context,
+            command=UpdatePenCommand(
+                pen_id=pen_id,
+                code=body.code or body.name,
+                name=body.name,
+                production_stage_id=body.production_stage_id,
+                set_production_stage="production_stage_id" in body.model_fields_set,
+            ),
+        )
+        return status.HTTP_200_OK, _pen_response(result)
+
+    return gate.run(
+        payload={"action": "update_pen", "pen_id": str(pen_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
+
+
+@router.patch("/bins/{bin_id}", response_model=BinResponse)
+def update_bin(
+    bin_id: UUID,
+    body: UpdateBinRequest,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateBinHandler, Depends(get_update_bin_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> BinResponse | JSONResponse:
+    """Update bin name/code/capacity (requires pen/bin hierarchy + LOCATIONS_MANAGE)."""
+
+    def execute() -> tuple[int, BinResponse]:
+        result = handler.handle(
+            context=context,
+            command=UpdateBinCommand(
+                bin_id=bin_id,
+                code=body.code or body.name,
+                name=body.name,
+                capacity_quantity=body.capacity_quantity,
+                capacity_uom=body.capacity_uom,
+                production_stage_id=body.production_stage_id,
+                set_production_stage="production_stage_id" in body.model_fields_set,
+            ),
+        )
+        return status.HTTP_200_OK, _bin_response(result)
+
+    return gate.run(
+        payload={"action": "update_bin", "bin_id": str(bin_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
 
 
 @router.post("/barns/{barn_id}/ensure-default-storage", response_model=BarnResponse)
@@ -207,6 +383,7 @@ def create_pen(
                 barn_id=body.barn_id,
                 code=body.code,
                 name=body.name,
+                production_stage_id=body.production_stage_id,
             ),
         )
         return status.HTTP_201_CREATED, _pen_response(result)
@@ -232,6 +409,7 @@ def create_bin(
                 name=body.name,
                 capacity_quantity=body.capacity_quantity,
                 capacity_uom=body.capacity_uom,
+                production_stage_id=body.production_stage_id,
             ),
         )
         return status.HTTP_201_CREATED, _bin_response(result)

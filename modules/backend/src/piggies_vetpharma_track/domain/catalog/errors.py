@@ -73,17 +73,54 @@ class InvalidStorageConditionError(CatalogDomainError):
 
 
 class InvalidStageApplicabilityError(CatalogDomainError):
-    """stage_applicability is not ambos/ceba/cria."""
+    """Stage code is not an active production stage for this organization."""
 
     error_code = "INVALID_STAGE_APPLICABILITY"
 
     def __init__(
         self,
-        message: str = "stage_applicability must be ambos, ceba, or cria",
+        message: str = "Choose an active production stage, or leave stage blank",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class InvalidProductionStageError(CatalogDomainError):
+    """Admin stage code or name is not usable."""
+
+    error_code = "INVALID_PRODUCTION_STAGE"
+
+    def __init__(
+        self,
+        message: str = "Enter a code and a name for the production stage",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicateProductionStageError(CatalogDomainError):
+    """Another stage in this organization already uses that code."""
+
+    error_code = "DUPLICATE_PRODUCTION_STAGE"
+
+    def __init__(
+        self,
+        message: str = "That production stage code already exists",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class ProductionStageNotFoundError(CatalogDomainError):
+    """No production stage matches that id in the tenant."""
+
+    error_code = "PRODUCTION_STAGE_NOT_FOUND"
+
+    def __init__(self, message: str = "Production stage not found") -> None:
+        super().__init__(message)
 
 
 class InvalidCatalogPriceError(CatalogDomainError):

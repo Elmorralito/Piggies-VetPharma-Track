@@ -50,6 +50,7 @@ from piggies_vetpharma_track.domain.purchase_request.errors import (
     PurchaseRequestLineInvalidError,
     PurchaseRequestNotFoundError,
 )
+from piggies_vetpharma_track.infrastructure.persistence.author_lookup import AuthorLabel, author_of, load_authors
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     InventoryItem,
     ReferenceProduct,
@@ -188,7 +189,12 @@ class SqlAlchemyPurchaseRequestRepository:
         rows = list(self._session.execute(statement).scalars().unique().all())
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = tuple(self._to_snapshot(row) for row in page_rows)
+        authors = load_authors(
+            self._session,
+            tenant_id=tenant_id,
+            user_ids=[row.requested_by_user_id for row in page_rows],
+        )
+        items = tuple(self._to_snapshot(row, authors) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
@@ -497,7 +503,11 @@ class SqlAlchemyPurchaseRequestRepository:
             raise PurchaseRequestNotFoundError()
         return row
 
-    def _to_snapshot(self, row: PurchaseRequest) -> PurchaseRequestSnapshot:
+    def _to_snapshot(
+        self,
+        row: PurchaseRequest,
+        authors: dict[UUID, AuthorLabel] | None = None,
+    ) -> PurchaseRequestSnapshot:
         po_id = self._session.execute(
             select(PurchaseOrder.id).where(
                 PurchaseOrder.tenant_id == row.tenant_id,
@@ -515,6 +525,13 @@ class SqlAlchemyPurchaseRequestRepository:
             )
             for line in sorted(row.lines, key=lambda item: item.line_number)
         )
+        if authors is None:
+            authors = load_authors(
+                self._session,
+                tenant_id=row.tenant_id,
+                user_ids=[row.requested_by_user_id],
+            )
+        author = author_of(authors, row.requested_by_user_id)
         return PurchaseRequestSnapshot(
             id=row.id,
             destination_site_id=row.destination_site_id,
@@ -530,4 +547,7 @@ class SqlAlchemyPurchaseRequestRepository:
             converted_by_user_id=row.converted_by_user_id,
             purchase_order_id=po_id,
             lines=lines,
+            created_at=row.created_at,
+            author_email=None if author is None else author[0],
+            author_display_name=None if author is None else author[1],
         )

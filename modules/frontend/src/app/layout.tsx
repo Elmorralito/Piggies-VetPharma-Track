@@ -22,6 +22,15 @@ const code = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "VetPharma Track",
   description: "Multi-tenant veterinary and farm-supply inventory workbench",
+  applicationName: "VetPharma Track",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({

@@ -88,6 +88,7 @@ class ReferenceProductRepository(Protocol):
         tenant_id: UUID,
         page: PageRequest,
         include_inactive: bool = False,
+        q: str | None = None,
     ) -> PageResult[ReferenceProductSnapshot]:
         """Return one page of products ordered by (code, id)."""
 

@@ -189,7 +189,7 @@ export default function AdminUomPage() {
         {typeFeedback ? (
           <p
             role="status"
-            className={`text-sm font-medium ${typeFeedback.tone === "ok" ? "vp-success" : "text-[var(--warn)]"}`}
+            className={`text-sm font-medium ${typeFeedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
           >
             {typeFeedback.text}
           </p>
@@ -216,7 +216,7 @@ export default function AdminUomPage() {
         {unitFeedback ? (
           <p
             role="status"
-            className={`text-sm font-medium ${unitFeedback.tone === "ok" ? "vp-success" : "text-[var(--warn)]"}`}
+            className={`text-sm font-medium ${unitFeedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
           >
             {unitFeedback.text}
           </p>

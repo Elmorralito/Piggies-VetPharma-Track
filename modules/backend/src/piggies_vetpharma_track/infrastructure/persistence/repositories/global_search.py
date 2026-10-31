@@ -205,6 +205,7 @@ class InventoryItemSearchSource:
                     bin_id=query.bin_id,
                     quantity=hit.quantity_on_hand,
                     quantity_uom=hit.quantity_uom or hit.base_uom,
+                    occurred_at=hit.created_at,
                     actor_email=hit.actor_email,
                     actor_display_name=hit.actor_display_name,
                 )

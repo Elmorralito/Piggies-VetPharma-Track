@@ -29,7 +29,6 @@ from piggies_vetpharma_track.domain.catalog import (
     ITEM_CLASS_MEDICAL_PRODUCT,
     ITEM_CLASS_SUPERVISED_SUPPLY,
     ITEM_CLASSES,
-    STAGE_APPLICABILITIES,
     STORAGE_CONDITIONS,
 )
 from piggies_vetpharma_track.domain.catalog.errors import (
@@ -51,10 +50,12 @@ from piggies_vetpharma_track.domain.platform.cursor import (
 )
 from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.procurement.errors import SupplierNotFoundError
+from piggies_vetpharma_track.infrastructure.persistence.author_lookup import AuthorLabel, author_of, load_authors
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     FeedIngredient,
     InventoryItem,
     MedicalProduct,
+    ProductionStage,
     ReferenceProduct,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import Supplier
@@ -65,6 +66,27 @@ def _optional_text(value: str | None) -> str | None:
         return None
     trimmed = value.strip()
     return trimmed or None
+
+
+def _assert_stage(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    stage: str | None,
+    current: str | None = None,
+) -> None:
+    """Active tenant stages only. An unchanged inactive code may stay."""
+    if stage is None or stage == current:
+        return
+    row = session.scalar(
+        select(ProductionStage).where(
+            ProductionStage.tenant_id == tenant_id,
+            ProductionStage.code == stage,
+            ProductionStage.is_active.is_(True),
+        )
+    )
+    if row is None:
+        raise InvalidStageApplicabilityError(details={"stage_applicability": stage})
 
 
 def _raise_duplicate_reference_product(
@@ -176,7 +198,15 @@ def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
     )
 
 
-def _to_summary(row: InventoryItem) -> InventoryItemSummary:
+def _audit(authors: dict[UUID, AuthorLabel], user_id: UUID | None) -> tuple[str | None, str | None]:
+    author = author_of(authors, user_id)
+    if author is None:
+        return None, None
+    return author
+
+
+def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = None) -> InventoryItemSummary:
+    email, name = _audit(authors or {}, row.created_by_user_id)
     return InventoryItemSummary(
         id=row.id,
         code=row.code,
@@ -191,10 +221,13 @@ def _to_summary(row: InventoryItem) -> InventoryItemSummary:
         unit_price=row.unit_price,
         currency=row.currency,
         reference_product_id=row.reference_product_id,
+        created_at=row.created_at,
+        author_email=email,
+        author_display_name=name,
     )
 
 
-def _to_detail(row: InventoryItem) -> InventoryItemDetail:
+def _to_detail(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = None) -> InventoryItemDetail:
     medical = None
     if row.medical_product is not None:
         mp = row.medical_product
@@ -205,6 +238,7 @@ def _to_detail(row: InventoryItem) -> InventoryItemDetail:
             controlled_schedule=mp.controlled_schedule,
             active_ingredient=mp.active_ingredient,
         )
+    email, name = _audit(authors or {}, row.created_by_user_id)
     return InventoryItemDetail(
         id=row.id,
         code=row.code,
@@ -221,6 +255,9 @@ def _to_detail(row: InventoryItem) -> InventoryItemDetail:
         unit_price=row.unit_price,
         currency=row.currency,
         reference_product_id=row.reference_product_id,
+        created_at=row.created_at,
+        author_email=email,
+        author_display_name=name,
     )
 
 
@@ -236,12 +273,22 @@ class SqlAlchemyCatalogRepository:
         tenant_id: UUID,
         page: PageRequest,
         include_inactive: bool = False,
+        q: str | None = None,
     ) -> PageResult[ReferenceProductSnapshot]:
         """function list_products."""
         limit = page.clamped_limit()
         statement = select(ReferenceProduct).where(ReferenceProduct.tenant_id == tenant_id)
         if not include_inactive:
             statement = statement.where(ReferenceProduct.is_active.is_(True))
+        needle = (q or "").strip()
+        if needle:
+            pattern = f"%{needle}%"
+            statement = statement.where(
+                or_(
+                    ReferenceProduct.code.ilike(pattern),
+                    ReferenceProduct.name.ilike(pattern),
+                )
+            )
         if page.cursor is not None:
             try:
                 parts = decode_cursor(page.cursor)
@@ -285,8 +332,7 @@ class SqlAlchemyCatalogRepository:
             raise InvalidItemClassError(details={"item_class": item_class})
 
         stage = _optional_text(request.stage_applicability)
-        if stage is not None and stage not in STAGE_APPLICABILITIES:
-            raise InvalidStageApplicabilityError(details={"stage_applicability": stage})
+        _assert_stage(self._session, tenant_id=tenant_id, stage=stage)
 
         (
             requires_vfd,
@@ -350,8 +396,12 @@ class SqlAlchemyCatalogRepository:
             row.stage_applicability = None
         elif request.stage_applicability is not None:
             stage = _optional_text(request.stage_applicability)
-            if stage is not None and stage not in STAGE_APPLICABILITIES:
-                raise InvalidStageApplicabilityError(details={"stage_applicability": stage})
+            _assert_stage(
+                self._session,
+                tenant_id=tenant_id,
+                stage=stage,
+                current=row.stage_applicability,
+            )
             row.stage_applicability = stage
 
         if request.clear_characteristics:
@@ -411,12 +461,23 @@ class SqlAlchemyCatalogRepository:
         tenant_id: UUID,
         page: PageRequest,
         include_inactive: bool = False,
+        q: str | None = None,
     ) -> PageResult[InventoryItemSummary]:
         """function list_items."""
         limit = page.clamped_limit()
         statement = select(InventoryItem).where(InventoryItem.tenant_id == tenant_id)
         if not include_inactive:
             statement = statement.where(InventoryItem.is_active.is_(True))
+        needle = (q or "").strip()
+        if needle:
+            pattern = f"%{needle}%"
+            statement = statement.where(
+                or_(
+                    InventoryItem.code.ilike(pattern),
+                    InventoryItem.name.ilike(pattern),
+                    InventoryItem.supplier_sku.ilike(pattern),
+                )
+            )
 
         if page.cursor is not None:
             try:
@@ -436,7 +497,12 @@ class SqlAlchemyCatalogRepository:
         rows = list(self._session.execute(statement).scalars().all())
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = tuple(_to_summary(row) for row in page_rows)
+        authors = load_authors(
+            self._session,
+            tenant_id=tenant_id,
+            user_ids=[row.created_by_user_id for row in page_rows],
+        )
+        items = tuple(_to_summary(row, authors) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
@@ -448,7 +514,8 @@ class SqlAlchemyCatalogRepository:
         row = self._load(tenant_id=tenant_id, item_id=item_id)
         if row is None:
             raise InventoryItemNotFoundError()
-        return _to_detail(row)
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
+        return _to_detail(row, authors)
 
     def create_item(  # pylint: disable=too-many-locals
         self,
@@ -549,7 +616,8 @@ class SqlAlchemyCatalogRepository:
 
         loaded = self._load(tenant_id=tenant_id, item_id=item_id)
         assert loaded is not None
-        return _to_detail(loaded)
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[loaded.created_by_user_id])
+        return _to_detail(loaded, authors)
 
     def deactivate_item(self, *, tenant_id: UUID, item_id: UUID) -> InventoryItemDetail:
         """function deactivate_item."""
@@ -560,7 +628,8 @@ class SqlAlchemyCatalogRepository:
         if row.deleted_at is None:
             row.deleted_at = datetime.now(tz=UTC)
         self._session.flush()
-        return _to_detail(row)
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
+        return _to_detail(row, authors)
 
     def _load_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProduct | None:
         return self._session.execute(

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
+  Fragment,
   Suspense,
   useEffect,
   useMemo,
@@ -33,10 +34,16 @@ import {
   SuppliersIcon,
   TransfersIcon,
 } from "@/components/icons/NavIcons";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { locationLabel } from "@/lib/locationLabel";
-import { moduleAccessDecision, NAV_MODULES, type NavModule } from "@/lib/modules";
+import {
+  moduleAccessDecision,
+  NAV_GROUP_LABEL,
+  NAV_MODULES,
+  type NavGroup,
+  type NavModule,
+} from "@/lib/modules";
 import {
   DEFAULT_BIN_CODE,
   DEFAULT_PEN_CODE,
@@ -167,8 +174,13 @@ export function WorkbenchShell({
   children,
 }: Props) {
   const pathname = usePathname();
+  const router = useRouter();
   const t = useMessages();
+  const { locale } = useLocale();
+  const brandLockupSrc =
+    locale === "es_LATAM" ? "/brand/lockup-horizontal-es.png" : "/brand/lockup-horizontal-en.png";
   const isTenantAdmin = useMemo(() => hasTenantAdmin(auth), [auth]);
+  const isHome = pathname === "/";
   const advanced = settings.pen_bin_hierarchy_enabled;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -482,275 +494,336 @@ export function WorkbenchShell({
         />
       ) : null}
 
-      <aside
-        className={`z-50 border border-line/80 bg-surface-raised/95 backdrop-blur-md py-6 flex flex-col gap-7 transition-[width,padding,transform,opacity] duration-200
-          max-lg:fixed max-lg:inset-y-3 max-lg:left-3 max-lg:w-[min(18.5rem,calc(100vw-1.5rem))] max-lg:rounded-lg max-lg:shadow-[var(--shadow-lift)]
-          ${
-            mobileNavOpen
-              ? "max-lg:translate-x-0 max-lg:opacity-100"
-              : "max-lg:-translate-x-[115%] max-lg:opacity-0 max-lg:pointer-events-none"
-          }
-          lg:relative lg:z-20 lg:sticky lg:top-0 lg:h-screen lg:border-0 lg:border-r lg:rounded-none lg:shadow-none lg:bg-surface-raised/75
-          ${iconRail ? "lg:px-2" : "lg:px-4"}
-          px-4`}
-      >
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70 rounded-[inherit]"
-          style={{
-            background:
-              "radial-gradient(ellipse 80% 100% at 20% 0%, var(--teal-soft), transparent 70%)",
-          }}
-        />
-        <div
-          className={`relative flex gap-2 ${
-            iconRail ? "lg:flex-col lg:items-center" : "items-start"
-          }`}
-        >
-          <button
-            type="button"
-            className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
-            aria-expanded={mobileNavOpen}
-            aria-controls="primary-nav"
-            aria-label={t.navCloseMenu}
-            onClick={() => setMobileNavOpen(false)}
-          >
-            <HamburgerIcon className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            className="hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
-            aria-expanded={!navCollapsed}
-            aria-controls="primary-nav"
-            aria-label={navCollapsed ? t.navExpand : t.navCollapse}
-            title={navCollapsed ? t.navExpand : t.navCollapse}
-            onClick={toggleNavCollapsed}
-          >
-            <HamburgerIcon className="h-5 w-5" />
-          </button>
-          <div className={`min-w-0 flex-1 ${iconRail ? "lg:hidden" : ""}`}>
-            <p className="text-[11px] tracking-[0.2em] text-teal-deep/80 font-medium">
-              {t.brand}
-            </p>
-            <h1 className="text-[1.65rem] font-bold text-ink mt-1.5 leading-[1.1] tracking-tight">
-              {t.workbenchTitle}
-            </h1>
-            <p className="text-sm text-ink-muted mt-2 code truncate" title={auth.email}>
-              {auth.email}
-            </p>
-          </div>
-          <Link
-            href="/account"
-            aria-label={t.nav.account}
-            title={t.nav.account}
-            onClick={() => setMobileNavOpen(false)}
-            className={`group relative shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border transition-colors ${
-              accountActive
-                ? "border-teal bg-teal text-white ring-1 ring-inset ring-teal-deep/40"
-                : "border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70"
-            }`}
-          >
-            <AccountIcon className="h-5 w-5" />
-            {iconRail ? (
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
-              >
-                {t.nav.account}
-              </span>
-            ) : null}
-          </Link>
-          {iconRail ? (
-            <p className="sr-only max-lg:hidden">
-              {t.brand} — {auth.email}
-            </p>
-          ) : null}
-        </div>
+            <aside
+                              className={`vp-nav-rail z-50 border border-line/80 bg-surface-raised/95 backdrop-blur-md py-6 flex flex-col gap-7 transition-[width,padding,transform,opacity] duration-200
+                                max-lg:fixed max-lg:inset-y-3 max-lg:left-3 max-lg:w-[min(18.5rem,calc(100vw-1.5rem))] max-lg:rounded-lg max-lg:shadow-[var(--shadow-lift)]
+                                ${
+                                  mobileNavOpen
+                                    ? "max-lg:translate-x-0 max-lg:opacity-100"
+                                    : "max-lg:-translate-x-[115%] max-lg:opacity-0 max-lg:pointer-events-none"
+                                }
+                                lg:relative lg:z-20 lg:sticky lg:top-0 lg:h-screen lg:border-0 lg:border-r lg:rounded-none lg:shadow-none lg:bg-surface-raised/75
+                                ${iconRail ? "lg:px-2" : "lg:px-4"}
+                                px-4`}
+                            >
+                              <div
+                                aria-hidden
+                                className="pointer-events-none absolute inset-x-0 top-0 h-28 opacity-70 rounded-[inherit]"
+                                style={{
+                                  background:
+                                    "radial-gradient(ellipse 80% 100% at 20% 0%, var(--teal-soft), transparent 70%)",
+                                }}
+                              />
+                              <div
+                                className={`relative flex gap-2 ${
+                                  iconRail ? "lg:flex-col lg:items-center" : "items-start"
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  className="lg:hidden shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+                                  aria-expanded={mobileNavOpen}
+                                  aria-controls="primary-nav"
+                                  aria-label={t.navCloseMenu}
+                                  onClick={() => setMobileNavOpen(false)}
+                                >
+                                  <HamburgerIcon className="h-5 w-5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+                                  aria-expanded={!navCollapsed}
+                                  aria-controls="primary-nav"
+                                  aria-label={navCollapsed ? t.navExpand : t.navCollapse}
+                                  title={navCollapsed ? t.navExpand : t.navCollapse}
+                                  onClick={toggleNavCollapsed}
+                                >
+                                  <HamburgerIcon className="h-5 w-5" />
+                                </button>
+                                {iconRail ? (
+                                  // eslint-disable-next-line @next/next/no-img-element -- static brand mark
+                                  <img
+                                    src="/brand/wink-mark.png"
+                                    alt=""
+                                    width={36}
+                                    height={36}
+                                    className="vp-brand-mark hidden lg:block shrink-0"
+                                    decoding="async"
+                                  />
+                                ) : null}
+                                <div
+                                  className={`min-w-0 flex-1 flex flex-col items-stretch gap-2 ${iconRail ? "lg:hidden" : ""}`}
+                                >
+                                  <h1 className="m-0 min-w-0">
+                                    {/* eslint-disable-next-line @next/next/no-img-element -- locale brand lockup */}
+                                    <img
+                                      src={brandLockupSrc}
+                                      alt={`${t.brandEyebrow} ${t.brand}`}
+                                      width={220}
+                                      height={51}
+                                      className="vp-brand-lockup"
+                                      decoding="async"
+                                    />
+                                  </h1>
+                                  <p className="text-sm text-ink-muted code truncate m-0" title={auth.email}>
+                                    {auth.email}
+                                  </p>
+                                </div>
+                                <Link
+                                  href="/account"
+                                  aria-label={t.nav.account}
+                                  title={t.nav.account}
+                                  onClick={() => setMobileNavOpen(false)}
+                                  className={`group relative shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border transition-colors ${
+                                    accountActive
+                                      ? "border-teal bg-teal text-white ring-1 ring-inset ring-teal-deep/40"
+                                      : "border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70"
+                                  }`}
+                                >
+                                  <AccountIcon className="h-5 w-5" />
+                                  {iconRail ? (
+                                    <span
+                                      role="tooltip"
+                                      className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
+                                    >
+                                      {t.nav.account}
+                                    </span>
+                                  ) : null}
+                                </Link>
+                                {iconRail ? (
+                                  <p className="sr-only max-lg:hidden">
+                                    {t.brand} — {auth.email}
+                                  </p>
+                                ) : null}
+                              </div>
 
-        <nav
-          id="primary-nav"
-          className={`relative flex-1 flex flex-col gap-0.5 pr-0.5 overflow-auto ${
-            iconRail ? "lg:overflow-visible" : ""
-          }`}
-          aria-label="Primary"
-        >
-          {visibleNav.map((item) => {
-            const active = isNavActive(item, pathname, NAV_MODULES);
-            const label = t.nav[item.labelKey];
-            const Icon = NAV_ICONS[item.href] ?? HomeIcon;
-            const showAccessBadge =
-              item.href === "/admin" && isTenantAdmin && pendingAccessRequests > 0;
-            const badgeCount =
-              pendingAccessRequests > 99 ? "99+" : String(pendingAccessRequests);
-            const badgeAria = t.admin.accessRequestsPendingNav.replace("{count}", badgeCount);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                aria-label={showAccessBadge ? `${label}. ${badgeAria}` : label}
-                onClick={() => setMobileNavOpen(false)}
-                className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors px-3 py-2.5 ${
-                  iconRail ? "lg:justify-center lg:px-2" : ""
-                } ${
-                  active
-                    ? "bg-teal text-white font-medium ring-1 ring-inset ring-teal-deep/40"
-                    : "text-ink/90 hover:bg-teal-soft/80 hover:text-ink"
-                }`}
-              >
-                <span className="relative shrink-0">
-                  <Icon
-                    className={`h-[1.15rem] w-[1.15rem] ${
-                      active ? "text-white" : "text-current"
-                    }`}
-                  />
-                  {showAccessBadge && iconRail ? (
-                    <span
-                      className={`absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[10px] font-semibold leading-none ${
-                        active
-                          ? "bg-surface-raised text-teal"
-                          : "bg-teal text-surface-raised"
-                      }`}
-                      aria-hidden
-                    >
-                      {badgeCount}
-                    </span>
-                  ) : null}
-                </span>
-                <span
-                  className={`truncate ${active ? "text-white" : ""} ${
-                    iconRail ? "lg:hidden" : ""
-                  }`}
-                >
-                  {label}
-                </span>
-                {showAccessBadge && !iconRail ? (
-                  <span
-                    className={`ml-auto inline-flex min-w-[1.25rem] items-center justify-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${
-                      active
-                        ? "bg-surface-raised/20 text-white"
-                        : "bg-teal text-surface-raised"
-                    }`}
-                    aria-hidden
-                  >
-                    {badgeCount}
-                  </span>
-                ) : null}
-                {iconRail ? (
-                  <span
-                    role="tooltip"
-                    className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
-                  >
-                    {showAccessBadge ? `${label} · ${badgeAria}` : label}
-                  </span>
-                ) : null}
-              </Link>
-            );
-          })}
-        </nav>
+                              <nav
+                                id="primary-nav"
+                                className={`relative flex-1 flex flex-col gap-0.5 pr-0.5 overflow-auto ${
+                                  iconRail ? "lg:overflow-visible" : ""
+                                }`}
+                                aria-label="Primary"
+                              >
+                                {visibleNav.map((item, index) => {
+                                  const active = isNavActive(item, pathname, NAV_MODULES);
+                                  const label = t.nav[item.labelKey];
+                                  const Icon = NAV_ICONS[item.href] ?? HomeIcon;
+                                  const showAccessBadge =
+                                    item.href === "/admin" && isTenantAdmin && pendingAccessRequests > 0;
+                                  const badgeCount =
+                                    pendingAccessRequests > 99 ? "99+" : String(pendingAccessRequests);
+                                  const badgeAria = t.admin.accessRequestsPendingNav.replace("{count}", badgeCount);
+                                  const prevGroup = index > 0 ? visibleNav[index - 1]?.group : null;
+                                  const showGroup =
+                                    !iconRail && (index === 0 || item.group !== prevGroup);
+                                  const groupLabel = t.nav[NAV_GROUP_LABEL[item.group as NavGroup]];
+                                  return (
+                                    <Fragment key={item.href}>
+                                    {showGroup ? (
+                                      <p
+                                        className={`px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-ink-muted ${
+                                          index === 0 ? "pt-0.5 pb-1" : "pt-3 pb-1"
+                                        }`}
+                                      >
+                                        {groupLabel}
+                                      </p>
+                                    ) : null}
+                                    <Link
+                                      href={item.href}
+                                      aria-label={showAccessBadge ? `${label}. ${badgeAria}` : label}
+                                      onClick={() => setMobileNavOpen(false)}
+                                      className={`group relative flex items-center gap-2.5 rounded text-sm transition-colors px-3 py-2.5 ${
+                                        iconRail ? "lg:justify-center lg:px-2" : ""
+                                      } ${
+                                        active
+                                          ? "bg-teal text-white font-medium ring-1 ring-inset ring-teal-deep/40"
+                                          : "text-ink/90 hover:bg-teal-soft/80 hover:text-ink"
+                                      }`}
+                                    >
+                                      <span className="relative shrink-0">
+                                        <Icon
+                                          className={`h-[1.15rem] w-[1.15rem] ${
+                                            active ? "text-white" : "text-current"
+                                          }`}
+                                        />
+                                        {showAccessBadge && iconRail ? (
+                                          <span
+                                            className={`absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-sm px-0.5 text-[10px] font-semibold leading-none ${
+                                              active
+                                                ? "bg-surface-raised text-teal"
+                                                : "bg-teal text-surface-raised"
+                                            }`}
+                                            aria-hidden
+                                          >
+                                            {badgeCount}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                      <span
+                                        className={`truncate ${active ? "text-white" : ""} ${
+                                          iconRail ? "lg:hidden" : ""
+                                        }`}
+                                      >
+                                        {label}
+                                      </span>
+                                      {showAccessBadge && !iconRail ? (
+                                        <span
+                                          className={`ml-auto inline-flex min-w-[1.25rem] items-center justify-center rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${
+                                            active
+                                              ? "bg-surface-raised/20 text-white"
+                                              : "bg-teal text-surface-raised"
+                                          }`}
+                                          aria-hidden
+                                        >
+                                          {badgeCount}
+                                        </span>
+                                      ) : null}
+                                      {iconRail ? (
+                                        <span
+                                          role="tooltip"
+                                          className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
+                                        >
+                                          {showAccessBadge ? `${label} · ${badgeAria}` : label}
+                                        </span>
+                                      ) : null}
+                                    </Link>
+                                    </Fragment>
+                                  );
+                                })}
+                              </nav>
 
-        <div
-          className={`relative space-y-3 pt-2 border-t border-line/70 ${
-            iconRail ? "lg:flex lg:flex-col lg:items-center" : ""
-          }`}
-        >
-          <div className={iconRail ? "max-lg:block lg:hidden" : undefined}>
-            <LanguageSwitcher />
-          </div>
-          {iconRail ? (
-            <div className="hidden lg:block">
-              <LanguageSwitcher compact />
-            </div>
-          ) : null}
-          <form
-            action="/api/auth/logout"
-            method="post"
-            className={iconRail ? "lg:w-full lg:flex lg:justify-center" : undefined}
-          >
-            <button
-              type="submit"
-              title={t.signOut}
-              aria-label={t.signOut}
-              className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full px-3 py-2 ${
-                iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
-              }`}
-            >
-              <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
-              <span className={iconRail ? "lg:hidden" : undefined}>{t.signOut}</span>
-            </button>
-          </form>
-        </div>
-      </aside>
+                              <div
+                                className={`relative space-y-3 pt-2 border-t border-line/70 ${
+                                  iconRail ? "lg:flex lg:flex-col lg:items-center" : ""
+                                }`}
+                              >
+                                <div className={iconRail ? "max-lg:block lg:hidden" : undefined}>
+                                  <LanguageSwitcher />
+                                </div>
+                                {iconRail ? (
+                                  <div className="hidden lg:block">
+                                    <LanguageSwitcher compact />
+                                  </div>
+                                ) : null}
+                                <form
+                                  action="/api/auth/logout"
+                                  method="post"
+                                  className={iconRail ? "lg:w-full lg:flex lg:justify-center" : undefined}
+                                >
+                                  <button
+                                    type="submit"
+                                    title={t.signOut}
+                                    aria-label={t.signOut}
+                                    className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full px-3 py-2 ${
+                                      iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
+                                    }`}
+                                  >
+                                    <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
+                                    <span className={iconRail ? "lg:hidden" : undefined}>{t.signOut}</span>
+                                  </button>
+                                </form>
+                              </div>
+                            </aside>
+
+
+
 
       <div className="flex flex-col min-w-0 min-h-screen">
         <header className="sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]">
-          <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex items-center gap-3 min-w-0">
-            {pathname.startsWith("/admin/") ? (
-              <Link
-                href={adminBackHref}
-                aria-label={adminBackLabel}
-                title={adminBackLabel}
-                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
-              >
-                <BackButtonIcon className="h-8 w-8" />
-              </Link>
-            ) : null}
-            <div className="min-w-0 flex-1 md:flex-none md:w-[clamp(14rem,30vw,24rem)]">
-              <p className="text-[10px] tracking-[0.16em] text-surface-raised/50 leading-none font-medium">
-                {t.locationPicker}
-              </p>
-              <p className="text-sm truncate mt-1" title={summary}>
-                {activeSites.length === 0 ? (
-                  <>
-                    {t.noLocations}{" "}
-                    <Link href="/locations" className="text-teal-soft underline underline-offset-2">
-                      {t.createSite}
-                    </Link>
-                  </>
-                ) : crumbs.length > 0 ? (
-                  <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
-                    {crumbs.map((crumb, index) => (
-                      <span key={`${crumb}-${index}`} className="inline-flex items-center gap-1.5 min-w-0">
-                        {index > 0 ? (
-                          <span className="text-surface-raised/35 shrink-0" aria-hidden>
-                            &gt;
-                          </span>
-                        ) : null}
-                        <span
-                          className={
-                            index === crumbs.length - 1
-                              ? "font-medium text-surface-raised truncate"
-                              : "text-surface-raised/75 truncate"
-                          }
-                        >
-                          {crumb}
-                        </span>
-                      </span>
-                    ))}
-                  </span>
-                ) : (
-                  <span className="text-surface-raised/65">{t.locationPickerNone}</span>
-                )}
-              </p>
-            </div>
-            {activeSites.length > 0 ? (
-              <button
-                type="button"
-                className="shrink-0 border border-surface-raised/25 px-3 py-1.5 text-xs rounded-sm hover:bg-surface-raised/10 transition-colors"
-                aria-expanded={pickerOpen}
-                onClick={togglePicker}
-              >
-                {pickerOpen ? t.locationPickerCollapse : t.locationPickerExpand}
-              </button>
-            ) : null}
-            {/* Desktop: search sits in the same row, after the location context. */}
-            <Suspense fallback={<div className="hidden md:block min-w-0 flex-1" />}>
-              <GlobalSearchBar
-                sites={sites}
-                selectedBinId={selectedBinId}
-                className="hidden md:block min-w-0 flex-1"
-              />
-            </Suspense>
+                    <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex items-center gap-3 min-w-0 vp-topbar">
+                          {!isHome ? (
+                            pathname.startsWith("/admin/") ? (
+                              <Link
+                                href={adminBackHref}
+                                aria-label={adminBackLabel}
+                                title={adminBackLabel}
+                                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
+                              >
+                                <BackButtonIcon className="h-8 w-8" />
+                              </Link>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={t.goBack}
+                                title={t.goBack}
+                                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
+                                onClick={() => {
+                                  if (typeof window !== "undefined" && window.history.length > 1) {
+                                    router.back();
+                                  } else {
+                                    router.push("/");
+                                  }
+                                }}
+                              >
+                                <BackButtonIcon className="h-8 w-8" />
+                              </button>
+                            )
+                          ) : null}
+                          {/* Desktop: search sits in the same row, after the location context. */}
+                          <Suspense fallback={<div className="hidden md:block min-w-0 flex-1 max-w-none" />}>
+                            <GlobalSearchBar
+                              sites={sites}
+                              selectedBinId={selectedBinId}
+                              className="hidden md:block min-w-0 flex-1"
+                            />
+                          </Suspense>
+                          <div className="vp-topbar-trail flex items-center gap-2 min-w-0 shrink-0">
+                            <div className="min-w-0 max-w-[14rem] hidden sm:block">
+                            <p className="text-xs tracking-[0.12em] text-surface-raised/70 leading-none font-medium">
+                              {t.locationPicker}
+                            </p>
+                            <p className="text-sm truncate mt-1" title={summary}>
+                              {activeSites.length === 0 ? (
+                                <>
+                                  {t.noLocations}{" "}
+                                  <Link href="/locations" className="text-teal-soft underline underline-offset-2">
+                                    {t.createSite}
+                                  </Link>
+                                </>
+                              ) : crumbs.length > 0 ? (
+                                <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                                  {crumbs.map((crumb, index) => (
+                                    <span key={`${crumb}-${index}`} className="inline-flex items-center gap-1.5 min-w-0">
+                                      {index > 0 ? (
+                                        <span className="text-surface-raised/35 shrink-0" aria-hidden>
+                                          &gt;
+                                        </span>
+                                      ) : null}
+                                      <span
+                                        className={
+                                          index === crumbs.length - 1
+                                            ? "font-medium text-surface-raised truncate"
+                                            : "text-surface-raised/75 truncate"
+                                        }
+                                      >
+                                        {crumb}
+                                      </span>
+                                    </span>
+                                  ))}
+                                </span>
+                              ) : (
+                                <span className="text-surface-raised/65">{t.locationPickerNone}</span>
+                              )}
+                            </p>
+                          </div>
+                          {activeSites.length > 0 ? (
+                            <button
+                              type="button"
+                              className="shrink-0 border border-surface-raised/25 px-3 py-1.5 text-xs rounded-sm hover:bg-surface-raised/10 transition-colors"
+                              aria-expanded={pickerOpen}
+                              onClick={togglePicker}
+                            >
+                              {pickerOpen
+                                ? t.locationPickerCollapse
+                                : path.site
+                                  ? t.locationPickerExpand
+                                  : t.locationPickerPickCta}
+                            </button>
+                          ) : null}
+                          </div>
+
           </div>
+
           {/* Mobile: full-width search on its own row. */}
           <Suspense fallback={<div className="md:hidden px-4 pb-2.5 h-9" />}>
             <GlobalSearchBar
@@ -843,9 +916,13 @@ export function WorkbenchShell({
           ) : null}
         </header>
 
-        <main className="flex-1 px-4 py-7 sm:px-8 lg:px-10">
-          <div className="vp-page">{children}</div>
+        <main className="vp-main">
+          <div className="vp-main-channel">
+            <div className="vp-page">{children}</div>
+          </div>
         </main>
+
+
       </div>
     </div>
   );

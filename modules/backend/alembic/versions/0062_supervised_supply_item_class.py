@@ -64,14 +64,35 @@ _MEDICAL_FIELDS_OLD = (
 )
 
 
+def _drop_check(table: str, *names: str) -> None:
+    """Drop check constraints by any historical naming (convention may double-prefix)."""
+    for name in names:
+        op.execute(sa.text(f'ALTER TABLE "{table}" DROP CONSTRAINT IF EXISTS "{name}"'))
+
+
 def upgrade() -> None:
-    op.drop_constraint("item_class_allowed", "reference_product", type_="check")
+    _drop_check(
+        "reference_product",
+        "item_class_allowed",
+        "ck_reference_product_item_class_allowed",
+        "ck_reference_product_ck_reference_product_item_class_allowed",
+    )
     op.create_check_constraint("item_class_allowed", "reference_product", _ITEM_CLASS_ALLOWED)
 
-    op.drop_constraint("medical_fields", "reference_product", type_="check")
+    _drop_check(
+        "reference_product",
+        "medical_fields",
+        "ck_reference_product_medical_fields",
+        "ck_reference_product_ck_reference_product_medical_fields",
+    )
     op.create_check_constraint("medical_fields", "reference_product", _MEDICAL_FIELDS)
 
-    op.drop_constraint("item_class_allowed", "inventory_item", type_="check")
+    _drop_check(
+        "inventory_item",
+        "item_class_allowed",
+        "ck_inventory_item_item_class_allowed",
+        "ck_inventory_item_ck_inventory_item_item_class_allowed",
+    )
     op.create_check_constraint("item_class_allowed", "inventory_item", _ITEM_CLASS_ALLOWED)
 
 
@@ -89,11 +110,26 @@ def downgrade() -> None:
         )
     )
 
-    op.drop_constraint("item_class_allowed", "inventory_item", type_="check")
+    _drop_check(
+        "inventory_item",
+        "item_class_allowed",
+        "ck_inventory_item_item_class_allowed",
+        "ck_inventory_item_ck_inventory_item_item_class_allowed",
+    )
     op.create_check_constraint("item_class_allowed", "inventory_item", _ITEM_CLASS_ALLOWED_OLD)
 
-    op.drop_constraint("medical_fields", "reference_product", type_="check")
+    _drop_check(
+        "reference_product",
+        "medical_fields",
+        "ck_reference_product_medical_fields",
+        "ck_reference_product_ck_reference_product_medical_fields",
+    )
     op.create_check_constraint("medical_fields", "reference_product", _MEDICAL_FIELDS_OLD)
 
-    op.drop_constraint("item_class_allowed", "reference_product", type_="check")
+    _drop_check(
+        "reference_product",
+        "item_class_allowed",
+        "ck_reference_product_item_class_allowed",
+        "ck_reference_product_ck_reference_product_item_class_allowed",
+    )
     op.create_check_constraint("item_class_allowed", "reference_product", _ITEM_CLASS_ALLOWED_OLD)

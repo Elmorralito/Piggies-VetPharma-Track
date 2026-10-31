@@ -101,55 +101,49 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
       ) : null}
 
       {!selectedBinId ? (
-        <p className="vp-panel text-sm text-ink-muted py-3">
-          {h.selectBinPrompt}
-        </p>
+        <p className="text-sm text-ink-muted py-1">{h.selectBinPrompt}</p>
       ) : null}
 
       {contents ? (
-        <div className="vp-list">
-          <div className="px-3 py-2.5 border-b border-line flex items-baseline justify-between gap-2">
-            <p className="font-medium text-sm">{h.binContents}</p>
-            <p className="text-xs text-ink-muted tabular-nums">
-              {h.stockLineCount.replace("{count}", String(lines.length))}
+        <div className="space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <p className="font-medium text-sm">
+              {h.binContents}
+              <span className="text-ink-muted font-normal tabular-nums ml-2">
+                {h.stockLineCount.replace("{count}", String(lines.length))}
+              </span>
             </p>
           </div>
           {lines.length > 0 ? (
-            <div className="px-3 py-2 border-b border-line/70">
-              <label className="block">
-                <span className="sr-only">{h.filterStock}</span>
-                <input
-                  type="search"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value)}
-                  placeholder={h.filterStock}
-                  autoComplete="off"
-                  className="w-full border border-line px-2 py-1.5 text-sm"
-                />
-              </label>
-            </div>
+            <label className="block">
+              <span className="sr-only">{h.filterStock}</span>
+              <input
+                type="search"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                placeholder={h.filterStock}
+                autoComplete="off"
+                className="w-full border border-line px-2 py-1.5 text-sm"
+              />
+            </label>
           ) : null}
           {lines.length === 0 ? (
-            <p className="px-3 py-4 text-ink-muted text-sm">
-              {h.noPositiveLines}
-            </p>
+            <p className="text-ink-muted text-sm leading-relaxed">{h.noPositiveLines}</p>
           ) : visibleLines.length === 0 ? (
-            <p className="px-3 py-4 text-ink-muted text-sm">
-              {h.filterNoMatch}
-            </p>
+            <p className="text-ink-muted text-sm leading-relaxed">{h.filterNoMatch}</p>
           ) : (
-            <ul className="divide-y divide-line max-h-[min(26rem,55vh)] overflow-y-auto">
+            <ul className="divide-y divide-line border-y border-line/70 max-h-[min(26rem,55vh)] overflow-y-auto">
               {visibleLines.map((line) => {
                 const label = itemLabels[line.item_id];
                 return (
                   <li key={line.item_id}>
                     <Link
                       href={`/catalog/items/${encodeURIComponent(line.item_id)}`}
-                      className="px-3 py-2 flex items-start justify-between gap-3 text-sm hover:bg-teal-soft/50 transition-colors"
+                      className="py-2 flex items-start justify-between gap-3 text-sm hover:bg-teal-soft/50 transition-colors"
                       title={h.openInCatalog}
                     >
                       <div className="min-w-0">
-                        <p className="code text-[11px] text-ink-muted truncate">
+                        <p className="code text-xs text-ink-muted truncate">
                           {label?.code ?? line.item_id.slice(0, 8)}
                         </p>
                         <p className="truncate">
@@ -168,9 +162,7 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
               })}
             </ul>
           )}
-          <p className="px-3 py-2 border-t border-line/70 text-[11px] text-ink-muted leading-relaxed">
-            {h.searchElsewhereHint}
-          </p>
+          <p className="text-sm text-ink-muted leading-relaxed">{h.searchElsewhereHint}</p>
         </div>
       ) : null}
     </div>

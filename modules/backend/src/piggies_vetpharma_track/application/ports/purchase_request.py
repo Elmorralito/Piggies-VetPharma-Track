@@ -63,6 +63,9 @@ class PurchaseRequestSnapshot:
     converted_by_user_id: UUID | None
     purchase_order_id: UUID | None
     lines: tuple[PurchaseRequestLineSnapshot, ...]
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

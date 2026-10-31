@@ -11,6 +11,18 @@ from pydantic import BaseModel, ConfigDict, Field
 from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
 
 
+class SupplierContactBody(BaseModel):
+    """One optional supplier contact. Every field may be omitted."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=255)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=255)
+    webpage: str | None = Field(default=None, max_length=512)
+    is_primary: bool = False
+
+
 class CreateSupplierRequestBody(BaseModel):
     """POST /api/v1/procurement/suppliers body."""
 
@@ -18,6 +30,22 @@ class CreateSupplierRequestBody(BaseModel):
 
     code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
+    identification_number: str | None = Field(default=None, max_length=64)
+    identifier_type_id: UUID | None = None
+    industry: str | None = Field(default=None, max_length=128)
+    contacts: list[SupplierContactBody] = Field(default_factory=list, max_length=20)
+
+
+class SupplierContactResponse(BaseModel):
+    """Stored supplier contact channels."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    webpage: str | None = None
+    is_primary: bool = False
 
 
 class SupplierResponse(BaseModel):
@@ -29,6 +57,29 @@ class SupplierResponse(BaseModel):
     code: str
     name: str
     is_active: bool
+    identification_number: str | None = None
+    identifier_type_id: UUID | None = None
+    identifier_type_code: str | None = None
+    identifier_type_name: str | None = None
+    identifier_type_name_es: str | None = None
+    industry: str | None = None
+    contacts: list[SupplierContactResponse] = Field(default_factory=list)
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+
+
+class SupplierIdentifierTypeOption(BaseModel):
+    """Identification type offered on the supplier profile screen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    code: str
+    name: str
+    name_es: str | None = None
+    data_type: str
+    is_active: bool
 
 
 class SupplierListResponse(BaseModel):
@@ -37,6 +88,8 @@ class SupplierListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[SupplierResponse]
+    industries: list[str] = Field(default_factory=list)
+    identifier_types: list[SupplierIdentifierTypeOption] = Field(default_factory=list)
     next_cursor: str | None = None
     limit: int = Field(ge=1, le=200)
 
@@ -89,6 +142,10 @@ class UpdateSupplierRequestBody(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
     is_active: bool | None = None
+    identification_number: str | None = Field(default=None, max_length=64)
+    identifier_type_id: UUID | None = None
+    industry: str | None = Field(default=None, max_length=128)
+    contacts: list[SupplierContactBody] | None = Field(default=None, max_length=20)
 
 
 class UpdatePurchaseOrderRequestBody(BaseModel):
@@ -138,6 +195,9 @@ class PurchaseOrderSummaryResponse(BaseModel):
     supplier_invoice_ref: str | None = None
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 class PurchaseOrderDetailResponse(BaseModel):
@@ -155,6 +215,9 @@ class PurchaseOrderDetailResponse(BaseModel):
     supplier_invoice_ref: str | None = None
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 class PurchaseOrderListResponse(BaseModel):

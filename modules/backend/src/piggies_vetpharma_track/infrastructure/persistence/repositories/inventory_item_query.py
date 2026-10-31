@@ -133,6 +133,7 @@ class SqlAlchemyInventoryItemQuery:
                 matched_lot.label("matched_lot_code"),
                 AppUser.email,
                 AppUser.display_name,
+                InventoryItem.created_at,
             )
             .join(
                 ReferenceProduct,
@@ -251,6 +252,7 @@ class SqlAlchemyInventoryItemQuery:
                 matched_lot_code=str(row[13]) if row[13] is not None else None,
                 actor_email=str(row[14]) if row[14] is not None else None,
                 actor_display_name=str(row[15]) if row[15] is not None else None,
+                created_at=row[16],
             )
             for row in (cast(Sequence[Any], raw) for raw in self._session.execute(stmt).all())
         )

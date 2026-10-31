@@ -10,6 +10,8 @@
   --ground-deep: #b7c4b4;
   --ink: #121c18;
   --ink-muted: #3a4a43;
+  /* Quieter than muted; still AA on raised/surface inputs. */
+  --ink-placeholder: #556860;
   /* Circular controls (back, etc.): lifted charcoal on ink, readable on surface. */
   --control: #2f3a35;
   --control-fg: #f4f7f3;
@@ -22,7 +24,8 @@
   --teal-glow: color-mix(in srgb, var(--teal) 18%, transparent);
   --block: #9a3426;
   --block-soft: #f0d9d4;
-  --warn: #b4841f;
+  /* Deepened for AA body text on --warn-soft (~4.97:1). */
+  --warn: #805c0e;
   --warn-soft: #f3e8c8;
   --ok: #2a6b45;
   --ok-soft: #d5e8dc;
@@ -41,6 +44,7 @@
   --color-ground-deep: var(--ground-deep);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
+  --color-ink-placeholder: var(--ink-placeholder);
   --color-control: var(--control);
   --color-control-fg: var(--control-fg);
   --color-surface: var(--surface);
@@ -94,6 +98,16 @@ a {
   outline-offset: 2px;
 }
 
+::placeholder {
+  color: var(--ink-placeholder);
+  opacity: 1;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--teal-soft) 70%, var(--surface-raised));
+  color: var(--ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -115,6 +129,376 @@ a {
   width: 100%;
   min-width: 0;
   animation: vp-fade-in 280ms ease-out;
+}
+
+/* Official Wink mark — do not recolor, stroke, or shadow */
+.vp-brand-mark {
+  width: 2.5rem;
+  height: 2.5rem;
+  display: block;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.vp-brand-mark--lg {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+
+/* Locale horizontal lockups (en / es) — light UI; keep intrinsic ratio */
+.vp-brand-lockup {
+  display: block;
+  width: 100%;
+  max-width: 13.75rem;
+  height: auto;
+  object-fit: contain;
+  object-position: left center;
+}
+
+/* Workbench content frame: organic moss paper channel */
+.vp-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 clamp(0.65rem, 1.8vw, 2rem) 2rem;
+}
+
+.vp-main-channel {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: 78rem;
+  margin-top: 1.4rem;
+  margin-inline: auto;
+  /* Desktop/wide air bake (live ec13ab43 v3, air 1.1 / measure 1) */
+  padding: 1.595rem 1.65rem;
+  border-radius: calc(var(--radius-lg) * 0.85);
+  border: 1px solid color-mix(in srgb, var(--line) 45%, var(--teal-soft));
+  background:
+    radial-gradient(
+      ellipse 90% 60% at 12% 0%,
+      color-mix(in srgb, var(--teal-soft) 30.25%, transparent),
+      transparent 62%
+    ),
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--surface-raised) 70%, var(--teal-soft) 16.5%) 0%,
+      color-mix(in srgb, var(--surface) 85%, var(--ground) 15%) 100%
+    );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 65%, transparent),
+    0 10px 28px -16px color-mix(in srgb, var(--teal-deep) 15.4%, transparent);
+}
+
+.vp-main-channel .vp-page {
+  line-height: 1.52;
+}
+
+.vp-main-channel .vp-page-header,
+.vp-main-channel .max-w-3xl {
+  max-width: 42rem;
+}
+
+.vp-main-channel .vp-page h2 {
+  /* Hierarchy polish bake (live 187bbbab v2, title 0.8) */
+  font-size: 2.13rem;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+}
+
+.vp-main-channel .vp-page .text-ink-muted {
+  /* mute 0.7 */
+  opacity: 0.925;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+/* Flatten nested card weight inside the channel */
+.vp-main-channel .vp-panel,
+.vp-main-channel .vp-list,
+.vp-main-channel .vp-tile {
+  box-shadow: none;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--line) 55%, transparent);
+}
+
+/* Guide/list cards — stagger bake (live 1d2b60d4 v3, stagger 0.6; soft 0.85 already on channel radius) */
+@keyframes vp-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.vp-main-channel .vp-page ul.grid > li {
+  animation: vp-card-in 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  border-color: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.vp-main-channel .vp-page ul.grid > li:nth-child(1) {
+  animation-delay: 24ms;
+}
+.vp-main-channel .vp-page ul.grid > li:nth-child(2) {
+  animation-delay: 42ms;
+}
+.vp-main-channel .vp-page ul.grid > li:nth-child(3) {
+  animation-delay: 60ms;
+}
+.vp-main-channel .vp-page ul.grid > li:nth-child(4) {
+  animation-delay: 78ms;
+}
+.vp-main-channel .vp-page ul.grid > li:nth-child(n + 5) {
+  animation-delay: 96ms;
+}
+.vp-main-channel .vp-page ul.grid > li:hover {
+  background: color-mix(in srgb, var(--teal-soft) 28%, transparent);
+  transition: background 180ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-main-channel .vp-page ul.grid > li {
+    animation: none !important;
+  }
+}
+
+.vp-main-channel .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+
+.vp-main .vp-page .vp-panel {
+  border-radius: calc(var(--radius) + 1.7px);
+}
+
+
+/* Main page typeset — weight hierarchy (scale 1.02, color-amount 0.6) */
+.vp-main .vp-page {
+  font-size: 1.00725rem;
+  line-height: 1.48;
+}
+
+.vp-main .vp-page h2 {
+  font-size: 2.04rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: color-mix(in srgb, var(--ink) 95.2%, var(--teal-deep));
+}
+
+.vp-main .vp-page label {
+  letter-spacing: 0.01em;
+}
+
+.vp-main .vp-page label input,
+.vp-main .vp-page label select,
+.vp-main .vp-page label textarea,
+.vp-main .vp-page label .text-xs,
+.vp-main .vp-page label .text-ink-muted {
+  letter-spacing: 0.005em;
+}
+
+.vp-main .vp-page .text-ink-muted {
+  color: color-mix(in srgb, var(--teal-deep) 21%, var(--ink-muted));
+  font-weight: 400;
+}
+
+.vp-main .vp-page .font-medium {
+  font-weight: 600;
+}
+
+
+/* Primary nav rail — committed teal wash + inset rail accent */
+.vp-nav-rail {
+  background: color-mix(in srgb, var(--teal-soft) 58%, var(--surface-raised)) !important;
+  border-color: color-mix(in srgb, var(--teal) 28%, var(--line)) !important;
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--teal) 70%, transparent);
+}
+
+
+/* Nav rail hierarchy polish (title lead, quieter groups, committed active) */
+.vp-nav-rail h1 {
+  font-size: 1.782rem; /* 1.65 * 1.08 */
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.vp-nav-rail > div.relative.flex > div.min-w-0 > p:first-child {
+  color: color-mix(in srgb, var(--teal-deep) 82.75%, transparent);
+  font-weight: 600;
+}
+
+.vp-nav-rail #primary-nav > p {
+  color: color-mix(in srgb, var(--ink-muted) 45%, var(--teal-deep));
+  font-weight: 600;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  opacity: 1;
+}
+
+.vp-nav-rail #primary-nav a.bg-teal {
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal-deep) 54%, transparent);
+}
+
+.vp-nav-rail #primary-nav a:not(.bg-teal) {
+  font-weight: 400;
+}
+
+.vp-nav-rail > div.relative.pt-2,
+.vp-nav-rail > div.relative.space-y-3 {
+  border-top-color: color-mix(in srgb, var(--teal) 31.6%, var(--line));
+}
+
+/* Nav rail motion polish (live 5dc1af4e v3 — stagger 0.55, sheen 0.4) */
+@keyframes vp-nav-link-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-nav-sheen {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
+  }
+}
+
+.vp-nav-rail {
+  border-color: color-mix(in srgb, var(--teal) 32%, var(--line)) !important;
+}
+
+.vp-nav-rail > div.relative.flex {
+  position: relative;
+  overflow: hidden;
+}
+
+.vp-nav-rail > div.relative.flex::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    color-mix(in srgb, var(--teal-soft) 22%, transparent),
+    transparent
+  );
+  opacity: 0.14;
+  transform: translateX(-120%);
+  animation: vp-nav-sheen 2.48s ease-in-out 0.4s 1;
+}
+
+.vp-nav-rail #primary-nav a {
+  animation: vp-nav-link-in 0.4325s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.vp-nav-rail #primary-nav a:nth-child(1) {
+  animation-delay: 22ms;
+}
+.vp-nav-rail #primary-nav a:nth-child(2) {
+  animation-delay: 38.5ms;
+}
+.vp-nav-rail #primary-nav a:nth-child(3) {
+  animation-delay: 55ms;
+}
+.vp-nav-rail #primary-nav a:nth-child(4) {
+  animation-delay: 71.5ms;
+}
+.vp-nav-rail #primary-nav a:nth-child(5) {
+  animation-delay: 88ms;
+}
+.vp-nav-rail #primary-nav a:nth-child(n + 6) {
+  animation-delay: 104.5ms;
+}
+
+.vp-nav-rail #primary-nav a:hover {
+  background: color-mix(in srgb, var(--teal-soft) 75%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-nav-rail > div.relative.flex::after,
+  .vp-nav-rail #primary-nav a {
+    animation: none !important;
+  }
+}
+
+
+/* Top bar hierarchy polish (path lead, quieter label/Change) */
+.vp-topbar > div.min-w-0 > p:first-child {
+  opacity: 1;
+  letter-spacing: 0.05em;
+  font-size: 0.75rem;
+  color: color-mix(in srgb, var(--surface-raised) 78%, var(--teal-soft));
+}
+
+.vp-topbar > div.min-w-0 > p:nth-child(2) {
+  font-size: 0.95625rem;
+  margin-top: 0.2rem;
+}
+
+.vp-topbar > div.min-w-0 > p:nth-child(2) .font-medium {
+  font-weight: 630;
+  letter-spacing: -0.01em;
+}
+
+.vp-topbar > button.shrink-0.border {
+  opacity: 0.82;
+  font-weight: 400;
+}
+
+
+/* Top bar search-primary layout (search leads; location trails) */
+.vp-topbar {
+  gap: 0.6rem;
+  padding-block: 0.66rem;
+}
+
+.vp-topbar .vp-topbar-trail {
+  opacity: 0.805;
+}
+
+.vp-topbar .vp-topbar-trail > div.min-w-0 > p:first-child {
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+}
+
+
+/* Top bar committed colorize (subtle teal wash; color-amount 0.25) */
+.vp-topbar {
+  background: color-mix(in srgb, var(--teal-deep) 3.025%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--teal) 10%, transparent);
+}
+
+.vp-topbar input,
+.vp-topbar [role="combobox"] {
+  background: color-mix(in srgb, var(--surface-raised) 86%, var(--teal-soft));
+  border-color: color-mix(in srgb, var(--line) 55%, var(--teal));
+  color: var(--ink);
+}
+
+.vp-topbar input::placeholder,
+.vp-topbar [role="combobox"]::placeholder {
+  color: var(--ink-placeholder);
+  opacity: 1;
+}
+
+.vp-topbar .vp-topbar-trail > div.min-w-0 > p:first-child {
+  color: color-mix(in srgb, var(--surface-raised) 72%, var(--teal-soft));
+}
+
+.vp-topbar .vp-topbar-trail > button {
+  border-color: color-mix(in srgb, var(--teal-soft) 12.5%, transparent);
+  background: color-mix(in srgb, var(--teal) 5.5%, transparent);
 }
 
 @keyframes vp-fade-in {
@@ -147,8 +531,46 @@ a {
   padding: 1.1rem 1.15rem;
 }
 
-/* Clickable panel tiles (admin management links, etc.). Must replace the
-   .vp-panel gradient on hover — background-color utilities alone are invisible. */
+/* Flat interactive tiles — no nested-card weight inside the main channel */
+.vp-tile {
+  border: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  background: color-mix(in srgb, var(--surface-raised) 62%, transparent);
+  border-radius: var(--radius);
+  padding: 1rem 1.05rem;
+}
+
+/* DetailDialog: title hierarchy + soft teal chrome (live 0929c4b3 v2) */
+.vp-detail-dialog {
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lift);
+}
+.vp-detail-dialog > div.sticky {
+  background: color-mix(in srgb, var(--surface-raised) 93.4%, var(--teal-soft));
+  border-bottom-color: color-mix(in srgb, var(--line) 55%, var(--teal) 19.25%);
+}
+.vp-detail-dialog h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.vp-detail-dialog > div.sticky > button {
+  opacity: 0.8;
+  border-radius: var(--radius-sm);
+}
+.vp-detail-dialog > div:last-child {
+  padding-top: 1.15rem;
+}
+.vp-detail-dialog label {
+  letter-spacing: 0.01em;
+}
+.vp-detail-dialog label input,
+.vp-detail-dialog label select,
+.vp-detail-dialog label .text-xs {
+  letter-spacing: 0.005em;
+}
+
+/* Clickable tiles (admin management links, etc.). */
 .vp-tile-link {
   color: inherit;
   text-decoration: none;
@@ -219,13 +641,18 @@ main textarea:focus {
 .vp-btn-primary,
 main button[type="submit"],
 main button.bg-teal {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--teal) 92%, white 8%), var(--teal-deep));
+  /* Bark primary — teal reserved for chrome/active, not CTA fill */
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ink) 86%, var(--teal-deep) 14%),
+    var(--ink)
+  );
   color: var(--surface-raised);
-  border: 1px solid color-mix(in srgb, var(--teal-deep) 80%, black 20%);
+  border: 1px solid color-mix(in srgb, var(--ink) 88%, black 12%);
   border-radius: var(--radius-sm);
   font-weight: 600;
   letter-spacing: 0.01em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   transition:
     filter 140ms ease,
     transform 140ms ease,
@@ -289,8 +716,19 @@ main button.underline:active:not(:disabled) {
   border-radius: var(--radius);
 }
 
+/* Flat warning note — no card chrome (avoids nested-card with section panels) */
+.vp-inline-warn {
+  border-left: 3px solid color-mix(in srgb, var(--warn) 75%, var(--line));
+  color: color-mix(in srgb, var(--ink) 88%, var(--warn));
+  background: transparent;
+}
+
 .vp-success {
   color: var(--ok);
+}
+
+.vp-warn {
+  color: var(--warn);
 }
 
 /* Manual section reached through a "?" link or anchor. */

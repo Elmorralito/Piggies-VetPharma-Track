@@ -1,4 +1,9 @@
-import type { TablePrefsState, TableSortState } from "./types";
+import {
+  clampTablePageSize,
+  DEFAULT_TABLE_PAGE_SIZE,
+  type TablePrefsState,
+  type TableSortState,
+} from "./types";
 
 /** Storage key: `vp.tablePrefs.<tableId>` or `vp.tablePrefs.u.<userId>.<tableId>`. */
 export function tablePrefsStorageKey(tableId: string, userId?: string | null): string {
@@ -33,10 +38,15 @@ export function parseTablePrefs(raw: string | null): TablePrefsState | null {
     }
     const sort = o.sort === null ? null : isSortState(o.sort) ? o.sort : null;
     if (o.sort !== null && o.sort !== undefined && sort === null) return null;
+    const pageSize =
+      o.pageSize === undefined || o.pageSize === null
+        ? DEFAULT_TABLE_PAGE_SIZE
+        : clampTablePageSize(o.pageSize);
     return {
       columnOrder: o.columnOrder as string[],
       hiddenColumnIds: o.hiddenColumnIds as string[],
       sort,
+      pageSize,
     };
   } catch {
     return null;

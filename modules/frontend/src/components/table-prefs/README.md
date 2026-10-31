@@ -1,6 +1,6 @@
 # Table prefs (organize / configure)
 
-Reusable gear control for **column visibility**, **column order**, and **row sorting**. Prefs persist in `localStorage`.
+Reusable gear control for **column visibility**, **column order**, **row sorting**, and **rows per page**. Prefs persist in `localStorage`. Pair with `TablePagination` + `pageRows` / `usePagedList` for list paging (client slice or as the page size passed to cursor-paginated APIs).
 
 ## Storage keys
 
@@ -47,11 +47,44 @@ Toolbar:
 <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
 ```
 
+Paging (after filter + `prefs.sortRows`):
+
+```tsx
+const [pageIndex, setPageIndex] = useState(0);
+const paging = useMemo(
+  () => pageRows(sorted, pageIndex, prefs.pageSize),
+  [sorted, pageIndex, prefs.pageSize],
+);
+// render paging.pageRows; footer:
+<TablePagination
+  labels={messages.tablePagination}
+  pageIndex={paging.pageIndex}
+  pageCount={paging.pageCount}
+  total={sorted.length}
+  pageSize={prefs.pageSize}
+  onPageChange={setPageIndex}
+/>;
+```
+
+For server cursor lists, pass `limit: String(prefs.pageSize)` to the API and use:
+
+```tsx
+<TablePagination
+  mode="cursor"
+  labels={messages.tablePagination}
+  count={pageItems.length}
+  hasPrevious={prevStack.length > 0}
+  hasNext={Boolean(nextCursor)}
+  onPrevious={goPrev}
+  onNext={goNext}
+/>
+```
+
 Headers / cells: iterate `prefs.visibleColumns`. Use `TableSortHeader` + `prefs.cycleSort` for clickable sort (asc → desc → clear). Keep row actions in the `pinned: "last"` column.
 
 ## Labels
 
-`messages.tablePrefs` (en_US + es_LATAM) covers gear aria-label, panel copy, sort, reset.
+`messages.tablePrefs` and `messages.tablePagination` (en_US + es_LATAM).
 
 ## Adopt on another table
 

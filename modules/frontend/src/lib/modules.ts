@@ -205,36 +205,126 @@ export const MODULE_ACCESS = {
 
 const ACCESS = MODULE_ACCESS;
 
+export type NavGroup = "daily" | "catalog" | "setup" | "org";
+
 export type NavModule = {
   href: string;
   labelKey: keyof MessageCatalog["nav"];
   helpSlug: HelpSlug;
   access: ModuleAccess;
+  /** Sidebar section for scanability (barn staff vs admin). */
+  group: NavGroup;
 };
 
 /** Sidebar order. Every entry must name the manual page that documents it. */
 export const NAV_MODULES: readonly NavModule[] = [
-  { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN },
-  { href: "/locations", labelKey: "locations", helpSlug: "locations", access: ACCESS.locations },
-  { href: "/suppliers", labelKey: "suppliers", helpSlug: "suppliers", access: ACCESS.suppliers },
-  { href: "/catalog", labelKey: "catalog", helpSlug: "catalog", access: ACCESS.catalog },
-  { href: "/stock/consume", labelKey: "consume", helpSlug: "consume", access: ACCESS.consume },
-  { href: "/procurement", labelKey: "procurement", helpSlug: "procurement", access: ACCESS.procurement },
+  { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN, group: "daily" },
+  {
+    href: "/stock/consume",
+    labelKey: "consume",
+    helpSlug: "consume",
+    access: ACCESS.consume,
+    group: "daily",
+  },
+  {
+    href: "/transfers",
+    labelKey: "transfers",
+    helpSlug: "transfers",
+    access: ACCESS.transfers,
+    group: "daily",
+  },
   {
     href: "/procurement/receipt-intake",
     labelKey: "receiptIntake",
     helpSlug: "receipt-intake",
     access: ACCESS.receiptIntake,
+    group: "daily",
   },
-  { href: "/transfers", labelKey: "transfers", helpSlug: "transfers", access: ACCESS.transfers },
-  { href: "/ledger", labelKey: "ledger", helpSlug: "ledger", access: ACCESS.ledger },
-  { href: "/replenishment", labelKey: "replenishment", helpSlug: "replenishment", access: ACCESS.replenishment },
-  { href: "/compliance", labelKey: "compliance", helpSlug: "compliance", access: ACCESS.compliance },
-  { href: "/feed-mill", labelKey: "feedMill", helpSlug: "feed-mill", access: ACCESS.feedMill },
-  { href: "/admin", labelKey: "adminConsole", helpSlug: "admin", access: ACCESS.adminConsole },
-  { href: "/account", labelKey: "account", helpSlug: "getting-started", access: OPEN },
-  { href: "/help", labelKey: "help", helpSlug: "getting-started", access: OPEN },
+  {
+    href: "/replenishment",
+    labelKey: "replenishment",
+    helpSlug: "replenishment",
+    access: ACCESS.replenishment,
+    group: "daily",
+  },
+  {
+    href: "/catalog",
+    labelKey: "catalog",
+    helpSlug: "catalog",
+    access: ACCESS.catalog,
+    group: "catalog",
+  },
+  {
+    href: "/suppliers",
+    labelKey: "suppliers",
+    helpSlug: "suppliers",
+    access: ACCESS.suppliers,
+    group: "catalog",
+  },
+  {
+    href: "/procurement",
+    labelKey: "procurement",
+    helpSlug: "procurement",
+    access: ACCESS.procurement,
+    group: "catalog",
+  },
+  {
+    href: "/locations",
+    labelKey: "locations",
+    helpSlug: "locations",
+    access: ACCESS.locations,
+    group: "setup",
+  },
+  {
+    href: "/ledger",
+    labelKey: "ledger",
+    helpSlug: "ledger",
+    access: ACCESS.ledger,
+    group: "setup",
+  },
+  {
+    href: "/compliance",
+    labelKey: "compliance",
+    helpSlug: "compliance",
+    access: ACCESS.compliance,
+    group: "setup",
+  },
+  {
+    href: "/feed-mill",
+    labelKey: "feedMill",
+    helpSlug: "feed-mill",
+    access: ACCESS.feedMill,
+    group: "setup",
+  },
+  {
+    href: "/admin",
+    labelKey: "adminConsole",
+    helpSlug: "admin",
+    access: ACCESS.adminConsole,
+    group: "org",
+  },
+  {
+    href: "/account",
+    labelKey: "account",
+    helpSlug: "getting-started",
+    access: OPEN,
+    group: "org",
+  },
+  {
+    href: "/help",
+    labelKey: "help",
+    helpSlug: "getting-started",
+    access: OPEN,
+    group: "org",
+  },
 ];
+
+export const NAV_GROUP_LABEL: Record<NavGroup, keyof MessageCatalog["nav"]> = {
+  daily: "groupDaily",
+  catalog: "groupCatalog",
+  setup: "groupSetup",
+  org: "groupOrg",
+};
 
 /** Manual reading order. Admin help is also open to inventory managers, who can assign role grants. */
 export const HELP_ENTRIES: readonly HelpEntry[] = [

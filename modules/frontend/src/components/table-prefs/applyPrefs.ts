@@ -1,4 +1,10 @@
-import type { TableColumnDef, TablePrefsState, TableSortState } from "./types";
+import {
+  clampTablePageSize,
+  DEFAULT_TABLE_PAGE_SIZE,
+  type TableColumnDef,
+  type TablePrefsState,
+  type TableSortState,
+} from "./types";
 
 function isPinned(col: TableColumnDef): boolean {
   return col.pinned === "last";
@@ -21,6 +27,7 @@ export function defaultsFromColumns(columns: TableColumnDef[]): TablePrefsState 
     columnOrder: flexible.map((c) => c.id),
     hiddenColumnIds: flexible.filter((c) => c.defaultVisible === false).map((c) => c.id),
     sort: null,
+    pageSize: DEFAULT_TABLE_PAGE_SIZE,
   };
 }
 
@@ -61,7 +68,28 @@ export function normalizePrefs(
     }
   }
 
-  return { columnOrder, hiddenColumnIds, sort };
+  const pageSize = clampTablePageSize(
+    stored.pageSize !== undefined ? stored.pageSize : DEFAULT_TABLE_PAGE_SIZE,
+  );
+
+  return { columnOrder, hiddenColumnIds, sort, pageSize };
+}
+
+/** Slice sorted/filtered rows for the current 0-based page. */
+export function pageRows<T>(
+  rows: readonly T[],
+  pageIndex: number,
+  pageSize: number,
+): { pageRows: T[]; pageCount: number; pageIndex: number } {
+  const size = Math.max(1, pageSize);
+  const pageCount = Math.max(1, Math.ceil(rows.length / size));
+  const safeIndex = Math.min(Math.max(0, pageIndex), pageCount - 1);
+  const start = safeIndex * size;
+  return {
+    pageRows: rows.slice(start, start + size),
+    pageCount,
+    pageIndex: safeIndex,
+  };
 }
 
 /** Ordered visible columns for `<thead>` / cell render (pinned last). */

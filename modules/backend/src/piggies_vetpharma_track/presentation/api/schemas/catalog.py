@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -170,6 +171,9 @@ class InventoryItemResponse(BaseModel):
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 class InventoryItemDetailResponse(InventoryItemResponse):

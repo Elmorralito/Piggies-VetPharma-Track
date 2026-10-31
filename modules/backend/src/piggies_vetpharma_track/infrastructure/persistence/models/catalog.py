@@ -51,7 +51,6 @@ from piggies_vetpharma_track.domain.catalog import (
     ITEM_CLASS_MEDICAL_PRODUCT,
     ITEM_CLASS_SUPERVISED_SUPPLY,
     ITEM_CLASS_SUPPLY,
-    STAGE_APPLICABILITIES,
     STORAGE_CONDITIONS,
 )
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
@@ -100,11 +99,6 @@ _MEDICAL_FIELDS_CHECK = (
 _STORAGE_CONDITION_CHECK = (
     "storage_condition IN (" + ", ".join(f"'{value}'" for value in sorted(STORAGE_CONDITIONS)) + ")"
 )
-_STAGE_APPLICABILITY_CHECK = (
-    "stage_applicability IS NULL OR stage_applicability IN ("
-    + ", ".join(f"'{value}'" for value in sorted(STAGE_APPLICABILITIES))
-    + ")"
-)
 
 
 class ReferenceProduct(TimestampMixin, Base):
@@ -124,7 +118,10 @@ class ReferenceProduct(TimestampMixin, Base):
         ),
         CheckConstraint(_ITEM_CLASS_CHECK, name="item_class_allowed"),
         CheckConstraint("char_length(trim(base_uom)) > 0", name="base_uom_nonempty"),
-        CheckConstraint(_STAGE_APPLICABILITY_CHECK, name="stage_applicability_allowed"),
+        CheckConstraint(
+            "stage_applicability IS NULL OR char_length(trim(stage_applicability)) > 0",
+            name="stage_applicability_nonempty",
+        ),
         CheckConstraint(
             "presentation IS NULL OR char_length(trim(presentation)) > 0",
             name="presentation_nonempty",
@@ -173,7 +170,7 @@ class ReferenceProduct(TimestampMixin, Base):
     base_uom: Mapped[str] = mapped_column(String(32), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     presentation: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    stage_applicability: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    stage_applicability: Mapped[str | None] = mapped_column(String(32), nullable=True)
     characteristics: Mapped[str | None] = mapped_column(Text, nullable=True)
     how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
     warnings: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -198,7 +195,10 @@ class InventoryItem(TimestampMixin, Base):
         UniqueConstraint("tenant_id", "id", "item_class"),
         CheckConstraint(_ITEM_CLASS_CHECK, name="item_class_allowed"),
         CheckConstraint("char_length(trim(base_uom)) > 0", name="base_uom_nonempty"),
-        CheckConstraint(_STAGE_APPLICABILITY_CHECK, name="stage_applicability_allowed"),
+        CheckConstraint(
+            "stage_applicability IS NULL OR char_length(trim(stage_applicability)) > 0",
+            name="stage_applicability_nonempty",
+        ),
         CheckConstraint(
             "presentation IS NULL OR char_length(trim(presentation)) > 0",
             name="presentation_nonempty",
@@ -264,7 +264,7 @@ class InventoryItem(TimestampMixin, Base):
     base_uom: Mapped[str] = mapped_column(String(32), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     presentation: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    stage_applicability: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    stage_applicability: Mapped[str | None] = mapped_column(String(32), nullable=True)
     supplier_sku: Mapped[str | None] = mapped_column(String(64), nullable=True)
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
@@ -491,3 +491,33 @@ class UomUnit(TimestampMixin, Base):
         back_populates="units",
         overlaps="tenant",
     )
+
+
+class ProductionStage(TimestampMixin, Base):
+    """Tenant-defined production stage (ceba, cria, or whatever the admin adds)."""
+
+    __tablename__ = "production_stage"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_production_stage_tenant"),
+        UniqueConstraint("tenant_id", "code", name="uq_production_stage_tenant_code"),
+        CheckConstraint("char_length(trim(code)) > 0", name="ck_production_stage_code_nonempty"),
+        CheckConstraint("char_length(trim(name)) > 0", name="ck_production_stage_name_nonempty"),
+        CheckConstraint(
+            "name_es IS NULL OR char_length(trim(name_es)) > 0",
+            name="ck_production_stage_name_es_nonempty",
+        ),
+        Index("ix_production_stage_tenant_id", "tenant_id"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_es: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    applies_to_all: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

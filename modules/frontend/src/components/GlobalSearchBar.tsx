@@ -251,7 +251,7 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
           /
         </kbd>
       </div>
-      {error ? <p className="mt-1 text-[11px] text-warn">{error}</p> : null}
+      {error ? <p className="mt-1 text-[11px] vp-warn">{error}</p> : null}
     </div>
   );
 }

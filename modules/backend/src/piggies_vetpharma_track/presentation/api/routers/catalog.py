@@ -114,18 +114,22 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         unit_price=item.unit_price,
         currency=item.currency,
         reference_product_id=item.reference_product_id,
+        created_at=item.created_at,
+        author_email=item.author_email,
+        author_display_name=item.author_display_name,
         medical=_medical_response(item.medical),
         is_feed_ingredient=item.is_feed_ingredient,
     )
 
 
 @products_router.get("", response_model=ReferenceProductListResponse)
-def list_reference_products(
+def list_reference_products(  # pylint: disable=too-many-positional-arguments
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListReferenceProductsHandler, Depends(get_list_reference_products_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
+    q: Annotated[str | None, Query(max_length=128)] = None,
 ) -> ReferenceProductListResponse:
     """List reference products, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -134,6 +138,7 @@ def list_reference_products(
             limit=limit,
             cursor=cursor,
             include_inactive=include_inactive,
+            q=q,
         ),
     )
     return ReferenceProductListResponse(
@@ -253,12 +258,13 @@ def deactivate_reference_product(
 
 
 @items_router.get("", response_model=InventoryItemListResponse)
-def list_inventory_items(
+def list_inventory_items(  # pylint: disable=too-many-positional-arguments
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListInventoryItemsHandler, Depends(get_list_inventory_items_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
+    q: Annotated[str | None, Query(max_length=128)] = None,
 ) -> InventoryItemListResponse:
     """List inventory items, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -267,6 +273,7 @@ def list_inventory_items(
             limit=limit,
             cursor=cursor,
             include_inactive=include_inactive,
+            q=q,
         ),
     )
     return InventoryItemListResponse(
@@ -285,6 +292,9 @@ def list_inventory_items(
                 unit_price=item.unit_price,
                 currency=item.currency,
                 reference_product_id=item.reference_product_id,
+                created_at=item.created_at,
+                author_email=item.author_email,
+                author_display_name=item.author_display_name,
             )
             for item in result.items
         ],

@@ -601,6 +601,26 @@ export const help_es: HelpContent = {
               rows: [
                 { name: "Código", required: false, text: "Código del proveedor. Vacío genera un código hex de 8." },
                 { name: "Nombre", required: true, text: "Nombre que se muestra en listas." },
+                {
+                  name: "Tipo de identificación",
+                  required: false,
+                  text: "Clase del número de identificación. La consola de administración define las opciones y el formato: alfanumérico, numérico, o numérico con dígito de verificación (de 9 a 15 dígitos, un guion y el dígito; un número de 10 dígitos usa el peso 43).",
+                },
+                {
+                  name: "Número de identificación",
+                  required: false,
+                  text: "NIT, RUC u otro registro. Déjalo en blanco si no lo tienes.",
+                },
+                {
+                  name: "Sector",
+                  required: false,
+                  text: "Sector en el que trabaja. Las sugerencias salen de sectores ya guardados. Escribe uno nuevo para registrarlo.",
+                },
+                {
+                  name: "Contactos",
+                  required: false,
+                  text: "Personas o áreas. Teléfono, correo y página web son canales opcionales de cada contacto. Marca uno como principal; si no, el primero queda como principal.",
+                },
               ],
             },
             {
@@ -616,7 +636,8 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Cada fila muestra nombre y código.",
+                "Cada fila muestra nombre, código y el número de identificación o canales de contacto que guardaste.",
+                "`Editar datos` cambia el número de identificación y los contactos. Dejarlos en blanco los borra.",
                 "Usa el interruptor activo para desactivar, o `Activar` para recuperar uno inactivo.",
                 "Los inactivos siguen en esta lista pero salen de los selectores de catálogo y compras.",
               ],
@@ -631,6 +652,8 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "Los códigos de proveedor son únicos por organización.",
+                "El tipo de identificación, el número, el sector, los contactos y cada canal (teléfono, correo, página web) son opcionales.",
+                "Un contacto guardado necesita nombre o al menos un canal. Solo uno puede ser el principal.",
                 "Crear un proveedor requiere `suppliers.manage`.",
               ],
             },
@@ -652,6 +675,11 @@ export const help_es: HelpContent = {
                   code: "AUTHORIZATION_DENIED",
                   meaning: "Tus concesiones no incluyen `suppliers.manage`.",
                   fix: "Pide acceso a un administrador de la organización.",
+                },
+                {
+                  code: "INVALID_SUPPLIER_CONTACT",
+                  meaning: "El correo o la página web no sirven, o hay más de un contacto marcado como principal.",
+                  fix: "Corrige el canal, o déjalo en blanco. Marca un solo contacto principal.",
                 },
               ],
             },
@@ -2013,7 +2041,7 @@ export const help_es: HelpContent = {
     admin: {
       title: "Consola de admin",
       summary:
-        "Administración de la organización: resumen de tu acceso, configuración y módulos, ventana de balance, usuarios, solicitudes de acceso, asignación de roles, roles personalizados y unidades de medida.",
+        "Administración de la organización: resumen de tu acceso, configuración y módulos, ventana de balance, usuarios, solicitudes de acceso, asignación de roles, roles personalizados, unidades de medida y tipos de identificación de proveedores.",
       audience: "Administradores de la organización. Los gestores de inventario también pueden abrir Asignación de roles.",
       sections: [
         {
@@ -2028,6 +2056,7 @@ export const help_es: HelpContent = {
                 "`/admin/access-requests` — aprobar o rechazar a quienes pidieron unirse.",
                 "`/admin/grants` — asignar roles en sitios y crear roles personalizados.",
                 "`/admin/uom` — tipos de unidad y unidades de medida.",
+                "`/admin/identifier-types` — clases de número de identificación de proveedores.",
               ],
             },
             { kind: "p", text: "Las subpáginas tienen un botón redondo de volver en el encabezado que regresa a la consola." },

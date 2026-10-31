@@ -12,24 +12,30 @@ import {
   timezoneLabel,
 } from "@/data/reference";
 import { ModuleTitle } from "@/components/ModuleTitle";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { locationLabel } from "@/lib/locationLabel";
+import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type { LocationTree, SiteNode } from "@/lib/types";
 
-type LocationKind = "sites" | "barns" | "pens" | "bins";
+import { LocationTreePanel } from "./LocationTreePanel";
 
 export default function LocationsPage() {
   const t = useMessages();
+  const { locale } = useLocale();
   const { settings, refreshSites } = useSelectedBin();
   const advanced = settings.pen_bin_hierarchy_enabled;
   const [sites, setSites] = useState<SiteNode[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [barnSiteId, setBarnSiteId] = useState("");
   const [penBarnId, setPenBarnId] = useState("");
   const [binPenId, setBinPenId] = useState("");
   const [siteCountryCode, setSiteCountryCode] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [createPreferenceSet, setCreatePreferenceSet] = useState(false);
+  const [treeReady, setTreeReady] = useState(false);
 
   const siteTimezones = useMemo(
     () => timezonesForCountry(siteCountryCode),
@@ -37,29 +43,57 @@ export default function LocationsPage() {
   );
   const siteTimezoneDefault = siteTimezones[0]?.id ?? "UTC";
 
-  const activeSites = sites.filter((site) => site.is_active);
-  const activeBarns = activeSites.flatMap((site) =>
-    site.barns
-      .filter((barn) => barn.is_active)
-      .map((barn) => ({ ...barn, siteLabel: locationLabel(site) })),
+  const activeSites = useMemo(
+    () => sites.filter((site) => site.is_active),
+    [sites],
   );
-  const activePens = activeBarns.flatMap((barn) =>
-    barn.pens
-      .filter((pen) => pen.is_active)
-      .map((pen) => ({ ...pen, barnLabel: `${barn.siteLabel} · ${locationLabel(barn)}` })),
+  const activeBarns = useMemo(
+    () =>
+      activeSites.flatMap((site) =>
+        site.barns
+          .filter((barn) => barn.is_active)
+          .map((barn) => ({ ...barn, siteLabel: locationLabel(site) })),
+      ),
+    [activeSites],
+  );
+  const activePens = useMemo(
+    () =>
+      activeBarns.flatMap((barn) =>
+        barn.pens
+          .filter((pen) => pen.is_active)
+          .map((pen) => ({
+            ...pen,
+            barnLabel: `${barn.siteLabel} · ${locationLabel(barn)}`,
+          })),
+      ),
+    [activeBarns],
   );
 
   async function reload() {
-    const tree = await apiFetch<LocationTree>("locations/tree", {
-      searchParams: { include_inactive: "true" },
-    });
+    const [tree, stageData] = await Promise.all([
+      apiFetch<LocationTree>("locations/tree", {
+        searchParams: { include_inactive: "true" },
+      }),
+      apiFetch<{ items: ProductionStage[] }>("production-stages"),
+    ]);
     setSites(tree.sites ?? []);
+    setStages(stageData.items ?? []);
     await refreshSites().catch(() => undefined);
   }
 
   useEffect(() => {
-    void reload().catch((err) => setError(formatApiError(err)));
+    void reload()
+      .then(() => setTreeReady(true))
+      .catch((err) => {
+        setTreeReady(true);
+        setError(formatApiError(err));
+      });
   }, []);
+
+  useEffect(() => {
+    if (!treeReady || createPreferenceSet) return;
+    setShowCreate(sites.length === 0);
+  }, [treeReady, sites.length, createPreferenceSet]);
 
   async function createSite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,6 +102,7 @@ export default function LocationsPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const name = String(form.get("name")).trim();
+    const stageId = String(form.get("production_stage_id") || "").trim();
     try {
       await apiFetch("locations/sites", {
         method: "POST",
@@ -77,6 +112,7 @@ export default function LocationsPage() {
           name,
           timezone: String(form.get("timezone") || "UTC"),
           country_code: String(form.get("country_code") || "").trim().toUpperCase() || null,
+          production_stage_id: stageId || null,
         },
       });
       setMessage(t.locations.siteCreated);
@@ -95,6 +131,7 @@ export default function LocationsPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const name = String(form.get("name")).trim();
+    const stageId = String(form.get("production_stage_id") || "").trim();
     try {
       await apiFetch("locations/barns", {
         method: "POST",
@@ -103,6 +140,7 @@ export default function LocationsPage() {
           site_id: String(form.get("parent_id")),
           code: name,
           name,
+          production_stage_id: stageId || null,
         },
       });
       setMessage(
@@ -125,9 +163,11 @@ export default function LocationsPage() {
     setMessage(null);
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
-    const body: Record<string, string> = {
+    const stageId = String(form.get("production_stage_id") || "").trim();
+    const body: Record<string, string | null> = {
       code: String(form.get("code")),
       name: String(form.get("name")),
+      production_stage_id: stageId || null,
     };
     if (kind === "pens") body.barn_id = String(form.get("parent_id"));
     if (kind === "bins") body.pen_id = String(form.get("parent_id"));
@@ -141,33 +181,6 @@ export default function LocationsPage() {
       formEl.reset();
       if (kind === "pens") setPenBarnId("");
       if (kind === "bins") setBinPenId("");
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
-
-  async function setActive(
-    kind: LocationKind,
-    id: string,
-    label: string,
-    active: boolean,
-  ) {
-    setError(null);
-    setMessage(null);
-    const action = active ? "activate" : "deactivate";
-    try {
-      await apiFetch(`locations/${kind}/${id}/${action}`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(
-        (active ? t.locations.activated : t.locations.deactivated).replace(
-          "{label}",
-          label,
-        ),
-      );
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -189,6 +202,38 @@ export default function LocationsPage() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
+      <LocationTreePanel
+        sites={sites}
+        stages={stages}
+        locale={locale}
+        advanced={advanced}
+        onReload={reload}
+        onError={(err) => {
+          setMessage(null);
+          setError(err);
+        }}
+        onMessage={(msg) => {
+          setError(null);
+          setMessage(msg);
+        }}
+      />
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className="underline text-teal-deep min-h-9"
+          aria-expanded={showCreate}
+          onClick={() => {
+            setCreatePreferenceSet(true);
+            setShowCreate((open) => !open);
+          }}
+        >
+          {showCreate ? t.locations.hideCreateForms : t.locations.showCreateForms}
+        </button>
+      </div>
+
+      {showCreate ? (
+      <>
       <form onSubmit={createSite} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 vp-panel items-end">
         <p className="sm:col-span-2 lg:col-span-4 font-medium">{t.locations.createSite}</p>
         <FormField label={t.locations.nameAsCode} description={t.locations.siteNameHelp}>
@@ -232,13 +277,23 @@ export default function LocationsPage() {
             ))}
           </select>
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised px-3 py-2 h-[42px]">
+        <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
+          <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+            <option value="">{t.locations.productionStageNone}</option>
+            {stages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stageLabel(stage, locale)}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
           {t.locations.createSite}
         </button>
       </form>
 
-      <form onSubmit={createBarn} className="grid sm:grid-cols-3 gap-4 vp-panel items-end">
-        <p className="sm:col-span-3 font-medium">{t.locations.createBarn}</p>
+      <form onSubmit={createBarn} className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 vp-panel items-end">
+        <p className="sm:col-span-2 xl:col-span-4 font-medium">{t.locations.createBarn}</p>
         <FormField label={t.locations.parentSiteId} description={t.locations.barnSiteHelp}>
           <select
             name="parent_id"
@@ -266,7 +321,17 @@ export default function LocationsPage() {
             className="w-full border border-line px-2.5 py-2"
           />
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised px-3 py-2 h-[42px]">
+        <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
+          <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+            <option value="">{t.locations.productionStageInherit}</option>
+            {stages.map((stage) => (
+              <option key={stage.id} value={stage.id}>
+                {stageLabel(stage, locale)}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
           {t.locations.createBarn}
         </button>
       </form>
@@ -275,9 +340,9 @@ export default function LocationsPage() {
         <>
           <form
             onSubmit={(e) => void createChild(e, "pens")}
-            className="grid sm:grid-cols-4 gap-4 vp-panel items-end"
+            className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4 vp-panel items-end"
           >
-            <p className="sm:col-span-4 font-medium">{t.locations.createPen}</p>
+            <p className="sm:col-span-2 xl:col-span-5 font-medium">{t.locations.createPen}</p>
             <FormField label={t.locations.parentBarnId} description={t.locations.penBarnHelp}>
               <select
                 name="parent_id"
@@ -311,15 +376,25 @@ export default function LocationsPage() {
                 className="w-full border border-line px-2.5 py-2"
               />
             </FormField>
-            <button type="submit" className="bg-teal text-surface-raised px-3 py-2 h-[42px]">
+            <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
+              <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+                <option value="">{t.locations.productionStageInherit}</option>
+                {stages.map((stage) => (
+                  <option key={stage.id} value={stage.id}>
+                    {stageLabel(stage, locale)}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
               {t.locations.createPen}
             </button>
           </form>
           <form
             onSubmit={(e) => void createChild(e, "bins")}
-            className="grid sm:grid-cols-4 gap-4 vp-panel items-end"
+            className="grid sm:grid-cols-2 xl:grid-cols-5 gap-4 vp-panel items-end"
           >
-            <p className="sm:col-span-4 font-medium">{t.locations.createBin}</p>
+            <p className="sm:col-span-2 xl:col-span-5 font-medium">{t.locations.createBin}</p>
             <FormField label={t.locations.parentPenId} description={t.locations.binPenHelp}>
               <select
                 name="parent_id"
@@ -353,168 +428,24 @@ export default function LocationsPage() {
                 className="w-full border border-line px-2.5 py-2"
               />
             </FormField>
-            <button type="submit" className="bg-teal text-surface-raised px-3 py-2 h-[42px]">
+            <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
+              <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+                <option value="">{t.locations.productionStageInherit}</option>
+                {stages.map((stage) => (
+                  <option key={stage.id} value={stage.id}>
+                    {stageLabel(stage, locale)}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
               {t.locations.createBin}
             </button>
           </form>
         </>
       ) : null}
-
-      <div className="vp-list p-4 space-y-4">
-        <p className="font-medium">{t.locations.currentTree}</p>
-        {sites.length === 0 ? (
-          <p className="text-sm text-ink-muted">{t.locations.noSites}</p>
-        ) : (
-          <ul className="space-y-4 text-sm">
-            {sites.map((site) => (
-              <li key={site.id} className="space-y-2">
-                <div className="flex flex-wrap gap-3 justify-between items-center">
-                  <p className="font-medium">
-                    {locationLabel(site)}
-                    {!site.is_active ? (
-                      <span className="text-ink-muted"> · {t.locations.inactive}</span>
-                    ) : null}
-                  </p>
-                  {site.is_active ? (
-                    <button
-                      type="button"
-                      className="underline text-block"
-                      onClick={() =>
-                        void setActive("sites", site.id, locationLabel(site), false)
-                      }
-                    >
-                      {t.locations.deactivateSite}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="underline text-teal-deep"
-                      onClick={() =>
-                        void setActive("sites", site.id, locationLabel(site), true)
-                      }
-                    >
-                      {t.locations.activateSite}
-                    </button>
-                  )}
-                </div>
-                <ul className="ml-3 space-y-3 border-l border-line pl-3">
-                  {site.barns.map((barn) => (
-                    <li key={barn.id} className="space-y-2">
-                      <div className="flex flex-wrap gap-3 justify-between items-center">
-                        <p>
-                          {t.locations.barnLabel} {locationLabel(barn)}
-                          {!barn.is_active ? (
-                            <span className="text-ink-muted"> · {t.locations.inactive}</span>
-                          ) : null}
-                        </p>
-                        {barn.is_active ? (
-                          <button
-                            type="button"
-                            className="underline text-block"
-                            onClick={() =>
-                              void setActive("barns", barn.id, locationLabel(barn), false)
-                            }
-                          >
-                            {t.locations.deactivate}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="underline text-teal-deep"
-                            onClick={() =>
-                              void setActive("barns", barn.id, locationLabel(barn), true)
-                            }
-                          >
-                            {t.locations.activate}
-                          </button>
-                        )}
-                      </div>
-                      {advanced ? (
-                        <ul className="ml-3 space-y-2 border-l border-line pl-3">
-                          {barn.pens.map((pen) => (
-                            <li key={pen.id} className="space-y-2">
-                              <div className="flex flex-wrap gap-3 justify-between items-center">
-                                <p>
-                                  {t.locations.penLabel} {pen.name}{" "}
-                                  <span className="code text-xs text-ink-muted">{pen.code}</span>
-                                  {!pen.is_active ? (
-                                    <span className="text-ink-muted"> · {t.locations.inactive}</span>
-                                  ) : null}
-                                </p>
-                                {pen.is_active ? (
-                                  <button
-                                    type="button"
-                                    className="underline text-block"
-                                    onClick={() =>
-                                      void setActive("pens", pen.id, pen.code, false)
-                                    }
-                                  >
-                                    {t.locations.deactivate}
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="underline text-teal-deep"
-                                    onClick={() =>
-                                      void setActive("pens", pen.id, pen.code, true)
-                                    }
-                                  >
-                                    {t.locations.activate}
-                                  </button>
-                                )}
-                              </div>
-                              <ul className="ml-3 space-y-1 border-l border-line pl-3">
-                                {pen.bins.map((bin) => (
-                                  <li
-                                    key={bin.id}
-                                    className="flex flex-wrap gap-3 justify-between items-center"
-                                  >
-                                    <p>
-                                      {t.locations.binLabel} {bin.name}{" "}
-                                      <span className="code text-xs text-ink-muted">{bin.code}</span>
-                                      {!bin.is_active ? (
-                                        <span className="text-ink-muted">
-                                          {" "}
-                                          · {t.locations.inactive}
-                                        </span>
-                                      ) : null}
-                                    </p>
-                                    {bin.is_active ? (
-                                      <button
-                                        type="button"
-                                        className="underline text-block"
-                                        onClick={() =>
-                                          void setActive("bins", bin.id, bin.code, false)
-                                        }
-                                      >
-                                        {t.locations.deactivate}
-                                      </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        className="underline text-teal-deep"
-                                        onClick={() =>
-                                          void setActive("bins", bin.id, bin.code, true)
-                                        }
-                                      >
-                                        {t.locations.activate}
-                                      </button>
-                                    )}
-                                  </li>
-                                ))}
-                              </ul>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      </>
+      ) : null}
     </div>
   );
 }

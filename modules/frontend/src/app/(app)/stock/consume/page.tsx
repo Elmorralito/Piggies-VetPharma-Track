@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -11,7 +11,8 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
-import type { InventoryItem } from "@/lib/types";
+import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
+import type { InventoryItem, SiteNode } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
 
@@ -47,6 +48,19 @@ function newLine(): ConsumeLine {
   };
 }
 
+function binNodeForId(sites: SiteNode[], binId: string | null) {
+  if (!binId) return null;
+  for (const site of sites) {
+    for (const barn of site.barns) {
+      for (const pen of barn.pens) {
+        const bin = pen.bins.find((row) => row.id === binId);
+        if (bin) return bin;
+      }
+    }
+  }
+  return null;
+}
+
 function formatLotLabel(lot: LotOption): string {
   const qty = lot.quantity_on_hand;
   const expiry = lot.expiry_date ? ` · exp ${lot.expiry_date}` : "";
@@ -57,14 +71,29 @@ export default function ConsumePage() {
   const t = useMessages();
   const c = t.common;
   const m = t.consume;
-  const { selectedBinId, settings } = useSelectedBin();
+  const { selectedBinId, settings, sites } = useSelectedBin();
   const fefoEnabled = settings.fefo_consume_enabled !== false;
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const [showAllProducts, setShowAllProducts] = useState(false);
   const [units, setUnits] = useState<
     { code: string; name: string; type_id: string; type_code: string }[]
   >([]);
   const [vfds, setVfds] = useState<VfdOption[]>([]);
   const [lines, setLines] = useState<ConsumeLine[]>([newLine()]);
+  const workingStage = useMemo(() => {
+    const bin = binNodeForId(sites, selectedBinId);
+    if (!bin?.production_stage_code) return null;
+    return {
+      code: bin.production_stage_code,
+      appliesToAll: Boolean(bin.production_stage_applies_to_all),
+    };
+  }, [sites, selectedBinId]);
+  const stageLimited = Boolean(workingStage && !workingStage.appliesToAll);
+
+  useEffect(() => {
+    setShowAllProducts(false);
+  }, [selectedBinId]);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<{ title: string; guidance: string; vfd?: boolean } | null>(
     null,
@@ -78,6 +107,12 @@ export default function ConsumePage() {
           searchParams: { limit: "200" },
         });
         setItems(data.items ?? []);
+        try {
+          const stageData = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+          setStages(stageData.items ?? []);
+        } catch {
+          setStages([]);
+        }
         try {
           const vfdData = await apiFetch<{ items?: VfdOption[]; vfds?: VfdOption[] }>(
             "compliance/vfds",
@@ -307,7 +342,7 @@ export default function ConsumePage() {
           {c.selectBinSpine}
         </p>
       ) : (
-        <p className="text-xs code text-ink-muted">
+        <p className="text-sm code text-ink-muted">
           {m.binPrefix} {selectedBinId}
         </p>
       )}
@@ -323,7 +358,7 @@ export default function ConsumePage() {
         <p className="vp-success text-sm font-medium whitespace-pre-line">{result}</p>
       ) : null}
 
-      <form onSubmit={onSubmit} className="space-y-4 vp-panel">
+      <form onSubmit={onSubmit} className="space-y-5">
         <FormField label="Occurred at (optional)" description="Leave blank to use server time (UTC now).">
           <input name="occurred_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
@@ -337,13 +372,26 @@ export default function ConsumePage() {
             {m.addLine}
           </button>
         </div>
+        {stageLimited ? (
+          <label className="flex items-center gap-2 text-sm text-ink-muted">
+            <input
+              type="checkbox"
+              checked={showAllProducts}
+              onChange={(event) => setShowAllProducts(event.target.checked)}
+            />
+            {m.showAllProducts}
+          </label>
+        ) : null}
+        {stageLimited && !showAllProducts ? (
+          <p className="text-xs text-ink-muted">{m.stageLimited}</p>
+        ) : null}
 
         {lines.map((line, index) => {
           const vfdNeeded = needsVfd(line.item_id);
           return (
             <div
               key={line.key}
-              className="space-y-3 rounded border border-line/90 bg-surface-raised/60 p-3.5"
+              className="space-y-3 border-t border-line/70 pt-4 first:border-t-0 first:pt-0"
             >
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-ink-muted">
@@ -369,7 +417,14 @@ export default function ConsumePage() {
                   className="w-full border border-line px-2.5 py-2"
                 >
                   <option value="">{m.selectItem}</option>
-                  {items.map((item) => (
+                  {items
+                    .filter(
+                      (item) =>
+                        item.id === line.item_id ||
+                        showAllProducts ||
+                        productMatchesBarnStage(item.stage_applicability, workingStage, stages),
+                    )
+                    .map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.code} — {item.name}
                     </option>

@@ -6,6 +6,7 @@ import uuid
 from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -18,13 +19,17 @@ from piggies_vetpharma_track.application.ports.location_tree import (
     LocationTreeResult,
     PenNode,
     SiteNode,
+    StageFields,
 )
+from piggies_vetpharma_track.domain.catalog.errors import InvalidStageApplicabilityError
 from piggies_vetpharma_track.domain.location.errors import (
     DEFAULT_BIN_CODE,
     DEFAULT_PEN_CODE,
     DuplicateLocationCodeError,
     LocationNotFoundError,
 )
+from piggies_vetpharma_track.infrastructure.persistence.author_lookup import AuthorLabel, author_of, load_authors
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import ProductionStage
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 
 
@@ -39,46 +44,159 @@ def _mark_active(row: Site | Barn | Pen | Bin) -> None:
     row.deleted_at = None
 
 
-def _site_node(row: Site, *, barns: tuple[BarnNode, ...] = ()) -> SiteNode:
+def _author_fields(authors: dict[UUID, AuthorLabel], user_id: UUID | None) -> tuple[str | None, str | None]:
+    author = author_of(authors, user_id)
+    if author is None:
+        return None, None
+    return author
+
+
+def _stage_fields(
+    own_id: UUID | None,
+    stages: dict[UUID, ProductionStage],
+    parent: StageFields | None = None,
+) -> StageFields:
+    """Own stage wins; otherwise inherit the parent's effective stage."""
+    own = stages.get(own_id) if own_id is not None else None
+    if own is not None:
+        return StageFields(
+            production_stage_id=own.id,
+            production_stage_inherited=False,
+            effective_production_stage_id=own.id,
+            production_stage_code=own.code,
+            production_stage_name=own.name,
+            production_stage_name_es=own.name_es,
+            production_stage_applies_to_all=own.applies_to_all,
+        )
+    if parent is not None and parent.effective_production_stage_id is not None:
+        return StageFields(
+            production_stage_id=None,
+            production_stage_inherited=True,
+            effective_production_stage_id=parent.effective_production_stage_id,
+            production_stage_code=parent.production_stage_code,
+            production_stage_name=parent.production_stage_name,
+            production_stage_name_es=parent.production_stage_name_es,
+            production_stage_applies_to_all=parent.production_stage_applies_to_all,
+        )
+    return StageFields(production_stage_id=None, production_stage_inherited=False)
+
+
+def _apply_stage(kwargs: dict[str, Any], stage: StageFields) -> dict[str, Any]:
+    kwargs.update(
+        production_stage_id=stage.production_stage_id,
+        production_stage_inherited=stage.production_stage_inherited,
+        effective_production_stage_id=stage.effective_production_stage_id,
+        production_stage_code=stage.production_stage_code,
+        production_stage_name=stage.production_stage_name,
+        production_stage_name_es=stage.production_stage_name_es,
+        production_stage_applies_to_all=stage.production_stage_applies_to_all,
+    )
+    return kwargs
+
+
+def _site_node(
+    row: Site,
+    *,
+    barns: tuple[BarnNode, ...] = (),
+    authors: dict[UUID, AuthorLabel] | None = None,
+    stage: StageFields | None = None,
+) -> SiteNode:
+    email, name = _author_fields(authors or {}, row.created_by_user_id)
+    fields = stage or StageFields()
     return SiteNode(
-        id=row.id,
-        code=row.code,
-        name=row.name,
-        timezone=row.timezone,
-        country_code=row.country_code,
-        is_active=row.is_active,
-        barns=barns,
+        **_apply_stage(
+            {
+                "id": row.id,
+                "code": row.code,
+                "name": row.name,
+                "timezone": row.timezone,
+                "country_code": row.country_code,
+                "is_active": row.is_active,
+                "barns": barns,
+                "created_at": row.created_at,
+                "author_email": email,
+                "author_display_name": name,
+            },
+            fields,
+        )
     )
 
 
-def _barn_node(row: Barn, *, pens: tuple[PenNode, ...] = ()) -> BarnNode:
+def _barn_node(
+    row: Barn,
+    *,
+    pens: tuple[PenNode, ...] = (),
+    authors: dict[UUID, AuthorLabel] | None = None,
+    stage: StageFields | None = None,
+) -> BarnNode:
+    email, name = _author_fields(authors or {}, row.created_by_user_id)
+    fields = stage or StageFields()
     return BarnNode(
-        id=row.id,
-        code=row.code,
-        name=row.name,
-        is_active=row.is_active,
-        pens=pens,
+        **_apply_stage(
+            {
+                "id": row.id,
+                "code": row.code,
+                "name": row.name,
+                "is_active": row.is_active,
+                "pens": pens,
+                "created_at": row.created_at,
+                "author_email": email,
+                "author_display_name": name,
+            },
+            fields,
+        )
     )
 
 
-def _pen_node(row: Pen, *, bins: tuple[BinNode, ...] = ()) -> PenNode:
+def _pen_node(
+    row: Pen,
+    *,
+    bins: tuple[BinNode, ...] = (),
+    authors: dict[UUID, AuthorLabel] | None = None,
+    stage: StageFields | None = None,
+) -> PenNode:
+    email, name = _author_fields(authors or {}, row.created_by_user_id)
+    fields = stage or StageFields()
     return PenNode(
-        id=row.id,
-        code=row.code,
-        name=row.name,
-        is_active=row.is_active,
-        bins=bins,
+        **_apply_stage(
+            {
+                "id": row.id,
+                "code": row.code,
+                "name": row.name,
+                "is_active": row.is_active,
+                "bins": bins,
+                "created_at": row.created_at,
+                "author_email": email,
+                "author_display_name": name,
+            },
+            fields,
+        )
     )
 
 
-def _bin_node(row: Bin) -> BinNode:
+def _bin_node(
+    row: Bin,
+    *,
+    authors: dict[UUID, AuthorLabel] | None = None,
+    stage: StageFields | None = None,
+) -> BinNode:
+    email, name = _author_fields(authors or {}, row.created_by_user_id)
+    fields = stage or StageFields()
     return BinNode(
-        id=row.id,
-        code=row.code,
-        name=row.name,
-        capacity_quantity=row.capacity_quantity,
-        capacity_uom=row.capacity_uom,
-        is_active=row.is_active,
+        **_apply_stage(
+            {
+                "id": row.id,
+                "code": row.code,
+                "name": row.name,
+                "capacity_quantity": row.capacity_quantity,
+                "capacity_uom": row.capacity_uom,
+                "is_active": row.is_active,
+                "created_at": row.created_at,
+                "author_email": email,
+                "author_display_name": name,
+            },
+            fields,
+        )
     )
 
 
@@ -146,24 +264,87 @@ class SqlAlchemyLocationTreeQuery:
             bins_stmt = bins_stmt.order_by(Bin.code.asc(), Bin.id.asc())
             bins = list(self._session.execute(bins_stmt).scalars().all())
 
+        authors = load_authors(
+            self._session,
+            tenant_id=tenant_id,
+            user_ids=[
+                *[site.created_by_user_id for site in sites],
+                *[barn.created_by_user_id for barn in barns],
+                *[pen.created_by_user_id for pen in pens],
+                *[bin_row.created_by_user_id for bin_row in bins],
+            ],
+        )
+        stage_ids = {
+            stage_id
+            for stage_id in (
+                *[site.production_stage_id for site in sites],
+                *[barn.production_stage_id for barn in barns],
+                *[pen.production_stage_id for pen in pens],
+                *[bin_row.production_stage_id for bin_row in bins],
+            )
+            if stage_id is not None
+        }
+        stages: dict[UUID, ProductionStage] = {}
+        if stage_ids:
+            stage_rows = self._session.scalars(
+                select(ProductionStage).where(
+                    ProductionStage.tenant_id == tenant_id,
+                    ProductionStage.id.in_(stage_ids),
+                )
+            ).all()
+            stages = {row.id: row for row in stage_rows}
+
+        site_stage: dict[UUID, StageFields] = {
+            site.id: _stage_fields(site.production_stage_id, stages) for site in sites
+        }
+        barn_stage: dict[UUID, StageFields] = {
+            barn.id: _stage_fields(barn.production_stage_id, stages, site_stage.get(barn.site_id)) for barn in barns
+        }
+        pen_stage: dict[UUID, StageFields] = {
+            pen.id: _stage_fields(pen.production_stage_id, stages, barn_stage.get(pen.barn_id)) for pen in pens
+        }
+        bin_stage: dict[UUID, StageFields] = {
+            row.id: _stage_fields(row.production_stage_id, stages, pen_stage.get(row.pen_id)) for row in bins
+        }
+
         bins_by_pen: dict[UUID, list[BinNode]] = defaultdict(list)
         for row in bins:
-            bins_by_pen[row.pen_id].append(_bin_node(row))
+            bins_by_pen[row.pen_id].append(
+                _bin_node(row, authors=authors, stage=bin_stage.get(row.id)),
+            )
 
         pens_by_barn: dict[UUID, list[PenNode]] = defaultdict(list)
         for pen in pens:
             pens_by_barn[pen.barn_id].append(
-                _pen_node(pen, bins=tuple(bins_by_pen.get(pen.id, ()))),
+                _pen_node(
+                    pen,
+                    bins=tuple(bins_by_pen.get(pen.id, ())),
+                    authors=authors,
+                    stage=pen_stage.get(pen.id),
+                ),
             )
 
         barns_by_site: dict[UUID, list[BarnNode]] = defaultdict(list)
         for barn in barns:
             barns_by_site[barn.site_id].append(
-                _barn_node(barn, pens=tuple(pens_by_barn.get(barn.id, ()))),
+                _barn_node(
+                    barn,
+                    pens=tuple(pens_by_barn.get(barn.id, ())),
+                    authors=authors,
+                    stage=barn_stage.get(barn.id),
+                ),
             )
 
         return LocationTreeResult(
-            sites=tuple(_site_node(site, barns=tuple(barns_by_site.get(site.id, ()))) for site in sites),
+            sites=tuple(
+                _site_node(
+                    site,
+                    barns=tuple(barns_by_site.get(site.id, ())),
+                    authors=authors,
+                    stage=site_stage.get(site.id),
+                )
+                for site in sites
+            ),
         )
 
 
@@ -172,6 +353,76 @@ class SqlAlchemyLocationWriter:
 
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def _stage_row(
+        self,
+        *,
+        tenant_id: UUID,
+        stage_id: UUID | None,
+        allow_inactive_id: UUID | None = None,
+    ) -> ProductionStage | None:
+        if stage_id is None:
+            return None
+        row = self._session.scalar(
+            select(ProductionStage).where(
+                ProductionStage.tenant_id == tenant_id,
+                ProductionStage.id == stage_id,
+            )
+        )
+        if row is None or (not row.is_active and row.id != allow_inactive_id):
+            raise InvalidStageApplicabilityError(details={"production_stage_id": str(stage_id)})
+        return row
+
+    def _load_stages(self, tenant_id: UUID, *ids: UUID | None) -> dict[UUID, ProductionStage]:
+        wanted = {stage_id for stage_id in ids if stage_id is not None}
+        if not wanted:
+            return {}
+        rows = self._session.scalars(
+            select(ProductionStage).where(
+                ProductionStage.tenant_id == tenant_id,
+                ProductionStage.id.in_(wanted),
+            )
+        ).all()
+        return {row.id: row for row in rows}
+
+    def _site_out(self, row: Site) -> SiteNode:
+        stages = self._load_stages(row.tenant_id, row.production_stage_id)
+        return _site_node(row, stage=_stage_fields(row.production_stage_id, stages))
+
+    def _barn_out(self, row: Barn) -> BarnNode:
+        site = self._require_site(tenant_id=row.tenant_id, site_id=row.site_id)
+        stages = self._load_stages(row.tenant_id, row.production_stage_id, site.production_stage_id)
+        parent = _stage_fields(site.production_stage_id, stages)
+        return _barn_node(row, stage=_stage_fields(row.production_stage_id, stages, parent))
+
+    def _pen_out(self, row: Pen) -> PenNode:
+        barn = self._require_barn(tenant_id=row.tenant_id, barn_id=row.barn_id)
+        site = self._require_site(tenant_id=row.tenant_id, site_id=barn.site_id)
+        stages = self._load_stages(
+            row.tenant_id,
+            row.production_stage_id,
+            barn.production_stage_id,
+            site.production_stage_id,
+        )
+        site_stage = _stage_fields(site.production_stage_id, stages)
+        barn_stage = _stage_fields(barn.production_stage_id, stages, site_stage)
+        return _pen_node(row, stage=_stage_fields(row.production_stage_id, stages, barn_stage))
+
+    def _bin_out(self, row: Bin) -> BinNode:
+        pen = self._require_pen(tenant_id=row.tenant_id, pen_id=row.pen_id)
+        barn = self._require_barn(tenant_id=row.tenant_id, barn_id=pen.barn_id)
+        site = self._require_site(tenant_id=row.tenant_id, site_id=barn.site_id)
+        stages = self._load_stages(
+            row.tenant_id,
+            row.production_stage_id,
+            pen.production_stage_id,
+            barn.production_stage_id,
+            site.production_stage_id,
+        )
+        site_stage = _stage_fields(site.production_stage_id, stages)
+        barn_stage = _stage_fields(barn.production_stage_id, stages, site_stage)
+        pen_stage = _stage_fields(pen.production_stage_id, stages, barn_stage)
+        return _bin_node(row, stage=_stage_fields(row.production_stage_id, stages, pen_stage))
 
     def create_site(
         self,
@@ -182,8 +433,10 @@ class SqlAlchemyLocationWriter:
         timezone: str = "UTC",
         country_code: str | None = None,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> SiteNode:
         """function create_site."""
+        stage = self._stage_row(tenant_id=tenant_id, stage_id=production_stage_id)
         row = Site(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
@@ -193,13 +446,14 @@ class SqlAlchemyLocationWriter:
             country_code=country_code,
             is_active=True,
             created_by_user_id=created_by_user_id,
+            production_stage_id=None if stage is None else stage.id,
         )
         self._session.add(row)
         try:
             self._session.flush()
         except IntegrityError as exc:
             _map_integrity(exc, details={"code": code})
-        return _site_node(row)
+        return self._site_out(row)
 
     def create_barn(
         self,
@@ -209,9 +463,11 @@ class SqlAlchemyLocationWriter:
         code: str,
         name: str,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> BarnNode:
         """function create_barn."""
         self._require_site(tenant_id=tenant_id, site_id=site_id)
+        stage = self._stage_row(tenant_id=tenant_id, stage_id=production_stage_id)
         row = Barn(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
@@ -220,13 +476,14 @@ class SqlAlchemyLocationWriter:
             name=name,
             is_active=True,
             created_by_user_id=created_by_user_id,
+            production_stage_id=None if stage is None else stage.id,
         )
         self._session.add(row)
         try:
             self._session.flush()
         except IntegrityError as exc:
             _map_integrity(exc, details={"site_id": str(site_id), "code": code})
-        return _barn_node(row)
+        return self._barn_out(row)
 
     def create_pen(
         self,
@@ -236,9 +493,11 @@ class SqlAlchemyLocationWriter:
         code: str,
         name: str,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> PenNode:
         """function create_pen."""
         self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
+        stage = self._stage_row(tenant_id=tenant_id, stage_id=production_stage_id)
         row = Pen(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
@@ -247,13 +506,14 @@ class SqlAlchemyLocationWriter:
             name=name,
             is_active=True,
             created_by_user_id=created_by_user_id,
+            production_stage_id=None if stage is None else stage.id,
         )
         self._session.add(row)
         try:
             self._session.flush()
         except IntegrityError as exc:
             _map_integrity(exc, details={"barn_id": str(barn_id), "code": code})
-        return _pen_node(row)
+        return self._pen_out(row)
 
     def create_bin(
         self,
@@ -265,9 +525,11 @@ class SqlAlchemyLocationWriter:
         capacity_quantity: Decimal | None = None,
         capacity_uom: str | None = None,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> BinNode:
         """function create_bin."""
         self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
+        stage = self._stage_row(tenant_id=tenant_id, stage_id=production_stage_id)
         row = Bin(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
@@ -278,20 +540,21 @@ class SqlAlchemyLocationWriter:
             capacity_uom=capacity_uom,
             is_active=True,
             created_by_user_id=created_by_user_id,
+            production_stage_id=None if stage is None else stage.id,
         )
         self._session.add(row)
         try:
             self._session.flush()
         except IntegrityError as exc:
             _map_integrity(exc, details={"pen_id": str(pen_id), "code": code})
-        return _bin_node(row)
+        return self._bin_out(row)
 
     def ensure_barn_default_storage(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
         """Ensure the barn has an active ``_DEFAULT`` pen + bin for stock ops."""
         row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
         self._restore_default_storage(tenant_id=tenant_id, barn_id=row.id)
         self._session.flush()
-        return _barn_node(row)
+        return self._barn_out(row)
 
     def deactivate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
         """Soft-deactivate a site and cascade to descendant barns/pens/bins."""
@@ -303,35 +566,35 @@ class SqlAlchemyLocationWriter:
         for barn in barns:
             self._deactivate_barn_tree(tenant_id=tenant_id, barn=barn)
         self._session.flush()
-        return _site_node(row)
+        return self._site_out(row)
 
     def deactivate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
         """Soft-deactivate a barn and cascade to pens/bins."""
         row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
         self._deactivate_barn_tree(tenant_id=tenant_id, barn=row)
         self._session.flush()
-        return _barn_node(row)
+        return self._barn_out(row)
 
     def deactivate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
         """Soft-deactivate a pen and cascade to bins."""
         row = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
         self._deactivate_pen_tree(tenant_id=tenant_id, pen=row)
         self._session.flush()
-        return _pen_node(row)
+        return self._pen_out(row)
 
     def deactivate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-deactivate a bin."""
         row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
         _mark_deleted(row)
         self._session.flush()
-        return _bin_node(row)
+        return self._bin_out(row)
 
     def activate_site(self, *, tenant_id: UUID, site_id: UUID) -> SiteNode:
         """Soft-reactivate a site only (barns stay as-is)."""
         row = self._require_site(tenant_id=tenant_id, site_id=site_id)
         _mark_active(row)
         self._session.flush()
-        return _site_node(row)
+        return self._site_out(row)
 
     def activate_barn(self, *, tenant_id: UUID, barn_id: UUID) -> BarnNode:
         """Soft-reactivate a barn and restore auto-managed default storage if present.
@@ -344,7 +607,7 @@ class SqlAlchemyLocationWriter:
         _mark_active(row)
         self._restore_default_storage(tenant_id=tenant_id, barn_id=row.id)
         self._session.flush()
-        return _barn_node(row)
+        return self._barn_out(row)
 
     def activate_pen(self, *, tenant_id: UUID, pen_id: UUID) -> PenNode:
         """Soft-reactivate a pen and restore auto-managed default bin if present."""
@@ -352,14 +615,130 @@ class SqlAlchemyLocationWriter:
         _mark_active(row)
         self._restore_default_bins(tenant_id=tenant_id, pen_id=row.id)
         self._session.flush()
-        return _pen_node(row)
+        return self._pen_out(row)
 
     def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-reactivate a bin."""
         row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
         _mark_active(row)
         self._session.flush()
-        return _bin_node(row)
+        return self._bin_out(row)
+
+    def update_site(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        code: str,
+        name: str,
+        timezone: str,
+        country_code: str | None,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> SiteNode:
+        """Update site identity, locale, and optional production stage."""
+        row = self._require_site(tenant_id=tenant_id, site_id=site_id)
+        row.code = code
+        row.name = name
+        row.timezone = timezone
+        row.country_code = country_code
+        if set_production_stage:
+            stage = self._stage_row(
+                tenant_id=tenant_id,
+                stage_id=production_stage_id,
+                allow_inactive_id=row.production_stage_id,
+            )
+            row.production_stage_id = None if stage is None else stage.id
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            _map_integrity(exc, details={"site_id": str(site_id), "code": code})
+        return self._site_out(row)
+
+    def update_barn(
+        self,
+        *,
+        tenant_id: UUID,
+        barn_id: UUID,
+        code: str,
+        name: str,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> BarnNode:
+        """Update barn code/name and, when requested, its production stage."""
+        row = self._require_barn(tenant_id=tenant_id, barn_id=barn_id)
+        row.code = code
+        row.name = name
+        if set_production_stage:
+            stage = self._stage_row(
+                tenant_id=tenant_id,
+                stage_id=production_stage_id,
+                allow_inactive_id=row.production_stage_id,
+            )
+            row.production_stage_id = None if stage is None else stage.id
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            _map_integrity(exc, details={"barn_id": str(barn_id), "code": code})
+        return self._barn_out(row)
+
+    def update_pen(
+        self,
+        *,
+        tenant_id: UUID,
+        pen_id: UUID,
+        code: str,
+        name: str,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> PenNode:
+        """Update pen code/name and optional production stage."""
+        row = self._require_pen(tenant_id=tenant_id, pen_id=pen_id)
+        row.code = code
+        row.name = name
+        if set_production_stage:
+            stage = self._stage_row(
+                tenant_id=tenant_id,
+                stage_id=production_stage_id,
+                allow_inactive_id=row.production_stage_id,
+            )
+            row.production_stage_id = None if stage is None else stage.id
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            _map_integrity(exc, details={"pen_id": str(pen_id), "code": code})
+        return self._pen_out(row)
+
+    def update_bin(
+        self,
+        *,
+        tenant_id: UUID,
+        bin_id: UUID,
+        code: str,
+        name: str,
+        capacity_quantity: Decimal | None = None,
+        capacity_uom: str | None = None,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> BinNode:
+        """Update bin identity, capacity, and optional production stage."""
+        row = self._require_bin(tenant_id=tenant_id, bin_id=bin_id)
+        row.code = code
+        row.name = name
+        row.capacity_quantity = capacity_quantity
+        row.capacity_uom = capacity_uom
+        if set_production_stage:
+            stage = self._stage_row(
+                tenant_id=tenant_id,
+                stage_id=production_stage_id,
+                allow_inactive_id=row.production_stage_id,
+            )
+            row.production_stage_id = None if stage is None else stage.id
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            _map_integrity(exc, details={"bin_id": str(bin_id), "code": code})
+        return self._bin_out(row)
 
     def _restore_default_storage(self, *, tenant_id: UUID, barn_id: UUID) -> None:
         """Reactivate or create the barn's auto-managed ``_DEFAULT`` pen + bin."""

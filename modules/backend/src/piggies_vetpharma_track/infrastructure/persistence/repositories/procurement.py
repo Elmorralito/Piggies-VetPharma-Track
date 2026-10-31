@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, inspect, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -18,6 +18,8 @@ from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderDetail,
     PurchaseOrderLineSnapshot,
     PurchaseOrderSummary,
+    SupplierContactRecord,
+    SupplierIdentifierTypeRecord,
     SupplierSnapshot,
     UpdateSupplierRequest,
 )
@@ -30,32 +32,121 @@ from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.procurement.errors import (
     DuplicatePoNumberError,
     DuplicateSupplierCodeError,
+    DuplicateSupplierIdentifierTypeError,
+    InactiveSupplierIdentifierTypeError,
     PurchaseOrderAlreadyCancelledError,
     PurchaseOrderAlreadyConfirmedError,
     PurchaseOrderCancelConflictError,
     PurchaseOrderLineNotFoundError,
     PurchaseOrderNotFoundError,
     SupplierNotFoundError,
+    UnknownSupplierIdentifierTypeError,
 )
+from piggies_vetpharma_track.domain.procurement.identifier_type import assert_identification_number
 from piggies_vetpharma_track.domain.procurement.purchase_order import (
     PurchaseOrderLineReceiptView,
     derive_line_receiving_status,
     derive_po_header_status,
 )
+from piggies_vetpharma_track.infrastructure.persistence.author_lookup import author_of, load_authors
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
     Supplier,
+    SupplierContact,
+    SupplierIdentifierType,
 )
 
 
-def _supplier_snapshot(row: Supplier) -> SupplierSnapshot:
+def _duplicate_supplier_code(exc: IntegrityError) -> bool:
+    diag = getattr(exc.orig, "diag", None)
+    name = getattr(diag, "constraint_name", None) if diag is not None else None
+    if not name:
+        return True
+    return bool(name == "uq_supplier_tenant_id_code")
+
+
+def _contact_record(contact: SupplierContact) -> SupplierContactRecord:
+    return SupplierContactRecord(
+        name=contact.name,
+        phone=contact.phone,
+        email=contact.email,
+        webpage=contact.webpage,
+        is_primary=contact.is_primary,
+    )
+
+
+def _same_contacts(row: Supplier, contacts: tuple[SupplierContactRecord, ...]) -> bool:
+    existing = sorted(row.contacts, key=lambda item: item.sort_order)
+    if len(existing) != len(contacts):
+        return False
+    return all(_contact_record(current) == new for current, new in zip(existing, contacts, strict=True))
+
+
+def _identifier_type_record(row: SupplierIdentifierType) -> SupplierIdentifierTypeRecord:
+    return SupplierIdentifierTypeRecord(
+        id=row.id,
+        code=row.code,
+        name=row.name,
+        data_type=row.data_type,
+        is_active=row.is_active,
+        name_es=row.name_es,
+    )
+
+
+def _supplier_snapshot(
+    row: Supplier,
+    *,
+    include_profile: bool,
+    authors: dict[UUID, tuple[str, str]] | None = None,
+) -> SupplierSnapshot:
+    contacts = (
+        tuple(_contact_record(contact) for contact in sorted(row.contacts, key=lambda item: item.sort_order))
+        if include_profile
+        else ()
+    )
+    kind = row.identifier_type if include_profile and row.identifier_type_id is not None else None
+    author = author_of(authors or {}, row.created_by_user_id)
     return SupplierSnapshot(
         id=row.id,
         code=row.code,
         name=row.name,
         is_active=row.is_active,
+        identification_number=row.identification_number,
+        industry=row.industry,
+        contacts=contacts,
+        identifier_type_id=row.identifier_type_id if include_profile else None,
+        identifier_type_code=None if kind is None else kind.code,
+        identifier_type_name=None if kind is None else kind.name,
+        identifier_type_name_es=None if kind is None else kind.name_es,
+        created_at=row.created_at,
+        author_email=None if author is None else author[0],
+        author_display_name=None if author is None else author[1],
     )
+
+
+def _write_contacts(session: Session, row: Supplier, contacts: tuple[SupplierContactRecord, ...]) -> None:
+    if _same_contacts(row, contacts):
+        return
+    had_contacts = bool(row.contacts)
+    row.contacts.clear()
+    # Drop the previous main contact before inserting another primary row.
+    if had_contacts and inspect(row).persistent:
+        session.flush()
+    for index, contact in enumerate(contacts):
+        row.contacts.append(
+            SupplierContact(
+                tenant_id=row.tenant_id,
+                id=uuid.uuid4(),
+                supplier_id=row.id,
+                name=contact.name,
+                phone=contact.phone,
+                email=contact.email,
+                webpage=contact.webpage,
+                is_primary=contact.is_primary,
+                sort_order=index,
+            )
+        )
 
 
 def _line_qty_received(line: PurchaseOrderLine) -> Decimal:
@@ -85,7 +176,7 @@ def _line_snapshot(line: PurchaseOrderLine) -> PurchaseOrderLineSnapshot:
     )
 
 
-def _po_detail(po: PurchaseOrder) -> PurchaseOrderDetail:
+def _po_detail(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = None) -> PurchaseOrderDetail:
     line_views = tuple(
         PurchaseOrderLineReceiptView(
             qty_ordered=line.qty_ordered,
@@ -109,10 +200,13 @@ def _po_detail(po: PurchaseOrder) -> PurchaseOrderDetail:
         supplier_invoice_ref=po.supplier_invoice_ref,
         cancelled_at=po.cancelled_at,
         purchase_request_id=po.purchase_request_id,
+        created_at=po.created_at,
+        author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
+        author_display_name=None if author is None else author[1],
     )
 
 
-def _po_summary(po: PurchaseOrder) -> PurchaseOrderSummary:
+def _po_summary(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = None) -> PurchaseOrderSummary:
     line_views = tuple(
         PurchaseOrderLineReceiptView(
             qty_ordered=line.qty_ordered,
@@ -135,6 +229,9 @@ def _po_summary(po: PurchaseOrder) -> PurchaseOrderSummary:
         supplier_invoice_ref=po.supplier_invoice_ref,
         cancelled_at=po.cancelled_at,
         purchase_request_id=po.purchase_request_id,
+        created_at=po.created_at,
+        author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
+        author_display_name=None if author is None else author[1],
     )
 
 
@@ -144,15 +241,25 @@ class SqlAlchemyProcurementRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def list_suppliers(
+    def _po_detail_with_author(self, tenant_id: UUID, po: PurchaseOrder) -> PurchaseOrderDetail:
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[po.created_by_user_id])
+        return _po_detail(po, authors)
+
+    def list_suppliers(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
         page: PageRequest,
+        include_profile: bool = False,
     ) -> PageResult[SupplierSnapshot]:
         """function list_suppliers."""
         limit = page.clamped_limit()
         statement = select(Supplier).where(Supplier.tenant_id == tenant_id)
+        if include_profile:
+            statement = statement.options(
+                selectinload(Supplier.contacts),
+                selectinload(Supplier.identifier_type),
+            )
         if page.cursor is not None:
             try:
                 parts = decode_cursor(page.cursor)
@@ -170,12 +277,111 @@ class SqlAlchemyProcurementRepository:
         rows = list(self._session.execute(statement).scalars().all())
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = tuple(_supplier_snapshot(row) for row in page_rows)
+        authors = load_authors(
+            self._session,
+            tenant_id=tenant_id,
+            user_ids=[row.created_by_user_id for row in page_rows],
+        )
+        items = tuple(_supplier_snapshot(row, include_profile=include_profile, authors=authors) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
             next_cursor = encode_cursor({"code": last.code, "id": str(last.id)})
         return PageResult(items=items, next_cursor=next_cursor)
+
+    def list_supplier_industries(self, *, tenant_id: UUID) -> tuple[str, ...]:
+        """Distinct industries already stored on this tenant's suppliers."""
+        lowered = func.lower(Supplier.industry)
+        rows = self._session.execute(
+            select(Supplier.industry)
+            .where(Supplier.tenant_id == tenant_id, Supplier.industry.is_not(None))
+            .distinct(lowered)
+            .order_by(lowered, Supplier.industry.asc())
+        ).scalars()
+        return tuple(row for row in rows if row)
+
+    def list_supplier_identifier_types(self, *, tenant_id: UUID) -> tuple[SupplierIdentifierTypeRecord, ...]:
+        """Every identification type in the tenant, active and inactive."""
+        rows = self._session.execute(
+            select(SupplierIdentifierType)
+            .where(SupplierIdentifierType.tenant_id == tenant_id)
+            .order_by(SupplierIdentifierType.code.asc())
+        ).scalars()
+        return tuple(_identifier_type_record(row) for row in rows)
+
+    def create_supplier_identifier_type(
+        self,
+        *,
+        tenant_id: UUID,
+        code: str,
+        name: str,
+        data_type: str,
+        name_es: str | None = None,
+    ) -> SupplierIdentifierTypeRecord:
+        """function create_supplier_identifier_type."""
+        row = SupplierIdentifierType(
+            tenant_id=tenant_id,
+            id=uuid.uuid4(),
+            code=code,
+            name=name,
+            name_es=name_es,
+            data_type=data_type,
+            is_active=True,
+        )
+        self._session.add(row)
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            raise DuplicateSupplierIdentifierTypeError(details={"code": code}) from exc
+        return _identifier_type_record(row)
+
+    def update_supplier_identifier_type(
+        self,
+        *,
+        tenant_id: UUID,
+        type_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> SupplierIdentifierTypeRecord:
+        """Patch active flag and/or display labels."""
+        row = self._session.get(SupplierIdentifierType, (tenant_id, type_id))
+        if row is None:
+            raise UnknownSupplierIdentifierTypeError()
+        if is_active is not None:
+            row.is_active = is_active
+        if name is not None:
+            row.name = name
+        if set_name_es:
+            row.name_es = name_es
+        self._session.flush()
+        return _identifier_type_record(row)
+
+    def _assign_identifier_type(
+        self,
+        tenant_id: UUID,
+        type_id: UUID | None,
+        *,
+        current_id: UUID | None,
+    ) -> SupplierIdentifierType | None:
+        if type_id is None:
+            return None
+        found = self._session.get(SupplierIdentifierType, (tenant_id, type_id))
+        if found is None:
+            raise UnknownSupplierIdentifierTypeError()
+        if not found.is_active and found.id != current_id:
+            raise InactiveSupplierIdentifierTypeError()
+        return found
+
+    def _require_number_format(self, row: Supplier) -> None:
+        number = row.identification_number
+        if not number or row.identifier_type_id is None:
+            return
+        kind = row.identifier_type
+        if kind is None:
+            return
+        assert_identification_number(number, kind.data_type)
 
     def create_supplier(
         self,
@@ -184,20 +390,34 @@ class SqlAlchemyProcurementRepository:
         request: CreateSupplierRequest,
     ) -> SupplierSnapshot:
         """function create_supplier."""
+        kind = self._assign_identifier_type(
+            tenant_id,
+            request.identifier_type_id,
+            current_id=None,
+        )
         row = Supplier(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
             code=request.code.strip(),
             name=request.name.strip(),
+            identification_number=request.identification_number,
+            industry=request.industry,
+            identifier_type_id=None if kind is None else kind.id,
             is_active=True,
             created_by_user_id=request.created_by_user_id,
         )
+        row.identifier_type = kind
+        self._require_number_format(row)
+        _write_contacts(self._session, row, request.contacts)
         self._session.add(row)
         try:
             self._session.flush()
         except IntegrityError as exc:
-            raise DuplicateSupplierCodeError(details={"code": request.code}) from exc
-        return _supplier_snapshot(row)
+            if _duplicate_supplier_code(exc):
+                raise DuplicateSupplierCodeError(details={"code": request.code}) from exc
+            raise
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
+        return _supplier_snapshot(row, include_profile=True, authors=authors)
 
     def update_supplier(
         self,
@@ -217,6 +437,22 @@ class SqlAlchemyProcurementRepository:
             raise SupplierNotFoundError()
         if request.name is not None:
             row.name = request.name.strip()
+        if request.set_identification_number:
+            row.identification_number = request.identification_number
+        if request.set_industry:
+            row.industry = request.industry
+        if request.set_identifier_type:
+            kind = self._assign_identifier_type(
+                tenant_id,
+                request.identifier_type_id,
+                current_id=row.identifier_type_id,
+            )
+            row.identifier_type = kind
+            row.identifier_type_id = None if kind is None else kind.id
+        if request.set_identification_number or request.set_identifier_type:
+            self._require_number_format(row)
+        if request.contacts is not None:
+            _write_contacts(self._session, row, request.contacts)
         if request.is_active is not None:
             row.is_active = request.is_active
             if request.is_active:
@@ -224,9 +460,10 @@ class SqlAlchemyProcurementRepository:
             elif row.deleted_at is None:
                 row.deleted_at = datetime.now(tz=UTC)
         self._session.flush()
-        return _supplier_snapshot(row)
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
+        return _supplier_snapshot(row, include_profile=True, authors=authors)
 
-    def list_purchase_orders(
+    def list_purchase_orders(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
@@ -258,7 +495,12 @@ class SqlAlchemyProcurementRepository:
         rows = list(self._session.execute(statement).scalars().unique().all())
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = tuple(_po_summary(row) for row in page_rows)
+        authors = load_authors(
+            self._session,
+            tenant_id=tenant_id,
+            user_ids=[row.created_by_user_id for row in page_rows],
+        )
+        items = tuple(_po_summary(row, authors) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
@@ -275,7 +517,7 @@ class SqlAlchemyProcurementRepository:
         po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
         if po is None:
             raise PurchaseOrderNotFoundError()
-        return _po_detail(po)
+        return self._po_detail_with_author(tenant_id, po)
 
     def create_purchase_order(
         self,
@@ -331,7 +573,7 @@ class SqlAlchemyProcurementRepository:
 
         loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=po_id)
         assert loaded is not None
-        return _po_detail(loaded)
+        return self._po_detail_with_author(tenant_id, loaded)
 
     def update_draft_purchase_order(
         self,
@@ -354,7 +596,7 @@ class SqlAlchemyProcurementRepository:
         self._session.flush()
         loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
         assert loaded is not None
-        return _po_detail(loaded)
+        return self._po_detail_with_author(tenant_id, loaded)
 
     def confirm_purchase_order(
         self,
@@ -371,7 +613,7 @@ class SqlAlchemyProcurementRepository:
             raise PurchaseOrderAlreadyConfirmedError()
         po.confirmed_at = confirmed_at
         self._session.flush()
-        return _po_detail(po)
+        return self._po_detail_with_author(tenant_id, po)
 
     def cancel_purchase_order_line(
         self,
@@ -391,7 +633,7 @@ class SqlAlchemyProcurementRepository:
         if line.cancelled_at is None:
             line.cancelled_at = cancelled_at
             self._session.flush()
-        return _po_detail(po)
+        return self._po_detail_with_author(tenant_id, po)
 
     def cancel_purchase_order(
         self,
@@ -416,7 +658,7 @@ class SqlAlchemyProcurementRepository:
             if line.cancelled_at is None:
                 line.cancelled_at = cancelled_at
         self._session.flush()
-        return _po_detail(po)
+        return self._po_detail_with_author(tenant_id, po)
 
     def _load_po(self, *, tenant_id: UUID, purchase_order_id: UUID) -> PurchaseOrder | None:
         return self._session.execute(

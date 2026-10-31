@@ -11,6 +11,39 @@ import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/
 
 const BIN_KEY = "vp_selected_bin";
 
+function binStillActive(sites: SiteNode[], binId: string): boolean {
+  return sites.some(
+    (site) =>
+      site.is_active &&
+      site.barns.some(
+        (barn) =>
+          barn.is_active &&
+          barn.pens.some(
+            (pen) =>
+              pen.is_active &&
+              pen.bins.some((bin) => bin.is_active && bin.id === binId),
+          ),
+      ),
+  );
+}
+
+/** Prefer the first active storage bin so Operate work starts located. */
+function firstActiveBinId(sites: SiteNode[]): string | null {
+  for (const site of sites) {
+    if (!site.is_active) continue;
+    for (const barn of site.barns) {
+      if (!barn.is_active) continue;
+      for (const pen of barn.pens) {
+        if (!pen.is_active) continue;
+        for (const bin of pen.bins) {
+          if (bin.is_active) return bin.id;
+        }
+      }
+    }
+  }
+  return null;
+}
+
 type BinContextValue = {
   selectedBinId: string | null;
   sites: SiteNode[];
@@ -105,32 +138,27 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     applyTenantDefaultLocale(resolveLocale(body.default_locale));
   }
 
+  function resolveBinSelection(sites: SiteNode[], preferred: string | null): string | null {
+    if (preferred && binStillActive(sites, preferred)) return preferred;
+    const fallback = firstActiveBinId(sites);
+    if (fallback) {
+      window.sessionStorage.setItem(BIN_KEY, fallback);
+      return fallback;
+    }
+    window.sessionStorage.removeItem(BIN_KEY);
+    return null;
+  }
+
   async function refreshSites(): Promise<SiteNode[]> {
     const tree = await apiFetch<LocationTree>("locations/tree");
     const next = tree.sites ?? [];
     setSites(next);
-    setSelectedBinId((current) => {
-      if (!current) return current;
-      const active = next.some((site) =>
-        site.is_active &&
-        site.barns.some(
-          (barn) =>
-            barn.is_active &&
-            barn.pens.some(
-              (pen) => pen.is_active && pen.bins.some((bin) => bin.is_active && bin.id === current),
-            ),
-        ),
-      );
-      if (active) return current;
-      window.sessionStorage.removeItem(BIN_KEY);
-      return null;
-    });
+    setSelectedBinId((current) => resolveBinSelection(next, current));
     return next;
   }
 
   useEffect(() => {
     const saved = window.sessionStorage.getItem(BIN_KEY);
-    if (saved) setSelectedBinId(saved);
 
     void (async () => {
       try {
@@ -147,7 +175,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
             apiFetch<LocationTree>("locations/tree"),
             apiFetch<TenantSettings>("tenant/settings"),
           ]);
-          setSites(tree.sites ?? []);
+          const next = tree.sites ?? [];
+          setSites(next);
+          setSelectedBinId(resolveBinSelection(next, saved));
           setSettings(normalizeSettings(tenantSettings));
           applyTenantDefaultLocale(resolveLocale(tenantSettings.default_locale));
         } catch {

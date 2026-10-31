@@ -170,7 +170,7 @@ function Tile({
   children: ReactNode;
   className?: string;
 }) {
-  return <div className={`vp-panel text-sm h-full ${className}`}>{children}</div>;
+  return <div className={`vp-tile text-sm h-full ${className}`}>{children}</div>;
 }
 
 export default function AdminConsolePage() {
@@ -250,7 +250,13 @@ export default function AdminConsolePage() {
     );
   }
 
-  async function patchSetting(flag: ModuleFlag, enabled: boolean) {
+  async function patchSetting(flag: ModuleFlag, enabled: boolean, label: string) {
+    if (!enabled) {
+      const ok = window.confirm(
+        t.admin.moduleDisableConfirm.replace("{label}", label),
+      );
+      if (!ok) return;
+    }
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -391,6 +397,20 @@ export default function AdminConsolePage() {
       primary: false,
       badge: null,
     },
+    {
+      href: "/admin/identifier-types",
+      label: t.admin.openIdentifierTypes,
+      help: t.admin.openIdentifierTypesHelp,
+      primary: false,
+      badge: null,
+    },
+    {
+      href: "/admin/production-stages",
+      label: t.admin.openProductionStages,
+      help: t.admin.openProductionStagesHelp,
+      primary: false,
+      badge: null,
+    },
   ] as const;
 
   return (
@@ -416,7 +436,7 @@ export default function AdminConsolePage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`vp-panel vp-tile-link text-sm h-full block ${
+                className={`vp-tile vp-tile-link text-sm h-full block ${
                   item.primary ? "border-teal/40" : ""
                 } ${showBadge ? "border-teal/50" : ""}`}
               >
@@ -438,60 +458,63 @@ export default function AdminConsolePage() {
               </Link>
             );
           })}
-          <Tile>
-            <label className="block space-y-2">
-              <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
-              <select
-                className="w-full border border-line px-2.5 py-2"
-                value={settings.default_locale}
-                disabled={busy}
-                onChange={(event) => void patchDefaultLocale(event.target.value as Locale)}
-              >
-                {LOCALES.map((locale) => (
-                  <option key={locale} value={locale}>
-                    {LOCALE_LABELS[locale]}
-                  </option>
-                ))}
-              </select>
-              <span className="text-xs text-ink-muted block">{t.admin.defaultLocaleHelp}</span>
-            </label>
-          </Tile>
-          <Tile>
-            <label className="block space-y-2">
-              <span className="font-medium">{t.admin.sessionIdleLabel}</span>
-              <input
-                type="number"
-                min={5}
-                max={240}
-                step={1}
-                className="w-full border border-line px-2.5 py-2"
-                value={sessionIdleDraft}
-                disabled={busy}
-                onChange={(event) => setSessionIdleDraft(event.target.value)}
-                onBlur={() => {
-                  const next = Math.min(
-                    240,
-                    Math.max(5, Math.trunc(Number(sessionIdleDraft) || 15)),
-                  );
-                  setSessionIdleDraft(String(next));
-                  if (next === (settings.session_idle_timeout_minutes ?? 15)) return;
-                  void patchSessionIdle(next);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key !== "Enter") return;
-                  event.currentTarget.blur();
-                }}
-              />
-              <span className="text-xs text-ink-muted block">{t.admin.sessionIdleHelp}</span>
-            </label>
-          </Tile>
+        </div>
+      </TileSection>
+
+      <TileSection title={t.admin.preferencesTitle} help={t.admin.preferencesHelp}>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 items-start">
+          <label className="block space-y-2 text-sm">
+            <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
+            <select
+              className="w-full border border-line px-2.5 py-2"
+              value={settings.default_locale}
+              disabled={busy}
+              onChange={(event) => void patchDefaultLocale(event.target.value as Locale)}
+            >
+              {LOCALES.map((locale) => (
+                <option key={locale} value={locale}>
+                  {LOCALE_LABELS[locale]}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-ink-muted block">{t.admin.defaultLocaleHelp}</span>
+          </label>
+          <label className="block space-y-2 text-sm">
+            <span className="font-medium">{t.admin.sessionIdleLabel}</span>
+            <input
+              type="number"
+              min={5}
+              max={240}
+              step={1}
+              className="w-full border border-line px-2.5 py-2"
+              value={sessionIdleDraft}
+              disabled={busy}
+              onChange={(event) => setSessionIdleDraft(event.target.value)}
+              onBlur={() => {
+                const next = Math.min(
+                  240,
+                  Math.max(5, Math.trunc(Number(sessionIdleDraft) || 15)),
+                );
+                setSessionIdleDraft(String(next));
+                if (next === (settings.session_idle_timeout_minutes ?? 15)) return;
+                void patchSessionIdle(next);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.currentTarget.blur();
+              }}
+            />
+            <span className="text-xs text-ink-muted block">{t.admin.sessionIdleHelp}</span>
+          </label>
           <button
             type="button"
-            className="vp-panel vp-tile-link text-sm h-full text-left w-full"
+            className="text-sm text-left w-full space-y-1.5 rounded-sm border border-transparent px-0 py-0.5 hover:border-line/60 hover:bg-surface-raised/40 hover:px-2.5 hover:py-2 transition-[padding,background-color,border-color]"
             onClick={() => setConfigModuleId(BALANCE_ENTRY.id)}
           >
-            <span className="font-medium">{t.admin.trackingTitle}</span>
-            <span className="text-ink-muted text-xs leading-relaxed block mt-1.5">
+            <span className="font-medium text-teal-deep underline underline-offset-2 decoration-teal/40">
+              {t.admin.trackingTitle}
+            </span>
+            <span className="text-ink-muted text-xs leading-relaxed block">
               {t.admin.trackingHelp}
             </span>
           </button>
@@ -512,7 +535,7 @@ export default function AdminConsolePage() {
               <button
                 key={item.id}
                 type="button"
-                className="vp-panel vp-tile-link text-sm h-full text-left w-full"
+                className="vp-tile vp-tile-link text-sm h-full text-left w-full"
                 onClick={() => setConfigModuleId(item.id)}
               >
                 <span className="flex items-start justify-between gap-3">
@@ -554,7 +577,11 @@ export default function AdminConsolePage() {
                 checked={isToggleEnabled(activeModule.flag)}
                 disabled={busy}
                 onChange={(event) =>
-                  void patchSetting(activeModule.flag, event.target.checked)
+                  void patchSetting(
+                    activeModule.flag,
+                    event.target.checked,
+                    t.admin[activeModule.labelKey],
+                  )
                 }
               />
               <span className="font-medium text-sm">{t.admin.moduleEnableLabel}</span>

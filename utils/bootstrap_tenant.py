@@ -89,6 +89,7 @@ def _ensure_admin(
             tenant_id=tenant_id,
             id=uuid.uuid4(),
             email=normalized_email,
+            admin_label=display_name,
             display_name=display_name,
             password_hash=hasher.hash(password),
         )

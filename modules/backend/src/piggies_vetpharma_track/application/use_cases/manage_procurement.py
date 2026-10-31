@@ -16,6 +16,8 @@ from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderDetail,
     PurchaseOrderLineInput,
     PurchaseOrderSummary,
+    SupplierContactRecord,
+    SupplierIdentifierTypeRecord,
     SupplierSnapshot,
     UpdateSupplierRequest,
 )
@@ -31,6 +33,12 @@ from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_SUPPLIER_READ,
     SUPPLIERS_MANAGE,
 )
+from piggies_vetpharma_track.domain.procurement.supplier_profile import (
+    SupplierContactDraft,
+    prepare_identification_number,
+    prepare_industry,
+    prepare_supplier_contacts,
+)
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -40,6 +48,16 @@ class ListSuppliersCommand:
 
     limit: int = 50
     cursor: str | None = None
+    include_profile: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierDirectory:
+    """One supplier page plus industries already used in the tenant."""
+
+    page: PageResult[SupplierSnapshot]
+    industries: tuple[str, ...]
+    identifier_types: tuple[SupplierIdentifierTypeRecord, ...] = ()
 
 
 class ListSuppliersHandler:
@@ -54,13 +72,46 @@ class ListSuppliersHandler:
         self._repo = repo
         self._authorizer = authorizer
 
-    def handle(self, *, context: AuthContext, command: ListSuppliersCommand) -> PageResult[SupplierSnapshot]:
+    def handle(self, *, context: AuthContext, command: ListSuppliersCommand) -> SupplierDirectory:
         """Reject callers with no supplier-read grant."""
         self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_SUPPLIER_READ))
-        return self._repo.list_suppliers(
+        page = self._repo.list_suppliers(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
+            include_profile=command.include_profile,
         )
+        industries: tuple[str, ...] = ()
+        identifier_types: tuple[SupplierIdentifierTypeRecord, ...] = ()
+        if command.include_profile:
+            industries = self._repo.list_supplier_industries(tenant_id=context.tenant_id)
+            identifier_types = self._repo.list_supplier_identifier_types(tenant_id=context.tenant_id)
+        return SupplierDirectory(page=page, industries=industries, identifier_types=identifier_types)
+
+
+def _contact_drafts(contacts: tuple[SupplierContactRecord, ...]) -> tuple[SupplierContactDraft, ...]:
+    return tuple(
+        SupplierContactDraft(
+            name=contact.name,
+            phone=contact.phone,
+            email=contact.email,
+            webpage=contact.webpage,
+            is_primary=contact.is_primary,
+        )
+        for contact in contacts
+    )
+
+
+def _contact_records(contacts: tuple[SupplierContactDraft, ...]) -> tuple[SupplierContactRecord, ...]:
+    return tuple(
+        SupplierContactRecord(
+            name=contact.name,
+            phone=contact.phone,
+            email=contact.email,
+            webpage=contact.webpage,
+            is_primary=contact.is_primary,
+        )
+        for contact in contacts
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +120,10 @@ class CreateSupplierCommand:
 
     code: str
     name: str
+    identification_number: str | None = None
+    industry: str | None = None
+    contacts: tuple[SupplierContactRecord, ...] = ()
+    identifier_type_id: UUID | None = None
 
 
 class CreateSupplierHandler:
@@ -95,6 +150,10 @@ class CreateSupplierHandler:
                     code=command.code,
                     name=command.name,
                     created_by_user_id=context.user_id,
+                    identification_number=prepare_identification_number(command.identification_number),
+                    industry=prepare_industry(command.industry),
+                    contacts=_contact_records(prepare_supplier_contacts(_contact_drafts(command.contacts))),
+                    identifier_type_id=command.identifier_type_id,
                 ),
             )
             self._uow.commit()
@@ -105,12 +164,19 @@ class CreateSupplierHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class UpdateSupplierCommand:
+class UpdateSupplierCommand:  # pylint: disable=too-many-instance-attributes
     """Partial update for an existing supplier."""
 
     supplier_id: UUID
     name: str | None = None
     is_active: bool | None = None
+    identification_number: str | None = None
+    set_identification_number: bool = False
+    industry: str | None = None
+    set_industry: bool = False
+    contacts: tuple[SupplierContactRecord, ...] | None = None
+    identifier_type_id: UUID | None = None
+    set_identifier_type: bool = False
 
 
 class UpdateSupplierHandler:
@@ -131,10 +197,29 @@ class UpdateSupplierHandler:
         """function handle."""
         self._authorizer.assert_any_permission_any_site(context, (SUPPLIERS_MANAGE,))
         try:
+            contacts = None
+            if command.contacts is not None:
+                contacts = _contact_records(prepare_supplier_contacts(_contact_drafts(command.contacts)))
+            identification_number = None
+            if command.set_identification_number:
+                identification_number = prepare_identification_number(command.identification_number)
+            industry = None
+            if command.set_industry:
+                industry = prepare_industry(command.industry)
             result = self._repo.update_supplier(
                 tenant_id=context.tenant_id,
                 supplier_id=command.supplier_id,
-                request=UpdateSupplierRequest(name=command.name, is_active=command.is_active),
+                request=UpdateSupplierRequest(
+                    name=command.name,
+                    is_active=command.is_active,
+                    identification_number=identification_number,
+                    set_identification_number=command.set_identification_number,
+                    industry=industry,
+                    set_industry=command.set_industry,
+                    contacts=contacts,
+                    identifier_type_id=command.identifier_type_id,
+                    set_identifier_type=command.set_identifier_type,
+                ),
             )
             self._uow.commit()
         except Exception:

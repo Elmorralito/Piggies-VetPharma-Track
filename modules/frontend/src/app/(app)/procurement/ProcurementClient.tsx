@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
@@ -94,6 +95,9 @@ type PurchaseOrderSummary = {
   destination_site_id: string;
   supplier_invoice_ref?: string | null;
   cancelled_at?: string | null;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
 };
 
 type PurchaseOrderDetail = PurchaseOrderSummary & {
@@ -117,6 +121,9 @@ type PurchaseRequest = {
   version: number;
   note: string | null;
   purchase_order_id: string | null;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   lines: PurchaseRequestLine[];
 };
 
@@ -768,6 +775,10 @@ export default function ProcurementClient() {
                         {p.linesCount.replace("{count}", String(req.lines.length))}
                         {req.note ? ` · ${req.note}` : ""}
                       </p>
+                      <AuditStamp
+                        author={req.author_display_name || req.author_email}
+                        createdAt={req.created_at}
+                      />
                     </div>
                     <div className="flex flex-wrap gap-3 items-center">
                       {req.status === "draft" && canApprove ? (
@@ -1045,6 +1056,10 @@ export default function ProcurementClient() {
                         {po.status} · {p.linesCount.replace("{count}", String(po.lines.length))}
                         {po.supplier_invoice_ref ? ` · ${po.supplier_invoice_ref}` : ""}
                       </p>
+                      <AuditStamp
+                        author={po.author_display_name || po.author_email}
+                        createdAt={po.created_at}
+                      />
                     </div>
                     <div className="flex gap-3 items-center">
                       {po.status === "DRAFT" ? (

@@ -52,6 +52,11 @@ class Site(TimestampMixin, Base):
             ["app_user.tenant_id", "app_user.id"],
             name="fk_site_created_by",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "production_stage_id"],
+            ["production_stage.tenant_id", "production_stage.id"],
+            name="fk_site_production_stage",
+        ),
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(timezone)) > 0", name="site_timezone_nonempty"),
         CheckConstraint(
@@ -72,6 +77,7 @@ class Site(TimestampMixin, Base):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -98,6 +104,11 @@ class Barn(TimestampMixin, Base):
             ["app_user.tenant_id", "app_user.id"],
             name="fk_barn_created_by",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "production_stage_id"],
+            ["production_stage.tenant_id", "production_stage.id"],
+            name="fk_barn_production_stage",
+        ),
         UniqueConstraint("tenant_id", "site_id", "code"),
         Index("ix_barn_tenant_id_site_id", "tenant_id", "site_id"),
         Index("ix_barn_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
@@ -113,6 +124,7 @@ class Barn(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -134,6 +146,11 @@ class Pen(TimestampMixin, Base):
             ["app_user.tenant_id", "app_user.id"],
             name="fk_pen_created_by",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "production_stage_id"],
+            ["production_stage.tenant_id", "production_stage.id"],
+            name="fk_pen_production_stage",
+        ),
         UniqueConstraint("tenant_id", "barn_id", "code"),
         Index("ix_pen_tenant_id_barn_id", "tenant_id", "barn_id"),
         Index("ix_pen_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
@@ -149,6 +166,7 @@ class Pen(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -169,6 +187,11 @@ class Bin(TimestampMixin, Base):
             ["tenant_id", "created_by_user_id"],
             ["app_user.tenant_id", "app_user.id"],
             name="fk_bin_created_by",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "production_stage_id"],
+            ["production_stage.tenant_id", "production_stage.id"],
+            name="fk_bin_production_stage",
         ),
         UniqueConstraint("tenant_id", "pen_id", "code"),
         Index("ix_bin_tenant_id_pen_id", "tenant_id", "pen_id"),
@@ -194,6 +217,7 @@ class Bin(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     capacity_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     capacity_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -103,6 +103,10 @@ from piggies_vetpharma_track.application.use_cases.manage_locations import (
     DeactivateLocationHandler,
     EnsureBarnDefaultStorageHandler,
     GetLocationTreeHandler,
+    UpdateBarnHandler,
+    UpdateBinHandler,
+    UpdatePenHandler,
+    UpdateSiteHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     CancelPurchaseOrderHandler,
@@ -115,6 +119,11 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     ListSuppliersHandler,
     UpdateDraftPurchaseOrderHandler,
     UpdateSupplierHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_production_stages import (
+    CreateProductionStageHandler,
+    ListProductionStagesHandler,
+    UpdateProductionStageHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_purchase_order_attachments import (
     DeletePurchaseOrderAttachmentHandler,
@@ -144,6 +153,11 @@ from piggies_vetpharma_track.application.use_cases.manage_reference_products imp
     DeactivateReferenceProductHandler,
     ListReferenceProductsHandler,
     UpdateReferenceProductHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_supplier_identifier_types import (
+    CreateSupplierIdentifierTypeHandler,
+    ListSupplierIdentifierTypesHandler,
+    UpdateSupplierIdentifierTypeHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests import (
     DecideTenantAccessRequestHandler,
@@ -270,6 +284,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.membership_
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement import (
     SqlAlchemyProcurementRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.production_stage import (
+    SqlAlchemyProductionStageRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_attachment import (
     SqlAlchemyPurchaseOrderAttachmentRepository,
@@ -904,6 +921,52 @@ def get_activate_location_handler(
     return ActivateLocationHandler(
         writer=SqlAlchemyLocationWriter(session),
         authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_site_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateSiteHandler:
+    """Compose site update with site authZ + flush-only UoW."""
+    return UpdateSiteHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_barn_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateBarnHandler:
+    """Compose barn update with site authZ + flush-only UoW."""
+    return UpdateBarnHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_pen_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdatePenHandler:
+    """Compose pen update with site authZ + flush-only UoW."""
+    return UpdatePenHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_bin_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateBinHandler:
+    """Compose bin update with site authZ + flush-only UoW."""
+    return UpdateBinHandler(
+        writer=SqlAlchemyLocationWriter(session),
+        authorizer=_authorizer(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
 
@@ -1636,6 +1699,70 @@ def get_list_stock_policies_handler(
 ) -> ListStockPoliciesHandler:
     """Compose stock-policy listing."""
     return ListStockPoliciesHandler(writer=SqlAlchemyStockPolicyWriter(session))
+
+
+def get_list_supplier_identifier_types_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListSupplierIdentifierTypesHandler:
+    """function get_list_supplier_identifier_types_handler."""
+    return ListSupplierIdentifierTypesHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_create_supplier_identifier_type_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateSupplierIdentifierTypeHandler:
+    """function get_create_supplier_identifier_type_handler."""
+    return CreateSupplierIdentifierTypeHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_supplier_identifier_type_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateSupplierIdentifierTypeHandler:
+    """function get_update_supplier_identifier_type_handler."""
+    return UpdateSupplierIdentifierTypeHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_production_stages_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListProductionStagesHandler:
+    """Compose production-stage listing."""
+    return ListProductionStagesHandler(
+        repo=SqlAlchemyProductionStageRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_create_production_stage_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CreateProductionStageHandler:
+    """Compose production-stage create."""
+    return CreateProductionStageHandler(
+        repo=SqlAlchemyProductionStageRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_production_stage_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateProductionStageHandler:
+    """Compose production-stage update."""
+    return UpdateProductionStageHandler(
+        repo=SqlAlchemyProductionStageRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
 
 
 def get_list_uom_catalog_handler(

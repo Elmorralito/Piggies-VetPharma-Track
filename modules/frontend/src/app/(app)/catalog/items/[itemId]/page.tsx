@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
+import { AuditStamp } from "@/components/AuditStamp";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -82,6 +83,12 @@ export default function CatalogItemDetailPage() {
             <div>
               <dt className="text-ink-muted text-xs">{c.status}</dt>
               <dd>{item.is_active ? c.active : c.inactive}</dd>
+            </div>
+            <div className="sm:col-span-2">
+              <AuditStamp
+                author={item.author_display_name || item.author_email}
+                createdAt={item.created_at}
+              />
             </div>
             {item.presentation ? (
               <div>
