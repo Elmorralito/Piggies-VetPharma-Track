@@ -8,7 +8,7 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError } from "@/lib/api";
+import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { grantRoleCodes, hasTenantAdmin } from "@/lib/acl";
 
 type ProfileResponse = {
@@ -82,6 +82,7 @@ export default function AccountPage() {
       const updated = await apiFetch<ProfileResponse>("auth/me", {
         method: "PATCH",
         body,
+        idempotencyKey: newIdempotencyKey(),
       });
       setDisplayName(updated.display_name);
       setSavedDisplayName(updated.display_name);

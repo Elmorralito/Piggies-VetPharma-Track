@@ -299,6 +299,8 @@ export const en_US = {
     productionStageInactive: "inactive",
     productionStageDeactivate: "Deactivate",
     productionStageActivate: "Activate",
+    deactivate: "Deactivate",
+    activate: "Activate",
     productionStageEditLabels: "Edit labels",
     productionStageSaveLabels: "Save labels",
     productionStageCodeImmutableHelp:

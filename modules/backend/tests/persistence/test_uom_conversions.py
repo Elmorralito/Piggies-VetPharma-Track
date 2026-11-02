@@ -51,11 +51,12 @@ def _insert_supply_item(
     *,
     tenant_id: uuid.UUID,
     code: str,
-    name: str = "Supply",
+    name: str | None = None,
     base_uom: str = "kg",
     item_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     item_id = item_id or uuid.uuid4()
+    name = name or code
     with engine.begin() as conn:
         conn.execute(
             text(

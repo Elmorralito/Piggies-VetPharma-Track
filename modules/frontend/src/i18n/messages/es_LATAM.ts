@@ -304,6 +304,8 @@ export const es_LATAM: MessageCatalog = {
     productionStageInactive: "inactiva",
     productionStageDeactivate: "Desactivar",
     productionStageActivate: "Activar",
+    deactivate: "Desactivar",
+    activate: "Activar",
     productionStageEditLabels: "Editar etiquetas",
     productionStageSaveLabels: "Guardar etiquetas",
     productionStageCodeImmutableHelp:
