@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -769,6 +769,7 @@ def test_due_bins_respect_stale_window(
     token = _login(api_client, tenant_slug=tenant_slug, email=email, password=password)
     headers = bearer_headers(token)
 
+    counted_at = datetime.now(tz=UTC) - timedelta(days=30)
     completed = api_client.post(
         "/api/v1/counts/complete",
         headers=with_fresh_idempotency(headers),
@@ -777,7 +778,7 @@ def test_due_bins_respect_stale_window(
             "item_id": str(item_id),
             "counted_qty": "10",
             "quantity_uom": "ea",
-            "occurred_at": "2026-01-01T12:00:00Z",
+            "occurred_at": counted_at.isoformat().replace("+00:00", "Z"),
         },
     )
     assert completed.status_code == 201, completed.text
@@ -793,7 +794,7 @@ def test_due_bins_respect_stale_window(
     fresh = api_client.get(
         "/api/v1/counts/due",
         headers=headers,
-        params={"stale_days": 400},
+        params={"stale_days": 60},
     )
     assert fresh.status_code == 200
     assert not any(row["bin_id"] == str(bin_id) for row in fresh.json()["items"])
