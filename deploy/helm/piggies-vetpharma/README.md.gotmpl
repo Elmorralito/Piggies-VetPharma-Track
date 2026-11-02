@@ -52,4 +52,17 @@ Lab deploy (hub dispatch, no kubeconfig in this repo):
 
 Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 
+## Pre-prod (private: PVE LAN + Tailscale only)
+
+Full prod feature set at reduced scale in its own namespace, with its own Postgres/Redis, default-deny
+NetworkPolicies and group-scoped RBAC for live changes. Overlay: `values.preprod.yaml` (do **not** stack
+`values.public.yaml`). **Deployed locally, never by CI/hub:** `./deploy/scripts/deploy-preprod.sh up --yes`
+(agents: skill `.agents/skills/preprod-deploy`).
+Prerequisites, isolation model and verification: [`docs/preprod-environment.md`](../../../docs/preprod-environment.md).
+
+```bash
+helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
+  -f deploy/helm/piggies-vetpharma/values.yaml -f deploy/helm/piggies-vetpharma/values.preprod.yaml
+```
+
 {{ template "chart.valuesSection" . }}

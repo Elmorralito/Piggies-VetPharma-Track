@@ -8,6 +8,14 @@ fullnameOverride: piggies-vetpharma
 # -- Pull secrets for private GHCR images (lab: `[{name: ghcr-pull}]`).
 imagePullSecrets: []
 
+# -- Pod securityContext for backend, frontend and worker pods (empty = none, preserves lab/public behaviour).
+podSecurityContext: {}
+# -- Container securityContext for backend, frontend and worker containers (empty = none).
+containerSecurityContext: {}
+# -- Force automountServiceAccountToken on app pods (true/false). null leaves the cluster default.
+#    App pods never call the Kubernetes API, so pre-prod sets false.
+automountServiceAccountToken: null
+
 backend:
   image:
     # -- Backend image repository (GHCR).
@@ -59,17 +67,40 @@ ingress:
   enabled: true
   # -- IngressClass name.
   className: nginx
-  # -- Public host for the frontend.
+  # -- Host for the frontend. Empty omits the rule host (Tailscale Ingress takes its name from `tls[].hosts`).
   host: piggies.lab.papita
   # -- Extra Ingress annotations.
   annotations: {}
   # -- Ingress TLS blocks.
   tls: []
+  # -- CIDR allowlist rendered as `nginx.ingress.kubernetes.io/whitelist-source-range` (ingress-nginx only).
+  #    Defence in depth: behind MetalLB with externalTrafficPolicy=Cluster the client IP is SNAT-ed,
+  #    so this does not replace keeping the VIP off any public route.
+  allowedSourceRanges: []
 
-# Postgres is misc-core LXC (172.16.20.10) — not deployed by this chart.
+# Postgres is misc-core LXC (172.16.20.10) by default; pre-prod runs its own in-cluster instance.
 postgres:
-  # -- Informational DB host (not deployed by this chart).
+  # -- Informational DB host when `postgres.enabled=false` (not deployed by this chart).
   hostHint: 172.16.20.10
+  # -- Deploy a single-replica in-cluster PostgreSQL (StatefulSet) and inject DATABASE_URL from `existingSecret`.
+  #    Intended for pre-prod; prod keeps the external misc-core database.
+  enabled: false
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  # -- Existing Secret with keys POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB.
+  #    The password must be URL-safe (e.g. `openssl rand -hex 24`) because DATABASE_URL is composed from it.
+  existingSecret: piggies-vetpharma-postgres
+  persistence:
+    # -- Persist data on a PVC (false = emptyDir, data lost on reschedule).
+    enabled: true
+    # -- PVC size.
+    size: 5Gi
+    # -- StorageClass (empty = cluster default). Prefer block storage over NFS for PostgreSQL.
+    storageClass: ""
+  # -- PostgreSQL container resource requests/limits.
+  resources: {}
 
 # Schema migrations (alembic upgrade head) as a Helm pre-install/pre-upgrade Job.
 # Required so soft-deactivate / Cognito social callback do not 500 on missing columns.
@@ -97,3 +128,69 @@ workerOutbox:
   env:
     OUTBOX_RELAY_POLL_SECONDS: "2"
   resources: {}
+
+# Remaining background workers (same backend image, `docker-entrypoint.sh <role>`).
+# Prod chart does not run these today; pre-prod enables them for feature parity with Compose.
+workers:
+  projector:
+    # -- Stock read-model projector (`projector`).
+    enabled: false
+    replicas: 1
+    env:
+      PROJECTOR_POLL_SECONDS: "2"
+    resources: {}
+  scans:
+    # -- Lot/VFD expiry + reorder-policy scans (`scans`).
+    enabled: false
+    replicas: 1
+    env:
+      WORKER_SCANS_INTERVAL_SECONDS: "3600"
+    resources: {}
+  receiptExtract:
+    # -- Supplier receipt PDF extraction (`receipt-extract`).
+    enabled: false
+    replicas: 1
+    env:
+      RECEIPT_EXTRACT_POLL_SECONDS: "2"
+    resources: {}
+
+# Default-deny isolation for every pod of this release plus least-privilege allow rules.
+# Requires a CNI that enforces NetworkPolicy (Calico, Cilium, ...). kubelet probes and
+# `kubectl exec/port-forward` (API-server path) are not affected by these policies.
+networkPolicy:
+  # -- Render NetworkPolicies (default-deny + allow rules).
+  enabled: false
+  # -- Namespaces allowed to reach the frontend (ingress controller, Tailscale operator proxies).
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  # -- Namespace selector for cluster DNS egress.
+  dnsNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: kube-system
+  external:
+    # -- Allow HTTPS (443) egress from backend + outbox worker to the public internet (Cognito JWKS/token/admin APIs).
+    httpsEnabled: true
+    # -- Private ranges excluded from that egress so a compromised pod cannot reach the LAN, PVE hosts or tailnet.
+    exceptCidrs:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+      - 100.64.0.0/10
+      - 169.254.0.0/16
+  # -- External PostgreSQL egress (only when `postgres.enabled=false`), e.g. misc-core. Defaults to `postgres.hostHint/32`.
+  externalDatabaseCidr: ""
+
+# Who may make live/hot changes inside the namespace (exec, port-forward, patch/scale, restart).
+access:
+  rbac:
+    # -- Create namespaced Roles/RoleBindings. The identity running helm needs `admin` (not `edit`) in the namespace to create them.
+    enabled: false
+    # -- RBAC subjects (Group/User) bound to the operator Role: exec, port-forward, ephemeral debug
+    #    containers, patch/scale/restart workloads, run one-off Jobs. NOTE: exec exposes pod env secrets.
+    operators: []
+    # -- RBAC subjects bound to the read-only viewer Role (pods, logs, events, workloads).
+    viewers: []
+    # -- Also let operators read Secrets objects directly.
+    allowSecrets: false

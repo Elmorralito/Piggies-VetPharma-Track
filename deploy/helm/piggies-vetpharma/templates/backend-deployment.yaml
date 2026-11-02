@@ -17,6 +17,10 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: backend
     spec:
+      {{- $podSecurity := include "piggies.podSecurity" . }}
+      {{- if $podSecurity }}
+      {{- $podSecurity | trim | nindent 6 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -32,18 +36,14 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ .Values.backend.existingSecret }}
-          {{- if or .Values.redis.enabled .Values.backend.env }}
+          {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
+          {{- if $env }}
           env:
-            {{- if .Values.redis.enabled }}
-            - name: REDIS_URL
-              value: "redis://{{ include "piggies.fullname" . }}-redis:6379/0"
-            {{- end }}
-            {{- range $k, $v := .Values.backend.env }}
-            {{- if or (ne $k "REDIS_URL") (not $.Values.redis.enabled) }}
-            - name: {{ $k }}
-              value: {{ $v | quote }}
-            {{- end }}
-            {{- end }}
+            {{- $env | trim | nindent 12 }}
+          {{- end }}
+          {{- $containerSecurity := include "piggies.containerSecurity" . }}
+          {{- if $containerSecurity }}
+          {{- $containerSecurity | trim | nindent 10 }}
           {{- end }}
           readinessProbe:
             httpGet:

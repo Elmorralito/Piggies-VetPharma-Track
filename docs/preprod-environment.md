@@ -1,0 +1,147 @@
+# Pre-prod environment (private, PVE + Tailscale only)
+
+**Status:** chart + local deploy script landed; cluster prerequisites below must exist.
+**Chart:** `deploy/helm/piggies-vetpharma` + `values.preprod.yaml` · **Deploy:** `deploy/scripts/deploy-preprod.sh` (agent skill: `.agents/skills/preprod-deploy`)
+
+> **Pre-prod is deployed locally, never by CI.** It exists for rapid development and near-prod (UAT)
+> testing, so there is no workflow, hub dispatch or manifest for it. The script uses _your_ kubeconfig,
+> refuses to run when a CI environment is detected, and can only target the pre-prod namespace.
+
+Pre-prod runs the full prod feature set at reduced scale in the same `k8s-ha` cluster, in its own
+namespace `piggies-vetpharma-preprod`, with its own Postgres and Redis. It is never published to the
+internet and is reachable only from the PVE/k8s LAN and the tailnet.
+
+## What pre-prod runs
+
+| Component                | Pre-prod                           | Prod chart today              |
+| ------------------------ | ---------------------------------- | ----------------------------- |
+| frontend (Next BFF)      | 1 replica, 50m/128Mi               | 1 replica, no limits          |
+| backend (API)            | 1 replica, 100m/256Mi              | 1 replica, no limits          |
+| Redis (sessions)         | in-cluster, 1 replica              | in-cluster, 1 replica         |
+| PostgreSQL               | **in-cluster StatefulSet + PVC**   | external misc-core LXC        |
+| worker `outbox`          | on                                 | on                            |
+| worker `projector`       | **on**                             | **not deployed by the chart** |
+| worker `scans`           | **on**                             | **not deployed by the chart** |
+| worker `receipt-extract` | **on**                             | **not deployed by the chart** |
+| migrate Job (alembic)    | on (post-install on first install) | on (pre-install/pre-upgrade)  |
+
+> The three extra workers exist in `compose.yaml` but had no Helm template. If prod relies on stock
+> projection, expiry scans or receipt extraction, confirm where they run today — the prod chart does
+> not start them (they are `enabled: false` by default so the prod render is unchanged).
+
+## Isolation model (attacker perspective)
+
+1. **No public path.** No CloudFront/Envoy edge, no public DNS. The Ingress host
+   (`piggies-preprod.lab.papita`) resolves only via LAN CoreDNS / Tailscale split-DNS.
+   **The primary control is that the ingress VIP has no route from the internet** (no router
+   port-forward). `ingress.allowedSourceRanges` is defence in depth only: behind MetalLB with
+   `externalTrafficPolicy: Cluster` the client IP is SNAT-ed and the allowlist cannot discriminate.
+2. **Default-deny NetworkPolicy** for every pod, then single-purpose allows:
+
+   ```text
+   ingress-nginx / tailscale ns ──▶ frontend ──▶ backend ──▶ postgres
+                                                     │  └──▶ redis
+                workers (outbox/projector/scans/receipt) ──▶ postgres, redis
+   ```
+
+   - Backend is reachable **only** from the frontend. Redis/Postgres only from backend/workers/migrate.
+   - Egress to the internet is **off** (`networkPolicy.external.httpsEnabled=false`) — direct auth needs none.
+     When Cognito is enabled, turn it on: only `backend` + `worker-outbox`, TCP 443, and private ranges
+     (LAN, PVE, tailnet, link-local) are excluded so a compromised pod cannot pivot into misc-core/PVE.
+
+3. **Pod hardening:** non-root uid 10001, `RuntimeDefault` seccomp, all capabilities dropped,
+   no privilege escalation, no ServiceAccount token mounted. Postgres/Redis use read-only root FS.
+4. **Separate state:** own DB, Redis and Secrets — a pre-prod compromise cannot read prod data.
+
+NetworkPolicy needs a CNI that enforces it (Calico/Cilium). Verify before trusting it (see Verification).
+
+## Who may make live changes
+
+`kubectl exec` / `port-forward` go through the API server, so they work under default-deny and are
+governed **only by RBAC** — that is the control point.
+
+- Namespaced `Role` `…-operator`: pod exec/attach/port-forward, ephemeral debug containers,
+  delete pods, patch/scale Deployments + StatefulSet, create/delete Jobs, read logs/events.
+  Bound to Group `piggies-preprod-operators`. Secrets objects are **not** readable unless
+  `access.rbac.allowSecrets=true` — but **exec into a pod exposes its env secrets**; treat operators
+  as privileged.
+- Namespaced `Role` `…-viewer`: read-only. Bound to Group `piggies-preprod-viewers`.
+- No ClusterRole, nothing outside the namespace.
+
+How a person becomes a member of those groups (outside the chart):
+
+| Path          | Mechanism                                                                                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tailscale** | Tailscale Kubernetes operator API-server proxy in auth mode (`apiServerProxyConfig.mode: "true"`) + tailnet policy `grants` with `app: tailscale.com/cap/kubernetes` → `impersonate.groups: [piggies-preprod-operators]` for specific users/tags. |
+| **PVE**       | Issue kubeconfig/client certs (or OIDC) whose `O=`/groups claim is `piggies-preprod-operators`; only for named PVE admins.                                                                                                                        |
+
+Also restrict **network reach** in the tailnet ACL (only the same users/tags may reach the ingress
+and the API-server proxy) so the two layers agree.
+
+## Deploying (person or agent, local only)
+
+```bash
+S=./deploy/scripts/deploy-preprod.sh
+$S preflight                  # cluster reachable? namespace + permissions OK?
+$S up --dry-run               # offline: lint + list what would be applied
+$S up --yes                   # create ns + Secrets (first time), helm upgrade --install, verify
+$S verify --isolation         # allowed flows work; LAN / API server are blocked
+$S status | logs backend | pause | resume | down [--purge]
+```
+
+First run only: export `GHCR_USER` and `GHCR_TOKEN` (`read:packages`, e.g. `GHCR_TOKEN="$(gh auth token)"`)
+so the `ghcr-pull` Secret can be created. Postgres and JWT Secrets are generated randomly, never displayed,
+never rotated by the script, and never stored in Git. `up` is atomic (`--atomic --wait`) and waits for the
+alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
+
+## Prerequisites (cluster side)
+
+1. **Reach the cluster:** be on the tailnet or PVE VPN with a kubeconfig that authenticates you.
+2. **Permissions in `piggies-vetpharma-preprod`:** `admin` is needed to create the Roles/RoleBindings
+   (otherwise use `up --no-rbac`). If the API server refuses with an _escalation_ error, you must also hold
+   (or be allowed to `bind`) `pods/ephemeralcontainers`. NetworkPolicy works with `edit`. The namespace is
+   created by the script if you may create namespaces, otherwise a cluster admin creates it.
+   **ResourceQuota cannot be created by `admin`/`edit`** — a cluster admin adds one if you want a hard cap
+   (suggested: 2 CPU / 3Gi requests, 20 pods, 20Gi storage).
+3. **DNS:** CoreDNS record `piggies-preprod.lab.papita` → ingress VIP; tailnet split-DNS if used over Tailscale.
+4. **Verify placeholders in `values.preprod.yaml`:** ingress-controller namespace (`ingress-nginx`),
+   allowed CIDRs (`172.16.0.0/16`, `100.64.0.0/10`), and a block `StorageClass` (avoid NFS for Postgres).
+5. **Auth decision:** pre-prod defaults to direct (password) auth. Reproducing the prod Cognito flow
+   needs a pre-prod redirect URI on a Cognito app client (preferably a separate client) — see the commented
+   block in `values.preprod.yaml`, then set `networkPolicy.external.httpsEnabled=true`.
+
+## Verification
+
+`deploy-preprod.sh verify --isolation` checks rollouts, `/health/ready`, and that the backend can reach
+Postgres/Redis but **not** the misc-core LAN host or the Kubernetes API (a failure there means the CNI does
+not enforce NetworkPolicy). Authorisation checks, run as a member of each group:
+
+```bash
+NS=piggies-vetpharma-preprod
+helm -n $NS get hooks piggies-vetpharma-preprod | grep -E 'hook:|name:'   # migrate = post-install
+
+# Authorisation
+kubectl auth can-i create pods/exec -n $NS --as=u --as-group=piggies-preprod-operators      # yes
+kubectl auth can-i create pods/exec -n $NS --as=u --as-group=piggies-preprod-viewers        # no
+kubectl auth can-i get secrets      -n $NS --as=u --as-group=piggies-preprod-operators      # no
+```
+
+## Hot-change workflow
+
+```bash
+kubectl -n $NS exec -it sts/piggies-vetpharma-postgres -- psql -U piggies piggies
+kubectl -n $NS exec -it deploy/piggies-vetpharma-redis -- redis-cli
+kubectl -n $NS port-forward svc/piggies-vetpharma-postgres 5432:5432   # local psql / alembic
+kubectl -n $NS set env deploy/piggies-vetpharma-backend LOG_LEVEL=DEBUG  # live env change
+kubectl -n $NS rollout restart deploy/piggies-vetpharma-frontend
+```
+
+Live edits are overwritten by the next `helm upgrade` — commit anything you want to keep to values.
+Take a `pg_dump` (a one-off Job or `exec`) before risky data changes; the PVC has no backup by default.
+
+## Known limits
+
+- Single-replica Postgres/Redis: no HA by design. Redis has no persistence (sessions drop on restart).
+- The app connects as the Postgres superuser created from the Secret (as in `compose.yaml`); the app
+  sets `row_security = on`, but a dedicated non-superuser app role would be stronger.
+- Resource sizes are starting points, not measured; `receipt-extract` is the likeliest to need more memory.

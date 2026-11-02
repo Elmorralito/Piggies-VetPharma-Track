@@ -18,6 +18,10 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: worker-outbox
     spec:
+      {{- $podSecurity := include "piggies.podSecurity" . }}
+      {{- if $podSecurity }}
+      {{- $podSecurity | trim | nindent 6 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -34,18 +38,14 @@ spec:
             - secretRef:
                 name: {{ .Values.workerOutbox.existingSecret }}
             {{- end }}
-          {{- if or .Values.redis.enabled .Values.workerOutbox.env }}
+          {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.workerOutbox.env) }}
+          {{- if $env }}
           env:
-            {{- if .Values.redis.enabled }}
-            - name: REDIS_URL
-              value: "redis://{{ include "piggies.fullname" . }}-redis:6379/0"
-            {{- end }}
-            {{- range $k, $v := .Values.workerOutbox.env }}
-            {{- if or (ne $k "REDIS_URL") (not $.Values.redis.enabled) }}
-            - name: {{ $k }}
-              value: {{ $v | quote }}
-            {{- end }}
-            {{- end }}
+            {{- $env | trim | nindent 12 }}
+          {{- end }}
+          {{- $containerSecurity := include "piggies.containerSecurity" . }}
+          {{- if $containerSecurity }}
+          {{- $containerSecurity | trim | nindent 10 }}
           {{- end }}
           resources:
             {{- toYaml .Values.workerOutbox.resources | nindent 12 }}
