@@ -52,6 +52,19 @@ Lab deploy (hub dispatch, no kubeconfig in this repo):
 
 Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 
+## Pre-prod (private: PVE LAN + Tailscale only)
+
+Full prod feature set at reduced scale in its own namespace, with its own Postgres/Redis, default-deny
+NetworkPolicies and group-scoped RBAC for live changes. Overlay: `values.preprod.yaml` (do **not** stack
+`values.public.yaml`). **Deployed locally, never by CI/hub:** `./deploy/scripts/deploy-preprod.sh up --yes`
+(agents: skill `.agents/skills/preprod-deploy`).
+Prerequisites, isolation model and verification: [`docs/preprod-environment.md`](../../../docs/preprod-environment.md).
+
+```bash
+helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
+  -f deploy/helm/piggies-vetpharma/values.yaml -f deploy/helm/piggies-vetpharma/values.preprod.yaml
+```
+
 ## Values
 
 | Key | Type | Default | Description |
@@ -59,6 +72,9 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | nameOverride | string | `""` | Override the chart name used in resource names. |
 | fullnameOverride | string | `"piggies-vetpharma"` | Fully override resource name prefixes. |
 | imagePullSecrets | list | `[]` | Pull secrets for private GHCR images (lab: `[{name: ghcr-pull}]`). |
+| podSecurityContext | object | `{}` | Pod securityContext for backend, frontend and worker pods (empty = none, preserves lab/public behaviour). |
+| containerSecurityContext | object | `{}` | Container securityContext for backend, frontend and worker containers (empty = none). |
+| automountServiceAccountToken | string | `nil` | Force automountServiceAccountToken on app pods (true/false). null leaves the cluster default.    App pods never call the Kubernetes API, so pre-prod sets false. |
 | backend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-backend"` | Backend image repository (GHCR). |
 | backend.image.tag | string | `"1.9.0"` |  |
 | backend.image.pullPolicy | string | `"IfNotPresent"` |  |
@@ -79,10 +95,20 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | frontend.env | object | `{}` | Extra frontend env (name → value). Public edge: COGNITO_HOSTED_UI_BASE_URL, COGNITO_APP_CLIENT_ID, PUBLIC_EDGE_OIDC_LOGOUT, SESSION_COOKIE_SECURE=true. |
 | ingress.enabled | bool | `true` | Create the Ingress. |
 | ingress.className | string | `"nginx"` | IngressClass name. |
-| ingress.host | string | `"piggies.lab.papita"` | Public host for the frontend. |
+| ingress.host | string | `"piggies.lab.papita"` | Host for the frontend. Empty omits the rule host (Tailscale Ingress takes its name from `tls[].hosts`). |
 | ingress.annotations | object | `{}` | Extra Ingress annotations. |
 | ingress.tls | list | `[]` | Ingress TLS blocks. |
-| postgres.hostHint | string | `"172.16.20.10"` | Informational DB host (not deployed by this chart). |
+| ingress.allowedSourceRanges | list | `[]` | CIDR allowlist rendered as `nginx.ingress.kubernetes.io/whitelist-source-range` (ingress-nginx only).    Defence in depth: behind MetalLB with externalTrafficPolicy=Cluster the client IP is SNAT-ed,    so this does not replace keeping the VIP off any public route. |
+| postgres.hostHint | string | `"172.16.20.10"` | Informational DB host when `postgres.enabled=false` (not deployed by this chart). |
+| postgres.enabled | bool | `false` | Deploy a single-replica in-cluster PostgreSQL (StatefulSet) and inject DATABASE_URL from `existingSecret`.    Intended for pre-prod; prod keeps the external misc-core database. |
+| postgres.image.repository | string | `"postgres"` |  |
+| postgres.image.tag | string | `"16-alpine"` |  |
+| postgres.image.pullPolicy | string | `"IfNotPresent"` |  |
+| postgres.existingSecret | string | `"piggies-vetpharma-postgres"` | Existing Secret with keys POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB.    The password must be URL-safe (e.g. `openssl rand -hex 24`) because DATABASE_URL is composed from it. |
+| postgres.persistence.enabled | bool | `true` | Persist data on a PVC (false = emptyDir, data lost on reschedule). |
+| postgres.persistence.size | string | `"5Gi"` | PVC size. |
+| postgres.persistence.storageClass | string | `""` | StorageClass (empty = cluster default). Prefer block storage over NFS for PostgreSQL. |
+| postgres.resources | object | `{}` | PostgreSQL container resource requests/limits. |
 | migrate.enabled | bool | `true` | Run alembic via backend image args ["migrate"] before Deployment rollouts. |
 | redis.enabled | bool | `false` | Deploy a single-replica Redis (no persistence; sessions are ephemeral). |
 | redis.image.repository | string | `"redis"` |  |
@@ -94,3 +120,25 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 | workerOutbox.existingSecret | string | `""` | Optional Secret with COGNITO_USER_POOL_ID + COGNITO_ADMIN_* only (not on API). |
 | workerOutbox.env.OUTBOX_RELAY_POLL_SECONDS | string | `"2"` |  |
 | workerOutbox.resources | object | `{}` |  |
+| workers.projector.enabled | bool | `false` | Stock read-model projector (`projector`). |
+| workers.projector.replicas | int | `1` |  |
+| workers.projector.env.PROJECTOR_POLL_SECONDS | string | `"2"` |  |
+| workers.projector.resources | object | `{}` |  |
+| workers.scans.enabled | bool | `false` | Lot/VFD expiry + reorder-policy scans (`scans`). |
+| workers.scans.replicas | int | `1` |  |
+| workers.scans.env.WORKER_SCANS_INTERVAL_SECONDS | string | `"3600"` |  |
+| workers.scans.resources | object | `{}` |  |
+| workers.receiptExtract.enabled | bool | `false` | Supplier receipt PDF extraction (`receipt-extract`). |
+| workers.receiptExtract.replicas | int | `1` |  |
+| workers.receiptExtract.env.RECEIPT_EXTRACT_POLL_SECONDS | string | `"2"` |  |
+| workers.receiptExtract.resources | object | `{}` |  |
+| networkPolicy.enabled | bool | `false` | Render NetworkPolicies (default-deny + allow rules). |
+| networkPolicy.ingressFrom | list | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]` | Namespaces allowed to reach the frontend (ingress controller, Tailscale operator proxies). |
+| networkPolicy.dnsNamespaceSelector | object | `{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}}` | Namespace selector for cluster DNS egress. |
+| networkPolicy.external.httpsEnabled | bool | `true` | Allow HTTPS (443) egress from backend + outbox worker to the public internet (Cognito JWKS/token/admin APIs). |
+| networkPolicy.external.exceptCidrs | list | `["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","169.254.0.0/16"]` | Private ranges excluded from that egress so a compromised pod cannot reach the LAN, PVE hosts or tailnet. |
+| networkPolicy.externalDatabaseCidr | string | `""` | External PostgreSQL egress (only when `postgres.enabled=false`), e.g. misc-core. Defaults to `postgres.hostHint/32`. |
+| access.rbac.enabled | bool | `false` | Create namespaced Roles/RoleBindings. The identity running helm needs `admin` (not `edit`) in the namespace to create them. |
+| access.rbac.operators | list | `[]` | RBAC subjects (Group/User) bound to the operator Role: exec, port-forward, ephemeral debug    containers, patch/scale/restart workloads, run one-off Jobs. NOTE: exec exposes pod env secrets. |
+| access.rbac.viewers | list | `[]` | RBAC subjects bound to the read-only viewer Role (pods, logs, events, workloads). |
+| access.rbac.allowSecrets | bool | `false` | Also let operators read Secrets objects directly. |

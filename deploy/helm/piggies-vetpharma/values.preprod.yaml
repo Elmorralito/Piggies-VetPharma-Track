@@ -1,0 +1,172 @@
+# Pre-prod overlay — full prod feature set at reduced scale, reachable only from the
+# PVE LAN and the tailnet. Deployed LOCALLY (never CI) with:
+#   ./deploy/scripts/deploy-preprod.sh up --yes
+# which runs helm in its own namespace piggies-vetpharma-preprod, never the prod one.
+# Do NOT stack values.public.yaml: that overlay carries the prod Cognito client, prod
+# origin and prod edge settings.
+imagePullSecrets:
+  - name: ghcr-pull
+
+# ---- Hardening for every app pod (they never call the Kubernetes API) ----
+automountServiceAccountToken: false
+podSecurityContext:
+  runAsNonRoot: true
+  # both images run as uid 10001
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+# ---- Backing services: own DB + Redis inside the namespace (no shared prod state) ----
+postgres:
+  enabled: true
+  existingSecret: piggies-vetpharma-postgres
+  persistence:
+    enabled: true
+    size: 5Gi
+    # set a block StorageClass; avoid NFS for PostgreSQL
+    storageClass: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+redis:
+  enabled: true
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+
+# ---- App tier: single replicas, small footprint ----
+backend:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  env:
+    SESSION_REQUIRE_REDIS: "true"
+    # REDIS_URL / DATABASE_URL are injected by the chart (redis.enabled / postgres.enabled).
+    # Cognito (optional, needs a pre-prod redirect URI on the app client — see docs/preprod-environment.md):
+    # COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/<pool-id>"
+    # COGNITO_APP_CLIENT_ID: "<preprod app client id>"
+    # COGNITO_HOSTED_UI_BASE_URL: "https://<prefix>.auth.us-east-2.amazoncognito.com"
+    # COGNITO_OAUTH_REDIRECT_URIS: "https://<tailnet-host>/api/auth/cognito/callback"
+    # PUBLIC_DIRECT_AUTH: "false"
+
+frontend:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 384Mi
+  # Browser origin of the private ingress; OAuth redirect URIs are built from it.
+  publicOrigin: http://piggies-preprod.lab.papita
+  # With Tailscale HTTPS ingress: publicOrigin https://<name>.<tailnet>.ts.net and
+  #   env: { SESSION_COOKIE_SECURE: "true" }
+
+# ---- Background workers: same set as Compose (prod chart runs only outbox today) ----
+workerOutbox:
+  enabled: true
+  replicas: 1
+  env:
+    OUTBOX_RELAY_POLL_SECONDS: "2"
+    SESSION_REQUIRE_REDIS: "true"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
+
+workers:
+  projector:
+    enabled: true
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  scans:
+    enabled: true
+    resources:
+      requests:
+        cpu: 25m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+  receiptExtract:
+    enabled: true
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        # PDF parsing; size up if extraction OOMs
+        memory: 512Mi
+
+# ---- Private entry: PVE LAN + tailnet only (no public DNS, no CloudFront/Envoy edge) ----
+ingress:
+  enabled: true
+  className: nginx
+  # CoreDNS (LAN) / Tailscale split-DNS -> ingress VIP
+  host: piggies-preprod.lab.papita
+  # Defence in depth only (see values.yaml): VERIFY these match your LAN and tailnet ranges.
+  allowedSourceRanges:
+    # PVE / k8s LAN
+    - 172.16.0.0/16
+    # Tailscale CGNAT
+    - 100.64.0.0/10
+  # Tailscale-native alternative (operator): className tailscale, empty host, tls hosts [piggies-preprod].
+
+# ---- Isolation: default-deny + least-privilege flows ----
+networkPolicy:
+  enabled: true
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          # VERIFY: your ingress controller namespace
+          kubernetes.io/metadata.name: ingress-nginx
+    - namespaceSelector:
+        matchLabels:
+          # Tailscale operator proxies (harmless if absent)
+          kubernetes.io/metadata.name: tailscale
+  external:
+    # Direct auth needs no internet. Set true only when Cognito is configured above.
+    httpsEnabled: false
+
+# ---- Live/hot-change access: named groups only ----
+access:
+  rbac:
+    # the identity running helm needs `admin` in this namespace to create Roles (else deploy-preprod.sh up --no-rbac)
+    enabled: true
+    operators:
+      - kind: Group
+        name: piggies-preprod-operators
+        apiGroup: rbac.authorization.k8s.io
+    viewers:
+      - kind: Group
+        name: piggies-preprod-viewers
+        apiGroup: rbac.authorization.k8s.io
+    allowSecrets: false

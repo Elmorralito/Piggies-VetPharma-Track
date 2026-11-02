@@ -17,6 +17,10 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: frontend
     spec:
+      {{- $podSecurity := include "piggies.podSecurity" . }}
+      {{- if $podSecurity }}
+      {{- $podSecurity | trim | nindent 6 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -50,6 +54,10 @@ spec:
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
+          {{- $containerSecurity := include "piggies.containerSecurity" . }}
+          {{- if $containerSecurity }}
+          {{- $containerSecurity | trim | nindent 10 }}
+          {{- end }}
           readinessProbe:
             tcpSocket:
               port: http

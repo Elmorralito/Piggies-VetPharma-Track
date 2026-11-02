@@ -1,0 +1,60 @@
+{{- /*
+Background workers sharing the backend image (docker-entrypoint.sh roles).
+The outbox worker keeps its own template (extra Secret for the Cognito invite principal).
+*/ -}}
+{{- $workers := list
+  (dict "component" "worker-projector" "role" "projector" "cfg" .Values.workers.projector)
+  (dict "component" "worker-scans" "role" "scans" "cfg" .Values.workers.scans)
+  (dict "component" "worker-receipt-extract" "role" "receipt-extract" "cfg" .Values.workers.receiptExtract)
+-}}
+{{- range $w := $workers }}
+{{- if $w.cfg.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "piggies.fullname" $ }}-{{ $w.component }}
+  labels:
+    {{- include "piggies.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $w.component }}
+spec:
+  replicas: {{ $w.cfg.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      app.kubernetes.io/component: {{ $w.component }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: {{ $w.component }}
+    spec:
+      {{- $podSecurity := include "piggies.podSecurity" $ }}
+      {{- if $podSecurity }}
+      {{- $podSecurity | trim | nindent 6 }}
+      {{- end }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $w.role }}
+          image: "{{ $.Values.backend.image.repository }}:{{ $.Values.backend.image.tag }}"
+          imagePullPolicy: {{ $.Values.backend.image.pullPolicy }}
+          args: [{{ $w.role | quote }}]
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.backend.existingSecret }}
+          {{- $env := include "piggies.appEnv" (dict "root" $ "extra" $w.cfg.env) }}
+          {{- if $env }}
+          env:
+            {{- $env | trim | nindent 12 }}
+          {{- end }}
+          {{- $containerSecurity := include "piggies.containerSecurity" $ }}
+          {{- if $containerSecurity }}
+          {{- $containerSecurity | trim | nindent 10 }}
+          {{- end }}
+          resources:
+            {{- toYaml $w.cfg.resources | nindent 12 }}
+{{- end }}
+{{- end }}
