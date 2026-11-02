@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.use_cases.complete_cognito_login import (
@@ -62,12 +63,14 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_complete_cognito_login_handler,
     get_complete_external_login_handler,
     get_db_session,
+    get_idempotency_gate,
     get_issue_access_token_handler,
     get_select_external_tenant_handler,
     get_start_external_login_handler,
     get_tenant_db_session,
     get_update_my_profile_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.auth import (
     AuthContextResponse,
     CognitoAuthorizeRequest,
@@ -359,24 +362,29 @@ def update_me(
     body: UpdateMyProfileRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[UpdateMyProfileHandler, Depends(get_update_my_profile_handler)],
-) -> MyProfileResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> MyProfileResponse | JSONResponse:
     """Update the caller's display name and/or local password (social: password disabled)."""
-    handler.handle(
-        context,
-        UpdateMyProfileCommand(
-            display_name=body.display_name,
-            current_password=body.current_password,
-            new_password=body.new_password,
-        ),
-    )
-    profile = handler.load(context)
-    return MyProfileResponse(
-        email=profile.email,
-        display_name=profile.display_name,
-        display_name_provisional=profile.display_name_provisional,
-        password_changeable=profile.password_changeable,
-        linked_providers=list(profile.linked_providers),
-    )
+
+    def execute() -> tuple[int, MyProfileResponse]:
+        handler.handle(
+            context,
+            UpdateMyProfileCommand(
+                display_name=body.display_name,
+                current_password=body.current_password,
+                new_password=body.new_password,
+            ),
+        )
+        profile = handler.load(context)
+        return status.HTTP_200_OK, MyProfileResponse(
+            email=profile.email,
+            display_name=profile.display_name,
+            display_name_provisional=profile.display_name_provisional,
+            password_changeable=profile.password_changeable,
+            linked_providers=list(profile.linked_providers),
+        )
+
+    return gate.run(payload=body.model_dump(mode="json", exclude_none=True), execute=execute)
 
 
 def _selection_response(outcome: PasswordLoginSelection | ExternalLoginSelection) -> TenantSelectionResponse:

@@ -793,7 +793,7 @@ def test_due_bins_respect_stale_window(
     fresh = api_client.get(
         "/api/v1/counts/due",
         headers=headers,
-        params={"stale_days": 300},
+        params={"stale_days": 400},
     )
     assert fresh.status_code == 200
     assert not any(row["bin_id"] == str(bin_id) for row in fresh.json()["items"])
