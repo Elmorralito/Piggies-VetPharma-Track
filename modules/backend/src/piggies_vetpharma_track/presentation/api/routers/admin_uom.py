@@ -19,10 +19,10 @@ from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import (
     ListUomCatalogHandler,
     SeedUomDefaultsCommand,
     SeedUomDefaultsHandler,
-    SetUomTypeActiveCommand,
-    SetUomTypeActiveHandler,
-    SetUomUnitActiveCommand,
-    SetUomUnitActiveHandler,
+    UpdateUomTypeCommand,
+    UpdateUomTypeHandler,
+    UpdateUomUnitCommand,
+    UpdateUomUnitHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -40,7 +40,8 @@ from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.admin_uom import (
     CreateUomTypeRequestBody,
     CreateUomUnitRequestBody,
-    SetUomActiveRequestBody,
+    PatchUomTypeRequestBody,
+    PatchUomUnitRequestBody,
     UomCatalogResponse,
     UomTypeResponse,
     UomUnitListResponse,
@@ -56,6 +57,7 @@ def _type_response(record: UomTypeRecord) -> UomTypeResponse:
         id=record.id,
         code=record.code,
         name=record.name,
+        name_es=record.name_es,
         is_active=record.is_active,
     )
 
@@ -67,6 +69,7 @@ def _unit_response(record: UomUnitRecord) -> UomUnitResponse:
         type_code=record.type_code,
         code=record.code,
         name=record.name,
+        name_es=record.name_es,
         is_active=record.is_active,
     )
 
@@ -100,7 +103,7 @@ def create_uom_type(
     def execute() -> tuple[int, UomTypeResponse]:
         record = handler.handle(
             context,
-            CreateUomTypeCommand(code=body.code, name=body.name),
+            CreateUomTypeCommand(code=body.code, name=body.name, name_es=body.name_es),
         )
         return status.HTTP_201_CREATED, _type_response(record)
 
@@ -119,7 +122,12 @@ def create_uom_unit(
     def execute() -> tuple[int, UomUnitResponse]:
         record = handler.handle(
             context,
-            CreateUomUnitCommand(type_id=body.type_id, code=body.code, name=body.name),
+            CreateUomUnitCommand(
+                type_id=body.type_id,
+                code=body.code,
+                name=body.name,
+                name_es=body.name_es,
+            ),
         )
         return status.HTTP_201_CREATED, _unit_response(record)
 
@@ -127,19 +135,27 @@ def create_uom_unit(
 
 
 @router.patch("/types/{type_id}", response_model=UomTypeResponse)
-def set_uom_type_active(
+def patch_uom_type(
     type_id: UUID,
-    body: SetUomActiveRequestBody,
+    body: PatchUomTypeRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
-    handler: Annotated[SetUomTypeActiveHandler, Depends(get_set_uom_type_active_handler)],
+    handler: Annotated[UpdateUomTypeHandler, Depends(get_set_uom_type_active_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomTypeResponse | JSONResponse:
-    """Activate or deactivate a UoM type (tenant_admin only; Idempotency-Key required)."""
+    """Update active flag and/or bilingual labels (tenant_admin only; Idempotency-Key required)."""
+
+    fields = body.model_fields_set
 
     def execute() -> tuple[int, UomTypeResponse]:
         record = handler.handle(
             context,
-            SetUomTypeActiveCommand(type_id=type_id, is_active=body.is_active),
+            UpdateUomTypeCommand(
+                type_id=type_id,
+                is_active=body.is_active if "is_active" in fields else None,
+                name=body.name if "name" in fields else None,
+                name_es=body.name_es if "name_es" in fields else None,
+                set_name_es="name_es" in fields,
+            ),
         )
         return status.HTTP_200_OK, _type_response(record)
 
@@ -147,19 +163,27 @@ def set_uom_type_active(
 
 
 @router.patch("/units/{unit_id}", response_model=UomUnitResponse)
-def set_uom_unit_active(
+def patch_uom_unit(
     unit_id: UUID,
-    body: SetUomActiveRequestBody,
+    body: PatchUomUnitRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
-    handler: Annotated[SetUomUnitActiveHandler, Depends(get_set_uom_unit_active_handler)],
+    handler: Annotated[UpdateUomUnitHandler, Depends(get_set_uom_unit_active_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> UomUnitResponse | JSONResponse:
-    """Activate or deactivate a unit of measure (tenant_admin only; Idempotency-Key required)."""
+    """Update active flag and/or bilingual labels (tenant_admin only; Idempotency-Key required)."""
+
+    fields = body.model_fields_set
 
     def execute() -> tuple[int, UomUnitResponse]:
         record = handler.handle(
             context,
-            SetUomUnitActiveCommand(unit_id=unit_id, is_active=body.is_active),
+            UpdateUomUnitCommand(
+                unit_id=unit_id,
+                is_active=body.is_active if "is_active" in fields else None,
+                name=body.name if "name" in fields else None,
+                name_es=body.name_es if "name_es" in fields else None,
+                set_name_es="name_es" in fields,
+            ),
         )
         return status.HTTP_200_OK, _unit_response(record)
 

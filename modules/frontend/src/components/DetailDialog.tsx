@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
+import { CloseIcon } from "@/components/icons/NavIcons";
+
 type DetailDialogProps = {
   open: boolean;
   title: string;
@@ -60,9 +62,11 @@ export function DetailDialog({ open, title, onClose, closeLabel, children }: Det
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="shrink-0 border border-line/80 px-2.5 py-1 text-sm text-ink-muted hover:bg-teal-soft/70 hover:text-ink"
+            aria-label={closeLabel}
+            title={closeLabel}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink-muted transition-colors hover:bg-teal-soft/70 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
           >
-            {closeLabel}
+            <CloseIcon className="h-4 w-4" />
           </button>
         </div>
         <div className="px-4 py-4 space-y-4">{children}</div>

@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode32
+
 
 class ProductionStageResponse(BaseModel):
     """One production stage."""
@@ -16,6 +18,7 @@ class ProductionStageResponse(BaseModel):
     code: str
     name: str
     name_es: str | None = None
+    description: str | None = None
     applies_to_all: bool
     sort_order: int
     is_active: bool
@@ -34,9 +37,10 @@ class CreateProductionStageRequestBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    code: str = Field(min_length=1, max_length=32)
+    code: OptionalCode32 = ""
     name: str = Field(min_length=1, max_length=128)
     name_es: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=512)
     applies_to_all: bool = False
 
 
@@ -47,5 +51,6 @@ class PatchProductionStageRequestBody(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=128)
     name_es: str | None = Field(default=None, max_length=128)
+    description: str | None = Field(default=None, max_length=512)
     is_active: bool | None = None
     applies_to_all: bool | None = None

@@ -9,6 +9,7 @@ from piggies_vetpharma_track.application.ports.site_role_grant_repository import
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.catalog.production_stage import (
     prepare_production_stage_code,
+    prepare_production_stage_description,
     prepare_production_stage_name,
     prepare_production_stage_name_es,
 )
@@ -62,6 +63,7 @@ class CreateProductionStageCommand:
     code: str
     name: str
     name_es: str | None = None
+    description: str | None = None
     applies_to_all: bool = False
 
 
@@ -88,6 +90,7 @@ class CreateProductionStageHandler:
                 code=prepare_production_stage_code(command.code),
                 name=prepare_production_stage_name(command.name),
                 name_es=prepare_production_stage_name_es(command.name_es),
+                description=prepare_production_stage_description(command.description),
                 applies_to_all=command.applies_to_all,
             )
             self._uow.commit()
@@ -98,7 +101,7 @@ class CreateProductionStageHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class UpdateProductionStageCommand:
+class UpdateProductionStageCommand:  # pylint: disable=too-many-instance-attributes
     """class UpdateProductionStageCommand."""
 
     stage_id: UUID
@@ -106,6 +109,8 @@ class UpdateProductionStageCommand:
     name: str | None = None
     name_es: str | None = None
     set_name_es: bool = False
+    description: str | None = None
+    set_description: bool = False
     applies_to_all: bool | None = None
 
 
@@ -128,6 +133,7 @@ class UpdateProductionStageHandler:
         _require_tenant_admin(self._grants, context)
         name = prepare_production_stage_name(command.name) if command.name is not None else None
         name_es = prepare_production_stage_name_es(command.name_es) if command.set_name_es else None
+        description = prepare_production_stage_description(command.description) if command.set_description else None
         try:
             record = self._repo.update_stage(
                 tenant_id=context.tenant_id,
@@ -136,6 +142,8 @@ class UpdateProductionStageHandler:
                 name=name,
                 name_es=name_es,
                 set_name_es=command.set_name_es,
+                description=description,
+                set_description=command.set_description,
                 applies_to_all=command.applies_to_all,
             )
             self._uow.commit()

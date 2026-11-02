@@ -22,16 +22,33 @@ from piggies_vetpharma_track.domain.catalog.errors import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import UomType, UomUnit
 
-_DEFAULTS: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...] = (
-    ("mass", "Mass", (("kg", "Kilogram"), ("g", "Gram"), ("mg", "Milligram"))),
-    ("volume", "Volume", (("L", "Liter"), ("ml", "Milliliter"))),
-    ("count", "Count", (("ea", "Each"),)),
-    ("dose", "Dose", (("dose", "Dose"), ("doses", "Doses"))),
+# code, English name, Spanish name, units (code, en, es)
+_DEFAULTS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
+    (
+        "mass",
+        "Mass",
+        "Masa",
+        (("kg", "Kilogram", "Kilogramo"), ("g", "Gram", "Gramo"), ("mg", "Milligram", "Miligramo")),
+    ),
+    (
+        "volume",
+        "Volume",
+        "Volumen",
+        (("L", "Liter", "Litro"), ("ml", "Milliliter", "Mililitro")),
+    ),
+    ("count", "Count", "Conteo", (("ea", "Each", "Unidad"),)),
+    ("dose", "Dose", "Dosis", (("dose", "Dose", "Dosis"), ("doses", "Doses", "Dosis"))),
 )
 
 
 def _type_record(row: UomType) -> UomTypeRecord:
-    return UomTypeRecord(id=row.id, code=row.code, name=row.name, is_active=row.is_active)
+    return UomTypeRecord(
+        id=row.id,
+        code=row.code,
+        name=row.name,
+        name_es=row.name_es,
+        is_active=row.is_active,
+    )
 
 
 def _unit_record(row: UomUnit, *, type_code: str) -> UomUnitRecord:
@@ -40,6 +57,7 @@ def _unit_record(row: UomUnit, *, type_code: str) -> UomUnitRecord:
         type_id=row.type_id,
         code=row.code,
         name=row.name,
+        name_es=row.name_es,
         is_active=row.is_active,
         type_code=type_code,
     )
@@ -107,6 +125,7 @@ class SqlAlchemyUomCatalogRepository:
             id=uuid.uuid4(),
             code=request.code.strip(),
             name=request.name.strip(),
+            name_es=request.name_es,
             is_active=True,
         )
         self._session.add(row)
@@ -127,6 +146,7 @@ class SqlAlchemyUomCatalogRepository:
             type_id=request.type_id,
             code=request.code.strip(),
             name=request.name.strip(),
+            name_es=request.name_es,
             is_active=True,
         )
         self._session.add(row)
@@ -136,29 +156,57 @@ class SqlAlchemyUomCatalogRepository:
             raise DuplicateUomCodeError(details={"code": request.code}) from exc
         return _unit_record(row, type_code=type_row.code)
 
-    def set_type_active(self, *, tenant_id: UUID, type_id: UUID, is_active: bool) -> UomTypeRecord:
-        """function set_type_active."""
+    def update_type(
+        self,
+        *,
+        tenant_id: UUID,
+        type_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> UomTypeRecord:
+        """function update_type."""
         row = self._session.get(UomType, (tenant_id, type_id))
         if row is None:
             raise UomTypeNotFoundError()
-        row.is_active = is_active
+        if is_active is not None:
+            row.is_active = is_active
+        if name is not None:
+            row.name = name
+        if set_name_es:
+            row.name_es = name_es
         self._session.flush()
         return _type_record(row)
 
-    def set_unit_active(self, *, tenant_id: UUID, unit_id: UUID, is_active: bool) -> UomUnitRecord:
-        """function set_unit_active."""
+    def update_unit(
+        self,
+        *,
+        tenant_id: UUID,
+        unit_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> UomUnitRecord:
+        """function update_unit."""
         row = self._session.get(UomUnit, (tenant_id, unit_id))
         if row is None:
             raise UomUnknownError(details={"unit_id": str(unit_id)})
         type_row = self._session.get(UomType, (tenant_id, row.type_id))
         type_code = type_row.code if type_row is not None else ""
-        row.is_active = is_active
+        if is_active is not None:
+            row.is_active = is_active
+        if name is not None:
+            row.name = name
+        if set_name_es:
+            row.name_es = name_es
         self._session.flush()
         return _unit_record(row, type_code=type_code)
 
     def seed_defaults(self, *, tenant_id: UUID) -> tuple[UomTypeRecord, ...]:
-        """function seed_defaults."""
-        for type_code, type_name, units in _DEFAULTS:
+        """Idempotently ensure built-in types/units, including Spanish labels."""
+        for type_code, type_name, type_name_es, units in _DEFAULTS:
             existing = self._session.execute(
                 select(UomType).where(UomType.tenant_id == tenant_id, UomType.code == type_code)
             ).scalar_one_or_none()
@@ -170,6 +218,7 @@ class SqlAlchemyUomCatalogRepository:
                         id=uuid.uuid4(),
                         code=type_code,
                         name=type_name,
+                        name_es=type_name_es,
                         is_active=True,
                     )
                     self._session.add(existing)
@@ -183,7 +232,9 @@ class SqlAlchemyUomCatalogRepository:
                             UomType.code == type_code,
                         )
                     ).scalar_one()
-            for unit_code, unit_name in units:
+            elif existing.name_es is None:
+                existing.name_es = type_name_es
+            for unit_code, unit_name, unit_name_es in units:
                 unit = self._session.execute(
                     select(UomUnit).where(
                         UomUnit.tenant_id == tenant_id,
@@ -200,6 +251,7 @@ class SqlAlchemyUomCatalogRepository:
                                 type_id=existing.id,
                                 code=unit_code,
                                 name=unit_name,
+                                name_es=unit_name_es,
                                 is_active=True,
                             )
                         )
@@ -207,5 +259,7 @@ class SqlAlchemyUomCatalogRepository:
                         nested.commit()
                     except IntegrityError:
                         nested.rollback()
+                elif unit.name_es is None:
+                    unit.name_es = unit_name_es
         self._session.flush()
         return self.list_types(tenant_id=tenant_id, include_inactive=True)

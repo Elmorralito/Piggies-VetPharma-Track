@@ -5,6 +5,7 @@ import pytest
 from piggies_vetpharma_track.domain.catalog.errors import InvalidProductionStageError
 from piggies_vetpharma_track.domain.catalog.production_stage import (
     prepare_production_stage_code,
+    prepare_production_stage_description,
     product_applies_to_barn,
 )
 
@@ -16,6 +17,12 @@ def test_code_is_stored_lowercase() -> None:
 def test_blank_code_is_rejected() -> None:
     with pytest.raises(InvalidProductionStageError):
         prepare_production_stage_code(" ")
+
+
+def test_blank_description_clears() -> None:
+    assert prepare_production_stage_description(None) is None
+    assert prepare_production_stage_description("  ") is None
+    assert prepare_production_stage_description(" Finisher barns ") == "Finisher barns"
 
 
 def test_blank_product_or_barn_does_not_restrict() -> None:

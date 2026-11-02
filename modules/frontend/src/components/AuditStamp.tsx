@@ -18,5 +18,6 @@ export function AuditStamp({
     who && when
       ? common.auditBy.replace("{author}", who).replace("{when}", when)
       : (who ?? when);
-  return <p className="text-xs text-ink-muted">{text}</p>;
+  // Span (not <p>): often nested inside metadata <p> flex rows (e.g. location tree).
+  return <span className="text-xs text-ink-muted">{text}</span>;
 }

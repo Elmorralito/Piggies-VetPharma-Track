@@ -2636,10 +2636,23 @@
             "type": "boolean"
           },
           "code": {
+            "default": "",
             "maxLength": 32,
             "minLength": 1,
             "title": "Code",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "name": {
             "maxLength": 128,
@@ -2661,7 +2674,6 @@
           }
         },
         "required": [
-          "code",
           "name"
         ],
         "title": "CreateProductionStageRequestBody",
@@ -3245,6 +3257,18 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
           }
         },
         "required": [
@@ -3269,6 +3293,18 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
           },
           "type_id": {
             "format": "uuid",
@@ -5438,6 +5474,18 @@
             ],
             "title": "Applies To All"
           },
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
           "is_active": {
             "anyOf": [
               {
@@ -5520,6 +5568,94 @@
           }
         },
         "title": "PatchSupplierIdentifierTypeRequestBody",
+        "type": "object"
+      },
+      "PatchUomTypeRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH UoM type: active flag and/or bilingual labels.",
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "title": "PatchUomTypeRequestBody",
+        "type": "object"
+      },
+      "PatchUomUnitRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH UoM unit: active flag and/or bilingual labels.",
+        "properties": {
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
+          }
+        },
+        "title": "PatchUomUnitRequestBody",
         "type": "object"
       },
       "PenResponse": {
@@ -5709,6 +5845,17 @@
           "code": {
             "title": "Code",
             "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "id": {
             "format": "uuid",
@@ -7132,21 +7279,6 @@
           "permissions"
         ],
         "title": "RoleDefinitionResponse",
-        "type": "object"
-      },
-      "SetUomActiveRequestBody": {
-        "additionalProperties": false,
-        "description": "Activate or deactivate a UoM type or unit.",
-        "properties": {
-          "is_active": {
-            "title": "Is Active",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "is_active"
-        ],
-        "title": "SetUomActiveRequestBody",
         "type": "object"
       },
       "SiteAuthorizationResponse": {
@@ -8873,6 +9005,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
           }
         },
         "required": [
@@ -8921,6 +9064,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "name_es": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Es"
           },
           "type_code": {
             "title": "Type Code",
@@ -10810,8 +10964,8 @@
     },
     "/api/v1/admin/uom/types/{type_id}": {
       "patch": {
-        "description": "Activate or deactivate a UoM type (tenant_admin only; Idempotency-Key required).",
-        "operationId": "set_uom_type_active_api_v1_admin_uom_types__type_id__patch",
+        "description": "Update active flag and/or bilingual labels (tenant_admin only; Idempotency-Key required).",
+        "operationId": "patch_uom_type_api_v1_admin_uom_types__type_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -10828,7 +10982,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetUomActiveRequestBody"
+                "$ref": "#/components/schemas/PatchUomTypeRequestBody"
               }
             }
           },
@@ -10861,7 +11015,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Set Uom Type Active",
+        "summary": "Patch Uom Type",
         "tags": [
           "admin-uom"
         ]
@@ -10916,8 +11070,8 @@
     },
     "/api/v1/admin/uom/units/{unit_id}": {
       "patch": {
-        "description": "Activate or deactivate a unit of measure (tenant_admin only; Idempotency-Key required).",
-        "operationId": "set_uom_unit_active_api_v1_admin_uom_units__unit_id__patch",
+        "description": "Update active flag and/or bilingual labels (tenant_admin only; Idempotency-Key required).",
+        "operationId": "patch_uom_unit_api_v1_admin_uom_units__unit_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -10934,7 +11088,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetUomActiveRequestBody"
+                "$ref": "#/components/schemas/PatchUomUnitRequestBody"
               }
             }
           },
@@ -10967,7 +11121,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "Set Uom Unit Active",
+        "summary": "Patch Uom Unit",
         "tags": [
           "admin-uom"
         ]

@@ -39,8 +39,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className={`${ui.variable} ${code.variable} antialiased`}>
+    // lang + body attrs can differ after paint (locale effect, browser tooling).
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${ui.variable} ${code.variable} antialiased`} suppressHydrationWarning>
         <LocaleProvider>{children}</LocaleProvider>
       </body>
     </html>

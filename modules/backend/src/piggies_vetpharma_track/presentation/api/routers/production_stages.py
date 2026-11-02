@@ -43,6 +43,7 @@ def _response(record: ProductionStageRecord) -> ProductionStageResponse:
         code=record.code,
         name=record.name,
         name_es=record.name_es,
+        description=record.description,
         applies_to_all=record.applies_to_all,
         sort_order=record.sort_order,
         is_active=record.is_active,
@@ -85,6 +86,7 @@ def create_production_stage(
                 code=body.code,
                 name=body.name,
                 name_es=body.name_es,
+                description=body.description,
                 applies_to_all=body.applies_to_all,
             ),
         )
@@ -114,6 +116,8 @@ def patch_production_stage(
                 name=body.name if "name" in fields else None,
                 name_es=body.name_es if "name_es" in fields else None,
                 set_name_es="name_es" in fields,
+                description=body.description if "description" in fields else None,
+                set_description="description" in fields,
                 applies_to_all=body.applies_to_all if "applies_to_all" in fields else None,
             ),
         )

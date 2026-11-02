@@ -6,10 +6,13 @@ import {
   Fragment,
   Suspense,
   useEffect,
+  useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ComponentType,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
 import { GlobalSearchBar } from "@/components/GlobalSearchBar";
@@ -32,6 +35,7 @@ import {
   ReplenishmentIcon,
   SignOutIcon,
   SuppliersIcon,
+  SwitchOrganizationIcon,
   TransfersIcon,
 } from "@/components/icons/NavIcons";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
@@ -186,6 +190,8 @@ export function WorkbenchShell({
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
+  const pickerPanelId = useId();
+  const pickerToggleRef = useRef<HTMLButtonElement>(null);
   /** Icon rail only on desktop; mobile floating sheet always shows labels. */
   const iconRail = navCollapsed;
 
@@ -432,6 +438,15 @@ export function WorkbenchShell({
       return;
     }
     setPickerOpen(true);
+  }
+
+  function onHeaderKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (!pickerOpen || event.key !== "Escape") return;
+    event.preventDefault();
+    // Close first so a slow ensure-default-storage cannot trap the panel open.
+    setPickerOpen(false);
+    pickerToggleRef.current?.focus();
+    void commitDraftSelection();
   }
 
   // Live breadcrumb while picking; committed path when closed.
@@ -705,6 +720,19 @@ export function WorkbenchShell({
                                     <LanguageSwitcher compact />
                                   </div>
                                 ) : null}
+                                <Link
+                                  href="/login/select-tenant"
+                                  title={t.switchTenant}
+                                  aria-label={t.switchTenant}
+                                  className={`inline-flex items-center justify-center border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full min-h-11 px-3 py-2 ${
+                                    iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:min-h-0 lg:items-center lg:justify-center lg:px-0" : ""
+                                  }`}
+                                >
+                                  <SwitchOrganizationIcon
+                                    className={`h-5 w-5 shrink-0 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`}
+                                  />
+                                  <span className={iconRail ? "lg:hidden" : undefined}>{t.switchTenant}</span>
+                                </Link>
                                 <form
                                   action="/api/auth/logout"
                                   method="post"
@@ -714,8 +742,8 @@ export function WorkbenchShell({
                                     type="submit"
                                     title={t.signOut}
                                     aria-label={t.signOut}
-                                    className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full px-3 py-2 ${
-                                      iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:items-center lg:justify-center lg:px-0" : ""
+                                    className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full min-h-11 px-3 py-2 ${
+                                      iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:min-h-0 lg:items-center lg:justify-center lg:px-0" : ""
                                     }`}
                                   >
                                     <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
@@ -729,15 +757,18 @@ export function WorkbenchShell({
 
 
       <div className="flex flex-col min-w-0 min-h-screen">
-        <header className="sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]">
-                    <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex items-center gap-3 min-w-0 vp-topbar">
+        <header
+          className="sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]"
+          onKeyDown={onHeaderKeyDown}
+        >
+                    <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0 vp-topbar">
                           {!isHome ? (
                             pathname.startsWith("/admin/") ? (
                               <Link
                                 href={adminBackHref}
                                 aria-label={adminBackLabel}
                                 title={adminBackLabel}
-                                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
+                                className="order-1 shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
                               >
                                 <BackButtonIcon className="h-8 w-8" />
                               </Link>
@@ -746,7 +777,7 @@ export function WorkbenchShell({
                                 type="button"
                                 aria-label={t.goBack}
                                 title={t.goBack}
-                                className="shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
+                                className="order-1 shrink-0 inline-flex rounded-full hover:opacity-90 transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
                                 onClick={() => {
                                   if (typeof window !== "undefined" && window.history.length > 1) {
                                     router.back();
@@ -759,17 +790,17 @@ export function WorkbenchShell({
                               </button>
                             )
                           ) : null}
-                          {/* Desktop: search sits in the same row, after the location context. */}
-                          <Suspense fallback={<div className="hidden md:block min-w-0 flex-1 max-w-none" />}>
+                          {/* One search instance: full-width wrap on narrow, flex-1 on md+. */}
+                          <Suspense fallback={<div className="order-3 md:order-2 min-w-0 flex-1 basis-full md:basis-auto h-9" />}>
                             <GlobalSearchBar
                               sites={sites}
                               selectedBinId={selectedBinId}
-                              className="hidden md:block min-w-0 flex-1"
+                              className="order-3 md:order-2 min-w-0 flex-1 basis-full md:basis-auto"
                             />
                           </Suspense>
-                          <div className="vp-topbar-trail flex items-center gap-2 min-w-0 shrink-0">
-                            <div className="min-w-0 max-w-[14rem] hidden sm:block">
-                            <p className="text-xs tracking-[0.12em] text-surface-raised/70 leading-none font-medium">
+                          <div className="vp-topbar-trail order-2 md:order-3 flex items-center gap-2 min-w-0 shrink-0 ml-auto md:ml-0">
+                            <div className="min-w-0 max-w-[min(14rem,42vw)] hidden sm:block">
+                            <p className="vp-topbar-trail__label text-xs tracking-[0.12em] text-surface-raised/70 leading-none font-medium">
                               {t.locationPicker}
                             </p>
                             <p className="text-sm truncate mt-1" title={summary}>
@@ -781,19 +812,19 @@ export function WorkbenchShell({
                                   </Link>
                                 </>
                               ) : crumbs.length > 0 ? (
-                                <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                                <span className="block truncate" aria-label={summary}>
                                   {crumbs.map((crumb, index) => (
-                                    <span key={`${crumb}-${index}`} className="inline-flex items-center gap-1.5 min-w-0">
+                                    <span key={`${crumb}-${index}`}>
                                       {index > 0 ? (
-                                        <span className="text-surface-raised/35 shrink-0" aria-hidden>
-                                          &gt;
+                                        <span className="text-surface-raised/35" aria-hidden>
+                                          {" > "}
                                         </span>
                                       ) : null}
                                       <span
                                         className={
                                           index === crumbs.length - 1
-                                            ? "font-medium text-surface-raised truncate"
-                                            : "text-surface-raised/75 truncate"
+                                            ? "font-medium text-surface-raised"
+                                            : "text-surface-raised/75"
                                         }
                                       >
                                         {crumb}
@@ -808,10 +839,12 @@ export function WorkbenchShell({
                           </div>
                           {activeSites.length > 0 ? (
                             <button
+                              ref={pickerToggleRef}
                               type="button"
-                              className="shrink-0 border border-surface-raised/25 px-3 py-1.5 text-xs rounded-sm hover:bg-surface-raised/10 transition-colors"
+                              className="shrink-0 border border-surface-raised/25 px-3 py-1.5 text-xs rounded-sm hover:bg-surface-raised/10 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-raised/50"
                               aria-expanded={pickerOpen}
-                              onClick={togglePicker}
+                              aria-controls={pickerPanelId}
+                              onClick={() => void togglePicker()}
                             >
                               {pickerOpen
                                 ? t.locationPickerCollapse
@@ -824,17 +857,11 @@ export function WorkbenchShell({
 
           </div>
 
-          {/* Mobile: full-width search on its own row. */}
-          <Suspense fallback={<div className="md:hidden px-4 pb-2.5 h-9" />}>
-            <GlobalSearchBar
-              sites={sites}
-              selectedBinId={selectedBinId}
-              className="md:hidden px-4 pb-2.5"
-            />
-          </Suspense>
-
           {pickerOpen && activeSites.length > 0 ? (
-            <div className="px-4 sm:px-8 lg:px-10 pb-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface-raised/10 bg-ink/95">
+            <div
+              id={pickerPanelId}
+              className="px-4 sm:px-8 lg:px-10 pb-3.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface-raised/10 bg-ink/95"
+            >
               <label className="flex flex-col gap-1.5 text-[10px] tracking-[0.14em] text-surface-raised/55 pt-2.5">
                 {t.locationPickerSite}
                 <select

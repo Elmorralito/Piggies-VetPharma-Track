@@ -35,12 +35,7 @@ const STATUS_BADGE: Record<TrackingStatus, string> = {
   insufficient_history: "bg-surface-sunken text-ink-muted border-line",
 };
 
-const ROW_ACCENT: Record<TrackingStatus, string> = {
-  above: "border-l-block",
-  below: "border-l-warn",
-  within: "border-l-transparent",
-  insufficient_history: "border-l-transparent",
-};
+const CHIP_IDLE = "bg-surface-sunken/80 text-ink-muted border-line";
 
 function isAlert(status: TrackingStatus): boolean {
   return status === "above" || status === "below";
@@ -75,14 +70,6 @@ function chartSearchParams(
   const params: Record<string, string> = { chart_count: count, chart_unit: unit };
   if (bucket && bucket !== unit) params.chart_bucket = bucket;
   return params;
-}
-
-function worstStatus(row: TrackingRow, metrics: MetricKey[]): TrackingStatus {
-  const statuses = metrics.map((key) => row[key].status);
-  if (statuses.includes("above")) return "above";
-  if (statuses.includes("below")) return "below";
-  if (statuses.includes("within")) return "within";
-  return "insufficient_history";
 }
 
 type Props = {
@@ -218,7 +205,7 @@ export default function TrackingClient({ embedded = false }: Props) {
             {formatQty(metric.current)} <span className="text-ink-muted font-normal">{uom}</span>
           </span>
           <span
-            className={`inline-block border px-1.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[metric.status]}`}
+            className={`inline-block border rounded-sm px-1.5 py-0.5 text-[11px] font-medium ${STATUS_BADGE[metric.status]}`}
           >
             {statusLabel[metric.status]}
           </span>
@@ -234,12 +221,21 @@ export default function TrackingClient({ embedded = false }: Props) {
   }
 
   const TitleTag = embedded ? "h3" : "h2";
+  const selectClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
   const alertChips = (
-    <div className="flex flex-wrap gap-2">
-      <span className={`border px-2 py-1 text-xs font-medium ${STATUS_BADGE.above}`}>
+    <div className="flex flex-wrap gap-2" aria-live="polite">
+      <span
+        className={`inline-flex items-center border rounded-sm px-2 py-1 text-xs font-medium tabular-nums ${
+          alertTotals.above > 0 ? STATUS_BADGE.above : CHIP_IDLE
+        }`}
+      >
         {tt.alertsAbove.replace("{count}", String(alertTotals.above))}
       </span>
-      <span className={`border px-2 py-1 text-xs font-medium ${STATUS_BADGE.below}`}>
+      <span
+        className={`inline-flex items-center border rounded-sm px-2 py-1 text-xs font-medium tabular-nums ${
+          alertTotals.below > 0 ? STATUS_BADGE.below : CHIP_IDLE
+        }`}
+      >
         {tt.alertsBelow.replace("{count}", String(alertTotals.below))}
       </span>
     </div>
@@ -247,29 +243,31 @@ export default function TrackingClient({ embedded = false }: Props) {
 
   return (
     <div className={embedded ? "space-y-4" : "space-y-6"}>
-      <header className={embedded ? "space-y-2" : undefined}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      <header className={embedded ? "space-y-2" : "space-y-2"}>
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
           <div className="min-w-0 max-w-2xl">
             <TitleTag
               id={embedded ? "home-balance-heading" : undefined}
               className={
                 embedded
-                  ? "text-xl font-semibold tracking-tight"
-                  : "text-3xl font-bold tracking-tight"
+                  ? "text-xl font-semibold tracking-tight text-ink"
+                  : "text-3xl font-bold tracking-tight text-ink"
               }
             >
               {tt.title}
             </TitleTag>
             {!embedded ? (
-              <p className="text-ink-muted mt-1.5 leading-relaxed">{tt.subtitle}</p>
+              <p className="text-ink-muted mt-1.5 leading-relaxed text-pretty">{tt.subtitle}</p>
             ) : (
-              <p className="text-ink-muted mt-1 text-sm leading-relaxed">{tt.dashboardBlurb}</p>
+              <p className="text-ink-muted mt-1 text-sm leading-relaxed text-pretty">
+                {tt.dashboardBlurb}
+              </p>
             )}
           </div>
-          {embedded ? alertChips : null}
+          {embedded ? <div className="shrink-0">{alertChips}</div> : null}
         </div>
         {windowSummary ? (
-          <p className="text-sm text-ink-muted">
+          <p className="text-sm text-ink-muted text-pretty">
             {windowSummary}
             {firstRow
               ? ` · ${tt.periodRange
@@ -279,7 +277,10 @@ export default function TrackingClient({ embedded = false }: Props) {
             {hasTenantAdmin(auth) ? (
               <>
                 {" · "}
-                <Link href="/admin" className="underline text-teal">
+                <Link
+                  href="/admin"
+                  className="underline underline-offset-2 text-teal hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                >
                   {tt.configure}
                 </Link>
               </>
@@ -295,7 +296,11 @@ export default function TrackingClient({ embedded = false }: Props) {
                 : catalog.find((item) => item.id === filterItemId)?.code ?? filterItemId.slice(0, 8)}
             </span>
             {" · "}
-            <button type="button" className="underline text-teal" onClick={() => setItemFilter("")}>
+            <button
+              type="button"
+              className="underline underline-offset-2 text-teal hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              onClick={() => setItemFilter("")}
+            >
               {tt.clearItemFilter}
             </button>
           </p>
@@ -306,10 +311,10 @@ export default function TrackingClient({ embedded = false }: Props) {
 
       <section className="text-sm space-y-3 border-b border-line/70 pb-4" aria-label={tt.filtersAria}>
         <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <label className="space-y-1">
+          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
             <span className="block font-medium">{tt.periodLabel}</span>
             <select
-              className="border border-line px-2.5 py-2"
+              className={selectClass}
               value={period}
               onChange={(e) => setPeriod(e.target.value as Period)}
             >
@@ -317,10 +322,10 @@ export default function TrackingClient({ embedded = false }: Props) {
               <option value="previous">{tt.periodPrevious}</option>
             </select>
           </label>
-          <label className="space-y-1">
+          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
             <span className="block font-medium">{tt.siteLabel}</span>
             <select
-              className="border border-line px-2.5 py-2"
+              className={selectClass}
               value={siteId}
               onChange={(e) => setSiteId(e.target.value)}
             >
@@ -332,10 +337,10 @@ export default function TrackingClient({ embedded = false }: Props) {
               ))}
             </select>
           </label>
-          <label className="space-y-1 min-w-[12rem]">
+          <label className="space-y-1 min-w-[12rem] flex-1 sm:flex-none sm:max-w-[16rem]">
             <span className="block font-medium">{tt.itemLabel}</span>
             <select
-              className="border border-line px-2.5 py-2 max-w-[16rem]"
+              className={selectClass}
               value={filterItemId}
               onChange={(e) => setItemFilter(e.target.value)}
             >
@@ -347,10 +352,10 @@ export default function TrackingClient({ embedded = false }: Props) {
               ))}
             </select>
           </label>
-          <label className="space-y-1">
+          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
             <span className="block font-medium">{tt.metricLabel}</span>
             <select
-              className="border border-line px-2.5 py-2"
+              className={selectClass}
               value={metricFilter}
               onChange={(e) => setMetricFilter(e.target.value as MetricFilter)}
             >
@@ -360,11 +365,12 @@ export default function TrackingClient({ embedded = false }: Props) {
               <option value="consumed">{tt.metricConsumed}</option>
             </select>
           </label>
-          <label className="flex items-center gap-2 py-2">
+          <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={alertsOnly}
               onChange={(e) => setAlertsOnly(e.target.checked)}
+              className="h-5 w-5 accent-[var(--teal)]"
             />
             <span className="font-medium">{tt.alertsOnly}</span>
           </label>
@@ -386,7 +392,7 @@ export default function TrackingClient({ embedded = false }: Props) {
       </section>
 
       {period === "current" ? (
-        <p className="vp-inline-warn text-sm leading-relaxed pl-3 py-1">{tt.inProgressHint}</p>
+        <p className="vp-inline-warn text-sm leading-relaxed text-pretty py-1">{tt.inProgressHint}</p>
       ) : null}
 
       <section className="space-y-2" aria-label={tt.chartSectionAria}>
@@ -408,74 +414,86 @@ export default function TrackingClient({ embedded = false }: Props) {
           <h4 className="text-sm font-semibold tracking-tight text-ink">{tt.tableSectionTitle}</h4>
         ) : null}
         {loading && !data ? (
-          <p className="text-ink-muted">Loading…</p>
+          <p className="text-sm text-ink-muted" role="status">
+            {t.home.balanceLoading}
+          </p>
         ) : rows.length === 0 ? (
-          <p className="text-sm text-ink-muted">
+          <p className="text-sm text-ink-muted text-pretty py-2" role="status">
             {(data?.items.length ?? 0) === 0 ? tt.empty : tt.emptyFiltered}
           </p>
         ) : (
-          <div className="overflow-x-auto border border-line/70">
+          <div className="overflow-x-auto border border-line/70 rounded-sm">
             <table className="w-full text-sm">
               <thead className="bg-surface-sunken text-left">
                 <tr>
-                  <th className="px-3 py-2 font-medium">{tt.colProduct}</th>
-                  <th className="px-3 py-2 font-medium">{tt.colSite}</th>
+                  <th className="px-3 py-2.5 font-medium">{tt.colProduct}</th>
+                  <th className="px-3 py-2.5 font-medium">{tt.colSite}</th>
                   {metrics.map((key) => (
-                    <th key={key} className="px-3 py-2 font-medium">
+                    <th key={key} className="px-3 py-2.5 font-medium">
                       {columnLabel[key]}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {tablePaging.pageRows.map((row) => (
-                  <tr
-                    key={`${row.item_id}-${row.site_id}`}
-                    tabIndex={0}
-                    aria-pressed={
-                      chartRow != null &&
-                      chartRow.item_id === row.item_id &&
-                      chartRow.site_id === row.site_id
-                    }
-                    onClick={() => setSelectedKey(`${row.item_id}-${row.site_id}`)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setSelectedKey(`${row.item_id}-${row.site_id}`);
-                      }
-                    }}
-                    className={`align-top border-l-4 cursor-pointer ${ROW_ACCENT[worstStatus(row, metrics)]} ${
-                      chartRow && chartRow.item_id === row.item_id && chartRow.site_id === row.site_id
-                        ? "bg-teal-soft/70"
-                        : ""
-                    }`}
-                  >
-                    <td className="px-3 py-2">
-                      <Link href={`/catalog/items/${row.item_id}`} className="underline text-teal">
-                        {row.item_code}
-                      </Link>
-                      <span className="block text-xs text-ink-muted">{row.item_name}</span>
-                    </td>
-                    <td className="px-3 py-2">
-                      {row.site_code}
-                      <span className="block text-xs text-ink-muted">{row.site_name}</span>
-                    </td>
-                    {metrics.map((key) => (
-                      <td key={key} className="px-3 py-2">
-                        {renderMetric(row[key], row.quantity_uom)}
-                        {key === "received" ? (
-                          <p className="text-xs text-ink-muted tabular-nums mt-1">
-                            {tt.fromSuppliers} {formatQty(row.received_from_suppliers)} ·{" "}
-                            {tt.fromTransfers} {formatQty(row.received_from_transfers)}
-                          </p>
-                        ) : null}
+                {tablePaging.pageRows.map((row) => {
+                  const selected =
+                    chartRow != null &&
+                    chartRow.item_id === row.item_id &&
+                    chartRow.site_id === row.site_id;
+                  return (
+                    <tr
+                      key={`${row.item_id}-${row.site_id}`}
+                      tabIndex={0}
+                      aria-selected={selected}
+                      onClick={() => setSelectedKey(`${row.item_id}-${row.site_id}`)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedKey(`${row.item_id}-${row.site_id}`);
+                        }
+                      }}
+                      className={`align-top cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal ${
+                        selected
+                          ? "bg-teal-soft/70"
+                          : "hover:bg-teal-soft/40 active:bg-teal-soft/55"
+                      }`}
+                    >
+                      <td className="px-3 py-2.5">
+                        <Link
+                          href={`/catalog/items/${row.item_id}`}
+                          className="underline underline-offset-2 text-teal hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {row.item_code}
+                        </Link>
+                        <span className="block text-xs text-ink-muted break-words">
+                          {row.item_name}
+                        </span>
                       </td>
-                    ))}
-                  </tr>
-                ))}
+                      <td className="px-3 py-2.5">
+                        {row.site_code}
+                        <span className="block text-xs text-ink-muted break-words">
+                          {row.site_name}
+                        </span>
+                      </td>
+                      {metrics.map((key) => (
+                        <td key={key} className="px-3 py-2.5">
+                          {renderMetric(row[key], row.quantity_uom)}
+                          {key === "received" ? (
+                            <p className="text-xs text-ink-muted tabular-nums mt-1">
+                              {tt.fromSuppliers} {formatQty(row.received_from_suppliers)} ·{" "}
+                              {tt.fromTransfers} {formatQty(row.received_from_transfers)}
+                            </p>
+                          ) : null}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-            <div className="px-3 pb-3">
+            <div className="px-3 pb-3 pt-1">
               <TablePagination
                 labels={tablePaginationLabels}
                 pageIndex={tablePaging.pageIndex}

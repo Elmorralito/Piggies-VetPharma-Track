@@ -202,6 +202,38 @@ export function AccountIcon(props: IconProps) {
   );
 }
 
+export function PlusIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </>,
+    props,
+  );
+}
+
+export function CloseIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M6 6l12 12" />
+      <path d="M18 6 6 18" />
+    </>,
+    props,
+  );
+}
+
+export function SwitchOrganizationIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M8 7.5h9.5" />
+      <path d="m15 4.5 3 3-3 3" />
+      <path d="M16 16.5H6.5" />
+      <path d="m9.5 13.5-3 3 3 3" />
+    </>,
+    props,
+  );
+}
+
 export function SignOutIcon(props: IconProps) {
   return strokeIcon(
     <>

@@ -251,3 +251,12 @@ class UomTypeNotFoundError(CatalogDomainError):
 
     def __init__(self, message: str = "UoM type not found in tenant") -> None:
         super().__init__(message)
+
+
+class InvalidUomLabelError(CatalogDomainError):
+    """UoM type/unit display name failed validation."""
+
+    error_code = "INVALID_UOM_LABEL"
+
+    def __init__(self, message: str = "UoM label is not valid") -> None:
+        super().__init__(message)

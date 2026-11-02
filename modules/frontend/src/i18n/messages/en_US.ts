@@ -9,6 +9,7 @@ export const en_US = {
   workbenchTitle: "Workbench",
   loadingWorkbench: "Loading workbench…",
   signOut: "Sign out",
+  switchTenant: "Switch organization",
   language: "Language",
   locationTree: "Site → barn → pen → bin",
   locationTreeSimple: "Site → barn",
@@ -156,7 +157,8 @@ export const en_US = {
 
   login: {
     title: "Sign in",
-    subtitle: "Enter your email, or continue with a social account. You choose the organization after sign-in.",
+    subtitle: "Continue with Google or GitHub, or use your work email. You choose the organization next.",
+    subtitleEmailOnly: "Use your work email. You choose the organization next.",
     tagline:
       "Inventory you can defend — feed, medicine, and supplies, from gilt intake to load-out, with every movement written to an immutable ledger.",
     tenantSlug: "Organization code",
@@ -189,6 +191,10 @@ export const en_US = {
     accessRequestMessage: "Message (optional)",
     accessRequestMessageHelp: "Short note for the organization admin (max 500 characters).",
     accessRequestSubmit: "Send request",
+    accessRequestSubmitting: "Sending request…",
+    accessRequestFailedTitle: "The request did not go through",
+    accessRequestFailedGuidance:
+      "Check the organization code and try again. If it keeps happening, log out and sign in again.",
     accessRequestAccepted:
       "If that organization exists and accepts requests, admins will be notified.",
     oauthFailedTitle: "Sign-in did not complete",
@@ -261,11 +267,26 @@ export const en_US = {
     productionStagesSubtitle:
       "Stages you add here show up on products and on barns. A product with no stage, or a stage marked for every barn, stays available everywhere. Deactivated stages stay on rows that already use them.",
     productionStageCode: "Code",
-    productionStageCodeHelp: "Short stable code (for example ceba). Stored lowercase.",
-    productionStageName: "Name (default / English)",
-    productionStageNameHelp: "Default label shown in English and when no Spanish name is set.",
+    productionStageCodeHelp:
+      "Optional. Leave blank for an 8-character hex code, or set a short stable code (for example ceba). Stored lowercase.",
+    productionStageName: "Default name",
+    productionStageNameHelp:
+      "Canonical label. Used when a locale-specific name is missing, including English (US).",
     productionStageNameEs: "Name (Spanish)",
     productionStageNameEsHelp: "Optional. Shown when the workbench language is Español (LATAM).",
+    localeNameHelp:
+      "Optional. Overrides the default name when the workbench language is this locale.",
+    localeNameHelpTenantDefault:
+      "Optional. This is the tenant default language — leave blank or match the default name.",
+    localeNameAdd: "Add language name",
+    localeNameAddPrompt: "Choose a language…",
+    localeNameSelect: "Language",
+    localeNameValue: "Localized name",
+    localeNameRemove: "Remove language name",
+    localeNamesHint:
+      "Optional. Press + to add a language and its name; others keep the default name.",
+    productionStageDescription: "Description",
+    productionStageDescriptionHelp: "Optional notes about when this stage applies on the farm.",
     productionStageAppliesToAll: "Applies to every barn",
     productionStageAppliesToAllHelp:
       "Use this for a stage like ambos: the product is offered in every barn, and a barn tagged with it accepts every product.",
@@ -287,10 +308,12 @@ export const en_US = {
       "Options for the identification-number type on a supplier. Deactivated types stay on suppliers that already use them and drop out of the list for new ones.",
     identifierTypeCode: "Code",
     identifierTypeCodeHelp: "Short stable code (for example NIT). Stored uppercase.",
-    identifierTypeName: "Name (default / English)",
-    identifierTypeNameHelp: "Default label shown in English and when no Spanish name is set.",
+    identifierTypeName: "Default name",
+    identifierTypeNameHelp:
+      "Canonical label. Used when a locale-specific name is missing, including English (US).",
     identifierTypeNameEs: "Name (Spanish)",
-    identifierTypeNameEsHelp: "Optional. Shown when the workbench language is Español (LATAM). Falls back to the default name.",
+    identifierTypeNameEsHelp:
+      "Optional. Shown when the workbench language is Español (LATAM). Falls back to the default name.",
     identifierTypeCreate: "Add type",
     identifierTypeCreated: "Identification type added.",
     identifierTypeUpdated: "Identification type updated.",
@@ -343,12 +366,29 @@ export const en_US = {
     uomUnitExists: "That unit code already exists. Use another code, or reactivate it in the list below.",
     uomTypesHeading: "Types",
     uomUnitsHeading: "Units",
-    uomTypeCode: "Type code (e.g. dose)",
+    uomTypesEmpty: "No unit types yet.",
+    uomUnitsEmpty: "No units yet.",
+    uomTypeCode: "Type code",
+    uomTypeCodeHelp: "Short stable code (for example dose). Stored as entered.",
     uomTypeName: "Type name",
-    uomUnitCode: "Unit code (e.g. doses)",
+    uomTypeNameHelp: "Label for this unit family, such as dose or mass.",
+    uomUnitCode: "Unit code",
+    uomUnitCodeHelp: "Short stable code (for example doses). Stored as entered.",
     uomUnitName: "Unit name",
-    uomSelectType: "Select type",
+    uomUnitNameHelp: "Display label for this unit within its type.",
+    uomSelectType: "Unit type",
+    uomSelectTypeHelp: "The type this unit belongs to. Quantity UoMs must match an item’s base type.",
     uomActivate: "Activate",
+    uomEditLabels: "Edit labels",
+    uomSaveLabels: "Save labels",
+    uomTypeUpdated: "Unit type updated.",
+    uomUnitUpdated: "Unit updated.",
+    uomTypeNameDefault: "Default name",
+    uomTypeNameDefaultHelp:
+      "Canonical label. Used when a locale-specific name is missing, including English (US).",
+    uomUnitNameDefault: "Default name",
+    uomUnitNameDefaultHelp:
+      "Canonical label. Used when a locale-specific name is missing, including English (US).",
     usersTitle: "Users",
     usersSubtitle:
       "Invite people to this organization. Use each row’s actions to edit, deactivate, or view activity. Your admin label is only for the directory — their profile name comes from Cognito on first login. Assign roles on the grants screen.",
@@ -872,6 +912,11 @@ export const en_US = {
     consumeButton: "Consume all lines",
     vfdSelectHelp:
       "Explicit VFD authorization for this medical product. VFDs are never auto-selected during consume.",
+    occurredAtLabel: "Occurred at (optional)",
+    occurredAtHelp: "Leave blank to use server time (UTC now).",
+    lotOption: "{code} ({qty} on hand{expiry})",
+    lotExpiry: " · exp {date}",
+    contextAria: "When and where this consume happens",
   },
 
   procurement: {
@@ -1331,7 +1376,7 @@ export const en_US = {
       "Choose an active production stage, or leave stage blank.",
     duplicateProductionStage:
       "That production stage code already exists. Use another code, or reactivate the existing stage.",
-    invalidProductionStage: "Enter a code and a name for the production stage.",
+    invalidProductionStage: "Enter a default name for the production stage.",
     unknownSupplierIdentifierType: "That identification type is no longer available. Choose another, or leave it unspecified.",
     inactiveSupplierIdentifierType: "That identification type is inactive. Choose an active type, or leave it unspecified.",
     invalidSupplierIdentifierType: "Enter a code and a name for the identification type.",

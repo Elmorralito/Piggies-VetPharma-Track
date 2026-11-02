@@ -1,42 +1,85 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
-import { useSelectedBin } from "@/components/AppProviders";
+import { FormField } from "@/components/FormField";
+import { LocaleNameAddOns } from "@/components/LocaleNameAddOns";
 import { ModuleTitle } from "@/components/ModuleTitle";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { NodeActions } from "@/components/NodeActions";
+import { useSelectedBin } from "@/components/AppProviders";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import type { Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import {
+  localeNameRowsFromRecord,
+  overrideFromLocaleNameRows,
+  type LocaleNameRow,
+} from "@/lib/localeNameOverrides";
+import { uomDisplayName } from "@/lib/uomLabel";
 
-type UomType = { id: string; code: string; name: string; is_active: boolean };
+type UomType = {
+  id: string;
+  code: string;
+  name: string;
+  name_es: string | null;
+  is_active: boolean;
+};
 type UomUnit = {
   id: string;
   type_id: string;
   type_code: string;
   code: string;
   name: string;
+  name_es: string | null;
   is_active: boolean;
 };
 type FormFeedback = { tone: "ok" | "exists"; text: string };
+type EditTarget =
+  | { kind: "type"; id: string }
+  | { kind: "unit"; id: string }
+  | null;
 
 export default function AdminUomPage() {
-  const { auth } = useSelectedBin();
+  const { auth, settings } = useSelectedBin();
   const t = useMessages();
+  const a = t.admin;
+  const { locale } = useLocale();
+  const createTypeLocaleId = useId();
+  const createUnitLocaleId = useId();
+  const editLocaleBlockId = useId();
   const [types, setTypes] = useState<UomType[]>([]);
   const [units, setUnits] = useState<UomUnit[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [typeFeedback, setTypeFeedback] = useState<FormFeedback | null>(null);
   const [unitFeedback, setUnitFeedback] = useState<FormFeedback | null>(null);
+  const [createTypeLocaleRows, setCreateTypeLocaleRows] = useState<LocaleNameRow[]>([]);
+  const [createUnitLocaleRows, setCreateUnitLocaleRows] = useState<LocaleNameRow[]>([]);
+  const [editing, setEditing] = useState<EditTarget>(null);
+  const [editName, setEditName] = useState("");
+  const [editLocaleRows, setEditLocaleRows] = useState<LocaleNameRow[]>([]);
+
+  const tenantDefaultLocale = settings.default_locale as Locale;
 
   async function reload() {
     const data = await apiFetch<{ types: UomType[]; units: UomUnit[] }>("admin/uom", {
       searchParams: { include_inactive: "true" },
     });
-    setTypes(data.types ?? []);
-    setUnits(data.units ?? []);
+    setTypes(
+      (data.types ?? []).map((item) => ({
+        ...item,
+        name_es: item.name_es ?? null,
+      })),
+    );
+    setUnits(
+      (data.units ?? []).map((item) => ({
+        ...item,
+        name_es: item.name_es ?? null,
+      })),
+    );
   }
 
   useEffect(() => {
@@ -47,10 +90,7 @@ export default function AdminUomPage() {
   if (!hasTenantAdmin(auth)) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.accessDeniedTitle}
-          guidance={t.admin.accessDeniedGuidance}
-        />
+        <ErrorPanel title={a.accessDeniedTitle} guidance={a.accessDeniedGuidance} />
       </div>
     );
   }
@@ -61,22 +101,25 @@ export default function AdminUomPage() {
     setMessage(null);
     setTypeFeedback(null);
     setUnitFeedback(null);
-    const form = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     try {
       await apiFetch("admin/uom/types", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          code: String(form.get("code")),
-          name: String(form.get("name")),
+          code: String(data.get("code")),
+          name: String(data.get("name")),
+          name_es: overrideFromLocaleNameRows(createTypeLocaleRows, "es_LATAM") || null,
         },
       });
-      event.currentTarget.reset();
-      setTypeFeedback({ tone: "ok", text: t.admin.uomTypeCreated });
+      form.reset();
+      setCreateTypeLocaleRows([]);
+      setTypeFeedback({ tone: "ok", text: a.uomTypeCreated });
       await reload();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
-        setTypeFeedback({ tone: "exists", text: t.admin.uomTypeExists });
+        setTypeFeedback({ tone: "exists", text: a.uomTypeExists });
         return;
       }
       setError(formatApiError(err));
@@ -89,23 +132,26 @@ export default function AdminUomPage() {
     setMessage(null);
     setTypeFeedback(null);
     setUnitFeedback(null);
-    const form = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     try {
       await apiFetch("admin/uom/units", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          type_id: String(form.get("type_id")),
-          code: String(form.get("code")),
-          name: String(form.get("name")),
+          type_id: String(data.get("type_id")),
+          code: String(data.get("code")),
+          name: String(data.get("name")),
+          name_es: overrideFromLocaleNameRows(createUnitLocaleRows, "es_LATAM") || null,
         },
       });
-      event.currentTarget.reset();
-      setUnitFeedback({ tone: "ok", text: t.admin.uomUnitCreated });
+      form.reset();
+      setCreateUnitLocaleRows([]);
+      setUnitFeedback({ tone: "ok", text: a.uomUnitCreated });
       await reload();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_UOM_CODE") {
-        setUnitFeedback({ tone: "exists", text: t.admin.uomUnitExists });
+        setUnitFeedback({ tone: "exists", text: a.uomUnitExists });
         return;
       }
       setError(formatApiError(err));
@@ -123,19 +169,21 @@ export default function AdminUomPage() {
         idempotencyKey: newIdempotencyKey(),
         body: {},
       });
-      setMessage(t.admin.uomSeeded);
+      setMessage(a.uomSeeded);
       await reload();
     } catch (err) {
       setError(formatApiError(err));
     }
   }
 
-  async function toggleType(type: UomType) {
+  async function setTypeActive(type: UomType, isActive: boolean) {
+    setError(null);
+    setMessage(null);
     try {
       await apiFetch(`admin/uom/types/${type.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body: { is_active: !type.is_active },
+        body: { is_active: isActive },
       });
       await reload();
     } catch (err) {
@@ -143,12 +191,14 @@ export default function AdminUomPage() {
     }
   }
 
-  async function toggleUnit(unit: UomUnit) {
+  async function setUnitActive(unit: UomUnit, isActive: boolean) {
+    setError(null);
+    setMessage(null);
     try {
       await apiFetch(`admin/uom/units/${unit.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body: { is_active: !unit.is_active },
+        body: { is_active: isActive },
       });
       await reload();
     } catch (err) {
@@ -156,104 +206,335 @@ export default function AdminUomPage() {
     }
   }
 
+  function startEditType(type: UomType) {
+    setEditing({ kind: "type", id: type.id });
+    setEditName(type.name);
+    setEditLocaleRows(localeNameRowsFromRecord(type));
+    setError(null);
+    setMessage(null);
+  }
+
+  function startEditUnit(unit: UomUnit) {
+    setEditing({ kind: "unit", id: unit.id });
+    setEditName(unit.name);
+    setEditLocaleRows(localeNameRowsFromRecord(unit));
+    setError(null);
+    setMessage(null);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setEditName("");
+    setEditLocaleRows([]);
+  }
+
+  async function saveLabels() {
+    const name = editName.trim();
+    if (!editing || !name) return;
+    setError(null);
+    setMessage(null);
+    const path =
+      editing.kind === "type"
+        ? `admin/uom/types/${editing.id}`
+        : `admin/uom/units/${editing.id}`;
+    try {
+      await apiFetch(path, {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          name,
+          name_es: overrideFromLocaleNameRows(editLocaleRows, "es_LATAM") || null,
+        },
+      });
+      setMessage(editing.kind === "type" ? a.uomTypeUpdated : a.uomUnitUpdated);
+      cancelEdit();
+      await reload();
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }
+
+  function isEditing(kind: "type" | "unit", id: string): boolean {
+    return editing?.kind === kind && editing.id === id;
+  }
+
   return (
     <div className="space-y-6 w-full min-w-0">
-      <header>
-        <ModuleTitle title={t.admin.uomTitle} helpSlug="admin" helpAnchor="uom" />
-        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.uomSubtitle}</p>
-        <p className="text-sm text-ink-muted mt-2">{t.admin.uomSameTypeRule}</p>
+      <header className="space-y-1.5">
+        <ModuleTitle title={a.uomTitle} helpSlug="admin" helpAnchor="uom" />
+        <p className="text-ink-muted text-pretty leading-relaxed max-w-prose">{a.uomSubtitle}</p>
+        <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+          {a.uomSameTypeRule}
+        </p>
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
+      {message ? (
+        <p role="status" className="vp-success text-sm font-medium">
+          {message}
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <button
           type="button"
-          className="border border-line px-3 py-2 text-sm"
+          className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
           onClick={() => void seedDefaults()}
         >
-          {t.admin.uomSeedDefaults}
+          {a.uomSeedDefaults}
         </button>
       </div>
 
-      <form onSubmit={createType} className="space-y-3 vp-panel">
-        <p className="font-medium">{t.admin.uomCreateType}</p>
+      <form onSubmit={(event) => void createType(event)} className="space-y-4 vp-panel">
+        <p className="font-semibold tracking-tight">{a.uomCreateType}</p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <input name="code" required placeholder={t.admin.uomTypeCode} className="border border-line px-2.5 py-2" />
-          <input name="name" required placeholder={t.admin.uomTypeName} className="border border-line px-2.5 py-2" />
+          <FormField label={a.uomTypeCode} description={a.uomTypeCodeHelp}>
+            <input
+              name="code"
+              required
+              placeholder={a.uomTypeCode}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <FormField label={a.uomTypeNameDefault} description={a.uomTypeNameDefaultHelp}>
+            <input
+              name="name"
+              required
+              placeholder={a.uomTypeNameDefault}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <LocaleNameAddOns
+            rows={createTypeLocaleRows}
+            onChange={setCreateTypeLocaleRows}
+            blockId={createTypeLocaleId}
+            tenantDefaultLocale={tenantDefaultLocale}
+          />
         </div>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2 text-sm">
-          {t.admin.uomCreateType}
+        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
+          {a.uomCreateType}
         </button>
         {typeFeedback ? (
           <p
             role="status"
-            className={`text-sm font-medium ${typeFeedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
+            className={`text-sm font-semibold tracking-tight ${
+              typeFeedback.tone === "ok" ? "vp-success" : "vp-warn"
+            }`}
           >
             {typeFeedback.text}
           </p>
         ) : null}
       </form>
 
-      <form onSubmit={createUnit} className="space-y-3 vp-panel">
-        <p className="font-medium">{t.admin.uomCreateUnit}</p>
-        <select name="type_id" required className="w-full border border-line px-2.5 py-2">
-          <option value="">{t.admin.uomSelectType}</option>
-          {types.map((type) => (
-            <option key={type.id} value={type.id}>
-              {type.code} — {type.name}
-            </option>
-          ))}
-        </select>
+      <form onSubmit={(event) => void createUnit(event)} className="space-y-4 vp-panel">
+        <p className="font-semibold tracking-tight">{a.uomCreateUnit}</p>
+        <FormField label={a.uomSelectType} description={a.uomSelectTypeHelp}>
+          <select
+            name="type_id"
+            required
+            className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          >
+            <option value="">{a.uomSelectType}</option>
+            {types.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.code} — {uomDisplayName(type, locale)}
+              </option>
+            ))}
+          </select>
+        </FormField>
         <div className="grid sm:grid-cols-2 gap-3">
-          <input name="code" required placeholder={t.admin.uomUnitCode} className="border border-line px-2.5 py-2" />
-          <input name="name" required placeholder={t.admin.uomUnitName} className="border border-line px-2.5 py-2" />
+          <FormField label={a.uomUnitCode} description={a.uomUnitCodeHelp}>
+            <input
+              name="code"
+              required
+              placeholder={a.uomUnitCode}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <FormField label={a.uomUnitNameDefault} description={a.uomUnitNameDefaultHelp}>
+            <input
+              name="name"
+              required
+              placeholder={a.uomUnitNameDefault}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <LocaleNameAddOns
+            rows={createUnitLocaleRows}
+            onChange={setCreateUnitLocaleRows}
+            blockId={createUnitLocaleId}
+            tenantDefaultLocale={tenantDefaultLocale}
+          />
         </div>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2 text-sm">
-          {t.admin.uomCreateUnit}
+        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
+          {a.uomCreateUnit}
         </button>
         {unitFeedback ? (
           <p
             role="status"
-            className={`text-sm font-medium ${unitFeedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
+            className={`text-sm font-semibold tracking-tight ${
+              unitFeedback.tone === "ok" ? "vp-success" : "vp-warn"
+            }`}
           >
             {unitFeedback.text}
           </p>
         ) : null}
       </form>
 
-      <section className="vp-panel space-y-2">
-        <p className="font-medium">{t.admin.uomTypesHeading}</p>
-        <ul className="space-y-1 text-sm">
-          {types.map((type) => (
-            <li key={type.id} className="flex justify-between gap-3">
-              <span className="code text-xs">
-                {type.code} — {type.name}
-                {!type.is_active ? ` (${t.common.inactive})` : ""}
-              </span>
-              <button type="button" className="underline text-xs" onClick={() => void toggleType(type)}>
-                {type.is_active ? t.common.deactivate : t.admin.uomActivate}
-              </button>
-            </li>
-          ))}
+      <section className="vp-panel space-y-3">
+        <p className="font-semibold tracking-tight">{a.uomTypesHeading}</p>
+        {types.length === 0 ? (
+          <p className="text-sm text-ink-muted">{a.uomTypesEmpty}</p>
+        ) : null}
+        <ul className="space-y-3 text-sm">
+          {types.map((type) => {
+            const rowEditing = isEditing("type", type.id);
+            return (
+              <li key={type.id} className="space-y-2 border-b border-line pb-3 last:border-0 last:pb-0">
+                <div className="flex gap-3 justify-between items-start">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-medium break-words text-ink">
+                      {uomDisplayName(type, locale)}
+                    </p>
+                    <p className="text-xs text-ink-muted break-words">
+                      <span className="code">{type.code}</span>
+                    </p>
+                    {type.name_es ? (
+                      <p className="text-xs text-ink-muted break-words">
+                        en: {type.name} · es: {type.name_es}
+                      </p>
+                    ) : null}
+                  </div>
+                  <NodeActions
+                    busy={false}
+                    isActive={type.is_active}
+                    editing={rowEditing}
+                    editLabel={a.uomEditLabels}
+                    deactivateLabel={a.deactivate}
+                    activateLabel={a.activate}
+                    activeLabel={t.common.active}
+                    inactiveLabel={t.common.inactive}
+                    onEdit={() => (rowEditing ? cancelEdit() : startEditType(type))}
+                    onDeactivate={() => void setTypeActive(type, false)}
+                    onActivate={() => void setTypeActive(type, true)}
+                  />
+                </div>
+                {rowEditing ? (
+                  <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
+                    <FormField label={a.uomTypeNameDefault} description={a.uomTypeNameDefaultHelp}>
+                      <input
+                        value={editName}
+                        onChange={(event) => setEditName(event.target.value)}
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                      />
+                    </FormField>
+                    <LocaleNameAddOns
+                      rows={editLocaleRows}
+                      onChange={setEditLocaleRows}
+                      blockId={editLocaleBlockId}
+                      tenantDefaultLocale={tenantDefaultLocale}
+                    />
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                      <button
+                        type="button"
+                        disabled={!editName.trim()}
+                        className="vp-btn-primary px-3 py-2.5 w-full sm:w-fit min-h-11 disabled:opacity-60"
+                        onClick={() => void saveLabels()}
+                      >
+                        {a.uomSaveLabels}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal w-full sm:w-auto"
+                        onClick={cancelEdit}
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </section>
 
-      <section className="vp-panel space-y-2">
-        <p className="font-medium">{t.admin.uomUnitsHeading}</p>
-        <ul className="space-y-1 text-sm">
-          {units.map((unit) => (
-            <li key={unit.id} className="flex justify-between gap-3">
-              <span className="code text-xs">
-                {unit.code} ({unit.type_code}) — {unit.name}
-                {!unit.is_active ? ` (${t.common.inactive})` : ""}
-              </span>
-              <button type="button" className="underline text-xs" onClick={() => void toggleUnit(unit)}>
-                {unit.is_active ? t.common.deactivate : t.admin.uomActivate}
-              </button>
-            </li>
-          ))}
+      <section className="vp-panel space-y-3">
+        <p className="font-semibold tracking-tight">{a.uomUnitsHeading}</p>
+        {units.length === 0 ? (
+          <p className="text-sm text-ink-muted">{a.uomUnitsEmpty}</p>
+        ) : null}
+        <ul className="space-y-3 text-sm">
+          {units.map((unit) => {
+            const rowEditing = isEditing("unit", unit.id);
+            return (
+              <li key={unit.id} className="space-y-2 border-b border-line pb-3 last:border-0 last:pb-0">
+                <div className="flex gap-3 justify-between items-start">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-medium break-words text-ink">
+                      {uomDisplayName(unit, locale)}
+                    </p>
+                    <p className="text-xs text-ink-muted break-words">
+                      <span className="code">{unit.code}</span>
+                      {` · ${unit.type_code}`}
+                    </p>
+                    {unit.name_es ? (
+                      <p className="text-xs text-ink-muted break-words">
+                        en: {unit.name} · es: {unit.name_es}
+                      </p>
+                    ) : null}
+                  </div>
+                  <NodeActions
+                    busy={false}
+                    isActive={unit.is_active}
+                    editing={rowEditing}
+                    editLabel={a.uomEditLabels}
+                    deactivateLabel={a.deactivate}
+                    activateLabel={a.activate}
+                    activeLabel={t.common.active}
+                    inactiveLabel={t.common.inactive}
+                    onEdit={() => (rowEditing ? cancelEdit() : startEditUnit(unit))}
+                    onDeactivate={() => void setUnitActive(unit, false)}
+                    onActivate={() => void setUnitActive(unit, true)}
+                  />
+                </div>
+                {rowEditing ? (
+                  <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
+                    <FormField label={a.uomUnitNameDefault} description={a.uomUnitNameDefaultHelp}>
+                      <input
+                        value={editName}
+                        onChange={(event) => setEditName(event.target.value)}
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                      />
+                    </FormField>
+                    <LocaleNameAddOns
+                      rows={editLocaleRows}
+                      onChange={setEditLocaleRows}
+                      blockId={`${editLocaleBlockId}-unit`}
+                      tenantDefaultLocale={tenantDefaultLocale}
+                    />
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                      <button
+                        type="button"
+                        disabled={!editName.trim()}
+                        className="vp-btn-primary px-3 py-2.5 w-full sm:w-fit min-h-11 disabled:opacity-60"
+                        onClick={() => void saveLabels()}
+                      >
+                        {a.uomSaveLabels}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal w-full sm:w-auto"
+                        onClick={cancelEdit}
+                      >
+                        {t.common.cancel}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </section>
     </div>

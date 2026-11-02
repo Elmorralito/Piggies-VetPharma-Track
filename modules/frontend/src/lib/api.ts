@@ -12,6 +12,8 @@ type ClientOptions = {
   searchParams?: Record<string, string | string[] | undefined>;
   /** Stable key for one user submit; retries must reuse the same value. */
   idempotencyKey?: string;
+  /** Abort in-flight work (skipped for GET coalescing so one caller cannot cancel another). */
+  signal?: AbortSignal;
 };
 
 /** Coalesce identical in-flight GETs (Strict Mode double-mount, parallel callers). */
@@ -76,6 +78,7 @@ async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T>
         ? undefined
         : JSON.stringify(options.body),
     credentials: "same-origin",
+    signal: options.signal,
   });
 
   const text = await response.text();
@@ -124,7 +127,8 @@ async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T>
 /** Browser → same-origin BFF proxy (JWT stays in httpOnly cookie). */
 export async function apiFetch<T>(path: string, options: ClientOptions = {}): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
-  if (method !== "GET") {
+  // Abortable GETs stay unshared — coalescing would let one abort cancel siblings.
+  if (method !== "GET" || options.signal) {
     return apiFetchOnce<T>(path, options);
   }
 

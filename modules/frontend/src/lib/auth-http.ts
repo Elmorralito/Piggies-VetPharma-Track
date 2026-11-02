@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
 import { clearTenantChoiceCookie } from "@/lib/oauth-server";
+import { isLoopbackOrigin, originsMatch } from "@/lib/origin-match";
 import { SESSION_COOKIE, sessionCookieSecure } from "@/lib/session";
+
+export { originsMatch } from "@/lib/origin-match";
 
 /** Max field sizes for login JSON (DoS / parser abuse). */
 export const LOGIN_FIELD_LIMITS = {
@@ -22,6 +25,14 @@ export function applyAuthResponseHeaders(response: NextResponse): NextResponse {
   return response;
 }
 
+function requestListenOrigin(request: Request): string {
+  const url = new URL(request.url);
+  if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
+    url.hostname = "127.0.0.1";
+  }
+  return url.origin;
+}
+
 /**
  * True when the request is a same-origin browser call (or typed/bookmark navigation).
  * Blocks cross-site CSRF for state-changing auth endpoints.
@@ -37,7 +48,7 @@ export function isTrustedSameOriginRequest(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (origin) {
     try {
-      return new URL(origin).origin === expectedOrigin;
+      return originsMatch(new URL(origin).origin, expectedOrigin);
     } catch {
       return false;
     }
@@ -46,7 +57,7 @@ export function isTrustedSameOriginRequest(request: Request): boolean {
   const referer = request.headers.get("referer");
   if (referer) {
     try {
-      return new URL(referer).origin === expectedOrigin;
+      return originsMatch(new URL(referer).origin, expectedOrigin);
     } catch {
       return false;
     }
@@ -94,22 +105,46 @@ export function clearSessionCookie(response: NextResponse): void {
 /**
  * Origin used in auth redirects. Prefer explicit PUBLIC_APP_ORIGIN.
  * Never reflect untrusted Host headers (open-redirect / cache poisoning).
+ * On loopback, keep the host the browser actually used (localhost vs 127.0.0.1).
  */
 export function publicRequestOrigin(request: Request): string {
+  const listenOrigin = requestListenOrigin(request);
+
+  let configuredOrigin: string | null = null;
   const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
   if (configured) {
     try {
-      return new URL(configured).origin;
+      configuredOrigin = new URL(configured).origin;
     } catch {
-      // fall through
+      configuredOrigin = null;
     }
   }
 
-  const url = new URL(request.url);
-  if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
-    url.hostname = "127.0.0.1";
+  const headerOrigin = request.headers.get("origin");
+  if (headerOrigin) {
+    try {
+      const browserOrigin = new URL(headerOrigin).origin;
+      if (configuredOrigin && originsMatch(browserOrigin, configuredOrigin)) {
+        return browserOrigin;
+      }
+      if (originsMatch(browserOrigin, listenOrigin)) {
+        return browserOrigin;
+      }
+    } catch {
+      // ignore malformed Origin
+    }
   }
-  return url.origin;
+
+  if (
+    configuredOrigin &&
+    isLoopbackOrigin(listenOrigin) &&
+    originsMatch(listenOrigin, configuredOrigin)
+  ) {
+    return listenOrigin;
+  }
+
+  if (configuredOrigin) return configuredOrigin;
+  return listenOrigin;
 }
 
 /**

@@ -23,16 +23,18 @@ export default function HomeClient() {
   const showWorkingStock = Boolean(selectedBinId);
 
   return (
-    <div className="space-y-5">
-      <header className="vp-page-header max-w-3xl">
+    <div className="space-y-5 sm:space-y-6">
+      <header className="vp-page-header max-w-3xl space-y-1.5">
         <ModuleTitle
           title={h.title}
           helpSlug="dashboard"
           headingClassName="text-3xl font-semibold text-ink tracking-tight"
         />
-        <p className="text-ink-muted mt-1.5 leading-relaxed text-sm sm:text-base">{h.subtitle}</p>
+        <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">
+          {h.subtitle}
+        </p>
         {!showWorkingStock ? (
-          <p className="mt-2 text-sm text-ink-muted">{h.stockAppearsWhenLocated}</p>
+          <p className="text-sm text-ink-muted text-pretty">{h.stockAppearsWhenLocated}</p>
         ) : null}
       </header>
 
@@ -50,18 +52,24 @@ export default function HomeClient() {
         >
           {canSeeBalance ? (
             <section aria-labelledby="home-balance-heading">
-              <Suspense fallback={<p className="text-ink-muted py-6">{h.balanceLoading}</p>}>
+              <Suspense
+                fallback={
+                  <p className="text-ink-muted py-6 text-sm" role="status">
+                    {h.balanceLoading}
+                  </p>
+                }
+              >
                 <TrackingClient embedded />
               </Suspense>
             </section>
           ) : (
-            <p className="vp-panel text-sm text-ink-muted">{h.balanceRestricted}</p>
+            <p className="vp-panel text-sm text-ink-muted text-pretty">{h.balanceRestricted}</p>
           )}
         </div>
 
         {showWorkingStock ? (
           <aside
-            className="order-1 xl:order-2 xl:sticky xl:top-4 space-y-3"
+            className="order-1 xl:order-2 xl:sticky xl:top-4 vp-tile space-y-3 min-w-0"
             aria-labelledby="home-stock-heading"
           >
             <WorkingStockPanel />

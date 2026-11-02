@@ -66,11 +66,11 @@ def upgrade() -> None:
     op.execute(
         """
         INSERT INTO production_stage (tenant_id, code, name, name_es, applies_to_all, sort_order)
-        SELECT id, 'ambos', 'Ambos (both)', 'Ambos', true, 0 FROM tenant
+        SELECT id, 'ambos', 'Both', 'Ambos', true, 0 FROM tenant
         UNION ALL
-        SELECT id, 'ceba', 'Ceba', 'Ceba', false, 1 FROM tenant
+        SELECT id, 'ceba', 'Finishing', 'Ceba', false, 1 FROM tenant
         UNION ALL
-        SELECT id, 'cria', 'Cria', 'Cría', false, 2 FROM tenant
+        SELECT id, 'cria', 'Breeding', 'Cría', false, 2 FROM tenant
         """
     )
     for table in ("reference_product", "inventory_item"):

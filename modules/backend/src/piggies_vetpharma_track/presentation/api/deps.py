@@ -179,9 +179,9 @@ from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import (
     ListActiveUomUnitsHandler,
     ListUomCatalogHandler,
     SeedUomDefaultsHandler,
-    SetUomTypeActiveHandler,
-    SetUomUnitActiveHandler,
     UomCompatibilityService,
+    UpdateUomTypeHandler,
+    UpdateUomUnitHandler,
 )
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
@@ -1799,9 +1799,9 @@ def get_create_uom_unit_handler(
 
 def get_set_uom_type_active_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
-) -> SetUomTypeActiveHandler:
-    """function get_set_uom_type_active_handler."""
-    return SetUomTypeActiveHandler(
+) -> UpdateUomTypeHandler:
+    """Patch UoM type active flag and/or bilingual labels."""
+    return UpdateUomTypeHandler(
         catalog=SqlAlchemyUomCatalogRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         uow=_http_uow(session),
@@ -1810,9 +1810,9 @@ def get_set_uom_type_active_handler(
 
 def get_set_uom_unit_active_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
-) -> SetUomUnitActiveHandler:
-    """function get_set_uom_unit_active_handler."""
-    return SetUomUnitActiveHandler(
+) -> UpdateUomUnitHandler:
+    """Patch UoM unit active flag and/or bilingual labels."""
+    return UpdateUomUnitHandler(
         catalog=SqlAlchemyUomCatalogRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         uow=_http_uow(session),

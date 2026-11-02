@@ -10,6 +10,7 @@ import {
   useDeferredValue,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -18,6 +19,7 @@ import { DetailDialog } from "@/components/DetailDialog";
 import { AuditStamp } from "@/components/AuditStamp";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { CloseIcon } from "@/components/icons/NavIcons";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   TablePagination,
@@ -172,15 +174,16 @@ function PresentationQuantityField({
 }) {
   return (
     <FormField label={label} description={description}>
-      <div className="flex items-stretch border border-line bg-surface-raised/40">
+      <div className="flex min-h-11 items-stretch rounded-sm border border-line bg-surface-raised/40 focus-within:border-teal focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--teal)_35%,transparent)]">
         <input
           name="presentation_qty"
           type="text"
           inputMode="decimal"
           pattern="[0-9]+([.,][0-9]+)?"
+          maxLength={32}
           defaultValue={defaultValue}
           placeholder={placeholder}
-          className="min-w-0 flex-1 border-0 bg-transparent px-2.5 py-2 outline-none"
+          className="min-w-0 flex-1 border-0 bg-transparent px-2.5 py-2 text-base sm:text-sm outline-none"
           onChange={(event) => {
             const next = event.target.value.replace(/[^\d.,]/g, "");
             if (next !== event.target.value) event.target.value = next;
@@ -269,6 +272,9 @@ export default function CatalogClient() {
   const [itemPrevCursors, setItemPrevCursors] = useState<(string | null)[]>([]);
   const [itemNextCursor, setItemNextCursor] = useState<string | null>(null);
   const [listBusy, setListBusy] = useState(false);
+  const [createBusy, setCreateBusy] = useState<"product" | "item" | null>(null);
+  const createLock = useRef(false);
+  const listAbort = useRef<AbortController | null>(null);
 
   const replaceCatalogParams = useCallback(
     (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null }) => {
@@ -401,26 +407,30 @@ export default function CatalogClient() {
     detailItem?.supplier_id != null ? (supplierById[detailItem.supplier_id] ?? null) : null;
 
   const tabClass = (active: boolean) =>
-    `px-3 py-2 text-sm border-b-2 -mb-px transition-colors ${
+    `min-h-11 px-3 py-2 text-sm border-b-2 -mb-px transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
       active
         ? "border-teal text-teal-deep font-semibold"
         : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
     }`;
 
   const viewClass = (active: boolean) =>
-    `px-3 py-1.5 text-sm border rounded-sm transition-colors ${
+    `inline-flex min-h-9 items-center px-3 py-1.5 text-sm border rounded-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
       active
         ? "border-teal bg-teal/10 text-teal-deep font-semibold"
-        : "border-line text-ink-muted hover:text-ink hover:bg-teal-soft/40"
+        : "border-line/80 text-ink-muted hover:text-ink hover:bg-teal-soft/40"
     }`;
 
   const loadProductPage = useCallback(
     async (cursor: string | null) => {
+      listAbort.current?.abort();
+      const controller = new AbortController();
+      listAbort.current = controller;
       setListBusy(true);
       try {
         const data = await apiFetch<{ items: ReferenceProduct[]; next_cursor: string | null }>(
           "products",
           {
+            signal: controller.signal,
             searchParams: {
               limit: String(productPrefs.pageSize),
               include_inactive: "true",
@@ -429,11 +439,12 @@ export default function CatalogClient() {
             },
           },
         );
+        if (controller.signal.aborted) return;
         setProducts(data.items ?? []);
         setProductPageCursor(cursor);
         setProductNextCursor(data.next_cursor ?? null);
       } finally {
-        setListBusy(false);
+        if (listAbort.current === controller) setListBusy(false);
       }
     },
     [deferredQuery, productPrefs.pageSize, queryNorm],
@@ -441,11 +452,15 @@ export default function CatalogClient() {
 
   const loadItemPage = useCallback(
     async (cursor: string | null) => {
+      listAbort.current?.abort();
+      const controller = new AbortController();
+      listAbort.current = controller;
       setListBusy(true);
       try {
         const data = await apiFetch<{ items: InventoryItem[]; next_cursor: string | null }>(
           "items",
           {
+            signal: controller.signal,
             searchParams: {
               limit: String(itemPrefs.pageSize),
               include_inactive: "true",
@@ -454,11 +469,12 @@ export default function CatalogClient() {
             },
           },
         );
+        if (controller.signal.aborted) return;
         setItems(data.items ?? []);
         setItemPageCursor(cursor);
         setItemNextCursor(data.next_cursor ?? null);
       } finally {
-        setListBusy(false);
+        if (listAbort.current === controller) setListBusy(false);
       }
     },
     [deferredQuery, itemPrefs.pageSize, queryNorm],
@@ -500,10 +516,13 @@ export default function CatalogClient() {
     let cancelled = false;
     setProductPrevCursors([]);
     void loadProductPage(null).catch((err) => {
-      if (!cancelled) setError(formatApiError(err));
+      if (cancelled) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(formatApiError(err));
     });
     return () => {
       cancelled = true;
+      listAbort.current?.abort();
     };
   }, [tab, view, loadProductPage]);
 
@@ -520,11 +539,14 @@ export default function CatalogClient() {
           suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
         ]);
       } catch (err) {
-        if (!cancelled) setError(formatApiError(err));
+        if (cancelled) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(formatApiError(err));
       }
     })();
     return () => {
       cancelled = true;
+      listAbort.current?.abort();
     };
     // productOptions/suppliers lengths intentionally omitted — warm once when empty
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -592,6 +614,7 @@ export default function CatalogClient() {
 
   async function onCreateProduct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (createLock.current || createBusy) return;
     setError(null);
     setMessage(null);
     setRegistration(null);
@@ -608,6 +631,8 @@ export default function CatalogClient() {
       });
       return;
     }
+    createLock.current = true;
+    setCreateBusy("product");
     const baseUom = String(form.get("base_uom"));
     const body: Record<string, unknown> = {
       code: String(form.get("code")),
@@ -659,6 +684,9 @@ export default function CatalogClient() {
       openDetail({ kind: "product", id: created.id });
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      createLock.current = false;
+      setCreateBusy(null);
     }
   }
 
@@ -730,6 +758,7 @@ export default function CatalogClient() {
 
   async function onCreateItem(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (createLock.current || createBusy) return;
     setError(null);
     setMessage(null);
     setRegistration(null);
@@ -739,6 +768,8 @@ export default function CatalogClient() {
     const selectedProduct =
       productById[referenceProductId] ??
       activeProducts.find((p) => p.id === referenceProductId);
+    createLock.current = true;
+    setCreateBusy("item");
     const body: Record<string, unknown> = {
       reference_product_id: referenceProductId,
     };
@@ -781,6 +812,9 @@ export default function CatalogClient() {
       openDetail({ kind: "item", id: created.id });
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      createLock.current = false;
+      setCreateBusy(null);
     }
   }
 
@@ -855,7 +889,22 @@ export default function CatalogClient() {
         </button>
       </div>
 
-      {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+      {error ? (
+        <div className="flex flex-col gap-2 min-w-0 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <ErrorPanel title={error.title} guidance={error.guidance} />
+          </div>
+          <button
+            type="button"
+            aria-label={c.close}
+            title={c.close}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-sm border border-line/80 bg-surface-raised/70 text-ink-muted transition-colors hover:bg-teal-soft/70 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:self-start"
+            onClick={() => setError(null)}
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
       {registration ? (
         <div role="status" className="vp-panel space-y-2">
           <p className="font-semibold tracking-tight vp-success">
@@ -913,16 +962,30 @@ export default function CatalogClient() {
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <FormField label={c.code} description={c.codeHelp}>
-            <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
+            <input
+              name="code"
+              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={c.codeOptional}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
           </FormField>
           <FormField label={c.name} description={cat.productNameHelp}>
-            <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
+            <input
+              name="name"
+              required
+              maxLength={128}
+              pattern=".*\S.*"
+              placeholder={c.name}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
           </FormField>
           <FormField label={cat.classColumn} description={cat.itemClassHelp}>
             <select
               value={itemClass}
               onChange={(e) => setItemClass(e.target.value)}
-              className="w-full border border-line px-2.5 py-2"
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             >
               <option value="supply">{cat.itemClassSupply}</option>
               <option value="feed_ingredient">{cat.itemClassFeedIngredient}</option>
@@ -937,7 +1000,7 @@ export default function CatalogClient() {
               value={createBaseUom}
               onChange={(event) => setCreateBaseUom(event.target.value)}
               disabled={units.length === 0}
-              className="w-full border border-line px-2.5 py-2 disabled:opacity-60"
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm disabled:opacity-60"
             >
               <option value="">{units.length === 0 ? cat.baseUomEmptyOption : c.select}</option>
               {units.map((unit) => (
@@ -956,7 +1019,7 @@ export default function CatalogClient() {
             ) : null}
           </FormField>
           <FormField label={cat.stageApplicability} description={cat.stageApplicabilityHelp}>
-            <select name="stage_applicability" className="w-full border border-line px-2.5 py-2" defaultValue="">
+            <select name="stage_applicability" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
               <option value="">{c.optional}</option>
               {stages.map((stage) => (
                 <option key={stage.id} value={stage.code}>
@@ -979,7 +1042,7 @@ export default function CatalogClient() {
                 rows={3}
                 maxLength={2000}
                 placeholder={cat.characteristics}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
               />
             </FormField>
           </div>
@@ -990,7 +1053,7 @@ export default function CatalogClient() {
                 rows={3}
                 maxLength={2000}
                 placeholder={cat.howToApply}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
               />
             </FormField>
           </div>
@@ -1001,7 +1064,7 @@ export default function CatalogClient() {
                 rows={3}
                 maxLength={2000}
                 placeholder={cat.warnings}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
               />
             </FormField>
           </div>
@@ -1013,12 +1076,13 @@ export default function CatalogClient() {
               <input
                 name="active_ingredient"
                 placeholder={cat.activeIngredient}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
               />
             </FormField>
             <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
-              <label className="flex items-center gap-2 text-sm border border-line px-2 py-2">
-                <input name="requires_vfd" type="checkbox" /> {cat.requiresVfd}
+              <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                <input name="requires_vfd" type="checkbox" className="h-4 w-4 accent-[var(--teal)]" />{" "}
+                {cat.requiresVfd}
               </label>
             </FormField>
           </div>
@@ -1029,12 +1093,13 @@ export default function CatalogClient() {
               <input
                 name="active_ingredient"
                 placeholder={cat.activeIngredient}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
               />
             </FormField>
             <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
-              <label className="flex items-center gap-2 text-sm border border-line px-2 py-2">
-                <input name="requires_vfd" type="checkbox" /> {cat.requiresVfd}
+              <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                <input name="requires_vfd" type="checkbox" className="h-4 w-4 accent-[var(--teal)]" />{" "}
+                {cat.requiresVfd}
               </label>
             </FormField>
             <FormField label={cat.withdrawalDays} description={cat.withdrawalDaysHelp}>
@@ -1043,11 +1108,11 @@ export default function CatalogClient() {
                 type="number"
                 min={0}
                 defaultValue={0}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
               />
             </FormField>
             <FormField label={cat.storageCondition} description={cat.storageConditionHelp}>
-              <select name="storage_condition" className="w-full border border-line px-2.5 py-2" defaultValue="ambient">
+              <select name="storage_condition" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="ambient">
                 <option value="ambient">{cat.storageAmbient}</option>
                 <option value="refrigerated">{cat.storageRefrigerated}</option>
                 <option value="frozen">{cat.storageFrozen}</option>
@@ -1057,17 +1122,18 @@ export default function CatalogClient() {
               <input
                 name="controlled_schedule"
                 placeholder={cat.controlledScheduleOptional}
-                className="w-full border border-line px-2.5 py-2"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
               />
             </FormField>
           </div>
         ) : null}
         <button
           type="submit"
-          disabled={units.length === 0}
-          className="vp-btn-primary px-4 py-2 disabled:opacity-60"
+          disabled={units.length === 0 || createBusy !== null}
+          aria-busy={createBusy === "product" || undefined}
+          className="vp-btn-primary px-4 py-2.5 min-h-11 disabled:opacity-60"
         >
-          {cat.createProductButton}
+          {createBusy === "product" ? c.saving : cat.createProductButton}
         </button>
       </form>
 
@@ -1093,7 +1159,7 @@ export default function CatalogClient() {
               required
               value={itemReferenceProductId}
               onChange={(event) => setItemReferenceProductId(event.target.value)}
-              className="w-full border border-line px-2.5 py-2"
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             >
               <option value="">{c.select}</option>
               {activeProducts.map((p) => (
@@ -1111,7 +1177,7 @@ export default function CatalogClient() {
             placeholder={cat.presentationPlaceholder}
           />
           <FormField label={cat.supplier} description={cat.supplierHelp}>
-            <select name="supplier_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+            <select name="supplier_id" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
               <option value="">{cat.supplierOptional}</option>
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -1129,14 +1195,31 @@ export default function CatalogClient() {
             ) : null}
           </FormField>
           <FormField label={cat.supplierSku} description={cat.supplierSkuHelp}>
-            <input name="supplier_sku" placeholder={cat.supplierSku} className="w-full border border-line px-2.5 py-2" />
+            <input
+              name="supplier_sku"
+              maxLength={64}
+              placeholder={cat.supplierSku}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
           </FormField>
           <FormField label={c.code} description={cat.itemCodeHelp}>
-            <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
+            <input
+              name="code"
+              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={c.codeOptional}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
           </FormField>
         </div>
-        <button type="submit" className="vp-btn-primary px-4 py-2">
-          {cat.createItemButton}
+        <button
+          type="submit"
+          disabled={createBusy !== null}
+          aria-busy={createBusy === "item" || undefined}
+          className="vp-btn-primary px-4 py-2.5 min-h-11 disabled:opacity-60"
+        >
+          {createBusy === "item" ? c.saving : cat.createItemButton}
         </button>
       </form>
       )}
@@ -1189,7 +1272,7 @@ export default function CatalogClient() {
             </p>
             <button
               type="button"
-              className="vp-btn-primary px-4 py-2"
+              className="vp-btn-primary px-4 py-2.5 min-h-11"
               onClick={() => setTab("create")}
             >
               {cat.emptyProductsCta}
@@ -1229,10 +1312,10 @@ export default function CatalogClient() {
                       {productPrefs.visibleColumns.map((col) => {
                         if (col.id === "name") {
                           return (
-                            <td key={col.id} className="px-3 py-2">
+                            <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
                               <button
                                 type="button"
-                                className="text-left font-medium text-teal hover:underline underline-offset-2"
+                                className="text-left font-medium text-teal hover:underline underline-offset-2 break-words"
                                 aria-label={cat.openProductDetail.replace("{name}", product.name)}
                                 onClick={() => openDetail({ kind: "product", id: product.id })}
                               >
@@ -1376,7 +1459,7 @@ export default function CatalogClient() {
                                   name="name"
                                   required
                                   defaultValue={product.name}
-                                  className="w-full border border-line px-2.5 py-2"
+                                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                 />
                               </FormField>
                               <FormField
@@ -1385,7 +1468,7 @@ export default function CatalogClient() {
                               >
                                 <select
                                   name="stage_applicability"
-                                  className="w-full border border-line px-2.5 py-2"
+                                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                   defaultValue={product.stage_applicability ?? ""}
                                 >
                                   <option value="">{c.optional}</option>
@@ -1412,7 +1495,7 @@ export default function CatalogClient() {
                                     rows={3}
                                     maxLength={2000}
                                     defaultValue={product.characteristics ?? ""}
-                                    className="w-full border border-line px-2.5 py-2"
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
                                   />
                                 </FormField>
                               </div>
@@ -1423,7 +1506,7 @@ export default function CatalogClient() {
                                     rows={3}
                                     maxLength={2000}
                                     defaultValue={product.how_to_apply ?? ""}
-                                    className="w-full border border-line px-2.5 py-2"
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
                                   />
                                 </FormField>
                               </div>
@@ -1434,7 +1517,7 @@ export default function CatalogClient() {
                                     rows={3}
                                     maxLength={2000}
                                     defaultValue={product.warnings ?? ""}
-                                    className="w-full border border-line px-2.5 py-2"
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
                                   />
                                 </FormField>
                               </div>
@@ -1450,14 +1533,15 @@ export default function CatalogClient() {
                                     <input
                                       name="active_ingredient"
                                       defaultValue={product.medical?.active_ingredient ?? ""}
-                                      className="w-full border border-line px-2.5 py-2"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                     />
                                   </FormField>
                                   <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
-                                    <label className="flex items-center gap-2 text-sm border border-line px-2 py-2">
+                                    <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
                                       <input
                                         name="requires_vfd"
                                         type="checkbox"
+                                        className="h-4 w-4 accent-[var(--teal)]"
                                         defaultChecked={Boolean(product.medical?.requires_vfd)}
                                       />{" "}
                                       {cat.requiresVfd}
@@ -1474,14 +1558,15 @@ export default function CatalogClient() {
                                     <input
                                       name="active_ingredient"
                                       defaultValue={product.medical?.active_ingredient ?? ""}
-                                      className="w-full border border-line px-2.5 py-2"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                     />
                                   </FormField>
                                   <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
-                                    <label className="flex items-center gap-2 text-sm border border-line px-2 py-2">
+                                    <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
                                       <input
                                         name="requires_vfd"
                                         type="checkbox"
+                                        className="h-4 w-4 accent-[var(--teal)]"
                                         defaultChecked={Boolean(product.medical?.requires_vfd)}
                                       />{" "}
                                       {cat.requiresVfd}
@@ -1496,7 +1581,7 @@ export default function CatalogClient() {
                                       type="number"
                                       min={0}
                                       defaultValue={product.medical?.withdrawal_days ?? 0}
-                                      className="w-full border border-line px-2.5 py-2"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                     />
                                   </FormField>
                                   <FormField
@@ -1505,7 +1590,7 @@ export default function CatalogClient() {
                                   >
                                     <select
                                       name="storage_condition"
-                                      className="w-full border border-line px-2.5 py-2"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                       defaultValue={product.medical?.storage_condition ?? "ambient"}
                                     >
                                       <option value="ambient">{cat.storageAmbient}</option>
@@ -1520,7 +1605,7 @@ export default function CatalogClient() {
                                     <input
                                       name="controlled_schedule"
                                       defaultValue={product.medical?.controlled_schedule ?? ""}
-                                      className="w-full border border-line px-2.5 py-2"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                     />
                                   </FormField>
                                 </>
@@ -1529,9 +1614,10 @@ export default function CatalogClient() {
                                 <button
                                   type="submit"
                                   disabled={rowBusy}
-                                  className="vp-btn-primary px-4 py-2 text-sm disabled:opacity-40"
+                                  aria-busy={rowBusy || undefined}
+                                  className="vp-btn-primary px-4 py-2.5 min-h-11 text-sm disabled:opacity-40"
                                 >
-                                  {cat.productEdit}
+                                  {rowBusy ? c.saving : cat.productEdit}
                                 </button>
                               </div>
                             </form>
@@ -1575,7 +1661,7 @@ export default function CatalogClient() {
             </p>
             <button
               type="button"
-              className="vp-btn-primary px-4 py-2"
+              className="vp-btn-primary px-4 py-2.5 min-h-11"
               onClick={() => setTab("create")}
             >
               {activeProductCount === 0 ? cat.emptyProductsCta : cat.emptyItemsCta}
@@ -1616,10 +1702,10 @@ export default function CatalogClient() {
                     {itemPrefs.visibleColumns.map((col) => {
                       if (col.id === "code") {
                         return (
-                          <td key={col.id} className="px-3 py-2">
+                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[16rem] sm:max-w-[22rem]">
                             <button
                               type="button"
-                              className="code text-xs text-teal hover:underline underline-offset-2 text-left"
+                              className="code text-xs text-teal hover:underline underline-offset-2 text-left break-all"
                               aria-label={cat.openItemDetail.replace("{code}", item.code)}
                               onClick={() => openDetail({ kind: "item", id: item.id })}
                             >
@@ -1628,7 +1714,7 @@ export default function CatalogClient() {
                             {item.name ? (
                               <button
                                 type="button"
-                                className="block text-xs text-teal hover:underline underline-offset-2 text-left mt-0.5"
+                                className="block text-xs text-teal hover:underline underline-offset-2 text-left mt-0.5 break-words"
                                 aria-label={cat.openItemDetail.replace("{code}", item.name)}
                                 onClick={() => openDetail({ kind: "item", id: item.id })}
                               >
@@ -1644,12 +1730,12 @@ export default function CatalogClient() {
                       }
                       if (col.id === "reference_product") {
                         return (
-                          <td key={col.id} className="px-3 py-2">
+                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
                             {product ? (
-                              <div>
+                              <div className="min-w-0">
                                 <button
                                   type="button"
-                                  className="text-left text-teal hover:underline underline-offset-2"
+                                  className="text-left text-teal hover:underline underline-offset-2 break-words"
                                   aria-label={cat.openProductDetail.replace("{name}", product.name)}
                                   onClick={() =>
                                     openDetail({ kind: "product", id: product.id })

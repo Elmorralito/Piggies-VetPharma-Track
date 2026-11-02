@@ -28,6 +28,7 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
   const [contents, setContents] = useState<BinContents | null>(null);
   const [itemLabels, setItemLabels] = useState<Record<string, ItemLabel>>({});
   const [filter, setFilter] = useState("");
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{
     title: string;
     guidance: string;
@@ -37,19 +38,25 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
     if (!selectedBinId) {
       setContents(null);
       setFilter("");
+      setLoading(false);
       return;
     }
+    let cancelled = false;
+    setLoading(true);
+    setContents(null);
     void (async () => {
       try {
         const data = await apiFetch<BinContents>(
           `stock/bins/${selectedBinId}/contents`,
         );
+        if (cancelled) return;
         setContents(data);
         setError(null);
         if ((data.lines ?? []).length === 0) return;
         const list = await apiFetch<{
           items: Array<{ id: string; code: string; name: string }>;
         }>("items", { searchParams: { limit: "200" } });
+        if (cancelled) return;
         setItemLabels((prev) => {
           const next = { ...prev };
           for (const item of list.items ?? [])
@@ -57,9 +64,14 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
           return next;
         });
       } catch (err) {
-        setError(formatApiError(err));
+        if (!cancelled) setError(formatApiError(err));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [selectedBinId]);
 
   const lines = useMemo(() => contents?.lines ?? [], [contents]);
@@ -101,7 +113,13 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
       ) : null}
 
       {!selectedBinId ? (
-        <p className="text-sm text-ink-muted py-1">{h.selectBinPrompt}</p>
+        <p className="text-sm text-ink-muted py-1 text-pretty">{h.selectBinPrompt}</p>
+      ) : null}
+
+      {selectedBinId && loading && !contents ? (
+        <p className="text-sm text-ink-muted" role="status">
+          {t.common.loading}
+        </p>
       ) : null}
 
       {contents ? (
@@ -123,14 +141,14 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
                 onChange={(event) => setFilter(event.target.value)}
                 placeholder={h.filterStock}
                 autoComplete="off"
-                className="w-full border border-line px-2 py-1.5 text-sm"
+                className="vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm"
               />
             </label>
           ) : null}
           {lines.length === 0 ? (
-            <p className="text-ink-muted text-sm leading-relaxed">{h.noPositiveLines}</p>
+            <p className="text-ink-muted text-sm leading-relaxed text-pretty">{h.noPositiveLines}</p>
           ) : visibleLines.length === 0 ? (
-            <p className="text-ink-muted text-sm leading-relaxed">{h.filterNoMatch}</p>
+            <p className="text-ink-muted text-sm leading-relaxed text-pretty">{h.filterNoMatch}</p>
           ) : (
             <ul className="divide-y divide-line border-y border-line/70 max-h-[min(26rem,55vh)] overflow-y-auto">
               {visibleLines.map((line) => {
@@ -139,16 +157,14 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
                   <li key={line.item_id}>
                     <Link
                       href={`/catalog/items/${encodeURIComponent(line.item_id)}`}
-                      className="py-2 flex items-start justify-between gap-3 text-sm hover:bg-teal-soft/50 transition-colors"
+                      className="py-2.5 flex items-start justify-between gap-3 text-sm rounded-sm hover:bg-teal-soft/50 active:bg-teal-soft transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
                       title={h.openInCatalog}
                     >
                       <div className="min-w-0">
                         <p className="code text-xs text-ink-muted truncate">
                           {label?.code ?? line.item_id.slice(0, 8)}
                         </p>
-                        <p className="truncate">
-                          {label?.name ?? h.itemFallback}
-                        </p>
+                        <p className="truncate">{label?.name ?? h.itemFallback}</p>
                       </div>
                       <p className="shrink-0 tabular-nums code text-right">
                         {line.quantity}
@@ -162,7 +178,7 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
               })}
             </ul>
           )}
-          <p className="text-sm text-ink-muted leading-relaxed">{h.searchElsewhereHint}</p>
+          <p className="text-sm text-ink-muted leading-relaxed text-pretty">{h.searchElsewhereHint}</p>
         </div>
       ) : null}
     </div>

@@ -109,7 +109,14 @@ export function GlobalSearchBox({
       setOpen(false);
       return;
     }
+    const controller = new AbortController();
     const handle = window.setTimeout(() => {
+      const input = ref.current;
+      // Hidden twin (md vs mobile) must not fire search; layout visibility is the gate.
+      if (input == null || input.getClientRects().length === 0) {
+        setSearching(false);
+        return;
+      }
       void (async () => {
         setSearching(true);
         try {
@@ -122,7 +129,9 @@ export function GlobalSearchBox({
           if (kindsKey) params.kinds = kindsKey.split(",");
           const data = await apiFetch<GlobalSearchResponse>("search", {
             searchParams: params,
+            signal: controller.signal,
           });
+          if (controller.signal.aborted) return;
           setHits(data.items ?? []);
           setActive(-1);
           setOpen(true);
@@ -130,14 +139,20 @@ export function GlobalSearchBox({
           onResult?.(data);
           onError?.(null);
         } catch (err) {
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+            return;
+          }
           setHits([]);
           onError?.(formatApiError(err));
         } finally {
-          setSearching(false);
+          if (!controller.signal.aborted) setSearching(false);
         }
       })();
     }, 280);
-    return () => window.clearTimeout(handle);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
     // onError/onResult are stable callbacks from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, binId, siteId, kindsKey, disabled, pickedLabel, remoteSearch]);
@@ -207,7 +222,7 @@ export function GlobalSearchBox({
           placeholder={placeholder ?? s.placeholder}
           autoComplete="off"
           role="combobox"
-          aria-expanded={showList}
+          aria-expanded={showList || showEmpty}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={

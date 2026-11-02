@@ -20,21 +20,38 @@ function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
 
-/** Prefer PUBLIC_APP_ORIGIN; never emit 0.0.0.0/:: listen-address redirects. */
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
+/**
+ * Prefer PUBLIC_APP_ORIGIN; never emit 0.0.0.0/:: listen-address redirects.
+ * On loopback, keep the host the browser used (localhost vs 127.0.0.1).
+ */
 function redirectOrigin(request: NextRequest): string {
-  const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
-  if (configured) {
-    try {
-      return new URL(configured).origin;
-    } catch {
-      // fall through
-    }
-  }
   const url = new URL(request.url);
   if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
     url.hostname = "127.0.0.1";
   }
-  return url.origin;
+  const listenOrigin = url.origin;
+
+  const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
+  if (configured) {
+    try {
+      const configuredOrigin = new URL(configured).origin;
+      if (
+        isLoopbackHostname(url.hostname) &&
+        isLoopbackHostname(new URL(configuredOrigin).hostname)
+      ) {
+        return listenOrigin;
+      }
+      return configuredOrigin;
+    } catch {
+      // fall through
+    }
+  }
+  return listenOrigin;
 }
 
 export function middleware(request: NextRequest) {

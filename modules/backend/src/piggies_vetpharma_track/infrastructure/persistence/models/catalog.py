@@ -442,6 +442,10 @@ class UomType(TimestampMixin, Base):
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(code)) > 0", name="uom_type_code_nonempty"),
         CheckConstraint("char_length(trim(name)) > 0", name="uom_type_name_nonempty"),
+        CheckConstraint(
+            "name_es IS NULL OR char_length(trim(name_es)) > 0",
+            name="ck_uom_type_name_es_nonempty",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -452,6 +456,7 @@ class UomType(TimestampMixin, Base):
     )
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_es: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     units: Mapped[list[UomUnit]] = relationship(
@@ -473,6 +478,10 @@ class UomUnit(TimestampMixin, Base):
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(code)) > 0", name="uom_unit_code_nonempty"),
         CheckConstraint("char_length(trim(name)) > 0", name="uom_unit_name_nonempty"),
+        CheckConstraint(
+            "name_es IS NULL OR char_length(trim(name_es)) > 0",
+            name="ck_uom_unit_name_es_nonempty",
+        ),
         Index("ix_uom_unit_tenant_id_type_id", "tenant_id", "type_id"),
     )
 
@@ -485,6 +494,7 @@ class UomUnit(TimestampMixin, Base):
     type_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_es: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     uom_type: Mapped[UomType] = relationship(
@@ -506,6 +516,10 @@ class ProductionStage(TimestampMixin, Base):
             "name_es IS NULL OR char_length(trim(name_es)) > 0",
             name="ck_production_stage_name_es_nonempty",
         ),
+        CheckConstraint(
+            "description IS NULL OR char_length(trim(description)) > 0",
+            name="ck_production_stage_description_nonempty",
+        ),
         Index("ix_production_stage_tenant_id", "tenant_id"),
     )
 
@@ -518,6 +532,7 @@ class ProductionStage(TimestampMixin, Base):
     code: Mapped[str] = mapped_column(String(32), nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     name_es: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(512), nullable=True)
     applies_to_all: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

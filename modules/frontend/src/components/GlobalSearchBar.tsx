@@ -53,9 +53,9 @@ function isElementVisible(el: HTMLElement | null): boolean {
  * all granted locations. The working location only biases ranking unless the
  * user narrows the scope to it. Press `/` anywhere to focus.
  *
- * On `/catalog`, typing syncs to `?tab=browse&q=` and scopes remote hits to the
- * selected entity view (`view=items` → item kinds; `view=products` → list filter
- * only, no remote dropdown).
+ * On `/catalog`, typing syncs to `?tab=browse&q=` (debounced) and scopes remote
+ * hits to the selected entity view (`view=items` → item kinds; `view=products`
+ * → list filter only, no remote dropdown).
  */
 export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
   const t = useMessages();
@@ -97,8 +97,6 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey)
         return;
       if (isTypingTarget(event.target)) return;
-      // Two bars mount (md+ vs mobile). Only the visible one may focus —
-      // otherwise the hidden instance steals focus and `/` looks broken.
       const input = inputRef.current;
       if (input == null || !isElementVisible(input)) return;
       event.preventDefault();
@@ -148,9 +146,16 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
     [catalogView, router, searchParams],
   );
 
+  // Debounce catalog URL writes so each keystroke does not replace history.
+  useEffect(() => {
+    if (!onCatalog) return;
+    if (value === (catalogQ ?? "")) return;
+    const handle = window.setTimeout(() => syncCatalogQuery(value), 280);
+    return () => window.clearTimeout(handle);
+  }, [catalogQ, onCatalog, syncCatalogQuery, value]);
+
   function onValueChange(next: string) {
     setValue(next);
-    if (onCatalog) syncCatalogQuery(next);
   }
 
   function pick(hit: GlobalSearchHit) {
@@ -214,8 +219,9 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
             <button
               type="button"
               aria-pressed={effectiveScope === "all"}
+              title={allLabel}
               onClick={() => setScope("all")}
-              className={`px-2 py-1 transition-colors ${
+              className={`max-w-[11rem] truncate px-2 py-1 transition-colors ${
                 effectiveScope === "all"
                   ? "bg-surface-raised text-ink font-medium"
                   : "text-surface-raised/75 hover:bg-surface-raised/10"
@@ -233,7 +239,7 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
                   ? s.scopeSiteTitle.replace("{site}", workingSite.name)
                   : s.scopeSiteNoAccess.replace("{site}", workingSite.name)
               }
-              className={`px-2 py-1 border-l border-surface-raised/25 code transition-colors disabled:opacity-40 disabled:line-through disabled:cursor-not-allowed ${
+              className={`max-w-[7rem] truncate px-2 py-1 border-l border-surface-raised/25 code transition-colors disabled:opacity-40 disabled:line-through disabled:cursor-not-allowed ${
                 effectiveScope === "site"
                   ? "bg-surface-raised text-ink font-medium"
                   : "text-surface-raised/75 hover:bg-surface-raised/10"
@@ -251,7 +257,11 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
           /
         </kbd>
       </div>
-      {error ? <p className="mt-1 text-[11px] vp-warn">{error}</p> : null}
+      {error ? (
+        <p className="mt-1 text-[11px] leading-snug vp-warn break-words" role="status">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

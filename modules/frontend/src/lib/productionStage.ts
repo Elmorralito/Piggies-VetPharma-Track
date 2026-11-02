@@ -3,6 +3,7 @@ export type ProductionStage = {
   code: string;
   name: string;
   name_es: string | null;
+  description: string | null;
   applies_to_all: boolean;
   is_active: boolean;
   sort_order: number;

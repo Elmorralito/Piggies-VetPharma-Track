@@ -1,16 +1,24 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
-import { useSelectedBin } from "@/components/AppProviders";
+import { LocaleNameAddOns } from "@/components/LocaleNameAddOns";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import { NodeActions } from "@/components/NodeActions";
+import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import type { Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
+import {
+  localeNameRowsFromRecord,
+  overrideFromLocaleNameRows,
+  type LocaleNameRow,
+} from "@/lib/localeNameOverrides";
 import type { IdentifierDataType } from "@/lib/supplierIdentification";
 
 type IdentifierType = {
@@ -37,15 +45,21 @@ function dataTypeLabel(
 }
 
 export default function AdminIdentifierTypesPage() {
-  const { auth } = useSelectedBin();
+  const { auth, settings } = useSelectedBin();
   const t = useMessages();
+  const a = t.admin;
   const { locale } = useLocale();
+  const createLocaleBlockId = useId();
+  const editLocaleBlockId = useId();
   const [types, setTypes] = useState<IdentifierType[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
-  const [editNameEs, setEditNameEs] = useState("");
+  const [createLocaleRows, setCreateLocaleRows] = useState<LocaleNameRow[]>([]);
+  const [editLocaleRows, setEditLocaleRows] = useState<LocaleNameRow[]>([]);
+
+  const tenantDefaultLocale = settings.default_locale as Locale;
 
   async function reload() {
     const data = await apiFetch<{ items: IdentifierType[] }>("admin/supplier-identifier-types");
@@ -65,7 +79,7 @@ export default function AdminIdentifierTypesPage() {
   if (!hasTenantAdmin(auth)) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel title={t.admin.accessDeniedTitle} guidance={t.admin.accessDeniedGuidance} />
+        <ErrorPanel title={a.accessDeniedTitle} guidance={a.accessDeniedGuidance} />
       </div>
     );
   }
@@ -76,7 +90,7 @@ export default function AdminIdentifierTypesPage() {
     setFeedback(null);
     const form = event.currentTarget;
     const data = new FormData(form);
-    const nameEs = String(data.get("name_es") || "").trim();
+    const nameEs = overrideFromLocaleNameRows(createLocaleRows, "es_LATAM");
     try {
       await apiFetch("admin/supplier-identifier-types", {
         method: "POST",
@@ -89,25 +103,26 @@ export default function AdminIdentifierTypesPage() {
         },
       });
       form.reset();
-      setFeedback({ tone: "ok", text: t.admin.identifierTypeCreated });
+      setCreateLocaleRows([]);
+      setFeedback({ tone: "ok", text: a.identifierTypeCreated });
       await reload();
     } catch (err) {
       if (err instanceof ApiClientError && err.errorCode === "DUPLICATE_SUPPLIER_IDENTIFIER_TYPE") {
-        setFeedback({ tone: "exists", text: t.admin.identifierTypeExists });
+        setFeedback({ tone: "exists", text: a.identifierTypeExists });
         return;
       }
       setError(formatApiError(err));
     }
   }
 
-  async function toggle(type: IdentifierType) {
+  async function setActive(type: IdentifierType, isActive: boolean) {
     setError(null);
     setFeedback(null);
     try {
       await apiFetch(`admin/supplier-identifier-types/${type.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body: { is_active: !type.is_active },
+        body: { is_active: isActive },
       });
       await reload();
     } catch (err) {
@@ -118,12 +133,20 @@ export default function AdminIdentifierTypesPage() {
   function startEdit(type: IdentifierType) {
     setEditingId(type.id);
     setEditName(type.name);
-    setEditNameEs(type.name_es ?? "");
+    setEditLocaleRows(localeNameRowsFromRecord(type));
     setFeedback(null);
     setError(null);
   }
 
+  function cancelEdit() {
+    setEditingId(null);
+    setEditName("");
+    setEditLocaleRows([]);
+  }
+
   async function saveLabels(type: IdentifierType) {
+    const name = editName.trim();
+    if (!name) return;
     setError(null);
     setFeedback(null);
     try {
@@ -131,12 +154,13 @@ export default function AdminIdentifierTypesPage() {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          name: editName.trim(),
-          name_es: editNameEs.trim() || null,
+          name,
+          name_es: overrideFromLocaleNameRows(editLocaleRows, "es_LATAM") || null,
         },
       });
       setEditingId(null);
-      setFeedback({ tone: "ok", text: t.admin.identifierTypeUpdated });
+      setEditLocaleRows([]);
+      setFeedback({ tone: "ok", text: a.identifierTypeUpdated });
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -146,52 +170,55 @@ export default function AdminIdentifierTypesPage() {
   return (
     <div className="space-y-6 w-full min-w-0">
       <header className="space-y-1.5">
-        <ModuleTitle title={t.admin.identifierTypesTitle} helpSlug="admin" helpAnchor="overview" />
+        <ModuleTitle title={a.identifierTypesTitle} helpSlug="admin" helpAnchor="overview" />
         <p className="text-ink-muted text-pretty leading-relaxed max-w-prose">
-          {t.admin.identifierTypesSubtitle}
+          {a.identifierTypesSubtitle}
         </p>
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
 
       <form onSubmit={(event) => void onCreate(event)} className="space-y-4 vp-panel">
-        <p className="font-semibold tracking-tight">{t.admin.identifierTypeCreate}</p>
+        <p className="font-semibold tracking-tight">{a.identifierTypeCreate}</p>
         <div className="grid sm:grid-cols-2 gap-3">
-          <FormField label={t.admin.identifierTypeCode} description={t.admin.identifierTypeCodeHelp}>
+          <FormField label={a.identifierTypeCode} description={a.identifierTypeCodeHelp}>
             <input
               name="code"
               required
-              placeholder={t.admin.identifierTypeCode}
-              className="w-full border border-line px-2.5 py-2"
+              placeholder={a.identifierTypeCode}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={t.admin.identifierTypeName} description={t.admin.identifierTypeNameHelp}>
+          <FormField label={a.identifierTypeName} description={a.identifierTypeNameHelp}>
             <input
               name="name"
               required
-              placeholder={t.admin.identifierTypeName}
-              className="w-full border border-line px-2.5 py-2"
+              placeholder={a.identifierTypeName}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={t.admin.identifierTypeNameEs} description={t.admin.identifierTypeNameEsHelp}>
-            <input
-              name="name_es"
-              placeholder={t.admin.identifierTypeNameEs}
-              className="w-full border border-line px-2.5 py-2"
-            />
-          </FormField>
+          <LocaleNameAddOns
+            rows={createLocaleRows}
+            onChange={setCreateLocaleRows}
+            blockId={createLocaleBlockId}
+            tenantDefaultLocale={tenantDefaultLocale}
+          />
         </div>
         <label className="block text-sm">
-          <span className="text-ink-muted">{t.admin.identifierDataType}</span>
-          <select name="data_type" defaultValue="alphanumeric" className="mt-1 w-full border border-line px-2.5 py-2">
-            <option value="alphanumeric">{t.admin.identifierDataTypeAlphanumeric}</option>
-            <option value="numeric">{t.admin.identifierDataTypeNumeric}</option>
-            <option value="numeric_check_digit">{t.admin.identifierDataTypeCheckDigit}</option>
+          <span className="text-ink-muted">{a.identifierDataType}</span>
+          <select
+            name="data_type"
+            defaultValue="alphanumeric"
+            className="vp-input mt-1 w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+          >
+            <option value="alphanumeric">{a.identifierDataTypeAlphanumeric}</option>
+            <option value="numeric">{a.identifierDataTypeNumeric}</option>
+            <option value="numeric_check_digit">{a.identifierDataTypeCheckDigit}</option>
           </select>
-          <span className="mt-1 block text-ink-muted">{t.admin.identifierDataTypeHelp}</span>
+          <span className="mt-1 block text-ink-muted">{a.identifierDataTypeHelp}</span>
         </label>
-        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm">
-          {t.admin.identifierTypeCreate}
+        <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
+          {a.identifierTypeCreate}
         </button>
         {feedback ? (
           <p
@@ -204,71 +231,74 @@ export default function AdminIdentifierTypesPage() {
       </form>
 
       <section className="vp-panel space-y-3">
-        <p className="font-semibold tracking-tight">{t.admin.identifierTypesHeading}</p>
+        <p className="font-semibold tracking-tight">{a.identifierTypesHeading}</p>
         {types.length === 0 ? (
-          <p className="text-sm text-ink-muted">{t.admin.identifierTypesEmpty}</p>
+          <p className="text-sm text-ink-muted">{a.identifierTypesEmpty}</p>
         ) : null}
         <ul className="space-y-3 text-sm">
           {types.map((type) => {
             const editing = editingId === type.id;
             return (
               <li key={type.id} className="space-y-2 border-b border-line pb-3 last:border-0 last:pb-0">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <span className="min-w-0">
-                    <span className="code text-xs">{type.code}</span>
-                    <span className="text-ink-muted"> — </span>
-                    <span>{identifierTypeDisplayName(type, locale)}</span>
-                    <span className="text-ink-muted">
-                      {" "}
-                      · {dataTypeLabel(type.data_type, t.admin)}
-                      {!type.is_active ? ` (${t.common.inactive})` : ""}
-                    </span>
+                <div className="flex gap-3 justify-between items-start">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-medium break-words text-ink">
+                      {identifierTypeDisplayName(type, locale)}
+                    </p>
+                    <p className="text-xs text-ink-muted break-words">
+                      <span className="code">{type.code}</span>
+                      {` · ${dataTypeLabel(type.data_type, a)}`}
+                    </p>
                     {type.name_es ? (
-                      <span className="block text-xs text-ink-muted mt-0.5">
+                      <p className="text-xs text-ink-muted break-words">
                         en: {type.name} · es: {type.name_es}
-                      </span>
+                      </p>
                     ) : null}
-                  </span>
-                  <div className="flex flex-wrap gap-2 shrink-0">
-                    <button
-                      type="button"
-                      className="text-xs text-teal underline underline-offset-2"
-                      onClick={() => (editing ? setEditingId(null) : startEdit(type))}
-                    >
-                      {editing ? t.common.cancel : t.admin.identifierTypeEditLabels}
-                    </button>
-                    <button
-                      type="button"
-                      className="text-xs underline underline-offset-2"
-                      onClick={() => void toggle(type)}
-                    >
-                      {type.is_active ? t.common.deactivate : t.admin.uomActivate}
-                    </button>
                   </div>
+                  <NodeActions
+                    busy={false}
+                    isActive={type.is_active}
+                    editing={editing}
+                    editLabel={a.identifierTypeEditLabels}
+                    deactivateLabel={a.deactivate}
+                    activateLabel={a.activate}
+                    activeLabel={t.common.active}
+                    inactiveLabel={t.common.inactive}
+                    onEdit={() => (editing ? cancelEdit() : startEdit(type))}
+                    onDeactivate={() => void setActive(type, false)}
+                    onActivate={() => void setActive(type, true)}
+                  />
                 </div>
                 {editing ? (
-                  <div className="grid sm:grid-cols-2 gap-3 rounded-sm border border-line bg-surface-raised/50 p-3">
-                    <FormField label={t.admin.identifierTypeName} description={t.admin.identifierTypeNameHelp}>
+                  <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
+                    <FormField label={a.identifierTypeName} description={a.identifierTypeNameHelp}>
                       <input
                         value={editName}
                         onChange={(event) => setEditName(event.target.value)}
-                        className="w-full border border-line px-2.5 py-2"
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                       />
                     </FormField>
-                    <FormField label={t.admin.identifierTypeNameEs} description={t.admin.identifierTypeNameEsHelp}>
-                      <input
-                        value={editNameEs}
-                        onChange={(event) => setEditNameEs(event.target.value)}
-                        className="w-full border border-line px-2.5 py-2"
-                      />
-                    </FormField>
-                    <div className="sm:col-span-2">
+                    <LocaleNameAddOns
+                      rows={editLocaleRows}
+                      onChange={setEditLocaleRows}
+                      blockId={editLocaleBlockId}
+                      tenantDefaultLocale={tenantDefaultLocale}
+                    />
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
                       <button
                         type="button"
-                        className="vp-btn-primary px-4 py-2 text-sm"
+                        disabled={!editName.trim()}
+                        className="vp-btn-primary px-3 py-2.5 w-full sm:w-fit min-h-11 disabled:opacity-60"
                         onClick={() => void saveLabels(type)}
                       >
-                        {t.admin.identifierTypeSaveLabels}
+                        {a.identifierTypeSaveLabels}
+                      </button>
+                      <button
+                        type="button"
+                        className="inline-flex items-center justify-center text-sm min-h-11 px-3 rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal w-full sm:w-auto"
+                        onClick={cancelEdit}
+                      >
+                        {t.common.cancel}
                       </button>
                     </div>
                   </div>

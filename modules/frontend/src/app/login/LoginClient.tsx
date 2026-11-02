@@ -38,7 +38,9 @@ export default function LoginClient() {
     null,
   );
   const [edgeSession, setEdgeSession] = useState(false);
+  const [providersReady, setProvidersReady] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const submitLock = useRef(false);
   const showDirectPortal = providers.direct_portal;
 
   useEffect(() => {
@@ -54,7 +56,12 @@ export default function LoginClient() {
 
   useEffect(() => {
     let cancelled = false;
-    void fetch("/api/auth/oauth/providers", { credentials: "same-origin" })
+    const providersAbort = new AbortController();
+    const edgeAbort = new AbortController();
+    void fetch("/api/auth/oauth/providers", {
+      credentials: "same-origin",
+      signal: providersAbort.signal,
+    })
       .then((response) => (response.ok ? response.json() : null))
       .then(
         (
@@ -74,8 +81,14 @@ export default function LoginClient() {
           });
         },
       )
-      .catch(() => undefined);
-    void fetch("/api/auth/cognito/edge-status", { credentials: "same-origin" })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setProvidersReady(true);
+      });
+    void fetch("/api/auth/cognito/edge-status", {
+      credentials: "same-origin",
+      signal: edgeAbort.signal,
+    })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { edge_session?: boolean } | null) => {
         if (cancelled || body == null) return;
@@ -84,10 +97,13 @@ export default function LoginClient() {
       .catch(() => undefined);
     return () => {
       cancelled = true;
+      providersAbort.abort();
+      edgeAbort.abort();
     };
   }, []);
 
   async function startCognitoAuthorize(identityProvider: "" | "Google" | "GitHub" = "") {
+    if (startingProvider || busy) return;
     setStartingProvider(true);
     setError(null);
     try {
@@ -113,6 +129,7 @@ export default function LoginClient() {
   }
 
   async function continueFromEdgeSession() {
+    if (busy || startingProvider) return;
     if (!edgeSession) {
       setError({ title: t.login.platformPortalTitle, guidance: t.login.platformPortalNoEdge });
       return;
@@ -178,20 +195,28 @@ export default function LoginClient() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLock.current || busy || startingProvider) return;
     if (!passwordStep && !mfa) {
       setPasswordStep(true);
       return;
     }
+    submitLock.current = true;
     setBusy(true);
     setError(null);
     const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
+    if (!email) {
+      submitLock.current = false;
+      setBusy(false);
+      return;
+    }
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          email: String(form.get("email") ?? "").trim(),
+          email,
           password: passwordValue || String(form.get("password") ?? ""),
           next: search.get("next"),
           ...(mfa
@@ -224,9 +249,8 @@ export default function LoginClient() {
         setMfa({
           session: body.mfa_session,
           challenge: body.mfa_challenge,
-          username: body.username ?? String(form.get("email") ?? "").trim(),
+          username: body.username ?? email,
         });
-        setBusy(false);
         return;
       }
       router.replace("/login/select-tenant");
@@ -242,30 +266,20 @@ export default function LoginClient() {
         setError({ title: t.login.failedTitle, guidance: t.login.failedGuidance });
       }
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
   }
 
+  const socialAvailable = providers.google || providers.github;
+  const showSocial = providersReady && !passwordStep && !mfa && socialAvailable;
+  const deskSubtitle =
+    providersReady && socialAvailable ? t.login.subtitle : t.login.subtitleEmailOnly;
+
   return (
-    <div className="min-h-screen grid lg:grid-cols-[1.15fr_0.85fr]">
-      <section className="relative overflow-hidden px-8 py-12 lg:px-16 lg:py-20 flex flex-col justify-end min-h-[42vh] lg:min-h-screen">
-        <div
-          aria-hidden
-          className="absolute inset-0"
-          style={{
-            background:
-              "radial-gradient(ellipse 70% 55% at 15% 20%, rgba(26,95,88,0.18), transparent 60%), radial-gradient(ellipse 50% 40% at 80% 80%, rgba(42,107,69,0.12), transparent 55%)",
-          }}
-        />
-        <div
-          aria-hidden
-          className="absolute inset-0 opacity-[0.35]"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(90deg, transparent, transparent 22px, rgba(18,28,24,0.035) 22px, rgba(18,28,24,0.035) 23px), repeating-linear-gradient(0deg, transparent, transparent 22px, rgba(18,28,24,0.035) 22px, rgba(18,28,24,0.035) 23px)",
-          }}
-        />
-        <div className="relative max-w-xl vp-page">
+    <div className="login-shell">
+      <section className="login-hero" aria-label={t.brand}>
+        <div className="login-hero__content">
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
           <img
             src="/brand/wink-mark.png"
@@ -275,199 +289,213 @@ export default function LoginClient() {
             className="vp-brand-mark vp-brand-mark--lg"
             decoding="async"
           />
-          <p className="mt-5 text-sm tracking-[0.2em] text-teal-deep font-medium">{t.brandEyebrow}</p>
-          <h1 className="mt-4 text-5xl sm:text-6xl font-bold text-ink leading-[0.92] tracking-tight">
-            {t.brand}
-          </h1>
-          <p className="mt-3 text-base text-teal-deep/90 italic max-w-md leading-snug">{t.brandSlogan}</p>
-          <p className="mt-5 text-lg text-ink-muted max-w-md leading-relaxed">{t.login.tagline}</p>
+          <p className="login-hero__eyebrow">{t.brandEyebrow}</p>
+          <h1 className="login-hero__title">{t.brand}</h1>
+          <p className="login-hero__slogan">{t.brandSlogan}</p>
+          <p className="login-hero__tagline">{t.login.tagline}</p>
         </div>
       </section>
 
-      <section className="relative flex h-dvh flex-col overflow-y-auto bg-surface-raised/95 border-l border-line px-8 py-10 lg:px-14 shadow-[-12px_0_40px_-24px_rgba(18,28,24,0.25)]">
-        <div className="absolute right-8 top-8 z-10 lg:right-14">
-          <LanguageSwitcher compact className="border-line bg-surface-raised shadow-sm" />
+      <section className="login-desk">
+        <div className="login-desk__toolbar">
+          <LanguageSwitcher compact className="border-line bg-surface-raised" />
         </div>
         {showDirectPortal ? (
-        <form
-          onSubmit={(event) => void onSubmit(event)}
-          className="my-auto w-full max-w-md mx-auto space-y-5 vp-page"
-          autoComplete="on"
-        >
-          <header className="space-y-2 pr-12">
-            <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.title}</h2>
-            <p className="text-sm text-ink-muted leading-relaxed">{t.login.subtitle}</p>
-          </header>
+          <form
+            onSubmit={(event) => void onSubmit(event)}
+            className="login-desk__body"
+            autoComplete="on"
+            aria-busy={busy || startingProvider || undefined}
+          >
+            <header className="login-desk__header">
+              <h2>{t.login.title}</h2>
+              <p>{deskSubtitle}</p>
+            </header>
 
-          {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+            {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
 
-          {edgeSession && providers.cognito && !passwordStep && !mfa ? (
-            <div className="space-y-2 border border-line bg-surface px-3 py-3">
-              <p className="text-sm text-ink-muted">{t.login.edgeSessionBanner}</p>
+            {edgeSession && providers.cognito && !passwordStep && !mfa ? (
+              <div className="login-edge">
+                <p>{t.login.edgeSessionBanner}</p>
+                <button
+                  type="button"
+                  disabled={busy || startingProvider}
+                  onClick={() => void continueFromEdgeSession()}
+                  className="login-edge__action"
+                >
+                  {busy ? t.login.submitting : t.login.platformPortalContinue}
+                </button>
+              </div>
+            ) : null}
+
+            {showSocial ? (
+              <div className="flex flex-col gap-2.5">
+                {providers.google ? (
+                  <button
+                    type="button"
+                    disabled={startingProvider || busy}
+                    aria-busy={startingProvider || undefined}
+                    onClick={() => void startCognitoAuthorize("Google")}
+                    className="login-social login-social--google"
+                  >
+                    <GoogleLogo className="h-5 w-5 shrink-0" />
+                    <span>{t.login.continueWithGoogle}</span>
+                  </button>
+                ) : null}
+                {providers.github ? (
+                  <button
+                    type="button"
+                    disabled={startingProvider || busy}
+                    aria-busy={startingProvider || undefined}
+                    onClick={() => void startCognitoAuthorize("GitHub")}
+                    className="login-social login-social--github"
+                  >
+                    <GitHubMark className="h-5 w-5 shrink-0" />
+                    <span>{t.login.continueWithGithub}</span>
+                  </button>
+                ) : null}
+                <div className="login-or" role="separator" aria-label={t.login.orDivider}>
+                  <span>{t.login.orDivider}</span>
+                </div>
+              </div>
+            ) : null}
+
+            <FormField label={t.login.email} description={t.login.emailHelp}>
+              <input
+                name="email"
+                type="email"
+                required
+                maxLength={320}
+                autoComplete="username"
+                readOnly={mfa != null || busy}
+                className="login-field"
+              />
+            </FormField>
+            {passwordStep && !mfa ? (
+              <div className="login-step" key="password-step">
+                <FormField
+                  label={t.login.password}
+                  description={t.login.passwordHelp}
+                  controlId={passwordId}
+                >
+                  <div className="relative">
+                    <input
+                      ref={passwordRef}
+                      id={passwordId}
+                      name="password"
+                      type={passwordVisible ? "text" : "password"}
+                      required
+                      maxLength={1024}
+                      autoComplete="current-password"
+                      value={passwordValue}
+                      onChange={(event) => setPasswordValue(event.target.value)}
+                      disabled={busy}
+                      className="login-field pr-11"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={0}
+                      disabled={busy}
+                      className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-muted transition-colors hover:text-teal-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal disabled:opacity-50"
+                      aria-label={t.login.showPasswordHold}
+                      aria-pressed={passwordVisible}
+                      onPointerDown={onRevealPointerDown}
+                      onPointerUp={hidePassword}
+                      onPointerCancel={hidePassword}
+                      onLostPointerCapture={hidePassword}
+                      onKeyDown={onRevealKeyDown}
+                      onKeyUp={onRevealKeyUp}
+                      onBlur={hidePassword}
+                    >
+                      <EyeIcon className="h-5 w-5" />
+                    </button>
+                  </div>
+                </FormField>
+              </div>
+            ) : null}
+
+            {mfa ? (
+              <div className="login-step" key="mfa-step">
+                <FormField label={t.login.mfaTitle} description={t.login.mfaGuidance} controlId={mfaId}>
+                  <input
+                    id={mfaId}
+                    name="mfa_code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    pattern="[0-9]{6}"
+                    maxLength={8}
+                    disabled={busy}
+                    className="login-field"
+                  />
+                </FormField>
+              </div>
+            ) : null}
+
+            <button
+              type="submit"
+              disabled={busy || startingProvider}
+              aria-busy={busy || undefined}
+              className="login-primary"
+            >
+              {busy
+                ? t.login.submitting
+                : mfa
+                  ? t.login.mfaSubmit
+                  : passwordStep
+                    ? t.login.submit
+                    : t.login.continue}
+            </button>
+            {passwordStep || mfa ? (
+              <button
+                type="button"
+                onClick={backToEmail}
+                disabled={busy || startingProvider}
+                className="login-back"
+              >
+                {t.login.back}
+              </button>
+            ) : null}
+          </form>
+        ) : (
+          <div className="login-desk__body">
+            <header className="login-desk__header">
+              <h2>{t.login.platformPortalTitle}</h2>
+              <p>{t.login.platformPortalGuidance}</p>
+            </header>
+            {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+            {edgeSession && providers.cognito ? (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void continueFromEdgeSession()}
-                className="w-full border border-teal text-teal-deep px-4 py-2.5 text-sm font-semibold disabled:opacity-60"
+                className="login-primary"
               >
                 {busy ? t.login.submitting : t.login.platformPortalContinue}
               </button>
-            </div>
-          ) : null}
-
-          <FormField label={t.login.email} description={t.login.emailHelp}>
-            <input
-              name="email"
-              type="email"
-              required
-              autoComplete="username"
-              readOnly={mfa != null}
-              className="w-full border border-line bg-surface px-3 py-2.5"
-            />
-          </FormField>
-          {passwordStep && !mfa ? (
-          <FormField
-            label={t.login.password}
-            description={t.login.passwordHelp}
-            controlId={passwordId}
-          >
-            <div className="relative">
-              <input
-                ref={passwordRef}
-                id={passwordId}
-                name="password"
-                type={passwordVisible ? "text" : "password"}
-                required
-                autoComplete="current-password"
-                value={passwordValue}
-                onChange={(event) => setPasswordValue(event.target.value)}
-                className="w-full border border-line bg-surface px-3 py-2.5 pr-11"
-              />
-              <button
-                type="button"
-                tabIndex={0}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-ink-muted transition-colors hover:text-teal-deep focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal"
-                aria-label={t.login.showPasswordHold}
-                aria-pressed={passwordVisible}
-                onPointerDown={onRevealPointerDown}
-                onPointerUp={hidePassword}
-                onPointerCancel={hidePassword}
-                onLostPointerCapture={hidePassword}
-                onKeyDown={onRevealKeyDown}
-                onKeyUp={onRevealKeyUp}
-                onBlur={hidePassword}
-              >
-                <EyeIcon className="h-5 w-5" />
-              </button>
-            </div>
-          </FormField>
-          ) : null}
-
-          {mfa ? (
-            <FormField label={t.login.mfaTitle} description={t.login.mfaGuidance} controlId={mfaId}>
-              <input
-                id={mfaId}
-                name="mfa_code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                required
-                pattern="[0-9]{6}"
-                maxLength={8}
-                className="w-full border border-line bg-surface px-3 py-2.5"
-              />
-            </FormField>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={busy || startingProvider}
-            className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
-          >
-            {busy
-              ? t.login.submitting
-              : mfa
-                ? t.login.mfaSubmit
-                : passwordStep
-                  ? t.login.submit
-                  : t.login.continue}
-          </button>
-          {passwordStep || mfa ? (
-            <button
-              type="button"
-              onClick={backToEmail}
-              className="w-full text-sm font-semibold text-ink-muted"
-            >
-              {t.login.back}
-            </button>
-          ) : null}
-
-          {!passwordStep && !mfa && (providers.google || providers.github) ? (
-            <div className="space-y-3">
-              <p className="text-center text-sm text-ink-muted">{t.login.orDivider}</p>
-              {providers.google ? (
+            ) : providers.cognito ? (
+              <>
+                <ErrorPanel
+                  title={t.login.platformPortalTitle}
+                  guidance={t.login.platformPortalNoEdge}
+                />
                 <button
                   type="button"
                   disabled={startingProvider}
-                  onClick={() => void startCognitoAuthorize("Google")}
-                  className="flex w-full items-center justify-center gap-3 border border-[#747775] bg-white px-4 py-3 font-semibold text-[#1F1F1F] transition-colors hover:bg-[#F7F8F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
+                  onClick={() => void startCognitoAuthorize("")}
+                  className="login-primary"
                 >
-                  <GoogleLogo className="h-5 w-5 shrink-0" />
-                  <span>{t.login.continueWithGoogle}</span>
+                  {startingProvider ? t.login.submitting : t.login.platformPortalHostedUi}
                 </button>
-              ) : null}
-              {providers.github ? (
-                <button
-                  type="button"
-                  disabled={startingProvider}
-                  onClick={() => void startCognitoAuthorize("GitHub")}
-                  className="flex w-full items-center justify-center gap-3 border border-[#24292F] bg-[#24292F] px-4 py-3 font-semibold text-white transition-colors hover:bg-[#32383F] focus:outline-none focus-visible:ring-2 focus-visible:ring-teal disabled:opacity-60"
-                >
-                  <GitHubMark className="h-5 w-5 shrink-0" />
-                  <span>{t.login.continueWithGithub}</span>
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </form>
-        ) : (
-        <div className="my-auto w-full max-w-md mx-auto space-y-5 vp-page">
-          <header className="space-y-2 pr-12">
-            <h2 className="text-2xl font-bold text-ink tracking-tight">{t.login.platformPortalTitle}</h2>
-            <p className="text-sm text-ink-muted leading-relaxed">{t.login.platformPortalGuidance}</p>
-          </header>
-          {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-          {edgeSession && providers.cognito ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void continueFromEdgeSession()}
-              className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
-            >
-              {busy ? t.login.submitting : t.login.platformPortalContinue}
-            </button>
-          ) : providers.cognito ? (
-            <>
+              </>
+            ) : (
               <ErrorPanel
                 title={t.login.platformPortalTitle}
                 guidance={t.login.platformPortalNoEdge}
               />
-              <button
-                type="button"
-                disabled={startingProvider}
-                onClick={() => void startCognitoAuthorize("")}
-                className="w-full bg-teal text-surface-raised px-4 py-3 font-semibold disabled:opacity-60"
-              >
-                {startingProvider ? t.login.submitting : t.login.platformPortalHostedUi}
-              </button>
-            </>
-          ) : (
-            <ErrorPanel
-              title={t.login.platformPortalTitle}
-              guidance={t.login.platformPortalNoEdge}
-            />
-          )}
-        </div>
+            )}
+          </div>
         )}
       </section>
     </div>

@@ -18,13 +18,14 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import Pr
 
 
 @dataclass(frozen=True, slots=True)
-class ProductionStageRecord:
+class ProductionStageRecord:  # pylint: disable=too-many-instance-attributes
     """One tenant production stage."""
 
     id: UUID
     code: str
     name: str
     name_es: str | None
+    description: str | None
     applies_to_all: bool
     sort_order: int
     is_active: bool
@@ -36,6 +37,7 @@ def _record(row: ProductionStage) -> ProductionStageRecord:
         code=row.code,
         name=row.name,
         name_es=row.name_es,
+        description=row.description,
         applies_to_all=row.applies_to_all,
         sort_order=row.sort_order,
         is_active=row.is_active,
@@ -68,6 +70,7 @@ class SqlAlchemyProductionStageRepository:
         code: str,
         name: str,
         name_es: str | None,
+        description: str | None,
         applies_to_all: bool,
     ) -> ProductionStageRecord:
         """Append a stage. Code is unique per tenant."""
@@ -79,6 +82,7 @@ class SqlAlchemyProductionStageRepository:
             code=code,
             name=name,
             name_es=name_es,
+            description=description,
             applies_to_all=applies_to_all,
             sort_order=sort_order,
             is_active=True,
@@ -90,7 +94,7 @@ class SqlAlchemyProductionStageRepository:
             raise DuplicateProductionStageError(details={"code": code}) from exc
         return _record(row)
 
-    def update_stage(
+    def update_stage(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
@@ -99,6 +103,8 @@ class SqlAlchemyProductionStageRepository:
         name: str | None = None,
         name_es: str | None = None,
         set_name_es: bool = False,
+        description: str | None = None,
+        set_description: bool = False,
         applies_to_all: bool | None = None,
     ) -> ProductionStageRecord:
         """Update labels, the all-stages flag, or active state. Code stays put."""
@@ -116,6 +122,8 @@ class SqlAlchemyProductionStageRepository:
             row.name = name
         if set_name_es:
             row.name_es = name_es
+        if set_description:
+            row.description = description
         if applies_to_all is not None:
             row.applies_to_all = applies_to_all
         self._session.flush()

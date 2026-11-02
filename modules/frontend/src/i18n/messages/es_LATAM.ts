@@ -10,6 +10,7 @@ export const es_LATAM: MessageCatalog = {
   workbenchTitle: "Área de trabajo",
   loadingWorkbench: "Cargando área de trabajo…",
   signOut: "Cerrar sesión",
+  switchTenant: "Cambiar de organización",
   language: "Idioma",
   locationTree: "Sitio → galpón → corral → tolva",
   locationTreeSimple: "Sitio → galpón",
@@ -160,7 +161,8 @@ export const es_LATAM: MessageCatalog = {
   login: {
     title: "Iniciar sesión",
     subtitle:
-      "Escribe tu correo o continúa con una cuenta social. La organización se elige después.",
+      "Continúa con Google o GitHub, o usa tu correo laboral. Luego eliges la organización.",
+    subtitleEmailOnly: "Usa tu correo laboral. Luego eliges la organización.",
     tagline:
       "Inventario que puedes defender: alimento, medicamentos e insumos, del ingreso de cerdas a la carga, con cada movimiento en un libro inmutable.",
     tenantSlug: "Código de la organización",
@@ -193,6 +195,10 @@ export const es_LATAM: MessageCatalog = {
     accessRequestMessage: "Mensaje (opcional)",
     accessRequestMessageHelp: "Nota breve para el administrador (máx. 500 caracteres).",
     accessRequestSubmit: "Enviar solicitud",
+    accessRequestSubmitting: "Enviando solicitud…",
+    accessRequestFailedTitle: "No se envió la solicitud",
+    accessRequestFailedGuidance:
+      "Revisa el código de la organización e inténtalo de nuevo. Si sigue pasando, cierra sesión y vuelve a entrar.",
     accessRequestAccepted:
       "Si esa organización existe y acepta solicitudes, se avisará a sus administradores.",
     oauthFailedTitle: "No se completó el inicio de sesión",
@@ -266,11 +272,26 @@ export const es_LATAM: MessageCatalog = {
     productionStagesSubtitle:
       "Las etapas que agregues aparecen en productos y galpones. Un producto sin etapa, o con una etapa para todos los galpones, sigue disponible en todos. Las etapas desactivadas permanecen en lo que ya las usa.",
     productionStageCode: "Código",
-    productionStageCodeHelp: "Código corto y estable (por ejemplo ceba). Se guarda en minúsculas.",
-    productionStageName: "Nombre (predeterminado / inglés)",
-    productionStageNameHelp: "Etiqueta predeterminada en inglés y cuando no hay nombre en español.",
+    productionStageCodeHelp:
+      "Opcional. Déjalo vacío para un código hex de 8 caracteres, o escribe uno corto y estable (por ejemplo ceba). Se guarda en minúsculas.",
+    productionStageName: "Nombre predeterminado",
+    productionStageNameHelp:
+      "Etiqueta canónica. Se usa cuando falta un nombre por idioma, incluido English (US).",
     productionStageNameEs: "Nombre (español)",
     productionStageNameEsHelp: "Opcional. Se muestra cuando el idioma es Español (LATAM).",
+    localeNameHelp:
+      "Opcional. Sustituye el nombre predeterminado cuando el idioma del escritorio es este.",
+    localeNameHelpTenantDefault:
+      "Opcional. Este es el idioma predeterminado del tenant — déjalo vacío o igual al nombre predeterminado.",
+    localeNameAdd: "Agregar nombre por idioma",
+    localeNameAddPrompt: "Elige un idioma…",
+    localeNameSelect: "Idioma",
+    localeNameValue: "Nombre localizado",
+    localeNameRemove: "Quitar nombre por idioma",
+    localeNamesHint:
+      "Opcional. Pulsa + para agregar un idioma y su nombre; los demás usan el nombre predeterminado.",
+    productionStageDescription: "Descripción",
+    productionStageDescriptionHelp: "Notas opcionales sobre cuándo aplica esta etapa en la granja.",
     productionStageAppliesToAll: "Aplica a todos los galpones",
     productionStageAppliesToAllHelp:
       "Úsalo para una etapa como ambos: el producto se ofrece en todo galpón, y un galpón con esa etapa acepta todo producto.",
@@ -292,8 +313,9 @@ export const es_LATAM: MessageCatalog = {
       "Opciones del tipo de número de identificación de un proveedor. Los tipos desactivados siguen en los proveedores que ya los usan y salen de la lista para los nuevos.",
     identifierTypeCode: "Código",
     identifierTypeCodeHelp: "Código corto y estable (por ejemplo NIT). Se guarda en mayúsculas.",
-    identifierTypeName: "Nombre (predeterminado / inglés)",
-    identifierTypeNameHelp: "Etiqueta predeterminada en inglés y cuando no hay nombre en español.",
+    identifierTypeName: "Nombre predeterminado",
+    identifierTypeNameHelp:
+      "Etiqueta canónica. Se usa cuando falta un nombre por idioma, incluido English (US).",
     identifierTypeNameEs: "Nombre (español)",
     identifierTypeNameEsHelp:
       "Opcional. Se muestra cuando el idioma del escritorio es Español (LATAM). Si falta, se usa el nombre predeterminado.",
@@ -351,12 +373,30 @@ export const es_LATAM: MessageCatalog = {
       "Ese código de unidad ya existe. Usa otro código, o reactivar el existente en la lista de abajo.",
     uomTypesHeading: "Tipos",
     uomUnitsHeading: "Unidades",
-    uomTypeCode: "Código de tipo (p. ej. dose)",
+    uomTypesEmpty: "Aún no hay tipos de unidad.",
+    uomUnitsEmpty: "Aún no hay unidades.",
+    uomTypeCode: "Código de tipo",
+    uomTypeCodeHelp: "Código corto y estable (por ejemplo dose). Se guarda como lo escribas.",
     uomTypeName: "Nombre del tipo",
-    uomUnitCode: "Código de unidad (p. ej. doses)",
+    uomTypeNameHelp: "Etiqueta de esta familia de unidades, como dosis o masa.",
+    uomUnitCode: "Código de unidad",
+    uomUnitCodeHelp: "Código corto y estable (por ejemplo doses). Se guarda como lo escribas.",
     uomUnitName: "Nombre de unidad",
-    uomSelectType: "Seleccionar tipo",
+    uomUnitNameHelp: "Etiqueta de esta unidad dentro de su tipo.",
+    uomSelectType: "Tipo de unidad",
+    uomSelectTypeHelp:
+      "El tipo al que pertenece esta unidad. Las UdM de cantidad deben coincidir con el tipo base del artículo.",
     uomActivate: "Activar",
+    uomEditLabels: "Editar etiquetas",
+    uomSaveLabels: "Guardar etiquetas",
+    uomTypeUpdated: "Tipo de unidad actualizado.",
+    uomUnitUpdated: "Unidad actualizada.",
+    uomTypeNameDefault: "Nombre predeterminado",
+    uomTypeNameDefaultHelp:
+      "Etiqueta canónica. Se usa cuando falta un nombre por idioma, incluido English (US).",
+    uomUnitNameDefault: "Nombre predeterminado",
+    uomUnitNameDefaultHelp:
+      "Etiqueta canónica. Se usa cuando falta un nombre por idioma, incluido English (US).",
     usersTitle: "Usuarios",
     usersSubtitle:
       "Invita personas a esta organización. Usa las acciones de cada fila para editar, desactivar o ver actividad. La etiqueta de admin es solo para el directorio; su nombre de perfil viene de Cognito en el primer inicio de sesión. Asigna roles en la pantalla de concesiones.",
@@ -900,6 +940,11 @@ export const es_LATAM: MessageCatalog = {
     consumeButton: "Consumir todas las líneas",
     vfdSelectHelp:
       "Autorización VFD explícita para este producto médico. Los VFD nunca se eligen automáticamente al consumir.",
+    occurredAtLabel: "Momento (opcional)",
+    occurredAtHelp: "Déjalo en blanco para usar la hora del servidor (UTC ahora).",
+    lotOption: "{code} ({qty} en existencia{expiry})",
+    lotExpiry: " · vence {date}",
+    contextAria: "Cuándo y dónde ocurre este consumo",
   },
 
   procurement: {
@@ -1378,7 +1423,7 @@ export const es_LATAM: MessageCatalog = {
       "Elige una etapa productiva activa, o deja la etapa en blanco.",
     duplicateProductionStage:
       "Ese código de etapa ya existe. Usa otro, o reactiva la etapa existente.",
-    invalidProductionStage: "Escribe un código y un nombre para la etapa productiva.",
+    invalidProductionStage: "Escribe un nombre predeterminado para la etapa productiva.",
     unknownSupplierIdentifierType:
       "Ese tipo de identificación ya no está disponible. Elige otro, o déjalo sin especificar.",
     inactiveSupplierIdentifierType:
