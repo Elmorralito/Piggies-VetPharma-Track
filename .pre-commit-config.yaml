@@ -38,7 +38,7 @@ repos:
 
   # Ruff replaces black / isort / flake8 from the save-ma-money stack.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.2
+    rev: v0.17.3
     hooks:
       - id: ruff
         args: ["--fix"]
@@ -82,7 +82,7 @@ repos:
         require_serial: true
 
   - repo: https://github.com/igorshubovych/markdownlint-cli
-    rev: v0.49.1
+    rev: v0.50.0
     hooks:
       - id: markdownlint
         stages: [pre-commit, manual]
