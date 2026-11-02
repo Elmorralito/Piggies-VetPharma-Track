@@ -46,6 +46,7 @@ def _settings(**overrides: object) -> TenantSettings:
         tracking_tolerance_mode="percent",
         tracking_tolerance_value=Decimal(25),
         default_locale="en_US",
+        session_idle_timeout_minutes=30,
     )
     return replace(base, **overrides)  # type: ignore[arg-type]
 
