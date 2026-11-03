@@ -18,8 +18,6 @@ workerOutbox:
   env:
     OUTBOX_RELAY_POLL_SECONDS: "2"
     COGNITO_USER_POOL_ID: "us-east-2_4Sn5f2nrL"
-    # AdminCreateUser only for this tenant slug (other tenants skip Cognito invite).
-    COGNITO_INVITE_TENANT_SLUGS: "admin"
     SESSION_REQUIRE_REDIS: "true"
 backend:
   env:
