@@ -77,12 +77,14 @@ frontend:
     limits:
       cpu: 300m
       memory: 384Mi
-  # Browser origin of the private ingress; OAuth redirect URIs are built from it.
-  publicOrigin: http://piggies-preprod.lab.papita
+  # Browser origin for OAuth redirects. Google requires a public TLD — use Tailscale
+  # HTTPS (deploy/preprod/tailscale-https-gw.yaml → piggies-preprod.<tailnet>.ts.net).
+  # LAN nginx host piggies-preprod.lab.papita remains for password login only.
+  publicOrigin: https://piggies-preprod.tailf1ad0d.ts.net
   # Direct Google/GitHub buttons (no Cognito). Secret created by deploy-preprod.sh.
   oauthStateSecretName: piggies-oauth-state
-  # With Tailscale HTTPS ingress: publicOrigin https://<name>.<tailnet>.ts.net and
-  #   env: { SESSION_COOKIE_SECURE: "true" }
+  env:
+    SESSION_COOKIE_SECURE: "true"
 
 # ---- Background workers: same set as Compose (prod chart runs only outbox today) ----
 workerOutbox:

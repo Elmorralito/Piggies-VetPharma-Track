@@ -116,11 +116,18 @@ alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
 5. **Auth decision:** pre-prod defaults to direct (password) auth. Direct Google/GitHub socials (no
    Cognito) need `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` on Secret `piggies-vetpharma-app`, Secret
    `piggies-oauth-state` (`OAUTH_STATE_SECRET`), `frontend.oauthStateSecretName`, and
-   `networkPolicy.external.httpsEnabled=true` (already set in `values.preprod.yaml`). Export the
-   OAuth env vars before `up` (see `deploy-preprod.sh`), or patch the app Secret. Redirect URIs:
-   `http://piggies-preprod.lab.papita/api/auth/oauth/<google|github>/callback`.
-   Reproducing the prod Cognito flow needs a pre-prod redirect URI on a Cognito app client — see the
-   commented block in `values.preprod.yaml` (keep `PUBLIC_DIRECT_AUTH` unset/true to stay off Cognito).
+   `networkPolicy.external.httpsEnabled=true` (already set in `values.preprod.yaml`).
+   **Google rejects `.lab.papita`** (not a public TLD). Pre-prod therefore fronts HTTPS on Tailscale
+   MagicDNS via `deploy/preprod/tailscale-https-gw.yaml` (`piggies-preprod.<tailnet>.ts.net`,
+   device tag `tag:piggies-preprod`). Tailnet ACL must grant `tag:auth-client → tag:piggies-preprod:443`
+   (and `tagOwners` for that tag). Export `PREPROD_TS_AUTHKEY` once (auth key must allow
+   `tag:piggies-preprod`) for Secret `tailscale/piggies-preprod-ts-auth`. Register OAuth on:
+   - Origin: `https://piggies-preprod.tailf1ad0d.ts.net`
+   - Callback: `https://piggies-preprod.tailf1ad0d.ts.net/api/auth/oauth/<google|github>/callback`
+     (`frontend.publicOrigin` in `values.preprod.yaml`). LAN host `piggies-preprod.lab.papita` remains
+     for password login only. Export OAuth env vars before `up`, or patch the app Secret.
+     Cognito (optional): see the commented block in `values.preprod.yaml`; keep `PUBLIC_DIRECT_AUTH`
+     unset/true to stay off Cognito.
 
 ## Verification
 

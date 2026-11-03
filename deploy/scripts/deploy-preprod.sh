@@ -32,6 +32,9 @@
 #                         ghcr.io/$GHCR_OWNER/piggies-vetpharma-track-{backend,frontend}
 #   GOOGLE_OAUTH_* / GITHUB_OAUTH_*  optional direct socials (no Cognito). Each provider needs
 #                         CLIENT_ID + CLIENT_SECRET + REDIRECT_URIS together; patched onto the app Secret.
+#   PREPROD_TS_AUTHKEY    reusable Tailscale auth key for deploy/preprod/tailscale-https-gw.yaml
+#                         (MagicDNS https://piggies-preprod.<tailnet>.ts.net). Creates Secret
+#                         piggies-preprod-ts-auth in namespace tailscale when missing.
 #   Never written to disk outside a 0700 temp dir; never printed.
 set -euo pipefail
 
@@ -48,6 +51,10 @@ readonly SECRET_DB="piggies-vetpharma-postgres"
 readonly SECRET_APP="piggies-vetpharma-app"
 readonly SECRET_OAUTH_STATE="piggies-oauth-state"
 readonly SECRET_PULL="ghcr-pull"
+readonly TS_NAMESPACE="tailscale"
+readonly SECRET_TS_AUTH="piggies-preprod-ts-auth"
+readonly TS_GW_MANIFEST="${ROOT}/deploy/preprod/tailscale-https-gw.yaml"
+readonly TS_GW_DEPLOY="piggies-preprod-ts"
 readonly SELECTOR="app.kubernetes.io/instance=${RELEASE}"
 readonly GHCR_OWNER="${GHCR_OWNER:-elmorralito}"
 readonly BACKEND_IMAGE="ghcr.io/${GHCR_OWNER}/piggies-vetpharma-track-backend"
@@ -344,6 +351,35 @@ ensure_secrets() {
   log "OK" "created secret ${SECRET_PULL} (token not displayed)"
 }
 
+# Tailscale HTTPS gateway (public TLD *.ts.net) so Google OAuth accepts the origin.
+ensure_ts_https_gw() {
+  require_tools kubectl
+  [[ -f "${TS_GW_MANIFEST}" ]] || die "missing ${TS_GW_MANIFEST}"
+  kc get namespace "${TS_NAMESPACE}" >/dev/null 2>&1 ||
+    die "namespace ${TS_NAMESPACE} is missing (expected for k8s-public-gw / preprod HTTPS)."
+
+  if kc -n "${TS_NAMESPACE}" get secret "${SECRET_TS_AUTH}" >/dev/null 2>&1; then
+    log "OK" "secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} exists (left untouched)"
+  else
+    local key="${PREPROD_TS_AUTHKEY:-}"
+    [[ -n "${key}" ]] ||
+      die "secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} missing. Create a reusable Tailscale auth key (Devices → Auth keys), then: export PREPROD_TS_AUTHKEY=tskey-auth-… and re-run up."
+    umask 077
+    local tmp
+    tmp="$(mktemp)"
+    printf '%s' "${key}" >"${tmp}"
+    kc -n "${TS_NAMESPACE}" create secret generic "${SECRET_TS_AUTH}" \
+      --from-file=TS_AUTHKEY="${tmp}" >/dev/null
+    rm -f "${tmp}"
+    log "OK" "created secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} (key not displayed)"
+  fi
+
+  log "INFO" "applying Tailscale HTTPS gateway ${TS_GW_DEPLOY}"
+  kc apply -f "${TS_GW_MANIFEST}" >/dev/null
+  kc -n "${TS_NAMESPACE}" rollout status "deploy/${TS_GW_DEPLOY}" --timeout=180s </dev/null >/dev/null
+  log "OK" "Tailscale HTTPS gateway ready — use https://piggies-preprod.<tailnet>.ts.net (see frontend.publicOrigin)"
+}
+
 # ---------------------------------------------------------------- nodes / images / deploy
 
 cmd_nodes() {
@@ -492,8 +528,9 @@ cmd_up() {
   log "INFO" "helm upgrade --install (atomic, waits for hooks incl. alembic migrate)"
   hm upgrade --install "${RELEASE}" "${CHART}" "${release_args[@]}" \
     --atomic --wait --timeout 20m --history-max 5
+  ensure_ts_https_gw
   cmd_verify
-  log "INFO" "pre-prod is up. Access it over the tailnet/PVE LAN only; see docs/preprod-environment.md"
+  log "INFO" "pre-prod is up. OAuth origin: frontend.publicOrigin (*.ts.net); LAN nginx host still works for password login. See docs/preprod-environment.md"
 }
 
 # ---------------------------------------------------------------- verify / status

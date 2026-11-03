@@ -102,6 +102,31 @@ export default function LoginClient() {
     };
   }, []);
 
+  async function startDirectOAuth(provider: "google" | "github") {
+    if (startingProvider || busy) return;
+    setStartingProvider(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/auth/oauth/${provider}/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          tenant_slug: "",
+          next: search.get("next"),
+        }),
+      });
+      const body = (await response.json()) as { authorization_url?: string };
+      if (!response.ok || !body.authorization_url) {
+        throw new Error("sign-in failed");
+      }
+      window.location.assign(body.authorization_url);
+    } catch {
+      setError({ title: t.login.oauthFailedTitle, guidance: t.login.oauthFailedGuidance });
+      setStartingProvider(false);
+    }
+  }
+
   async function startCognitoAuthorize(identityProvider: "" | "Google" | "GitHub" = "") {
     if (startingProvider || busy) return;
     setStartingProvider(true);
@@ -335,7 +360,11 @@ export default function LoginClient() {
                     type="button"
                     disabled={startingProvider || busy}
                     aria-busy={startingProvider || undefined}
-                    onClick={() => void startCognitoAuthorize("Google")}
+                    onClick={() =>
+                      void (showDirectPortal
+                        ? startDirectOAuth("google")
+                        : startCognitoAuthorize("Google"))
+                    }
                     className="login-social login-social--google"
                   >
                     <GoogleLogo className="h-5 w-5 shrink-0" />
@@ -347,7 +376,11 @@ export default function LoginClient() {
                     type="button"
                     disabled={startingProvider || busy}
                     aria-busy={startingProvider || undefined}
-                    onClick={() => void startCognitoAuthorize("GitHub")}
+                    onClick={() =>
+                      void (showDirectPortal
+                        ? startDirectOAuth("github")
+                        : startCognitoAuthorize("GitHub"))
+                    }
                     className="login-social login-social--github"
                   >
                     <GitHubMark className="h-5 w-5 shrink-0" />
