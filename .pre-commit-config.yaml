@@ -23,7 +23,7 @@ repos:
         name: prettier (repo)
         types_or: [yaml, markdown, json, toml]
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
-        exclude: '(\.svg$|coverage\.xml$|^poetry\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$)'
+        exclude: '(\.svg$|coverage\.xml$|(^|/)(poetry|uv)\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$)'
 
   # System shellcheck: Docker-based shellcheck-precommit needs a Colima bind of the
   # workspace; Desktop paths are often invisible to the VM, which yields
@@ -85,6 +85,7 @@ repos:
     rev: v0.50.0
     hooks:
       - id: markdownlint
+        language_version: system
         stages: [pre-commit, manual]
         args: ["--fix", "--disable", "MD013,MD033,MD041,MD024,MD025"]
         types_or: [markdown]
