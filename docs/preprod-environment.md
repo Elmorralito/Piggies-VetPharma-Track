@@ -113,9 +113,14 @@ alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
 3. **DNS:** CoreDNS record `piggies-preprod.lab.papita` → ingress VIP; tailnet split-DNS if used over Tailscale.
 4. **Verify placeholders in `values.preprod.yaml`:** ingress-controller namespace (`ingress-nginx`),
    allowed CIDRs (`172.16.0.0/16`, `100.64.0.0/10`), and a block `StorageClass` (avoid NFS for Postgres).
-5. **Auth decision:** pre-prod defaults to direct (password) auth. Reproducing the prod Cognito flow
-   needs a pre-prod redirect URI on a Cognito app client (preferably a separate client) — see the commented
-   block in `values.preprod.yaml`, then set `networkPolicy.external.httpsEnabled=true`.
+5. **Auth decision:** pre-prod defaults to direct (password) auth. Direct Google/GitHub socials (no
+   Cognito) need `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` on Secret `piggies-vetpharma-app`, Secret
+   `piggies-oauth-state` (`OAUTH_STATE_SECRET`), `frontend.oauthStateSecretName`, and
+   `networkPolicy.external.httpsEnabled=true` (already set in `values.preprod.yaml`). Export the
+   OAuth env vars before `up` (see `deploy-preprod.sh`), or patch the app Secret. Redirect URIs:
+   `http://piggies-preprod.lab.papita/api/auth/oauth/<google|github>/callback`.
+   Reproducing the prod Cognito flow needs a pre-prod redirect URI on a Cognito app client — see the
+   commented block in `values.preprod.yaml` (keep `PUBLIC_DIRECT_AUTH` unset/true to stay off Cognito).
 
 ## Verification
 

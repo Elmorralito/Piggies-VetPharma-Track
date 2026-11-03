@@ -79,6 +79,8 @@ frontend:
       memory: 384Mi
   # Browser origin of the private ingress; OAuth redirect URIs are built from it.
   publicOrigin: http://piggies-preprod.lab.papita
+  # Direct Google/GitHub buttons (no Cognito). Secret created by deploy-preprod.sh.
+  oauthStateSecretName: piggies-oauth-state
   # With Tailscale HTTPS ingress: publicOrigin https://<name>.<tailnet>.ts.net and
   #   env: { SESSION_COOKIE_SECURE: "true" }
 
@@ -154,8 +156,9 @@ networkPolicy:
           # Tailscale operator proxies (harmless if absent)
           kubernetes.io/metadata.name: tailscale
   external:
-    # Direct auth needs no internet. Set true only when Cognito is configured above.
-    httpsEnabled: false
+    # Needed for direct Google/GitHub token endpoints (and for Cognito if enabled above).
+    # Private CIDRs stay excluded — see networkPolicy.external.exceptCidrs.
+    httpsEnabled: true
 
 # ---- Live/hot-change access: named groups only ----
 access:

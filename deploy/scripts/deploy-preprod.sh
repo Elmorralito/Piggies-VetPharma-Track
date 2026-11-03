@@ -30,6 +30,8 @@
 #   GHCR_USER, GHCR_TOKEN create/refresh ghcr-pull (read:packages); build-push also needs write:packages
 #   GHCR_OWNER            GHCR namespace (default: elmorralito). Images:
 #                         ghcr.io/$GHCR_OWNER/piggies-vetpharma-track-{backend,frontend}
+#   GOOGLE_OAUTH_* / GITHUB_OAUTH_*  optional direct socials (no Cognito). Each provider needs
+#                         CLIENT_ID + CLIENT_SECRET + REDIRECT_URIS together; patched onto the app Secret.
 #   Never written to disk outside a 0700 temp dir; never printed.
 set -euo pipefail
 
@@ -44,6 +46,7 @@ readonly PROD_NAMESPACE="piggies-vetpharma"
 readonly FULLNAME="piggies-vetpharma" # chart fullnameOverride: resources are named piggies-vetpharma-*
 readonly SECRET_DB="piggies-vetpharma-postgres"
 readonly SECRET_APP="piggies-vetpharma-app"
+readonly SECRET_OAUTH_STATE="piggies-oauth-state"
 readonly SECRET_PULL="ghcr-pull"
 readonly SELECTOR="app.kubernetes.io/instance=${RELEASE}"
 readonly GHCR_OWNER="${GHCR_OWNER:-elmorralito}"
@@ -219,9 +222,70 @@ secret_exists() {
   kn get secret "$1" >/dev/null 2>&1
 }
 
+# Merge selected stringData keys into an existing Secret without rewriting other keys.
+# Args: secret_name key=value ...  (values never printed)
+patch_secret_stringdata() {
+  local name="$1" key value payload="{" pair first=1
+  shift
+  (( $# > 0 )) || return 0
+  payload='{"stringData":{'
+  for pair in "$@"; do
+    key="${pair%%=*}"
+    value="${pair#*=}"
+    ((first)) || payload+=','
+    first=0
+    # JSON-escape via python (no echo of value to the terminal).
+    payload+="$(KEY="$key" VAL="$value" python3 -c 'import json,os; print(json.dumps(os.environ["KEY"])+":"+json.dumps(os.environ["VAL"]))')"
+  done
+  payload+='}}'
+  kn patch secret "${name}" --type merge -p "${payload}" >/dev/null
+}
+
+# Optional direct Google/GitHub (no Cognito). All three keys of a provider or none.
+# Export GOOGLE_OAUTH_* / GITHUB_OAUTH_* before `up`; redirect URI host must match
+# frontend.publicOrigin (http://piggies-preprod.lab.papita/api/auth/oauth/<provider>/callback).
+apply_direct_oauth_from_env() {
+  local -a pairs=()
+  local g_id="${GOOGLE_OAUTH_CLIENT_ID:-}" g_sec="${GOOGLE_OAUTH_CLIENT_SECRET:-}" g_uri="${GOOGLE_OAUTH_REDIRECT_URIS:-}"
+  local h_id="${GITHUB_OAUTH_CLIENT_ID:-}" h_sec="${GITHUB_OAUTH_CLIENT_SECRET:-}" h_uri="${GITHUB_OAUTH_REDIRECT_URIS:-}"
+  local g_n=0 h_n=0
+
+  [[ -n "${g_id}" ]] && g_n=$((g_n + 1))
+  [[ -n "${g_sec}" ]] && g_n=$((g_n + 1))
+  [[ -n "${g_uri}" ]] && g_n=$((g_n + 1))
+  [[ -n "${h_id}" ]] && h_n=$((h_n + 1))
+  [[ -n "${h_sec}" ]] && h_n=$((h_n + 1))
+  [[ -n "${h_uri}" ]] && h_n=$((h_n + 1))
+
+  if ((g_n != 0 && g_n != 3)); then
+    die "Google OAuth needs GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URIS together (or leave all unset)."
+  fi
+  if ((h_n != 0 && h_n != 3)); then
+    die "GitHub OAuth needs GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, and GITHUB_OAUTH_REDIRECT_URIS together (or leave all unset)."
+  fi
+  if ((g_n == 0 && h_n == 0)); then
+    log "INFO" "no GOOGLE_OAUTH_* / GITHUB_OAUTH_* in env; direct social buttons stay off until those are patched onto ${SECRET_APP}"
+    return 0
+  fi
+  ((g_n == 3)) && pairs+=(
+    "GOOGLE_OAUTH_CLIENT_ID=${g_id}"
+    "GOOGLE_OAUTH_CLIENT_SECRET=${g_sec}"
+    "GOOGLE_OAUTH_REDIRECT_URIS=${g_uri}"
+  )
+  ((h_n == 3)) && pairs+=(
+    "GITHUB_OAUTH_CLIENT_ID=${h_id}"
+    "GITHUB_OAUTH_CLIENT_SECRET=${h_sec}"
+    "GITHUB_OAUTH_REDIRECT_URIS=${h_uri}"
+  )
+  # Keep Cognito off: never set PUBLIC_DIRECT_AUTH=false from this path.
+  pairs+=("PUBLIC_DIRECT_AUTH=true")
+  patch_secret_stringdata "${SECRET_APP}" "${pairs[@]}"
+  log "OK" "patched ${SECRET_APP} with direct OAuth provider keys (values not displayed)"
+}
+
 # Secrets are created once from random values and never printed or rotated here.
 ensure_secrets() {
-  require_tools openssl base64
+  require_tools openssl base64 python3
   umask 077
   WORKDIR="$(mktemp -d)"
 
@@ -251,6 +315,16 @@ ensure_secrets() {
       --from-file=JWT_SECRET_KEY="${WORKDIR}/JWT_SECRET_KEY" \
       --from-file=JWT_ISSUER="${WORKDIR}/JWT_ISSUER" >/dev/null
     log "OK" "created secret ${SECRET_APP} (random JWT key, not displayed)"
+  fi
+  apply_direct_oauth_from_env
+
+  if secret_exists "${SECRET_OAUTH_STATE}"; then
+    log "OK" "secret ${SECRET_OAUTH_STATE} exists (left untouched)"
+  else
+    openssl rand -base64 48 | tr -d '\n' >"${WORKDIR}/OAUTH_STATE_SECRET"
+    kn create secret generic "${SECRET_OAUTH_STATE}" \
+      --from-file=OAUTH_STATE_SECRET="${WORKDIR}/OAUTH_STATE_SECRET" >/dev/null
+    log "OK" "created secret ${SECRET_OAUTH_STATE} (random PKCE key, not displayed)"
   fi
 
   if secret_exists "${SECRET_PULL}"; then
@@ -541,7 +615,7 @@ cmd_down() {
   hm uninstall "${RELEASE}" -n "${NAMESPACE}" --wait || log "WARN" "release was not installed"
   if ((PURGE)); then
     kn delete pvc -l "${SELECTOR}" --ignore-not-found
-    kn delete secret "${SECRET_DB}" "${SECRET_APP}" --ignore-not-found
+    kn delete secret "${SECRET_DB}" "${SECRET_APP}" "${SECRET_OAUTH_STATE}" --ignore-not-found
     log "INFO" "purged. (${SECRET_PULL} kept so the next 'up' needs no GHCR token.)"
   else
     log "INFO" "uninstalled. Data volume and Secrets kept; 'up' restores the same database."
