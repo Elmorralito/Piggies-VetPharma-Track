@@ -140,10 +140,14 @@ can_i() {
 }
 
 print_target() {
-  local server
+  local server ctx
   server="$(kc config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)"
-  log "INFO" "context=${KUBE_CONTEXT:-$(kc config current-context 2>/dev/null || echo '?')} server=${server:-?}"
+  ctx="${KUBE_CONTEXT:-$(kc config current-context 2>/dev/null || echo '?')}"
+  log "INFO" "context=${ctx} server=${server:-?}"
   log "INFO" "namespace=${NAMESPACE} release=${RELEASE}"
+  if [[ "${ctx}" == *piggies-deploy* || "${ctx}" == *github-deploy* ]]; then
+    log "WARN" "context '${ctx}' is often prod-scoped and cannot manage preprod; export PREPROD_KUBECONFIG=\$HOME/.kube/k8s-ha-admin.conf"
+  fi
 }
 
 confirm() {
@@ -307,12 +311,22 @@ resolve_image_tag() {
 
 docker_login_ghcr() {
   local user="${GHCR_USER:-}" token="${GHCR_TOKEN:-}"
-  [[ -n "${user}" && -n "${token}" ]] ||
-    die "export GHCR_USER and GHCR_TOKEN (write:packages for push, read:packages for cluster pull)."
-  [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
-  [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
-  printf '%s' "${token}" | docker login ghcr.io -u "${user}" --password-stdin >/dev/null
-  log "OK" "docker logged in to ghcr.io as ${user} (token not displayed)"
+  if [[ -n "${user}" && -n "${token}" ]]; then
+    [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
+    [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
+    printf '%s' "${token}" | docker login ghcr.io -u "${user}" --password-stdin >/dev/null
+    log "OK" "docker logged in to ghcr.io as ${user} (token not displayed)"
+    return 0
+  fi
+  # Reuse an existing docker login to ghcr.io (do not print credentials).
+  if docker system info >/dev/null 2>&1 &&
+    python3 -c 'import json,os,sys
+p=os.path.expanduser("~/.docker/config.json")
+sys.exit(0 if os.path.exists(p) and "ghcr.io" in json.load(open(p)).get("auths",{}) else 1)'; then
+    log "OK" "using existing docker credentials for ghcr.io (GHCR_USER/TOKEN unset)"
+    return 0
+  fi
+  die "export GHCR_USER and GHCR_TOKEN (write:packages for push, read:packages for cluster pull), or docker login ghcr.io first."
 }
 
 cmd_build_push() {
