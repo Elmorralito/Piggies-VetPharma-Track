@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Deploy / activate the private pre-prod instance from a developer or agent machine.
 #
+# Agent contract: .agents/skills/preprod-deploy/SKILL.md
+# Skill entrypoint (preferred for agents):
+#   .agents/skills/preprod-deploy/scripts/deploy-preprod.sh
+# This file is the implementation; the skill wrapper execs it.
+#
 # LOCAL ONLY. Pre-prod exists for rapid development and near-prod (UAT) testing, so it is
 # deliberately NOT deployed by CI, the Papita hub, or any workflow. This script refuses to run
 # when a CI environment is detected, and it can only ever target the pre-prod namespace.
@@ -10,16 +15,22 @@
 #
 # Usage:
 #   ./deploy/scripts/deploy-preprod.sh preflight
-#   ./deploy/scripts/deploy-preprod.sh up --dry-run [--image-tag 1.9.0]
-#   ./deploy/scripts/deploy-preprod.sh up --yes [--image-tag 1.9.0] [--no-rbac]
+#   ./deploy/scripts/deploy-preprod.sh nodes          # Ready/NotReady summary (no Proxmox needed)
+#   ./deploy/scripts/deploy-preprod.sh build-push [--image-tag preprod-<sha>]
+#   ./deploy/scripts/deploy-preprod.sh up --dry-run [--image-tag 1.10.0]
+#   ./deploy/scripts/deploy-preprod.sh up --yes [--image-tag 1.10.0] [--no-rbac]
+#   ./deploy/scripts/deploy-preprod.sh up --yes --from-local   # build+push HEAD, then helm up (Always)
 #   ./deploy/scripts/deploy-preprod.sh status | verify [--isolation] | logs <component> [--follow]
 #   ./deploy/scripts/deploy-preprod.sh pause | resume
 #   ./deploy/scripts/deploy-preprod.sh down [--purge] --yes
 #
 # Env:
-#   PREPROD_KUBE_CONTEXT  kubectl/helm context to use (default: current context)
-#   GHCR_USER, GHCR_TOKEN only needed the first time, to create the ghcr-pull Secret
-#                         (token needs read:packages). Never written to disk outside a 0700 temp dir.
+#   PREPROD_KUBECONFIG    kubeconfig file (exported as KUBECONFIG for kubectl/helm)
+#   PREPROD_KUBE_CONTEXT  kubectl/helm context (default: current context in that kubeconfig)
+#   GHCR_USER, GHCR_TOKEN create/refresh ghcr-pull (read:packages); build-push also needs write:packages
+#   GHCR_OWNER            GHCR namespace (default: elmorralito). Images:
+#                         ghcr.io/$GHCR_OWNER/piggies-vetpharma-track-{backend,frontend}
+#   Never written to disk outside a 0700 temp dir; never printed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -35,6 +46,14 @@ readonly SECRET_DB="piggies-vetpharma-postgres"
 readonly SECRET_APP="piggies-vetpharma-app"
 readonly SECRET_PULL="ghcr-pull"
 readonly SELECTOR="app.kubernetes.io/instance=${RELEASE}"
+readonly GHCR_OWNER="${GHCR_OWNER:-elmorralito}"
+readonly BACKEND_IMAGE="ghcr.io/${GHCR_OWNER}/piggies-vetpharma-track-backend"
+readonly FRONTEND_IMAGE="ghcr.io/${GHCR_OWNER}/piggies-vetpharma-track-frontend"
+
+# Prefer an explicit admin/operator kubeconfig when set (does not rewrite the user's default).
+if [[ -n "${PREPROD_KUBECONFIG:-}" ]]; then
+  export KUBECONFIG="${PREPROD_KUBECONFIG}"
+fi
 
 KUBE_CONTEXT="${PREPROD_KUBE_CONTEXT:-}"
 ASSUME_YES=0
@@ -43,7 +62,9 @@ NO_RBAC=0
 ISOLATION=0
 PURGE=0
 FOLLOW=0
+FROM_LOCAL=0
 IMAGE_TAG=""
+PULL_POLICY=""
 WORKDIR=""
 
 log() {
@@ -236,7 +257,7 @@ ensure_secrets() {
   [[ -n "${user}" && -n "${token}" ]] ||
     die "secret ${SECRET_PULL} is missing. Export GHCR_USER and GHCR_TOKEN (read:packages) once, e.g. GHCR_TOKEN=\"\$(gh auth token)\"."
   [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
-  [[ "${token}" =~ ^[A-Za-z0-9_]+$ ]] || die "GHCR_TOKEN has unexpected characters"
+  [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
   auth="$(printf '%s:%s' "${user}" "${token}" | base64 | tr -d '\n')"
   printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' \
     "${user}" "${token}" "${auth}" >"${WORKDIR}/.dockerconfigjson"
@@ -245,24 +266,91 @@ ensure_secrets() {
   log "OK" "created secret ${SECRET_PULL} (token not displayed)"
 }
 
-# ---------------------------------------------------------------- deploy
+# ---------------------------------------------------------------- nodes / images / deploy
+
+cmd_nodes() {
+  require_tools kubectl
+  assert_not_prod
+  kc get --raw /version --request-timeout=10s >/dev/null 2>&1 ||
+    die "cannot reach the cluster. Join the tailnet (tailscale up) or the PVE VPN; set PREPROD_KUBECONFIG if needed."
+  print_target
+  kc get nodes -o wide
+  local ready not_ready
+  ready="$(kc get nodes --no-headers 2>/dev/null | awk '$2 ~ /^Ready/ {c++} END {print c+0}')"
+  not_ready="$(kc get nodes --no-headers 2>/dev/null | awk '$2 !~ /^Ready/ {c++} END {print c+0}')"
+  log "INFO" "ready_nodes=${ready} not_ready_nodes=${not_ready}"
+  if ((not_ready > 0)); then
+    log "WARN" "some nodes are NotReady/SchedulingDisabled. Start worker VMs via the Proxmox UI, 'qm start', or (optional) proxmox-ve MCP — deploy itself does not need Proxmox."
+  fi
+}
+
+default_local_tag() {
+  local sha
+  sha="$(git -C "${ROOT}" rev-parse --short=12 HEAD 2>/dev/null || true)"
+  [[ -n "${sha}" ]] || die "cannot resolve git HEAD for a local image tag"
+  printf 'preprod-%s' "${sha}"
+}
 
 resolve_image_tag() {
   local tag="${IMAGE_TAG}"
   if [[ -z "${tag}" ]]; then
-    tag="$(awk -F'"' '/^appVersion:/ {print $2}' "${CHART}/Chart.yaml")"
+    if ((FROM_LOCAL)); then
+      tag="$(default_local_tag)"
+    else
+      tag="$(awk -F'"' '/^appVersion:/ {print $2}' "${CHART}/Chart.yaml")"
+    fi
   fi
   tag="${tag#v}"
   [[ "${tag}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "invalid image tag '${tag}'"
   printf '%s' "${tag}"
 }
 
+docker_login_ghcr() {
+  local user="${GHCR_USER:-}" token="${GHCR_TOKEN:-}"
+  [[ -n "${user}" && -n "${token}" ]] ||
+    die "export GHCR_USER and GHCR_TOKEN (write:packages for push, read:packages for cluster pull)."
+  [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
+  [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
+  printf '%s' "${token}" | docker login ghcr.io -u "${user}" --password-stdin >/dev/null
+  log "OK" "docker logged in to ghcr.io as ${user} (token not displayed)"
+}
+
+cmd_build_push() {
+  require_tools docker git
+  assert_not_prod
+  local tag
+  # Standalone build-push defaults to a HEAD-based tag so unreleased commits are shippable.
+  if [[ -z "${IMAGE_TAG}" ]]; then
+    IMAGE_TAG="$(default_local_tag)"
+  fi
+  tag="$(resolve_image_tag)"
+  IMAGE_TAG="${tag}"
+  docker_login_ghcr
+
+  log "INFO" "building ${BACKEND_IMAGE}:${tag} from modules/backend"
+  docker build -t "${BACKEND_IMAGE}:${tag}" "${ROOT}/modules/backend"
+  log "INFO" "building ${FRONTEND_IMAGE}:${tag} from modules/frontend"
+  docker build -t "${FRONTEND_IMAGE}:${tag}" "${ROOT}/modules/frontend"
+  log "INFO" "pushing ${BACKEND_IMAGE}:${tag}"
+  docker push "${BACKEND_IMAGE}:${tag}"
+  log "INFO" "pushing ${FRONTEND_IMAGE}:${tag}"
+  docker push "${FRONTEND_IMAGE}:${tag}"
+  log "OK" "images pushed tag=${tag} (use: up --yes --image-tag ${tag})"
+}
+
 cmd_up() {
   require_tools kubectl helm
   assert_not_prod
-  local tag
+  local tag policy
   tag="$(resolve_image_tag)"
+  IMAGE_TAG="${tag}"
 
+  if ((FROM_LOCAL)); then
+    ((DRY_RUN)) && die "--from-local cannot be combined with --dry-run (build would still push)"
+    PULL_POLICY="${PULL_POLICY:-Always}"
+  fi
+
+  policy="${PULL_POLICY:-}"
   local release_args=(
     --namespace "${NAMESPACE}"
     -f "${CHART}/values.yaml"
@@ -270,11 +358,14 @@ cmd_up() {
     --set "backend.image.tag=${tag}"
     --set "frontend.image.tag=${tag}"
   )
+  if [[ -n "${policy}" ]]; then
+    release_args+=(--set "backend.image.pullPolicy=${policy}" --set "frontend.image.pullPolicy=${policy}")
+  fi
   if ((NO_RBAC)); then
     release_args+=(--set "access.rbac.enabled=false")
   fi
 
-  log "INFO" "image_tag=${tag} rbac=$((NO_RBAC ? 0 : 1))"
+  log "INFO" "image_tag=${tag} pull_policy=${policy:-chart-default} from_local=$((FROM_LOCAL)) rbac=$((NO_RBAC ? 0 : 1))"
   hm lint --strict "${CHART}" "${release_args[@]}" >/dev/null
   log "OK" "helm lint --strict"
 
@@ -289,12 +380,30 @@ cmd_up() {
     die "you cannot create Roles here. Re-run with --no-rbac, or ask an admin for namespace admin."
   fi
   confirm
+  if ((FROM_LOCAL)); then
+    cmd_build_push
+    tag="$(resolve_image_tag)"
+    IMAGE_TAG="${tag}"
+    # refresh tag on release_args (build may have normalized IMAGE_TAG)
+    release_args=(
+      --namespace "${NAMESPACE}"
+      -f "${CHART}/values.yaml"
+      -f "${CHART}/values.preprod.yaml"
+      --set "backend.image.tag=${tag}"
+      --set "frontend.image.tag=${tag}"
+      --set "backend.image.pullPolicy=${PULL_POLICY}"
+      --set "frontend.image.pullPolicy=${PULL_POLICY}"
+    )
+    if ((NO_RBAC)); then
+      release_args+=(--set "access.rbac.enabled=false")
+    fi
+  fi
   ensure_namespace
   ensure_secrets
 
   log "INFO" "helm upgrade --install (atomic, waits for hooks incl. alembic migrate)"
   hm upgrade --install "${RELEASE}" "${CHART}" "${release_args[@]}" \
-    --atomic --wait --timeout 10m --history-max 5
+    --atomic --wait --timeout 20m --history-max 5
   cmd_verify
   log "INFO" "pre-prod is up. Access it over the tailnet/PVE LAN only; see docs/preprod-environment.md"
 }
@@ -445,6 +554,13 @@ main() {
         IMAGE_TAG="$2"
         shift
         ;;
+      --from-local) FROM_LOCAL=1 ;;
+      --pull-policy)
+        [[ $# -ge 2 ]] || die "--pull-policy requires a value"
+        PULL_POLICY="$2"
+        [[ "${PULL_POLICY}" =~ ^(Always|IfNotPresent|Never)$ ]] || die "--pull-policy must be Always|IfNotPresent|Never"
+        shift
+        ;;
       -h | --help) cmd="help" ;;
       -*) usage >&2; die "unknown flag: $1" ;;
       *) positional+=("$1") ;;
@@ -464,6 +580,8 @@ main() {
 
   case "${cmd}" in
     preflight) cmd_preflight ;;
+    nodes) cmd_nodes ;;
+    build-push) cmd_build_push ;;
     up) cmd_up ;;
     status) cmd_status ;;
     verify) cmd_verify ;;

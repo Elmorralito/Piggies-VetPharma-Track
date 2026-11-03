@@ -26,4 +26,4 @@ cd modules/frontend && npm install && npm run lint && npm run typecheck
 
 ## Skills
 
-Project skills live under `.agents/skills/` (`git-msg`, `token-manager`, `preprod-deploy`: local-only pre-prod deploy via `deploy/scripts/deploy-preprod.sh`, never CI). Edit this file (and `CLAUDE.md`) under `.cursor/`; `.agents/` only symlinks them for other tools.
+Project skills live under `.agents/skills/` (`git-msg`, `token-manager`, `preprod-deploy`). Pre-prod: invoke `.agents/skills/preprod-deploy/scripts/deploy-preprod.sh` (wraps `deploy/scripts/deploy-preprod.sh`); supports `--from-local` / `build-push`; never CI/prod; Proxmox MCP optional. Edit this file (and `CLAUDE.md`) under `.cursor/`; `.agents/` only symlinks them for other tools.

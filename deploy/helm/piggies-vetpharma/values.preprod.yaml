@@ -25,10 +25,11 @@ postgres:
   enabled: true
   existingSecret: piggies-vetpharma-postgres
   persistence:
-    enabled: true
+    # NFS provisioner (172.16.0.100) is currently unreachable from the cluster; use emptyDir
+    # until a block StorageClass or working nfs-csi is available. Data is wiped on pod restart.
+    enabled: false
     size: 5Gi
-    # set a block StorageClass; avoid NFS for PostgreSQL
-    storageClass: ""
+    storageClass: nfs-csi
   resources:
     requests:
       cpu: 100m

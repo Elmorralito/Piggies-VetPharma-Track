@@ -1,7 +1,7 @@
 # Pre-prod environment (private, PVE + Tailscale only)
 
 **Status:** chart + local deploy script landed; cluster prerequisites below must exist.
-**Chart:** `deploy/helm/piggies-vetpharma` + `values.preprod.yaml` · **Deploy:** `deploy/scripts/deploy-preprod.sh` (agent skill: `.agents/skills/preprod-deploy`)
+**Chart:** `deploy/helm/piggies-vetpharma` + `values.preprod.yaml` · **Deploy:** `deploy/scripts/deploy-preprod.sh` · **Agent entrypoint:** `.agents/skills/preprod-deploy/scripts/deploy-preprod.sh` (skill: `.agents/skills/preprod-deploy`)
 
 > **Pre-prod is deployed locally, never by CI.** It exists for rapid development and near-prod (UAT)
 > testing, so there is no workflow, hub dispatch or manifest for it. The script uses _your_ kubeconfig,
@@ -80,16 +80,23 @@ and the API-server proxy) so the two layers agree.
 
 ## Deploying (person or agent, local only)
 
+Proxmox MCP is **not** required for Helm deploy — only kubectl/helm reachability. Use Proxmox (UI or optional
+MCP) only if worker VMs are powered off (`./deploy/scripts/deploy-preprod.sh nodes`).
+
 ```bash
+export PREPROD_KUBECONFIG="${PREPROD_KUBECONFIG:-$HOME/.kube/k8s-ha-admin.conf}"
 S=./deploy/scripts/deploy-preprod.sh
+$S nodes                      # Ready vs NotReady (no Proxmox call)
 $S preflight                  # cluster reachable? namespace + permissions OK?
-$S up --dry-run               # offline: lint + list what would be applied
-$S up --yes                   # create ns + Secrets (first time), helm upgrade --install, verify
+$S up --dry-run [--image-tag 1.10.0]
+$S up --yes [--image-tag 1.10.0]   # released GHCR tag
+# Local branch: build+push preprod-<sha> then helm (needs write:packages + read:packages):
+#   GHCR_USER=… GHCR_TOKEN=… $S up --yes --from-local
 $S verify --isolation         # allowed flows work; LAN / API server are blocked
 $S status | logs backend | pause | resume | down [--purge]
 ```
 
-First run only: export `GHCR_USER` and `GHCR_TOKEN` (`read:packages`, e.g. `GHCR_TOKEN="$(gh auth token)"`)
+First run only: export `GHCR_USER` and `GHCR_TOKEN` (`read:packages`; plain `gh auth token` often lacks this)
 so the `ghcr-pull` Secret can be created. Postgres and JWT Secrets are generated randomly, never displayed,
 never rotated by the script, and never stored in Git. `up` is atomic (`--atomic --wait`) and waits for the
 alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
