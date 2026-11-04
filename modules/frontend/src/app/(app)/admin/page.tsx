@@ -365,6 +365,7 @@ export default function AdminConsolePage() {
       setCountApproverThreshold(next.count_approver_threshold ?? "");
       setCountStaleDays(String(next.count_stale_days));
       setMessage(t.admin.settingsSaved);
+      setConfigModuleId(null);
     } catch (err) {
       setError(formatApiError(err));
     } finally {
