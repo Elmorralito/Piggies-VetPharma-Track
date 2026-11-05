@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-31T02:42:00Z",
+  "generatedAt": "2026-11-04T03:15:00Z",
   "title": "Design System: VetPharma Track",
   "extensions": {
     "colorMeta": {
@@ -415,9 +415,17 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Teal gradient submit / primary action (.vp-btn-primary).",
+      "description": "Bark-ink workbench commit (.vp-btn-primary). Teal stays off the fill.",
       "html": "<button class=\"ds-btn-primary\" type=\"submit\">Save</button>",
-      "css": ".ds-btn-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--teal,#1a5f58) 92%,white 8%),var(--teal-deep,#124640));color:var(--surface-raised,#f4f7f3);border:1px solid color-mix(in srgb,var(--teal-deep,#124640) 80%,black 20%);border-radius:var(--radius-sm,2px);font:600 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.01em;padding:0.5rem 1rem;box-shadow:inset 0 1px 0 rgba(255,255,255,0.12);cursor:pointer;transition:filter 140ms ease,transform 140ms ease}.ds-btn-primary:hover{filter:brightness(1.05)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-btn-primary:disabled{opacity:0.4;cursor:not-allowed}"
+      "css": ".ds-btn-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--ink,#121c18) 86%,var(--teal-deep,#124640) 14%),var(--ink,#121c18));color:var(--surface-raised,#f4f7f3);border:1px solid color-mix(in srgb,var(--ink,#121c18) 88%,black 12%);border-radius:var(--radius-sm,2px);font:600 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.01em;padding:0.5rem 1rem;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08);cursor:pointer;transition:filter 140ms ease,transform 140ms ease,box-shadow 140ms ease}.ds-btn-primary:hover{filter:brightness(1.05)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-btn-primary:disabled{opacity:0.4;cursor:not-allowed}"
+    },
+    {
+      "name": "Auth Primary Button",
+      "kind": "button",
+      "refersTo": "button-auth",
+      "description": "Sign-in commit (.login-primary). Solid Working Teal, full width of the auth column.",
+      "html": "<button class=\"ds-btn-auth\" type=\"submit\">Sign in</button>",
+      "css": ".ds-btn-auth{width:100%;padding:0.8rem 1rem;font:600 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;border:none;border-radius:var(--radius-sm,2px);background:var(--teal,#1a5f58);color:var(--surface-raised,#f4f7f3);cursor:pointer;transition:background-color 150ms ease,transform 140ms cubic-bezier(0.16,1,0.3,1)}.ds-btn-auth:hover{background:var(--teal-deep,#124640)}.ds-btn-auth:active{transform:translateY(1px)}.ds-btn-auth:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--teal,#1a5f58) 18%,transparent)}.ds-btn-auth:disabled{opacity:0.6;cursor:wait}"
     },
     {
       "name": "Ghost Button",
@@ -494,7 +502,7 @@
   ],
   "narrative": {
     "northStar": "The Calm Workshop",
-    "overview": "VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory; Working Teal is the single accent for action, focus, and wayfinding. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.\n\nPersonality is practical, quick and easy, accountable, and flexible. Interaction should feel organic and smooth: soft-layered surfaces at rest, light lift and teal-tint feedback on hover/active, short transitions (~140–160ms), and respect for prefers-reduced-motion. Feedback is enough to teach without theatrical motion. Typography prioritizes legibility (Atkinson Hyperlegible) for mixed skill levels; codes and SKUs use IBM Plex Mono. Brand presence is the official Wink mark (Working Teal squircle + dissolving cross) with an AgroRB parent eyebrow and the VetPharma Track wordmark — assets under modules/frontend/public/brand/ and docs/brand/.",
+    "overview": "VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory. Working Teal is the single accent for wayfinding, focus, and sign-in; workbench commits stay bark ink so the accent stays scarce on task screens. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.\n\nPersonality is practical, quick and easy, accountable, and flexible. Interaction should feel organic and smooth: soft-layered surfaces at rest, light lift and teal-tint feedback on hover/active, short transitions (~140–160ms), and respect for prefers-reduced-motion. Feedback is enough to teach without theatrical motion. Typography prioritizes legibility (Atkinson Hyperlegible) for mixed skill levels; codes and SKUs use IBM Plex Mono. Brand presence is the Wink mark (Working Teal squircle + off-white dissolving cross) with an AgroRB parent eyebrow and the VetPharma Track wordmark. Official lockups and slogans live under modules/frontend/public/brand/ and docs/brand/.",
     "keyCharacteristics": [
       "Wink mark + AgroRB eyebrow + VetPharma Track wordmark",
       "Moss/leaf grounds + bark ink + one Working Teal accent (#1a5f58)",
@@ -506,7 +514,7 @@
     "rules": [
       {
         "name": "The One Teal Rule",
-        "body": "Working Teal is the only brand accent. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.",
+        "body": "Working Teal is the only brand accent, and it marks place, focus, and sign-in. Workbench commit buttons are bark ink. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.",
         "section": "colors"
       },
       {
@@ -536,7 +544,7 @@
       }
     ],
     "dos": [
-      "Do keep Working Teal as the sole brand accent and reuse --teal / --teal-soft / --teal-deep tokens.",
+      "Do keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.",
       "Do use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.",
       "Do give hover/focus/active feedback within ~140–160ms; honor prefers-reduced-motion.",
       "Do use soft/lift shadows as intent feedback, not as default decoration on every box.",

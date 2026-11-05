@@ -73,12 +73,22 @@ spacing:
   nav-item: "0.625rem 0.75rem"
 components:
   button-primary:
-    backgroundColor: "{colors.working-teal}"
+    backgroundColor: "{colors.bark-ink}"
     textColor: "{colors.surface-raised}"
     rounded: "{rounded.sm}"
     padding: "0.5rem 1rem"
     typography: "{typography.body}"
   button-primary-hover:
+    backgroundColor: "{colors.bark-ink}"
+    textColor: "{colors.surface-raised}"
+    rounded: "{rounded.sm}"
+  button-auth:
+    backgroundColor: "{colors.working-teal}"
+    textColor: "{colors.surface-raised}"
+    rounded: "{rounded.sm}"
+    padding: "0.8rem 1rem"
+    typography: "{typography.body}"
+  button-auth-hover:
     backgroundColor: "{colors.teal-deep}"
     textColor: "{colors.surface-raised}"
     rounded: "{rounded.sm}"
@@ -115,7 +125,7 @@ components:
 
 **Creative North Star: "The Calm Workshop"**
 
-VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory; Working Teal is the single accent for action, focus, and wayfinding. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.
+VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory. Working Teal is the single accent for wayfinding, focus, and sign-in; workbench commits stay bark ink so the accent stays scarce on task screens. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.
 
 Personality is **practical, quick and easy, accountable, and flexible**. Interaction should feel organic and smooth: soft-layered surfaces at rest, light lift and teal-tint feedback on hover/active, short transitions (~140–160ms), and respect for `prefers-reduced-motion`. Feedback is enough to teach without theatrical motion. Typography prioritizes legibility (Atkinson Hyperlegible) for mixed skill levels; codes and SKUs use IBM Plex Mono. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross) with an **AgroRB** parent eyebrow and the **VetPharma Track** wordmark. Official lockups and slogans live under `modules/frontend/public/brand/` and `docs/brand/`.
 
@@ -130,11 +140,11 @@ Personality is **practical, quick and easy, accountable, and flexible**. Interac
 
 ## Colors
 
-A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for action and focus, reserved status reds/ambers/greens. Canonical values live as CSS custom properties on `:root` in `modules/frontend/src/app/globals.css`.
+A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for wayfinding and focus, bark ink for workbench commits, and reserved status reds, ambers, and greens. Canonical values live as CSS custom properties on `:root` in `modules/frontend/src/app/globals.css`.
 
 ### Primary
 
-- **Working Teal** (`#1a5f58` / `--teal`): Primary actions, focus ring, active nav, link emphasis. Pair with **Teal Deep** (`#124640`) in primary button gradients and **Teal Soft** (`#cfe3df`) for hover washes and soft chips. Focus glow uses `--teal-glow` (18% teal over transparent).
+- **Working Teal** (`#1a5f58` / `--teal`): Active navigation, focus ring, auth primary (`.login-primary`), and link emphasis. Pair with **Teal Deep** (`#124640`) for auth-primary hover and **Teal Soft** (`#cfe3df`) for hover washes. Focus glow uses `--teal-glow` (18% teal over transparent). Workbench submit buttons do not use this fill.
 
 ### Neutral
 
@@ -154,7 +164,7 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 
 ### Named Rules
 
-**The One Teal Rule.** Working Teal is the only brand accent. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.
+**The One Teal Rule.** Working Teal is the only brand accent, and it marks place, focus, and sign-in. Workbench commit buttons are bark ink. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.
 
 **The No Purple / No Cream Kit Rule.** Do not introduce purple-indigo SaaS gradients or warm cream + terracotta “editorial farm” kits. Stay in moss, bark, and teal.
 
@@ -181,7 +191,7 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 
 ## Layout
 
-Operate-mode workbench: sticky dark header + optional sticky sidebar (`--nav-w`), main content in `.vp-page` with horizontal padding scaling `1rem → 2rem → 2.5rem` (`px-4 sm:px-8 lg:px-10`). Forms often use `grid sm:grid-cols-2` (or denser for compliance). Panels use ~1.1rem padding. Mobile: drawer nav + floating menu control; desktop: collapsible rail. Prefer one job per section; avoid dashboard chrome in transactional flows. Auth surfaces use a quieter single-column composition with the same moss ground and brand eyebrow/wordmark — still Calm Workshop, not a separate marketing world.
+Operate-mode workbench: sticky bark header + sticky sidebar. The expanded rail is 260px; the collapsed icon rail is 72px. Main content sits in a moss paper channel (`.vp-main-channel`): max width 78rem, about 1.6rem padding, a soft teal-tinted border, and a radius just under 8px. Inside that channel, page copy uses horizontal padding that scales `1rem → 2rem → 2.5rem`. Forms often use a two-column grid from the small breakpoint up. Panels use about 1.1rem padding. Mobile uses a drawer plus a floating menu control. Prefer one job per section. Auth keeps the same moss ground and Wink lockup in a quieter split composition — still Calm Workshop, not a separate marketing world.
 
 ### Named Rules
 
@@ -189,7 +199,7 @@ Operate-mode workbench: sticky dark header + optional sticky sidebar (`--nav-w`)
 
 ## Elevation & Depth
 
-**Soft-layered:** Resting surfaces are mostly tonal (ground wash → surface panels). Soft shadow (`--shadow-soft`) on panels/lists; lift shadow (`--shadow-lift`) on hover tiles, mobile drawer, and FAB-like controls. Header uses a deeper ink bar shadow. Depth is feedback, not decoration.
+**Soft-layered:** Resting surfaces are mostly tonal (ground wash → surface panels). Soft shadow (`--shadow-soft`) on panels and lists that sit outside the main channel. Inside `.vp-main-channel`, those same panels drop their shadow and sit flat on the paper so the channel is the only card. Lift shadow (`--shadow-lift`) appears on hover tiles, the mobile drawer, and detail dialogs. The header uses a deeper ink bar shadow. Depth is feedback, not decoration.
 
 ### Shadow Vocabulary
 
@@ -215,9 +225,10 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 
 ### Buttons
 
-- **Shape:** 2px radius; primary uses teal→teal-deep vertical gradient + inset highlight.
-- **Primary** (`.vp-btn-primary`, submit, `.bg-teal`): Working Teal stack, raised surface text, weight 600.
-- **Ghost / bordered**: Raised surface wash; hover → teal-soft + teal-tinted border.
+- **Shape:** 2px radius.
+- **Primary, workbench** (`.vp-btn-primary`, `main button[type="submit"]`): Bark ink vertical gradient with a hairline of Teal Deep in the top stop, raised-surface text, weight 600, inset highlight. Hover brightens slightly; active steps down 1px. Teal is not the fill.
+- **Primary, auth** (`.login-primary`): Solid Working Teal, raised-surface text, weight 600, full width of the auth column. Hover moves to Teal Deep.
+- **Ghost / bordered**: Raised surface wash; hover → teal-soft + teal-tinted border. Nav account actions (switch organization, sign out) are this ghost, paired in two equal columns with a 16px stroke icon above the label.
 - **Text/link actions** (`button.underline`): Thicker underline on hover; opacity dip — for approve/revoke-style actions.
 - **Hover / Focus / Active:** Brightness or teal wash; `:focus-visible` 2px teal outline offset 2px; active nudges down 1px.
 
@@ -245,7 +256,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 
 ### Navigation
 
-- **Sidebar:** Raised translucent rail; Wink mark + AgroRB eyebrow + VetPharma Track wordmark; active item solid Working Teal + white text + inset ring; inactive hover teal-soft wash.
+- **Sidebar:** Teal-soft wash over raised surface, with a 3px Working Teal inset on the leading edge. Expanded state shows the locale horizontal lockup; collapsed state shows the Wink mark alone. Active item is solid Working Teal, white label, inset Teal Deep ring. Idle items hover to a teal-soft wash. Icons are 1.75px round-cap strokes in `currentColor`.
 - **Header:** Bark Ink bar, surface-raised text; working-location crumbs + global search on dark chrome.
 - **Mobile:** Floating control + rounded-lg drawer with lift shadow.
 
@@ -259,7 +270,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 
 ### Do:
 
-- **Do** keep Working Teal as the sole brand accent and reuse `--teal` / `--teal-soft` / `--teal-deep` tokens.
+- **Do** keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.
 - **Do** use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.
 - **Do** give hover/focus/active feedback within ~140–160ms; honor `prefers-reduced-motion`.
 - **Do** use soft/lift shadows as intent feedback, not as default decoration on every box.

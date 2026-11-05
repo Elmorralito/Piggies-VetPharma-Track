@@ -1,3 +1,6 @@
+# Impeccable ships a platform binary larger than the 4MB pre-commit limit.
+skills/impeccable/scripts/bin/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
