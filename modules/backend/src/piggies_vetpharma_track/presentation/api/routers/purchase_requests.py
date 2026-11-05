@@ -37,6 +37,8 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_purchase_requests_handler,
     get_reject_purchase_request_handler,
+    require_procurement_orders,
+    require_procurement_requests,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
@@ -50,7 +52,11 @@ from piggies_vetpharma_track.presentation.api.schemas.purchase_request import (
     PurchaseRequestResponse,
 )
 
-router = APIRouter(prefix="/v1/purchase-requests", tags=["purchase-requests"])
+router = APIRouter(
+    prefix="/v1/purchase-requests",
+    tags=["purchase-requests"],
+    dependencies=[Depends(require_procurement_requests)],
+)
 
 
 def _response(snapshot: PurchaseRequestSnapshot) -> PurchaseRequestResponse:
@@ -226,7 +232,11 @@ def cancel_purchase_request(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
-@router.post("/{request_id}/convert", response_model=PurchaseRequestResponse)
+@router.post(
+    "/{request_id}/convert",
+    response_model=PurchaseRequestResponse,
+    dependencies=[Depends(require_procurement_orders)],
+)
 def convert_purchase_request(
     request_id: UUID,
     body: ConvertPurchaseRequestBody,

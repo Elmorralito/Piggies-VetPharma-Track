@@ -17,6 +17,8 @@ import {
 import { useSelectedBin } from "@/components/AppProviders";
 import { DetailDialog } from "@/components/DetailDialog";
 import { AuditStamp } from "@/components/AuditStamp";
+import { CustomCodeEditor } from "@/components/CustomCodeEditor";
+import { CustomCodeField } from "@/components/CustomCodeField";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { CloseIcon } from "@/components/icons/NavIcons";
@@ -30,6 +32,7 @@ import {
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
+import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
@@ -101,7 +104,18 @@ type ReferenceProduct = {
   how_to_apply?: string | null;
   warnings?: string | null;
   medical?: ProductMedical | null;
+  created_at?: string | null;
+  updated_at?: string | null;
 };
+
+function lastUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
+  return row.updated_at ?? row.created_at ?? "";
+}
+
+function formatUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
+  const value = lastUpdatedAt(row);
+  return value ? new Date(value).toLocaleString() : "—";
+}
 
 type RegistrationConfirm =
   | { kind: "product"; code: string; name: string }
@@ -224,6 +238,7 @@ export default function CatalogClient() {
       { id: "base_uom", label: c.uom, defaultOrder: 3 },
       { id: "stage", label: cat.stageApplicability, defaultOrder: 4, defaultVisible: false },
       { id: "status", label: c.status, defaultOrder: 5 },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 6 },
       { id: "actions", label: "", pinned: "last", sortable: false },
     ],
     [c.code, c.name, c.status, c.uom, cat.classColumn, cat.stageApplicability],
@@ -235,11 +250,14 @@ export default function CatalogClient() {
       { id: "reference_product", label: cat.referenceProduct, defaultOrder: 1 },
       { id: "presentation", label: cat.presentation, defaultOrder: 2, defaultVisible: false },
       { id: "supplier", label: cat.supplier, defaultOrder: 3 },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 4 },
       { id: "actions", label: "", pinned: "last", sortable: false },
     ],
     [c.code, cat.presentation, cat.referenceProduct, cat.supplier],
   );
 
+  const productCustomCodes = useCustomCodes("reference_product");
+  const itemCustomCodes = useCustomCodes("inventory_item");
   const productPrefs = useTablePrefs("catalog.products", productColumns, {
     userId: auth.user_id,
   });
@@ -366,6 +384,8 @@ export default function CatalogClient() {
             return product.stage_applicability ?? "";
           case "status":
             return product.is_active ? 0 : 1;
+          case "updated":
+            return lastUpdatedAt(product);
           default:
             return "";
         }
@@ -389,6 +409,8 @@ export default function CatalogClient() {
             return item.presentation ?? "";
           case "supplier":
             return supplier?.code ?? "";
+          case "updated":
+            return lastUpdatedAt(item);
           default:
             return "";
         }
@@ -634,8 +656,8 @@ export default function CatalogClient() {
     createLock.current = true;
     setCreateBusy("product");
     const baseUom = String(form.get("base_uom"));
+    const customCode = String(form.get("custom_code") || "").trim();
     const body: Record<string, unknown> = {
-      code: String(form.get("code")),
       name: productName,
       item_class: itemClass,
       base_uom: baseUom,
@@ -670,6 +692,8 @@ export default function CatalogClient() {
         idempotencyKey: newIdempotencyKey(),
         body,
       });
+      if (customCode) await saveCustomCode("reference_product", created.id, customCode);
+      void productCustomCodes.reload();
       formEl.reset();
       setItemClass("supply");
       setCreateBaseUom("");
@@ -773,8 +797,7 @@ export default function CatalogClient() {
     const body: Record<string, unknown> = {
       reference_product_id: referenceProductId,
     };
-    const code = String(form.get("code") || "").trim();
-    if (code) body.code = code;
+    const customCode = String(form.get("custom_code") || "").trim();
     const name = String(form.get("name") || "").trim();
     if (name) body.name = name;
     const presentation = composePresentation(
@@ -792,6 +815,8 @@ export default function CatalogClient() {
         idempotencyKey: newIdempotencyKey(),
         body,
       });
+      if (customCode) await saveCustomCode("inventory_item", created.id, customCode);
+      void itemCustomCodes.reload();
       formEl.reset();
       setItemReferenceProductId("");
       const product =
@@ -961,16 +986,7 @@ export default function CatalogClient() {
           </p>
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
-          <FormField label={c.code} description={c.codeHelp}>
-            <input
-              name="code"
-              maxLength={32}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={c.codeOptional}
-              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
-            />
-          </FormField>
+          <CustomCodeField />
           <FormField label={c.name} description={cat.productNameHelp}>
             <input
               name="name"
@@ -1202,16 +1218,7 @@ export default function CatalogClient() {
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={c.code} description={cat.itemCodeHelp}>
-            <input
-              name="code"
-              maxLength={32}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder={c.codeOptional}
-              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
-            />
-          </FormField>
+          <CustomCodeField />
         </div>
         <button
           type="submit"
@@ -1351,6 +1358,11 @@ export default function CatalogClient() {
                               >
                                 {product.code}
                               </button>
+                              {productCustomCodes.codes[product.id] ? (
+                                <span className="mt-0.5 block text-xs text-ink-muted break-words">
+                                  {productCustomCodes.codes[product.id]}
+                                </span>
+                              ) : null}
                             </td>
                           );
                         }
@@ -1379,6 +1391,13 @@ export default function CatalogClient() {
                           return (
                             <td key={col.id} className="px-3 py-2 text-xs text-ink-muted">
                               {product.is_active ? cat.productActiveOn : cat.productActiveOff}
+                            </td>
+                          );
+                        }
+                        if (col.id === "updated") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                              {formatUpdatedAt(product)}
                             </td>
                           );
                         }
@@ -1721,6 +1740,11 @@ export default function CatalogClient() {
                                 {item.name}
                               </button>
                             ) : null}
+                            {itemCustomCodes.codes[item.id] ? (
+                              <span className="mt-0.5 block text-xs text-ink-muted break-words">
+                                {itemCustomCodes.codes[item.id]}
+                              </span>
+                            ) : null}
                             <AuditStamp
                               author={item.author_display_name || item.author_email}
                               createdAt={item.created_at}
@@ -1775,6 +1799,13 @@ export default function CatalogClient() {
                             ) : (
                               "—"
                             )}
+                          </td>
+                        );
+                      }
+                      if (col.id === "updated") {
+                        return (
+                          <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                            {formatUpdatedAt(item)}
                           </td>
                         );
                       }
@@ -1866,6 +1897,15 @@ export default function CatalogClient() {
             <SpecField label={c.code}>
               <span className="code">{detailProduct.code}</span>
             </SpecField>
+            <SpecField label={c.customCode}>
+              <CustomCodeEditor
+                key={`${detailProduct.id}:${productCustomCodes.codes[detailProduct.id] ?? ""}`}
+                entity="reference_product"
+                entityId={detailProduct.id}
+                value={productCustomCodes.codes[detailProduct.id]}
+                onSaved={productCustomCodes.reload}
+              />
+            </SpecField>
             <SpecField label={c.name}>{detailProduct.name}</SpecField>
             <SpecField label={cat.classColumn}>
               {itemClassLabel(detailProduct.item_class, cat)}
@@ -1928,6 +1968,15 @@ export default function CatalogClient() {
             <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
               <SpecField label={c.code}>
                 <span className="code">{detailItem.code}</span>
+              </SpecField>
+              <SpecField label={c.customCode}>
+                <CustomCodeEditor
+                  key={`${detailItem.id}:${itemCustomCodes.codes[detailItem.id] ?? ""}`}
+                  entity="inventory_item"
+                  entityId={detailItem.id}
+                  value={itemCustomCodes.codes[detailItem.id]}
+                  onSaved={itemCustomCodes.reload}
+                />
               </SpecField>
               <SpecField label={c.name}>{detailItem.name}</SpecField>
               {detailItem.presentation ? (

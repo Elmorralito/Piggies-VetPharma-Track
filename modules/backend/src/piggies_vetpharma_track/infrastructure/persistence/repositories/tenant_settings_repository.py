@@ -37,6 +37,10 @@ class SqlAlchemyTenantSettingsRepository:
             transfers_module_enabled=bool(row.transfers_module_enabled),
             ledger_module_enabled=bool(row.ledger_module_enabled),
             feed_mill_module_enabled=bool(row.feed_mill_module_enabled),
+            consume_module_enabled=bool(row.consume_module_enabled),
+            procurement_requests_enabled=bool(row.procurement_requests_enabled),
+            procurement_orders_enabled=bool(row.procurement_orders_enabled),
+            procurement_receive_enabled=bool(row.procurement_receive_enabled),
             fefo_consume_enabled=bool(row.fefo_consume_enabled),
             count_variance_tolerance=Decimal(str(row.count_variance_tolerance)),
             count_approver_threshold=(
@@ -49,13 +53,16 @@ class SqlAlchemyTenantSettingsRepository:
             tracking_tolerance_value=Decimal(str(row.tracking_tolerance_value)),
             default_locale=str(row.default_locale),
             session_idle_timeout_minutes=int(row.session_idle_timeout_minutes),
+            receipt_iva_rate_percent=Decimal(str(row.receipt_iva_rate_percent)),
+            receipt_retention_rate_percent=Decimal(str(row.receipt_retention_rate_percent)),
+            receipt_other_deduction_rate_percent=Decimal(str(row.receipt_other_deduction_rate_percent)),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
         """function get."""
         return self._to_settings(self._load(tenant_id=tenant_id))
 
-    def update(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches
+    def update(  # pylint: disable=too-many-arguments,too-many-locals,too-many-branches,too-many-statements
         self,
         *,
         tenant_id: UUID,
@@ -66,6 +73,10 @@ class SqlAlchemyTenantSettingsRepository:
         transfers_module_enabled: bool | None = None,
         ledger_module_enabled: bool | None = None,
         feed_mill_module_enabled: bool | None = None,
+        consume_module_enabled: bool | None = None,
+        procurement_requests_enabled: bool | None = None,
+        procurement_orders_enabled: bool | None = None,
+        procurement_receive_enabled: bool | None = None,
         fefo_consume_enabled: bool | None = None,
         count_variance_tolerance: Decimal | None = None,
         count_approver_threshold: Decimal | None = None,
@@ -77,6 +88,9 @@ class SqlAlchemyTenantSettingsRepository:
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
         session_idle_timeout_minutes: int | None = None,
+        receipt_iva_rate_percent: Decimal | None = None,
+        receipt_retention_rate_percent: Decimal | None = None,
+        receipt_other_deduction_rate_percent: Decimal | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -94,6 +108,14 @@ class SqlAlchemyTenantSettingsRepository:
             row.ledger_module_enabled = ledger_module_enabled
         if feed_mill_module_enabled is not None:
             row.feed_mill_module_enabled = feed_mill_module_enabled
+        if consume_module_enabled is not None:
+            row.consume_module_enabled = consume_module_enabled
+        if procurement_requests_enabled is not None:
+            row.procurement_requests_enabled = procurement_requests_enabled
+        if procurement_orders_enabled is not None:
+            row.procurement_orders_enabled = procurement_orders_enabled
+        if procurement_receive_enabled is not None:
+            row.procurement_receive_enabled = procurement_receive_enabled
         if fefo_consume_enabled is not None:
             row.fefo_consume_enabled = fefo_consume_enabled
         if count_variance_tolerance is not None:
@@ -116,5 +138,11 @@ class SqlAlchemyTenantSettingsRepository:
             row.default_locale = default_locale
         if session_idle_timeout_minutes is not None:
             row.session_idle_timeout_minutes = session_idle_timeout_minutes
+        if receipt_iva_rate_percent is not None:
+            row.receipt_iva_rate_percent = receipt_iva_rate_percent
+        if receipt_retention_rate_percent is not None:
+            row.receipt_retention_rate_percent = receipt_retention_rate_percent
+        if receipt_other_deduction_rate_percent is not None:
+            row.receipt_other_deduction_rate_percent = receipt_other_deduction_rate_percent
         self._session.flush()
         return self._to_settings(row)

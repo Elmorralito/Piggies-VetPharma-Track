@@ -4,6 +4,8 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { CustomCodeField } from "@/components/CustomCodeField";
+import { saveCustomCode } from "@/lib/customCodes";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -68,15 +70,16 @@ export default function CompliancePage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     try {
-      await apiFetch("compliance/animal-groups", {
+      const created = await apiFetch<{ id: string }>("compliance/animal-groups", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           site_id: String(form.get("site_id")),
-          code: String(form.get("code")),
           name: String(form.get("name")),
         },
       });
+      const customCode = String(form.get("custom_code") || "").trim();
+      if (customCode) await saveCustomCode("animal_group", created.id, customCode);
       setMessage(cp.groupCreated);
       await reload();
     } catch (err) {
@@ -175,13 +178,11 @@ export default function CompliancePage() {
           <select name="site_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{c.site}</option>
             {sites.map((s) => (
-              <option key={s.id} value={s.id}>{s.code}</option>
+              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
         </FormField>
-        <FormField label={c.code} description={c.codeHelp}>
-          <input name="code" placeholder={c.codeOptional} className="w-full border border-line px-2.5 py-2" />
-        </FormField>
+        <CustomCodeField />
         <FormField label={c.name} description={c.nameHelp}>
           <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
         </FormField>
@@ -202,7 +203,7 @@ export default function CompliancePage() {
                   i.item_class === "medical_product" || i.item_class === "supervised_supply",
               )
               .map((i) => (
-              <option key={i.id} value={i.id}>{i.code}</option>
+              <option key={i.id} value={i.id}>{i.name}</option>
             ))}
           </select>
         </FormField>
@@ -210,7 +211,7 @@ export default function CompliancePage() {
           <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{cp.animalGroupOption}</option>
             {groups.map((g) => (
-              <option key={g.id} value={g.id}>{g.code} — {g.name}</option>
+              <option key={g.id} value={g.id}>{g.name}</option>
             ))}
           </select>
         </FormField>
@@ -260,7 +261,7 @@ export default function CompliancePage() {
             <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{cp.animalGroupOption}</option>
               {groups.map((g) => (
-                <option key={g.id} value={g.id}>{g.code}</option>
+                <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
           </FormField>
@@ -268,7 +269,7 @@ export default function CompliancePage() {
             <select name="item_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{c.item}</option>
               {items.map((i) => (
-                <option key={i.id} value={i.id}>{i.code}</option>
+                <option key={i.id} value={i.id}>{i.name}</option>
               ))}
             </select>
           </FormField>

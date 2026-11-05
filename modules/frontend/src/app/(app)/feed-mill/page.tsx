@@ -148,7 +148,7 @@ export default function FeedMillPage() {
           <select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{fm.feedIngredient}</option>
             {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.code}</option>
+              <option key={i.id} value={i.id}>{i.name}</option>
             ))}
           </select>
         </FormField>

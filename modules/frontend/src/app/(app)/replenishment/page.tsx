@@ -178,7 +178,7 @@ export default function ReplenishmentPage() {
           <select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{c.item}</option>
             {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.code}</option>
+              <option key={i.id} value={i.id}>{i.name}</option>
             ))}
           </select>
         </FormField>
@@ -242,7 +242,7 @@ export default function ReplenishmentPage() {
             <li key={req.request_id} className="px-4 py-3 text-sm space-y-2">
               <div className="flex justify-between gap-3">
                 <span className="code text-xs">
-                  {req.request_id.slice(0, 8)} · {req.status} · v{req.version}
+                  {req.request_id.slice(0, 8)} · {r.status[req.status] ?? req.status} · v{req.version}
                 </span>
                 <span>
                   {r.suggestPrefix} {req.suggested_qty}

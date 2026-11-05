@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -42,6 +43,8 @@ class ReferenceProductSnapshot:  # pylint: disable=too-many-instance-attributes
     how_to_apply: str | None = None
     warnings: str | None = None
     medical: ReferenceProductMedical | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

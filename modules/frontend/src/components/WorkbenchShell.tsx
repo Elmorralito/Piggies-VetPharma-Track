@@ -531,7 +531,7 @@ export function WorkbenchShell({
                               />
                               <div
                                 className={`relative flex gap-2 ${
-                                  iconRail ? "lg:flex-col lg:items-center" : "items-start"
+                                  iconRail ? "lg:flex-col lg:items-center" : "flex-wrap items-start"
                                 }`}
                               >
                                 <button
@@ -546,14 +546,21 @@ export function WorkbenchShell({
                                 </button>
                                 <button
                                   type="button"
-                                  className="hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
+                                  className="group relative hidden lg:inline-flex shrink-0 h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink hover:bg-teal-soft/70 transition-colors"
                                   aria-expanded={!navCollapsed}
                                   aria-controls="primary-nav"
                                   aria-label={navCollapsed ? t.navExpand : t.navCollapse}
-                                  title={navCollapsed ? t.navExpand : t.navCollapse}
                                   onClick={toggleNavCollapsed}
                                 >
                                   <HamburgerIcon className="h-5 w-5" />
+                                  <span
+                                    role="tooltip"
+                                    className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 ${
+                                      iconRail ? "left-full top-1/2 ml-2 -translate-y-1/2" : "left-0 top-full mt-1.5"
+                                    }`}
+                                  >
+                                    {navCollapsed ? t.navExpand : t.navCollapse}
+                                  </span>
                                 </button>
                                 {iconRail ? (
                                   // eslint-disable-next-line @next/next/no-img-element -- static brand mark
@@ -580,14 +587,10 @@ export function WorkbenchShell({
                                       decoding="async"
                                     />
                                   </h1>
-                                  <p className="text-sm text-ink-muted code truncate m-0" title={auth.email}>
-                                    {auth.email}
-                                  </p>
                                 </div>
                                 <Link
                                   href="/account"
                                   aria-label={t.nav.account}
-                                  title={t.nav.account}
                                   onClick={() => setMobileNavOpen(false)}
                                   className={`group relative shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-sm border transition-colors ${
                                     accountActive
@@ -596,20 +599,28 @@ export function WorkbenchShell({
                                   }`}
                                 >
                                   <AccountIcon className="h-5 w-5" />
-                                  {iconRail ? (
-                                    <span
-                                      role="tooltip"
-                                      className="pointer-events-none absolute left-full top-1/2 z-30 ml-2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100"
-                                    >
-                                      {t.nav.account}
-                                    </span>
-                                  ) : null}
+                                                                    <span
+                                    role="tooltip"
+                                    className={`pointer-events-none absolute z-30 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity max-lg:hidden lg:group-hover:opacity-100 lg:group-focus-visible:opacity-100 ${
+                                      iconRail ? "left-full top-1/2 ml-2 -translate-y-1/2" : "right-0 top-full mt-1.5"
+                                    }`}
+                                  >
+                                    {t.nav.account}
+                                  </span>
                                 </Link>
                                 {iconRail ? (
                                   <p className="sr-only max-lg:hidden">
-                                    {t.brand} — {auth.email}
+                                    {t.brand} — {auth.display_name?.trim() || auth.email}
                                   </p>
                                 ) : null}
+                                <p
+                                  className={`order-last m-0 w-full basis-full min-w-0 break-words text-sm leading-snug text-ink-muted ${
+                                    iconRail ? "lg:hidden" : ""
+                                  }`}
+                                  title={auth.email}
+                                >
+                                  {auth.display_name?.trim() || auth.email}
+                                </p>
                               </div>
 
                               <nav
@@ -712,44 +723,51 @@ export function WorkbenchShell({
                                   iconRail ? "lg:flex lg:flex-col lg:items-center" : ""
                                 }`}
                               >
-                                <div className={iconRail ? "max-lg:block lg:hidden" : undefined}>
-                                  <LanguageSwitcher />
-                                </div>
-                                {iconRail ? (
-                                  <div className="hidden lg:block">
-                                    <LanguageSwitcher compact />
-                                  </div>
-                                ) : null}
-                                <Link
-                                  href="/login/select-tenant"
-                                  title={t.switchTenant}
-                                  aria-label={t.switchTenant}
-                                  className={`inline-flex items-center justify-center border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full min-h-11 px-3 py-2 ${
-                                    iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:min-h-0 lg:items-center lg:justify-center lg:px-0" : ""
+                                <div
+                                  className={`flex w-full items-center justify-center gap-2 ${
+                                    iconRail ? "lg:flex-col lg:items-stretch" : ""
                                   }`}
                                 >
-                                  <SwitchOrganizationIcon
-                                    className={`h-5 w-5 shrink-0 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`}
+                                  <LanguageSwitcher
+                                    compact
+                                    boxClass="h-11 w-full"
+                                    className={`min-w-0 flex-1 ${iconRail ? "lg:w-full lg:flex-none" : ""}`}
                                   />
-                                  <span className={iconRail ? "lg:hidden" : undefined}>{t.switchTenant}</span>
-                                </Link>
-                                <form
-                                  action="/api/auth/logout"
-                                  method="post"
-                                  className={iconRail ? "lg:w-full lg:flex lg:justify-center" : undefined}
-                                >
-                                  <button
-                                    type="submit"
-                                    title={t.signOut}
-                                    aria-label={t.signOut}
-                                    className={`border border-line text-sm rounded-sm bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] w-full min-h-11 px-3 py-2 ${
-                                      iconRail ? "lg:inline-flex lg:h-9 lg:w-9 lg:min-h-0 lg:items-center lg:justify-center lg:px-0" : ""
+                                  <Link
+                                    href="/login/select-tenant"
+                                    aria-label={t.switchTenant}
+                                    className={`group relative inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-sm border border-line bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform] ${
+                                      iconRail ? "lg:w-full lg:flex-none" : ""
                                     }`}
                                   >
-                                    <SignOutIcon className={`h-5 w-5 ${iconRail ? "max-lg:hidden lg:inline" : "hidden"}`} />
-                                    <span className={iconRail ? "lg:hidden" : undefined}>{t.signOut}</span>
-                                  </button>
-                                </form>
+                                    <SwitchOrganizationIcon className="h-[1.15rem] w-[1.15rem] shrink-0" />
+                                    <span
+                                      role="tooltip"
+                                      className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                                    >
+                                      {t.switchTenant}
+                                    </span>
+                                  </Link>
+                                  <form
+                                    action="/api/auth/logout"
+                                    method="post"
+                                    className={`min-w-0 flex-1 ${iconRail ? "lg:w-full lg:flex-none" : ""}`}
+                                  >
+                                    <button
+                                      type="submit"
+                                      aria-label={t.signOut}
+                                      className="group relative inline-flex h-11 w-full items-center justify-center rounded-sm border border-line bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform]"
+                                    >
+                                      <SignOutIcon className="h-[1.15rem] w-[1.15rem] shrink-0" />
+                                      <span
+                                        role="tooltip"
+                                        className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-sm border border-line bg-ink px-2.5 py-1.5 text-xs font-medium text-surface-raised opacity-0 shadow-[0_8px_20px_-12px_rgba(0,0,0,0.45)] transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                                      >
+                                        {t.signOut}
+                                      </span>
+                                    </button>
+                                  </form>
+                                </div>
                               </div>
                             </aside>
 

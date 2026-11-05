@@ -9,10 +9,11 @@ type DetailDialogProps = {
   title: string;
   onClose: () => void;
   closeLabel: string;
+  wide?: boolean;
   children: ReactNode;
 };
 
-export function DetailDialog({ open, title, onClose, closeLabel, children }: DetailDialogProps) {
+export function DetailDialog({ open, title, onClose, closeLabel, wide = false, children }: DetailDialogProps) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
@@ -52,7 +53,7 @@ export function DetailDialog({ open, title, onClose, closeLabel, children }: Det
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-[61] w-full max-w-lg max-h-[min(90vh,40rem)] overflow-y-auto border border-line/80 bg-surface-raised shadow-lg vp-detail-dialog"
+        className={`relative z-[61] w-full ${wide ? "max-w-2xl" : "max-w-lg"} max-h-[min(90vh,40rem)] overflow-y-auto border border-line/80 bg-surface-raised shadow-lg vp-detail-dialog`}
       >
         <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-line/80 bg-surface-raised px-4 py-3">
           <h2 id={titleId} className="font-medium text-ink leading-snug min-w-0">

@@ -29,6 +29,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_purchase_order_attachments_handler,
     get_upload_purchase_order_attachment_handler,
+    require_procurement_orders,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.purchase_order_attachment import (
@@ -42,6 +43,7 @@ from piggies_vetpharma_track.presentation.api.schemas.purchase_order_attachment 
 router = APIRouter(
     prefix="/v1/procurement/purchase-orders/{purchase_order_id}/attachments",
     tags=["procurement"],
+    dependencies=[Depends(require_procurement_orders)],
 )
 
 

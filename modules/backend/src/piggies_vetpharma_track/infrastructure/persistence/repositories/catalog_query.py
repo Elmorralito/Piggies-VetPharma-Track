@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import UTC, datetime
 from typing import NoReturn
 from uuid import UUID
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -195,6 +196,8 @@ def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
         how_to_apply=row.how_to_apply,
         warnings=row.warnings,
         medical=_product_medical(row),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
     )
 
 
@@ -222,6 +225,7 @@ def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = No
         currency=row.currency,
         reference_product_id=row.reference_product_id,
         created_at=row.created_at,
+        updated_at=row.updated_at,
         author_email=email,
         author_display_name=name,
     )
@@ -256,6 +260,7 @@ def _to_detail(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = Non
         currency=row.currency,
         reference_product_id=row.reference_product_id,
         created_at=row.created_at,
+        updated_at=row.updated_at,
         author_email=email,
         author_display_name=name,
     )
@@ -312,6 +317,49 @@ class SqlAlchemyCatalogRepository:
             last = page_rows[-1]
             next_cursor = encode_cursor({"code": last.code, "id": str(last.id)})
         return PageResult(items=items, next_cursor=next_cursor)
+
+    def find_active_product_by_exact_name(
+        self,
+        *,
+        tenant_id: UUID,
+        name: str,
+    ) -> ReferenceProductSnapshot | None:
+        """Active reference product with the same trimmed name (case-insensitive)."""
+        normalized = name.strip()
+        if not normalized:
+            return None
+        row = self._session.scalar(
+            select(ReferenceProduct).where(
+                ReferenceProduct.tenant_id == tenant_id,
+                ReferenceProduct.is_active.is_(True),
+                func.lower(func.btrim(ReferenceProduct.name)) == normalized.lower(),
+            )
+        )
+        if row is None:
+            return None
+        return _to_product(row)
+
+    def find_active_supplier_item_for_product(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+        reference_product_id: UUID,
+    ) -> InventoryItemDetail | None:
+        """Active supplier SKU for one reference product, if any."""
+        row = self._session.scalar(
+            select(InventoryItem).where(
+                InventoryItem.tenant_id == tenant_id,
+                InventoryItem.supplier_id == supplier_id,
+                InventoryItem.reference_product_id == reference_product_id,
+                InventoryItem.is_active.is_(True),
+                InventoryItem.deleted_at.is_(None),
+            )
+        )
+        if row is None:
+            return None
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
+        return _to_detail(row, authors)
 
     def get_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProductSnapshot:
         """function get_product."""
@@ -563,7 +611,7 @@ class SqlAlchemyCatalogRepository:
         item_id = uuid.uuid4()
         item_code = (request.code or "").strip()
         if not item_code:
-            item_code = f"{product.code}-{str(item_id)[:8]}"
+            item_code = secrets.token_hex(4)
         item_name = (request.name or "").strip() or product.name
         item = InventoryItem(
             tenant_id=tenant_id,

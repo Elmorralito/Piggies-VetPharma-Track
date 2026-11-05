@@ -1,0 +1,302 @@
+"""Turn a reviewed receipt into one draft purchase order. Does not receive stock."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from uuid import UUID
+
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.procurement import (
+    ProcurementRepository,
+    PurchaseOrderLineInput,
+)
+from piggies_vetpharma_track.application.ports.purchase_order_attachment import PurchaseOrderAttachmentRepository
+from piggies_vetpharma_track.application.ports.receipt_intelligence import (
+    DocumentStore,
+    ReceiptImportRepository,
+    StoredDocument,
+)
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.application.use_cases.manage_procurement import (
+    CreatePurchaseOrderCommand,
+    CreatePurchaseOrderHandler,
+    CreatePurchaseOrderLineCommand,
+)
+from piggies_vetpharma_track.application.use_cases.manage_purchase_order_attachments import (
+    UploadPurchaseOrderAttachmentCommand,
+    UploadPurchaseOrderAttachmentHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import STATE_NEEDS_REVIEW
+from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
+    MerchandiseLine,
+    SupplierItemCandidate,
+    match_supplier_item,
+    parse_invoice_date,
+    parse_merchandise,
+)
+
+_REASON_BLOCKED = "submission_blocked"
+_REASON_UNMATCHED = "unmatched"
+_REASON_NO_PRICE = "no_price"
+_REASON_INCLUDED = "included"
+
+
+@dataclass(frozen=True, slots=True)
+class DraftReceiptLine:
+    """One parsed row and whether it became a purchase-order line."""
+
+    description: str
+    quantity: Decimal
+    unit_cost: Decimal | None
+    matched_item_id: UUID | None
+    included: bool
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class DraftReceiptPurchaseOrderResult:
+    """Draft order for a receipt, or a parse report when no order was opened."""
+
+    purchase_order_id: UUID | None
+    po_number: str | None
+    created: bool
+    lines: tuple[DraftReceiptLine, ...]
+
+
+class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-attributes
+    """Create a draft order numbered with the PDF SHA-256. Approval stays a later confirm."""
+
+    def __init__(
+        self,
+        *,
+        imports: ReceiptImportRepository,
+        orders: ProcurementRepository,
+        creator: CreatePurchaseOrderHandler,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        documents: DocumentStore,
+        attachments: PurchaseOrderAttachmentRepository,
+        uploader: UploadPurchaseOrderAttachmentHandler,
+        settings: TenantSettingsRepository | None = None,
+    ) -> None:
+        self._imports = imports
+        self._orders = orders
+        self._creator = creator
+        self._authorizer = authorizer
+        self._documents = documents
+        self._attachments = attachments
+        self._uploader = uploader
+        self._settings = settings
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        receipt_import_id: UUID,
+    ) -> DraftReceiptPurchaseOrderResult:
+        """Parse the latest extraction and open one draft order for matched, priced lines."""
+        snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+            PROCUREMENT_ORDERS,
+        )
+        parsed = _parsed_lines(
+            snapshot.extraction.lines if snapshot.extraction is not None else (),
+            tax_rates=_tax_rates(self._settings, context.tenant_id),
+        )
+        if snapshot.document is None or snapshot.state != STATE_NEEDS_REVIEW:
+            return DraftReceiptPurchaseOrderResult(None, None, False, _report(parsed, {}, blocked=False))
+        po_number = snapshot.document.sha256
+        existing = self._orders.find_purchase_order_by_number(
+            tenant_id=context.tenant_id,
+            po_number=po_number,
+        )
+        blocked = bool(snapshot.extraction and snapshot.extraction.submission_blocked)
+        candidates = tuple(
+            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
+            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+                tenant_id=context.tenant_id,
+                supplier_id=snapshot.supplier_id,
+            )
+        )
+        matched = _match(parsed, candidates)
+        report = _report(parsed, matched, blocked=blocked)
+        invoice_date = parse_invoice_date(
+            tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
+        )
+        if existing is not None:
+            if not blocked:
+                self._orders.append_draft_lines(
+                    tenant_id=context.tenant_id,
+                    purchase_order_id=existing.id,
+                    lines=tuple(
+                        PurchaseOrderLineInput(
+                            item_id=line.item_id,
+                            line_number=line.line_number,
+                            qty_ordered=line.qty_ordered,
+                            qty_uom=line.qty_uom,
+                            unit_cost=line.unit_cost,
+                            currency=line.currency,
+                        )
+                        for line in _order_lines(parsed, matched)
+                    ),
+                )
+            self._attach_source_pdf(context=context, purchase_order_id=existing.id, document=snapshot.document)
+            if invoice_date is not None:
+                self._orders.record_invoice_date(
+                    tenant_id=context.tenant_id,
+                    purchase_order_id=existing.id,
+                    invoice_date=invoice_date,
+                )
+            return DraftReceiptPurchaseOrderResult(existing.id, existing.po_number, False, report)
+        order_lines = _order_lines(parsed, matched)
+        if blocked or not order_lines:
+            return DraftReceiptPurchaseOrderResult(None, po_number, False, report)
+        invoice = None
+        if snapshot.extraction is not None and snapshot.extraction.invoice_numbers:
+            invoice = snapshot.extraction.invoice_numbers[0]
+        created = self._creator.handle(
+            context=context,
+            command=CreatePurchaseOrderCommand(
+                supplier_id=snapshot.supplier_id,
+                destination_site_id=snapshot.destination_site_id,
+                po_number=po_number,
+                lines=order_lines,
+                supplier_invoice_ref=invoice,
+                invoice_date=invoice_date,
+            ),
+        )
+        self._attach_source_pdf(context=context, purchase_order_id=created.id, document=snapshot.document)
+        return DraftReceiptPurchaseOrderResult(created.id, created.po_number, True, report)
+
+    def _attach_source_pdf(
+        self,
+        *,
+        context: AuthContext,
+        purchase_order_id: UUID,
+        document: StoredDocument,
+    ) -> None:
+        """Copy the intake PDF onto the order once. A second open does not add another file."""
+        already = self._attachments.list_for_purchase_order(
+            tenant_id=context.tenant_id,
+            purchase_order_id=purchase_order_id,
+        )
+        if any(item.sha256 == document.sha256 for item in already):
+            return
+        content = self._documents.open(tenant_id=context.tenant_id, storage_key=document.storage_key)
+        filename = document.original_filename.strip() or "comprobante.pdf"
+        self._uploader.handle(
+            context=context,
+            command=UploadPurchaseOrderAttachmentCommand(
+                purchase_order_id=purchase_order_id,
+                filename=filename,
+                content=content,
+            ),
+        )
+
+
+def _tax_rates(settings: TenantSettingsRepository | None, tenant_id: UUID) -> tuple[Decimal, ...]:
+    if settings is None:
+        return ()
+    current = settings.get(tenant_id=tenant_id)
+    return tuple(
+        rate
+        for rate in (
+            current.receipt_iva_rate_percent,
+            current.receipt_retention_rate_percent,
+            current.receipt_other_deduction_rate_percent,
+        )
+        if rate > 0
+    )
+
+
+def _parsed_lines(
+    lines: tuple[object, ...],
+    *,
+    tax_rates: tuple[Decimal, ...] = (),
+) -> tuple[MerchandiseLine, ...]:
+    rows: list[tuple[int, int, str]] = []
+    for line in lines:
+        page_number = getattr(line, "page_number", None)
+        line_index = getattr(line, "line_index", None)
+        raw_text = getattr(line, "raw_text", None)
+        if isinstance(page_number, int) and isinstance(line_index, int) and isinstance(raw_text, str):
+            rows.append((page_number, line_index, raw_text))
+    return parse_merchandise(tuple(rows), tax_rates=tax_rates)
+
+
+def _match(
+    parsed: tuple[MerchandiseLine, ...],
+    candidates: tuple[SupplierItemCandidate, ...],
+) -> dict[int, SupplierItemCandidate]:
+    found: dict[int, SupplierItemCandidate] = {}
+    for index, line in enumerate(parsed):
+        item = match_supplier_item(line.description, candidates)
+        if item is not None:
+            found[index] = item
+    return found
+
+
+def _report(
+    parsed: tuple[MerchandiseLine, ...],
+    matched: dict[int, SupplierItemCandidate],
+    *,
+    blocked: bool,
+) -> tuple[DraftReceiptLine, ...]:
+    rows: list[DraftReceiptLine] = []
+    for index, line in enumerate(parsed):
+        item = matched.get(index)
+        if blocked:
+            reason = _REASON_BLOCKED
+            included = False
+        elif item is None:
+            reason = _REASON_UNMATCHED
+            included = False
+        elif line.unit_cost is None:
+            reason = _REASON_NO_PRICE
+            included = False
+        else:
+            reason = _REASON_INCLUDED
+            included = True
+        rows.append(
+            DraftReceiptLine(
+                description=line.description,
+                quantity=line.quantity,
+                unit_cost=line.unit_cost,
+                matched_item_id=None if item is None else item.item_id,
+                included=included,
+                reason=reason,
+            )
+        )
+    return tuple(rows)
+
+
+def _order_lines(
+    parsed: tuple[MerchandiseLine, ...],
+    matched: dict[int, SupplierItemCandidate],
+) -> tuple[CreatePurchaseOrderLineCommand, ...]:
+    commands: list[CreatePurchaseOrderLineCommand] = []
+    number = 1
+    for index, line in enumerate(parsed):
+        item = matched.get(index)
+        if item is None or line.unit_cost is None:
+            continue
+        commands.append(
+            CreatePurchaseOrderLineCommand(
+                item_id=item.item_id,
+                line_number=number,
+                qty_ordered=line.quantity,
+                qty_uom=item.base_uom,
+                unit_cost=line.unit_cost,
+                currency="COP",
+            )
+        )
+        number += 1
+    return tuple(commands)

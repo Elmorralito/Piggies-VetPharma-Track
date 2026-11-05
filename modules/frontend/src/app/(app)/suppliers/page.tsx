@@ -3,6 +3,8 @@
 import { FormEvent, Fragment, useEffect, useMemo, useState } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
+import { CustomCodeEditor } from "@/components/CustomCodeEditor";
+import { CustomCodeField } from "@/components/CustomCodeField";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -17,6 +19,7 @@ import {
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
 import { identificationNumberIssue, type IdentifierDataType } from "@/lib/supplierIdentification";
@@ -427,12 +430,12 @@ function RegisterSupplierForm({
     setNumberError(null);
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
+    const customCode = String(form.get("custom_code") || "").trim();
     try {
       const created = await apiFetch<Supplier>("procurement/suppliers", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          code: String(form.get("code")),
           name: String(form.get("name")),
           identification_number: identification.trim() || null,
           identifier_type_id: identifierTypeId || null,
@@ -440,6 +443,7 @@ function RegisterSupplierForm({
           contacts: toContactPayload(contacts),
         },
       });
+      if (customCode) await saveCustomCode("supplier", created.id, customCode);
       formEl.reset();
       setIdentification("");
       setIdentifierTypeId("");
@@ -467,9 +471,7 @@ function RegisterSupplierForm({
         <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.registerHelp}</p>
       </div>
       <div className="grid sm:grid-cols-2 gap-4">
-        <FormField label={c.code} description={c.codeHelp}>
-          <input name="code" placeholder={s.codePlaceholder} className="w-full border border-line px-2.5 py-2" />
-        </FormField>
+        <CustomCodeField />
         <FormField label={c.name} description={c.nameHelp}>
           <input
             name="name"
@@ -615,6 +617,7 @@ export default function SuppliersPage() {
   const [industries, setIndustries] = useState<string[]>([]);
   const [identifierTypes, setIdentifierTypes] = useState<IdentifierType[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const supplierCustomCodes = useCustomCodes("supplier");
 
   const sortedSuppliers = useMemo(
     () =>
@@ -679,6 +682,7 @@ export default function SuppliersPage() {
 
   useEffect(() => {
     if (access !== "allowed") return;
+    void supplierCustomCodes.reload();
     void reload().catch((err) => setError(formatApiError(err)));
   }, [access]);
 
@@ -893,6 +897,11 @@ export default function SuppliersPage() {
                               return (
                                 <td key={col.id} className="px-3 py-2">
                                   <span className="code text-xs text-ink-muted">{supplier.code}</span>
+                                  {supplierCustomCodes.codes[supplier.id] ? (
+                                    <span className="mt-0.5 block text-xs text-ink break-words">
+                                      {supplierCustomCodes.codes[supplier.id]}
+                                    </span>
+                                  ) : null}
                                 </td>
                               );
                             }
@@ -1003,6 +1012,16 @@ export default function SuppliersPage() {
                                 <p className="font-semibold tracking-tight text-sm mb-3">
                                   {s.editDetails}
                                 </p>
+                                <div className="mb-3 max-w-sm space-y-1">
+                                  <p className="text-xs text-ink-muted">{c.customCode}</p>
+                                  <CustomCodeEditor
+                                    key={`${supplier.id}:${supplierCustomCodes.codes[supplier.id] ?? ""}`}
+                                    entity="supplier"
+                                    entityId={supplier.id}
+                                    value={supplierCustomCodes.codes[supplier.id]}
+                                    onSaved={supplierCustomCodes.reload}
+                                  />
+                                </div>
                                 <SupplierDetailsEditor
                                   key={supplier.id}
                                   supplier={supplier}

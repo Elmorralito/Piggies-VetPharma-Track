@@ -108,6 +108,26 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("true"),
     )
+    consume_module_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    procurement_requests_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    procurement_orders_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
+    procurement_receive_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("true"),
+    )
     # When true, consume allocates by FEFO; when false, each line must name a lot.
     fefo_consume_enabled: Mapped[bool] = mapped_column(
         Boolean,
@@ -164,6 +184,22 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         default=15,
         server_default=text("15"),
+    )
+    # Percents used when a receipt line total includes tax or a withholding.
+    receipt_iva_rate_percent: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4),
+        nullable=False,
+        server_default=text("19"),
+    )
+    receipt_retention_rate_percent: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4),
+        nullable=False,
+        server_default=text("0"),
+    )
+    receipt_other_deduction_rate_percent: Mapped[Decimal] = mapped_column(
+        Numeric(8, 4),
+        nullable=False,
+        server_default=text("0"),
     )
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")

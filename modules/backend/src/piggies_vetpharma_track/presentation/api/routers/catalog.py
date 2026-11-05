@@ -96,6 +96,8 @@ def _product_response(product: ReferenceProductSnapshot) -> ReferenceProductResp
         how_to_apply=product.how_to_apply,
         warnings=product.warnings,
         medical=_medical_response(product.medical),
+        created_at=product.created_at,
+        updated_at=product.updated_at,
     )
 
 
@@ -115,6 +117,7 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         currency=item.currency,
         reference_product_id=item.reference_product_id,
         created_at=item.created_at,
+        updated_at=item.updated_at,
         author_email=item.author_email,
         author_display_name=item.author_display_name,
         medical=_medical_response(item.medical),
@@ -293,6 +296,7 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
                 currency=item.currency,
                 reference_product_id=item.reference_product_id,
                 created_at=item.created_at,
+                updated_at=item.updated_at,
                 author_email=item.author_email,
                 author_display_name=item.author_display_name,
             )

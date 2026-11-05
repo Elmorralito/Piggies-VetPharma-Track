@@ -135,6 +135,10 @@ def test_module_flags_gate_compliance_and_replenishment(
     assert body["transfers_module_enabled"] is True
     assert body["ledger_module_enabled"] is True
     assert body["feed_mill_module_enabled"] is True
+    assert body["consume_module_enabled"] is True
+    assert body["procurement_requests_enabled"] is True
+    assert body["procurement_orders_enabled"] is True
+    assert body["procurement_receive_enabled"] is True
     assert body["fefo_consume_enabled"] is True
     assert body["pen_bin_hierarchy_enabled"] is False
     assert body["count_variance_tolerance"] == "0.000000"
@@ -214,3 +218,30 @@ def test_module_flags_gate_compliance_and_replenishment(
     blocked_fm = auth_client.get("/api/v1/feed-mill/rations", headers=headers)
     assert blocked_fm.status_code == 403
     assert blocked_fm.json()["error"]["details"]["module"] == "feed_mill"
+
+    auth_client.patch(
+        "/api/v1/tenant/settings",
+        headers=bearer_headers(token, idempotency_key="disable-consume"),
+        json={"consume_module_enabled": False},
+    )
+    blocked_consume = auth_client.post("/api/v1/stock/consume", headers=headers, json={})
+    assert blocked_consume.status_code == 403
+    assert blocked_consume.json()["error"]["details"]["module"] == "consume"
+
+    auth_client.patch(
+        "/api/v1/tenant/settings",
+        headers=bearer_headers(token, idempotency_key="disable-procurement-requests"),
+        json={"procurement_requests_enabled": False},
+    )
+    blocked_requests = auth_client.get("/api/v1/purchase-requests", headers=headers)
+    assert blocked_requests.status_code == 403
+    assert blocked_requests.json()["error"]["details"]["module"] == "procurement_requests"
+
+    auth_client.patch(
+        "/api/v1/tenant/settings",
+        headers=bearer_headers(token, idempotency_key="disable-procurement-receive"),
+        json={"procurement_receive_enabled": False},
+    )
+    blocked_receive = auth_client.post("/api/v1/procurement/receive-line", headers=headers, json={})
+    assert blocked_receive.status_code == 403
+    assert blocked_receive.json()["error"]["details"]["module"] == "procurement_receive"

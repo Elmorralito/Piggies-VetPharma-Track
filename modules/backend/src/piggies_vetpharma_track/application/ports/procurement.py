@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
@@ -112,6 +112,7 @@ class CreatePurchaseOrderRequest:
     po_number: str
     lines: tuple[PurchaseOrderLineInput, ...]
     supplier_invoice_ref: str | None = None
+    invoice_date: date | None = None
     created_by_user_id: UUID | None = None
 
 
@@ -146,6 +147,7 @@ class PurchaseOrderSummary:
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
     created_at: datetime | None = None
+    invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 
@@ -165,6 +167,7 @@ class PurchaseOrderDetail:
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
     created_at: datetime | None = None
+    invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 
@@ -234,6 +237,13 @@ class ProcurementRepository(Protocol):
         purchase_order_id: UUID,
     ) -> PurchaseOrderDetail: ...
 
+    def find_purchase_order_by_number(
+        self,
+        *,
+        tenant_id: UUID,
+        po_number: str,
+    ) -> PurchaseOrderDetail | None: ...
+
     def create_purchase_order(
         self,
         *,
@@ -247,7 +257,26 @@ class ProcurementRepository(Protocol):
         tenant_id: UUID,
         purchase_order_id: UUID,
         supplier_invoice_ref: str | None,
+        invoice_date: date | None,
+        fields: frozenset[str],
     ) -> PurchaseOrderDetail: ...
+
+    def record_invoice_date(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        invoice_date: date,
+    ) -> None: ...
+
+    def append_draft_lines(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        lines: tuple[PurchaseOrderLineInput, ...],
+    ) -> None:
+        """Add lines missing from an unconfirmed order. An item already on the order is skipped."""
 
     def confirm_purchase_order(
         self,

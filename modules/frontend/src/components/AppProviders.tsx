@@ -74,6 +74,10 @@ export const SelectedBinContext = createContext<BinContextValue>({
     transfers_module_enabled: true,
     ledger_module_enabled: true,
     feed_mill_module_enabled: true,
+    consume_module_enabled: true,
+    procurement_requests_enabled: true,
+    procurement_orders_enabled: true,
+    procurement_receive_enabled: true,
     fefo_consume_enabled: true,
     count_variance_tolerance: "0",
     count_approver_threshold: null,
@@ -108,6 +112,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     transfers_module_enabled: true,
     ledger_module_enabled: true,
     feed_mill_module_enabled: true,
+    consume_module_enabled: true,
+    procurement_requests_enabled: true,
+    procurement_orders_enabled: true,
+    procurement_receive_enabled: true,
     fefo_consume_enabled: true,
     count_variance_tolerance: "0",
     count_approver_threshold: null,
@@ -128,6 +136,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     return {
       ...body,
       fefo_consume_enabled: body.fefo_consume_enabled !== false,
+      consume_module_enabled: body.consume_module_enabled !== false,
+      procurement_requests_enabled: body.procurement_requests_enabled !== false,
+      procurement_orders_enabled: body.procurement_orders_enabled !== false,
+      procurement_receive_enabled: body.procurement_receive_enabled !== false,
       session_idle_timeout_minutes: body.session_idle_timeout_minutes ?? 15,
     };
   }

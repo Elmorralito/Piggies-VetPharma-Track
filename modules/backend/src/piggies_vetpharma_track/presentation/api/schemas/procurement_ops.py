@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -114,7 +114,7 @@ class CreatePurchaseOrderRequestBody(BaseModel):
 
     supplier_id: UUID
     destination_site_id: UUID
-    po_number: str = Field(min_length=1, max_length=64)
+    po_number: OptionalCode64 = ""
     lines: list[CreatePurchaseOrderLineBody] = Field(min_length=1)
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
 
@@ -154,6 +154,7 @@ class UpdatePurchaseOrderRequestBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
+    invoice_date: date | None = None
 
 
 class CancelPurchaseOrderRequestBody(BaseModel):
@@ -196,6 +197,7 @@ class PurchaseOrderSummaryResponse(BaseModel):
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
     created_at: datetime | None = None
+    invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 
@@ -216,6 +218,7 @@ class PurchaseOrderDetailResponse(BaseModel):
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
     created_at: datetime | None = None
+    invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 

@@ -11,6 +11,10 @@ export type ModuleFlag = keyof Pick<
   | "transfers_module_enabled"
   | "ledger_module_enabled"
   | "feed_mill_module_enabled"
+  | "consume_module_enabled"
+  | "procurement_requests_enabled"
+  | "procurement_orders_enabled"
+  | "procurement_receive_enabled"
 >;
 
 export type ModuleAccess = {
@@ -20,6 +24,8 @@ export type ModuleAccess = {
   permissions?: readonly string[];
   /** When set, the module is hidden unless the matching tenant settings flag is true. */
   moduleFlag?: ModuleFlag;
+  /** Hidden when every listed flag is off. Any one left on keeps the module visible. */
+  moduleFlagsAny?: readonly ModuleFlag[];
 };
 
 export type AccessDecision = "allowed" | "disabled" | "forbidden";
@@ -31,6 +37,7 @@ export function moduleAccessDecision(
   settings: TenantSettings,
 ): AccessDecision {
   if (access.moduleFlag && !settings[access.moduleFlag]) return "disabled";
+  if (access.moduleFlagsAny?.every((flag) => !settings[flag])) return "disabled";
   if (access.roles === null) return "allowed";
   if (hasTenantAdmin(auth)) return "allowed";
   const codes = grantRoleCodes(auth);
@@ -137,7 +144,11 @@ export const MODULE_ACCESS = {
   locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
   suppliers: { roles: ["inventory_manager"], permissions: ["suppliers.manage"] },
   catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
-  consume: { roles: ["inventory_manager"], permissions: ["stock.consume"] },
+  consume: {
+    roles: ["inventory_manager"],
+    permissions: ["stock.consume"],
+    moduleFlag: "consume_module_enabled",
+  },
   procurement: {
     roles: [
       "inventory_manager",
@@ -147,18 +158,26 @@ export const MODULE_ACCESS = {
       "procurement_receive",
     ],
     permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+    moduleFlagsAny: [
+      "procurement_requests_enabled",
+      "procurement_orders_enabled",
+      "procurement_receive_enabled",
+    ],
   },
   procurementRequests: {
     roles: ["inventory_manager", "approver", "procurement_requests", "procurement_orders"],
     permissions: ["procurement.requests", "procurement.approve", "procurement.orders"],
+    moduleFlag: "procurement_requests_enabled",
   },
   procurementOrders: {
     roles: ["inventory_manager", "procurement_orders"],
     permissions: ["procurement.orders"],
+    moduleFlag: "procurement_orders_enabled",
   },
   procurementReceive: {
     roles: ["inventory_manager", "procurement_receive"],
     permissions: ["procurement.receive"],
+    moduleFlag: "procurement_receive_enabled",
   },
   receiptIntake: { roles: ["inventory_manager"], permissions: ["receipts.intake"] },
   transfers: {

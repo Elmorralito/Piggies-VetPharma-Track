@@ -16,13 +16,14 @@ exception (DEC-4); never silent clamp. Off-PO ledger receipts are disallowed
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -285,6 +286,8 @@ class PurchaseOrder(TimestampMixin, Base):
     destination_site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     po_number: Mapped[str] = mapped_column(String(64), nullable=False)
     supplier_invoice_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Invoice issue date. Distinct from created_at (when the row was saved) and confirmed_at.
+    invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Lifecycle fact only — receiving statuses are derived from receipt rows (FR-3.3).
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

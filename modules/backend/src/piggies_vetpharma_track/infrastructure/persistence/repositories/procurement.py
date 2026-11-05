@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -16,6 +16,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     CreatePurchaseOrderRequest,
     CreateSupplierRequest,
     PurchaseOrderDetail,
+    PurchaseOrderLineInput,
     PurchaseOrderLineSnapshot,
     PurchaseOrderSummary,
     SupplierContactRecord,
@@ -201,6 +202,7 @@ def _po_detail(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = 
         cancelled_at=po.cancelled_at,
         purchase_request_id=po.purchase_request_id,
         created_at=po.created_at,
+        invoice_date=po.invoice_date,
         author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
         author_display_name=None if author is None else author[1],
     )
@@ -230,6 +232,7 @@ def _po_summary(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None =
         cancelled_at=po.cancelled_at,
         purchase_request_id=po.purchase_request_id,
         created_at=po.created_at,
+        invoice_date=po.invoice_date,
         author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
         author_display_name=None if author is None else author[1],
     )
@@ -519,6 +522,23 @@ class SqlAlchemyProcurementRepository:
             raise PurchaseOrderNotFoundError()
         return self._po_detail_with_author(tenant_id, po)
 
+    def find_purchase_order_by_number(
+        self,
+        *,
+        tenant_id: UUID,
+        po_number: str,
+    ) -> PurchaseOrderDetail | None:
+        """Return the order whose number is ``po_number``, if the tenant has one."""
+        po = self._session.scalar(
+            select(PurchaseOrder).where(
+                PurchaseOrder.tenant_id == tenant_id,
+                PurchaseOrder.po_number == po_number,
+            )
+        )
+        if po is None:
+            return None
+        return self._po_detail_with_author(tenant_id, po)
+
     def create_purchase_order(
         self,
         *,
@@ -545,6 +565,7 @@ class SqlAlchemyProcurementRepository:
             po_number=request.po_number.strip(),
             confirmed_at=None,
             supplier_invoice_ref=invoice_ref,
+            invoice_date=request.invoice_date,
             created_by_user_id=request.created_by_user_id,
         )
         self._session.add(po)
@@ -581,6 +602,8 @@ class SqlAlchemyProcurementRepository:
         tenant_id: UUID,
         purchase_order_id: UUID,
         supplier_invoice_ref: str | None,
+        invoice_date: date | None,
+        fields: frozenset[str],
     ) -> PurchaseOrderDetail:
         """function update_draft_purchase_order."""
         po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
@@ -592,11 +615,65 @@ class SqlAlchemyProcurementRepository:
             )
         if po.cancelled_at is not None:
             raise PurchaseOrderAlreadyCancelledError()
-        po.supplier_invoice_ref = (supplier_invoice_ref or "").strip() or None
+        if "supplier_invoice_ref" in fields:
+            po.supplier_invoice_ref = (supplier_invoice_ref or "").strip() or None
+        if "invoice_date" in fields:
+            po.invoice_date = invoice_date
         self._session.flush()
         loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
         assert loaded is not None
         return self._po_detail_with_author(tenant_id, loaded)
+
+    def record_invoice_date(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        invoice_date: date,
+    ) -> None:
+        """Fill the invoice date once. A date already stored, or a confirmed order, stays as it is."""
+        po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
+        if po is None or po.invoice_date is not None or po.confirmed_at is not None:
+            return
+        po.invoice_date = invoice_date
+        self._session.flush()
+
+    def append_draft_lines(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        lines: tuple[PurchaseOrderLineInput, ...],
+    ) -> None:
+        """Add priced lines that are not already on an unconfirmed order."""
+        po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
+        if po is None or po.confirmed_at is not None or po.cancelled_at is not None or not lines:
+            return
+        present = {line.item_id for line in po.lines if line.cancelled_at is None}
+        next_number = max((line.line_number for line in po.lines), default=0) + 1
+        added = False
+        for line in lines:
+            if line.item_id in present:
+                continue
+            self._session.add(
+                PurchaseOrderLine(
+                    tenant_id=tenant_id,
+                    id=uuid.uuid4(),
+                    purchase_order_id=purchase_order_id,
+                    line_number=next_number,
+                    item_id=line.item_id,
+                    qty_ordered=line.qty_ordered,
+                    qty_uom=line.qty_uom.strip(),
+                    unit_cost=line.unit_cost,
+                    currency=line.currency.strip().upper(),
+                    cancelled_at=None,
+                )
+            )
+            present.add(line.item_id)
+            next_number += 1
+            added = True
+        if added:
+            self._session.flush()
 
     def confirm_purchase_order(
         self,

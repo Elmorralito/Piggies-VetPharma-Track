@@ -20,6 +20,10 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     transfers_module_enabled: bool
     ledger_module_enabled: bool
     feed_mill_module_enabled: bool
+    consume_module_enabled: bool
+    procurement_requests_enabled: bool
+    procurement_orders_enabled: bool
+    procurement_receive_enabled: bool
     fefo_consume_enabled: bool
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
@@ -30,6 +34,9 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     tracking_tolerance_value: Decimal
     default_locale: str
     session_idle_timeout_minutes: int
+    receipt_iva_rate_percent: Decimal = Decimal("19")
+    receipt_retention_rate_percent: Decimal = Decimal("0")
+    receipt_other_deduction_rate_percent: Decimal = Decimal("0")
 
 
 class TenantSettingsRepository(Protocol):
@@ -49,6 +56,10 @@ class TenantSettingsRepository(Protocol):
         transfers_module_enabled: bool | None = None,
         ledger_module_enabled: bool | None = None,
         feed_mill_module_enabled: bool | None = None,
+        consume_module_enabled: bool | None = None,
+        procurement_requests_enabled: bool | None = None,
+        procurement_orders_enabled: bool | None = None,
+        procurement_receive_enabled: bool | None = None,
         fefo_consume_enabled: bool | None = None,
         count_variance_tolerance: Decimal | None = None,
         count_approver_threshold: Decimal | None = None,
@@ -60,5 +71,8 @@ class TenantSettingsRepository(Protocol):
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
         session_idle_timeout_minutes: int | None = None,
+        receipt_iva_rate_percent: Decimal | None = None,
+        receipt_retention_rate_percent: Decimal | None = None,
+        receipt_other_deduction_rate_percent: Decimal | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

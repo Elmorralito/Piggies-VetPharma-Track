@@ -2052,6 +2052,7 @@
             "type": "array"
           },
           "po_number": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Po Number",
@@ -2078,7 +2079,6 @@
         "required": [
           "expected_version",
           "supplier_id",
-          "po_number",
           "line_pricing"
         ],
         "title": "ConvertPurchaseRequestBody",
@@ -2759,6 +2759,7 @@
             "type": "array"
           },
           "po_number": {
+            "default": "",
             "maxLength": 64,
             "minLength": 1,
             "title": "Po Number",
@@ -2785,7 +2786,6 @@
         "required": [
           "supplier_id",
           "destination_site_id",
-          "po_number",
           "lines"
         ],
         "title": "CreatePurchaseOrderRequestBody",
@@ -3318,6 +3318,83 @@
           "name"
         ],
         "title": "CreateUomUnitRequestBody",
+        "type": "object"
+      },
+      "CustomCodeResponse": {
+        "description": "The stored custom code after a write.",
+        "properties": {
+          "custom_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Code"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "enum": [
+              "reference_product",
+              "inventory_item",
+              "supplier",
+              "site",
+              "barn",
+              "pen",
+              "bin",
+              "animal_group"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_type",
+          "entity_id",
+          "custom_code"
+        ],
+        "title": "CustomCodeResponse",
+        "type": "object"
+      },
+      "CustomCodesResponse": {
+        "description": "Entity id to custom code, for one entity type.",
+        "properties": {
+          "codes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Codes",
+            "type": "object"
+          },
+          "entity_type": {
+            "enum": [
+              "reference_product",
+              "inventory_item",
+              "supplier",
+              "site",
+              "barn",
+              "pen",
+              "bin",
+              "animal_group"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity_type",
+          "codes"
+        ],
+        "title": "CustomCodesResponse",
         "type": "object"
       },
       "DecidePurchaseRequestBody": {
@@ -4280,6 +4357,18 @@
               }
             ],
             "title": "Unit Price"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -4468,6 +4557,18 @@
               }
             ],
             "title": "Unit Price"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           }
         },
         "required": [
@@ -5897,6 +5998,40 @@
         "title": "ProductionStageResponse",
         "type": "object"
       },
+      "ProvisionReceiptCatalogResponse": {
+        "description": "Supplier catalog rows created or reused from parsed receipt lines.",
+        "properties": {
+          "items_created": {
+            "title": "Items Created",
+            "type": "integer"
+          },
+          "items_reused": {
+            "title": "Items Reused",
+            "type": "integer"
+          },
+          "lines_registered": {
+            "title": "Lines Registered",
+            "type": "integer"
+          },
+          "products_created": {
+            "title": "Products Created",
+            "type": "integer"
+          },
+          "products_reused": {
+            "title": "Products Reused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "products_created",
+          "items_created",
+          "products_reused",
+          "items_reused",
+          "lines_registered"
+        ],
+        "title": "ProvisionReceiptCatalogResponse",
+        "type": "object"
+      },
       "PurchaseOrderDetailResponse": {
         "additionalProperties": false,
         "description": "Purchase order with its lines.",
@@ -5968,6 +6103,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
           },
           "lines": {
             "items": {
@@ -6131,6 +6278,44 @@
         "title": "PurchaseOrderListResponse",
         "type": "object"
       },
+      "PurchaseOrderReceiptReviewResponse": {
+        "description": "Parsed rows and printed totals behind a receipt-backed purchase order.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptDraftLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "receipt_import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Import Id"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptTotalResponse"
+            },
+            "title": "Totals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "receipt_import_id",
+          "lines",
+          "totals"
+        ],
+        "title": "PurchaseOrderReceiptReviewResponse",
+        "type": "object"
+      },
       "PurchaseOrderSummaryResponse": {
         "additionalProperties": false,
         "description": "Purchase order header without lines.",
@@ -6202,6 +6387,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
           },
           "po_number": {
             "title": "Po Number",
@@ -6766,6 +6963,124 @@
         "title": "ReceiptDocumentResponse",
         "type": "object"
       },
+      "ReceiptDraftLineResponse": {
+        "description": "One parsed receipt row and whether it was copied onto the draft order.",
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "matched_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Item Id"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "description",
+          "quantity",
+          "unit_cost",
+          "matched_item_id",
+          "included",
+          "reason"
+        ],
+        "title": "ReceiptDraftLineResponse",
+        "type": "object"
+      },
+      "ReceiptDraftOrderResponse": {
+        "description": "Draft purchase order opened from a receipt, plus the parse report.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptDraftLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "po_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po Number"
+          },
+          "purchase_order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Purchase Order Id"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "po_number",
+          "created",
+          "lines"
+        ],
+        "title": "ReceiptDraftOrderResponse",
+        "type": "object"
+      },
+      "ReceiptImportListResponse": {
+        "description": "Stored receipt imports, newest first. Extraction is loaded on the detail route.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptImportResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ReceiptImportListResponse",
+        "type": "object"
+      },
       "ReceiptImportResponse": {
         "description": "Import draft, optional PDF metadata, and the latest extraction.",
         "properties": {
@@ -6824,6 +7139,25 @@
           "extraction"
         ],
         "title": "ReceiptImportResponse",
+        "type": "object"
+      },
+      "ReceiptTotalResponse": {
+        "description": "One total printed on the receipt, as text.",
+        "properties": {
+          "amount_text": {
+            "title": "Amount Text",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "amount_text"
+        ],
+        "title": "ReceiptTotalResponse",
         "type": "object"
       },
       "ReceivePurchaseOrderLineRequestBody": {
@@ -7004,6 +7338,18 @@
             "title": "Code",
             "type": "string"
           },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "how_to_apply": {
             "anyOf": [
               {
@@ -7063,6 +7409,18 @@
               }
             ],
             "title": "Stage Applicability"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
           },
           "warnings": {
             "anyOf": [
@@ -7279,6 +7637,26 @@
           "permissions"
         ],
         "title": "RoleDefinitionResponse",
+        "type": "object"
+      },
+      "SetCustomCodeRequest": {
+        "additionalProperties": false,
+        "description": "PUT body. A blank or null code clears the custom code.",
+        "properties": {
+          "custom_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Code"
+          }
+        },
+        "title": "SetCustomCodeRequest",
         "type": "object"
       },
       "SiteAuthorizationResponse": {
@@ -8444,6 +8822,10 @@
             "title": "Compliance Module Enabled",
             "type": "boolean"
           },
+          "consume_module_enabled": {
+            "title": "Consume Module Enabled",
+            "type": "boolean"
+          },
           "count_approver_threshold": {
             "anyOf": [
               {
@@ -8486,6 +8868,30 @@
           "pen_bin_hierarchy_enabled": {
             "title": "Pen Bin Hierarchy Enabled",
             "type": "boolean"
+          },
+          "procurement_orders_enabled": {
+            "title": "Procurement Orders Enabled",
+            "type": "boolean"
+          },
+          "procurement_receive_enabled": {
+            "title": "Procurement Receive Enabled",
+            "type": "boolean"
+          },
+          "procurement_requests_enabled": {
+            "title": "Procurement Requests Enabled",
+            "type": "boolean"
+          },
+          "receipt_iva_rate_percent": {
+            "title": "Receipt Iva Rate Percent",
+            "type": "string"
+          },
+          "receipt_other_deduction_rate_percent": {
+            "title": "Receipt Other Deduction Rate Percent",
+            "type": "string"
+          },
+          "receipt_retention_rate_percent": {
+            "title": "Receipt Retention Rate Percent",
+            "type": "string"
           },
           "replenishment_module_enabled": {
             "title": "Replenishment Module Enabled",
@@ -8532,6 +8938,10 @@
           "transfers_module_enabled",
           "ledger_module_enabled",
           "feed_mill_module_enabled",
+          "consume_module_enabled",
+          "procurement_requests_enabled",
+          "procurement_orders_enabled",
+          "procurement_receive_enabled",
           "fefo_consume_enabled",
           "count_variance_tolerance",
           "count_approver_threshold",
@@ -8541,7 +8951,10 @@
           "tracking_tolerance_mode",
           "tracking_tolerance_value",
           "default_locale",
-          "session_idle_timeout_minutes"
+          "session_idle_timeout_minutes",
+          "receipt_iva_rate_percent",
+          "receipt_retention_rate_percent",
+          "receipt_other_deduction_rate_percent"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -9325,6 +9738,18 @@
         "additionalProperties": false,
         "description": "PATCH draft purchase order (unconfirmed only).",
         "properties": {
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
           "supplier_invoice_ref": {
             "anyOf": [
               {
@@ -9669,6 +10094,17 @@
             ],
             "title": "Compliance Module Enabled"
           },
+          "consume_module_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consume Module Enabled"
+          },
           "count_approver_threshold": {
             "anyOf": [
               {
@@ -9770,6 +10206,87 @@
               }
             ],
             "title": "Pen Bin Hierarchy Enabled"
+          },
+          "procurement_orders_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procurement Orders Enabled"
+          },
+          "procurement_receive_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procurement Receive Enabled"
+          },
+          "procurement_requests_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procurement Requests Enabled"
+          },
+          "receipt_iva_rate_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Iva Rate Percent"
+          },
+          "receipt_other_deduction_rate_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Other Deduction Rate Percent"
+          },
+          "receipt_retention_rate_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Retention Rate Percent"
           },
           "replenishment_module_enabled": {
             "anyOf": [
@@ -13371,6 +13888,142 @@
         ]
       }
     },
+    "/api/v1/custom-codes/{entity_type}": {
+      "get": {
+        "description": "List custom codes for one entity type.",
+        "operationId": "list_custom_codes_api_v1_custom_codes__entity_type__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "reference_product",
+                "inventory_item",
+                "supplier",
+                "site",
+                "barn",
+                "pen",
+                "bin",
+                "animal_group"
+              ],
+              "title": "Entity Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomCodesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Custom Codes",
+        "tags": [
+          "custom-codes"
+        ]
+      }
+    },
+    "/api/v1/custom-codes/{entity_type}/{entity_id}": {
+      "put": {
+        "description": "Set or clear one entity's custom code. The internal ID never changes.",
+        "operationId": "set_custom_code_api_v1_custom_codes__entity_type___entity_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "reference_product",
+                "inventory_item",
+                "supplier",
+                "site",
+                "barn",
+                "pen",
+                "bin",
+                "animal_group"
+              ],
+              "title": "Entity Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCustomCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomCodeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Custom Code",
+        "tags": [
+          "custom-codes"
+        ]
+      }
+    },
     "/api/v1/feed-mill/batches": {
       "get": {
         "description": "List feed batches, cursor-paginated.",
@@ -15407,6 +16060,55 @@
         ]
       }
     },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/catalog-lines": {
+      "post": {
+        "description": "Register missing catalog rows for a receipt-backed draft order (SHA-256 po_number).",
+        "operationId": "provision_purchase_order_catalog_api_v1_procurement_purchase_orders__purchase_order_id__catalog_lines_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionReceiptCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Provision Purchase Order Catalog",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/purchase-orders/{purchase_order_id}/confirm": {
       "post": {
         "description": "Confirm a purchase order (Idempotency-Key required).",
@@ -15535,7 +16237,105 @@
         ]
       }
     },
+    "/api/v1/procurement/purchase-orders/{purchase_order_id}/receipt-review": {
+      "get": {
+        "description": "Show the parsed receipt rows and printed totals behind an order. Read-only.",
+        "operationId": "review_purchase_order_receipt_api_v1_procurement_purchase_orders__purchase_order_id__receipt_review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "purchase_order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Purchase Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderReceiptReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Purchase Order Receipt",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/receipt-imports": {
+      "get": {
+        "description": "List stored receipt PDFs the caller may open. Lines load on the detail route.",
+        "operationId": "list_receipt_imports_api_v1_procurement_receipt_imports_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Receipt Imports",
+        "tags": [
+          "procurement"
+        ]
+      },
       "post": {
         "description": "Open an uploaded draft for a supplier, site, and barn (Idempotency-Key required).",
         "operationId": "create_receipt_import_api_v1_procurement_receipt_imports_post",
@@ -15675,6 +16475,55 @@
           }
         ],
         "summary": "Cancel Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/catalog-lines": {
+      "post": {
+        "description": "Create missing reference products and supplier items for unmatched parse rows.",
+        "operationId": "provision_receipt_catalog_api_v1_procurement_receipt_imports__receipt_import_id__catalog_lines_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionReceiptCatalogResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Provision Receipt Catalog",
         "tags": [
           "procurement"
         ]
@@ -15832,6 +16681,55 @@
           }
         ],
         "summary": "Request Receipt Extraction",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/purchase-order": {
+      "post": {
+        "description": "Open one draft purchase order from parsed lines. Does not receive stock.",
+        "operationId": "draft_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDraftOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Draft Receipt Purchase Order",
         "tags": [
           "procurement"
         ]

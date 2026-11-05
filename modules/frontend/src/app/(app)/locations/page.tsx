@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { CustomCodeField } from "@/components/CustomCodeField";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import {
@@ -11,9 +12,11 @@ import {
   timezonesForCountry,
   timezoneLabel,
 } from "@/data/reference";
+import { ChevronDownIcon } from "@/components/icons/NavIcons";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { type CustomCodeEntity, saveCustomCode } from "@/lib/customCodes";
 import { locationLabel } from "@/lib/locationLabel";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type { LocationTree, SiteNode } from "@/lib/types";
@@ -103,18 +106,19 @@ export default function LocationsPage() {
     const form = new FormData(formEl);
     const name = String(form.get("name")).trim();
     const stageId = String(form.get("production_stage_id") || "").trim();
+    const customCode = String(form.get("custom_code") || "").trim();
     try {
-      await apiFetch("locations/sites", {
+      const created = await apiFetch<{ id: string }>("locations/sites", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
-          code: name,
           name,
           timezone: String(form.get("timezone") || "UTC"),
           country_code: String(form.get("country_code") || "").trim().toUpperCase() || null,
           production_stage_id: stageId || null,
         },
       });
+      if (customCode) await saveCustomCode("site", created.id, customCode);
       setMessage(t.locations.siteCreated);
       formEl.reset();
       setSiteCountryCode("");
@@ -132,17 +136,18 @@ export default function LocationsPage() {
     const form = new FormData(formEl);
     const name = String(form.get("name")).trim();
     const stageId = String(form.get("production_stage_id") || "").trim();
+    const customCode = String(form.get("custom_code") || "").trim();
     try {
-      await apiFetch("locations/barns", {
+      const created = await apiFetch<{ id: string }>("locations/barns", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           site_id: String(form.get("parent_id")),
-          code: name,
           name,
           production_stage_id: stageId || null,
         },
       });
+      if (customCode) await saveCustomCode("barn", created.id, customCode);
       setMessage(
         advanced ? t.locations.barnCreatedAdvanced : t.locations.barnCreated,
       );
@@ -164,19 +169,21 @@ export default function LocationsPage() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const stageId = String(form.get("production_stage_id") || "").trim();
+    const customCode = String(form.get("custom_code") || "").trim();
     const body: Record<string, string | null> = {
-      code: String(form.get("code")),
       name: String(form.get("name")),
       production_stage_id: stageId || null,
     };
     if (kind === "pens") body.barn_id = String(form.get("parent_id"));
     if (kind === "bins") body.pen_id = String(form.get("parent_id"));
     try {
-      await apiFetch(`locations/${kind}`, {
+      const created = await apiFetch<{ id: string }>(`locations/${kind}`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body,
       });
+      const entity: CustomCodeEntity = kind === "pens" ? "pen" : "bin";
+      if (customCode) await saveCustomCode(entity, created.id, customCode);
       setMessage(kind === "pens" ? t.locations.penCreated : t.locations.binCreated);
       formEl.reset();
       if (kind === "pens") setPenBarnId("");
@@ -221,19 +228,27 @@ export default function LocationsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          className="underline text-teal-deep min-h-9"
+          className="vp-btn-ghost inline-flex w-fit max-w-full items-center gap-2 border border-line min-h-11 px-3 py-2 text-sm font-medium text-ink"
           aria-expanded={showCreate}
+          aria-controls="location-create-forms"
           onClick={() => {
             setCreatePreferenceSet(true);
             setShowCreate((open) => !open);
           }}
         >
-          {showCreate ? t.locations.hideCreateForms : t.locations.showCreateForms}
+          <span className="text-balance text-left">
+            {showCreate ? t.locations.hideCreateForms : t.locations.showCreateForms}
+          </span>
+          <ChevronDownIcon
+            className={`h-4 w-4 shrink-0 text-teal transition-transform duration-150 ${
+              showCreate ? "rotate-180" : ""
+            }`}
+          />
         </button>
       </div>
 
       {showCreate ? (
-      <>
+      <div id="location-create-forms" className="space-y-8">
       <form onSubmit={createSite} className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 vp-panel items-end">
         <p className="sm:col-span-2 lg:col-span-4 font-medium">{t.locations.createSite}</p>
         <FormField label={t.locations.nameAsCode} description={t.locations.siteNameHelp}>
@@ -287,6 +302,7 @@ export default function LocationsPage() {
             ))}
           </select>
         </FormField>
+        <CustomCodeField />
         <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
           {t.locations.createSite}
         </button>
@@ -331,6 +347,7 @@ export default function LocationsPage() {
             ))}
           </select>
         </FormField>
+        <CustomCodeField />
         <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
           {t.locations.createBarn}
         </button>
@@ -361,13 +378,7 @@ export default function LocationsPage() {
                 ))}
               </select>
             </FormField>
-            <FormField label={t.common.code} description={t.locations.penCodeHelp}>
-              <input
-                name="code"
-                placeholder={t.common.codeOptional}
-                className="w-full border border-line px-2.5 py-2"
-              />
-            </FormField>
+            <CustomCodeField />
             <FormField label={t.locations.name} description={t.locations.penNameHelp}>
               <input
                 name="name"
@@ -413,13 +424,7 @@ export default function LocationsPage() {
                 ))}
               </select>
             </FormField>
-            <FormField label={t.common.code} description={t.locations.binCodeHelp}>
-              <input
-                name="code"
-                placeholder={t.common.codeOptional}
-                className="w-full border border-line px-2.5 py-2"
-              />
-            </FormField>
+            <CustomCodeField />
             <FormField label={t.locations.name} description={t.locations.binNameHelp}>
               <input
                 name="name"
@@ -444,7 +449,7 @@ export default function LocationsPage() {
           </form>
         </>
       ) : null}
-      </>
+      </div>
       ) : null}
     </div>
   );

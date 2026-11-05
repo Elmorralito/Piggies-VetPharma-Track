@@ -20,6 +20,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_INTAKE
 from piggies_vetpharma_track.domain.procurement.attachment import CONTENT_TYPE_PDF
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
@@ -95,6 +96,34 @@ class CreateReceiptImportHandler:
             self._uow.rollback()
             raise
         return result
+
+
+class ListReceiptImportsHandler:
+    """Inbox of stored PDFs. Extraction lines load when one import is opened."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+
+    def handle(self, *, context: AuthContext, limit: int = 50) -> tuple[ReceiptImportSnapshot, ...]:
+        """Return imports whose destination site the caller may intake."""
+        visible: list[ReceiptImportSnapshot] = []
+        for snapshot in self._repo.list_recent(tenant_id=context.tenant_id, limit=limit):
+            try:
+                self._authorizer.assert_ledger_write(
+                    context,
+                    AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+                    RECEIPTS_INTAKE,
+                )
+            except AuthorizationError:
+                continue
+            visible.append(snapshot)
+        return tuple(visible)
 
 
 class GetReceiptImportHandler:

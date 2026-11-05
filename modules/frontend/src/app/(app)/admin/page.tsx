@@ -25,6 +25,10 @@ type ModuleFlag =
   | "transfers_module_enabled"
   | "ledger_module_enabled"
   | "feed_mill_module_enabled"
+  | "consume_module_enabled"
+  | "procurement_requests_enabled"
+  | "procurement_orders_enabled"
+  | "procurement_receive_enabled"
   | "fefo_consume_enabled";
 
 type ToggleLabelKey =
@@ -35,6 +39,11 @@ type ToggleLabelKey =
   | "transfersModuleToggle"
   | "ledgerModuleToggle"
   | "feedMillModuleToggle"
+  | "consumeModuleToggle"
+  | "procurementModuleToggle"
+  | "procurementRequestsToggle"
+  | "procurementOrdersToggle"
+  | "procurementReceiveToggle"
   | "fefoConsumeToggle";
 
 type ToggleHelpKey =
@@ -45,6 +54,11 @@ type ToggleHelpKey =
   | "transfersModuleToggleHelp"
   | "ledgerModuleToggleHelp"
   | "feedMillModuleToggleHelp"
+  | "consumeModuleToggleHelp"
+  | "procurementModuleToggleHelp"
+  | "procurementRequestsToggleHelp"
+  | "procurementOrdersToggleHelp"
+  | "procurementReceiveToggleHelp"
   | "fefoConsumeToggleHelp";
 
 type ModuleEntry =
@@ -67,6 +81,12 @@ type ModuleEntry =
       kind: "counts";
       labelKey: "countsPolicyTitle";
       helpKey: "countsPolicyHelp";
+    }
+  | {
+      id: "procurement";
+      kind: "procurement";
+      labelKey: "procurementModuleToggle";
+      helpKey: "procurementModuleToggleHelp";
     };
 
 /** Keep toggle order aligned with NAV_MODULES (skip items with no org flag). */
@@ -85,6 +105,13 @@ const MODULE_ENTRIES: readonly ModuleEntry[] = [
     flag: "pen_bin_hierarchy_enabled",
     labelKey: "penBinToggle",
     helpKey: "penBinToggleHelp",
+  },
+  {
+    id: "consume_module_enabled",
+    kind: "toggle",
+    flag: "consume_module_enabled",
+    labelKey: "consumeModuleToggle",
+    helpKey: "consumeModuleToggleHelp",
   },
   {
     id: "fefo_consume_enabled",
@@ -113,6 +140,12 @@ const MODULE_ENTRIES: readonly ModuleEntry[] = [
     flag: "replenishment_module_enabled",
     labelKey: "replenishmentModuleToggle",
     helpKey: "replenishmentModuleToggleHelp",
+  },
+  {
+    id: "procurement",
+    kind: "procurement",
+    labelKey: "procurementModuleToggle",
+    helpKey: "procurementModuleToggleHelp",
   },
   {
     id: "compliance_module_enabled",
@@ -199,6 +232,11 @@ export default function AdminConsolePage() {
   const [sessionIdleDraft, setSessionIdleDraft] = useState(
     String(settings.session_idle_timeout_minutes ?? 15),
   );
+  const [ivaRate, setIvaRate] = useState(settings.receipt_iva_rate_percent ?? "19");
+  const [retentionRate, setRetentionRate] = useState(settings.receipt_retention_rate_percent ?? "0");
+  const [otherDeductionRate, setOtherDeductionRate] = useState(
+    settings.receipt_other_deduction_rate_percent ?? "0",
+  );
 
   useEffect(() => {
     setTrackingGranularity(settings.tracking_granularity);
@@ -209,6 +247,9 @@ export default function AdminConsolePage() {
     setCountApproverThreshold(settings.count_approver_threshold ?? "");
     setCountStaleDays(String(settings.count_stale_days));
     setSessionIdleDraft(String(settings.session_idle_timeout_minutes ?? 15));
+    setIvaRate(settings.receipt_iva_rate_percent ?? "19");
+    setRetentionRate(settings.receipt_retention_rate_percent ?? "0");
+    setOtherDeductionRate(settings.receipt_other_deduction_rate_percent ?? "0");
   }, [
     settings.tracking_granularity,
     settings.tracking_lookback_periods,
@@ -218,6 +259,9 @@ export default function AdminConsolePage() {
     settings.count_approver_threshold,
     settings.count_stale_days,
     settings.session_idle_timeout_minutes,
+    settings.receipt_iva_rate_percent,
+    settings.receipt_retention_rate_percent,
+    settings.receipt_other_deduction_rate_percent,
   ]);
 
   useEffect(() => {
@@ -463,11 +507,11 @@ export default function AdminConsolePage() {
       </TileSection>
 
       <TileSection title={t.admin.preferencesTitle} help={t.admin.preferencesHelp}>
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3 items-start">
-          <label className="block space-y-2 text-sm">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <label className="vp-tile text-sm h-full block">
             <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
             <select
-              className="w-full border border-line px-2.5 py-2"
+              className="mt-2 w-full border border-line px-2.5 py-2"
               value={settings.default_locale}
               disabled={busy}
               onChange={(event) => void patchDefaultLocale(event.target.value as Locale)}
@@ -478,16 +522,16 @@ export default function AdminConsolePage() {
                 </option>
               ))}
             </select>
-            <span className="text-xs text-ink-muted block">{t.admin.defaultLocaleHelp}</span>
+            <span className="text-ink-muted mt-1 block">{t.admin.defaultLocaleHelp}</span>
           </label>
-          <label className="block space-y-2 text-sm">
+          <label className="vp-tile text-sm h-full block">
             <span className="font-medium">{t.admin.sessionIdleLabel}</span>
             <input
               type="number"
               min={5}
               max={240}
               step={1}
-              className="w-full border border-line px-2.5 py-2"
+              className="mt-2 w-full border border-line px-2.5 py-2"
               value={sessionIdleDraft}
               disabled={busy}
               onChange={(event) => setSessionIdleDraft(event.target.value)}
@@ -505,19 +549,15 @@ export default function AdminConsolePage() {
                 event.currentTarget.blur();
               }}
             />
-            <span className="text-xs text-ink-muted block">{t.admin.sessionIdleHelp}</span>
+            <span className="text-ink-muted mt-1 block">{t.admin.sessionIdleHelp}</span>
           </label>
           <button
             type="button"
-            className="text-sm text-left w-full space-y-1.5 rounded-sm border border-transparent px-0 py-0.5 hover:border-line/60 hover:bg-surface-raised/40 hover:px-2.5 hover:py-2 transition-[padding,background-color,border-color]"
+            className="vp-tile vp-tile-link text-sm h-full text-left w-full"
             onClick={() => setConfigModuleId(BALANCE_ENTRY.id)}
           >
-            <span className="font-medium text-teal-deep underline underline-offset-2 decoration-teal/40">
-              {t.admin.trackingTitle}
-            </span>
-            <span className="text-ink-muted text-xs leading-relaxed block">
-              {t.admin.trackingHelp}
-            </span>
+            <span className="font-medium">{t.admin.trackingTitle}</span>
+            <span className="text-ink-muted mt-1 block">{t.admin.trackingHelp}</span>
           </button>
         </div>
       </TileSection>
@@ -525,13 +565,29 @@ export default function AdminConsolePage() {
       <TileSection title={t.admin.modulesTitle} help={t.admin.modulesHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {MODULE_ENTRIES.map((item) => {
+            const procurementOn = [
+              settings.procurement_requests_enabled !== false,
+              settings.procurement_orders_enabled !== false,
+              settings.procurement_receive_enabled !== false,
+            ].filter(Boolean).length;
             const status =
-              item.kind === "toggle"
-                ? isToggleEnabled(item.flag)
+              item.kind === "procurement"
+                ? procurementOn === 3
                   ? t.admin.moduleOn
-                  : t.admin.moduleOff
-                : t.admin.moduleConfigured;
-            const statusOn = item.kind === "toggle" ? isToggleEnabled(item.flag) : true;
+                  : procurementOn === 0
+                    ? t.admin.moduleOff
+                    : t.admin.modulePartial
+                : item.kind === "toggle"
+                  ? isToggleEnabled(item.flag)
+                    ? t.admin.moduleOn
+                    : t.admin.moduleOff
+                  : t.admin.moduleConfigured;
+            const statusOn =
+              item.kind === "procurement"
+                ? procurementOn > 0
+                : item.kind === "toggle"
+                  ? isToggleEnabled(item.flag)
+                  : true;
             return (
               <button
                 key={item.id}
@@ -565,6 +621,7 @@ export default function AdminConsolePage() {
         title={activeModule ? t.admin[activeModule.labelKey] : ""}
         onClose={() => setConfigModuleId(null)}
         closeLabel={t.common.close}
+        wide={activeModule?.kind === "procurement"}
       >
         {activeModule?.kind === "toggle" ? (
           <div className="space-y-4">
@@ -596,6 +653,107 @@ export default function AdminConsolePage() {
                 {t.admin.moduleOpenManage}
               </Link>
             ) : null}
+          </div>
+        ) : null}
+
+        {activeModule?.kind === "procurement" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">
+              {t.admin.procurementModuleToggleHelp}
+            </p>
+            <div className="divide-y divide-line/70 border border-line/80">
+              {(
+                [
+                  ["procurement_requests_enabled", "procurementRequestsToggle", "procurementRequestsToggleHelp"],
+                  ["procurement_orders_enabled", "procurementOrdersToggle", "procurementOrdersToggleHelp"],
+                  ["procurement_receive_enabled", "procurementReceiveToggle", "procurementReceiveToggleHelp"],
+                ] as const
+              ).map(([flag, labelKey, helpKey]) => (
+                <label
+                  key={flag}
+                  className="flex cursor-pointer items-center justify-between gap-4 px-3 py-3 transition-colors hover:bg-teal-soft/40"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">{t.admin[labelKey]}</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">{t.admin[helpKey]}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 shrink-0 accent-teal"
+                    checked={settings[flag] !== false}
+                    disabled={busy}
+                    onChange={(event) => void patchSetting(flag, event.target.checked, t.admin[labelKey])}
+                  />
+                </label>
+              ))}
+            </div>
+            <form
+              className="space-y-3 border-t border-line pt-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void (async () => {
+                  setBusy(true);
+                  setError(null);
+                  setMessage(null);
+                  try {
+                    await apiFetch<TenantSettings>("tenant/settings", {
+                      method: "PATCH",
+                      idempotencyKey: newIdempotencyKey(),
+                      body: {
+                        receipt_iva_rate_percent: ivaRate,
+                        receipt_retention_rate_percent: retentionRate,
+                        receipt_other_deduction_rate_percent: otherDeductionRate,
+                      },
+                    });
+                    await refreshSettings();
+                    setMessage(t.admin.settingsSaved);
+                  } catch (err) {
+                    setError(formatApiError(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              <div>
+                <p className="font-medium text-sm">{t.admin.receiptTaxRatesTitle}</p>
+                <p className="text-ink-muted text-xs leading-relaxed mt-0.5">{t.admin.receiptTaxRatesHelp}</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(
+                  [
+                    ["iva", t.admin.receiptIvaRate, ivaRate, setIvaRate],
+                    ["retention", t.admin.receiptRetentionRate, retentionRate, setRetentionRate],
+                    ["other", t.admin.receiptOtherDeductionRate, otherDeductionRate, setOtherDeductionRate],
+                  ] as const
+                ).map(([key, label, value, setValue]) => (
+                  <label key={key} className="block space-y-1">
+                    <span className="text-sm font-medium">{label}</span>
+                    <span className="relative block">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        className="w-full border border-line py-2 pl-2.5 pr-7 tabular-nums"
+                        value={value}
+                        disabled={busy}
+                        onChange={(event) => setValue(event.target.value)}
+                      />
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-ink-muted"
+                      >
+                        %
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <button type="submit" disabled={busy} className="min-h-9 bg-teal px-4 text-sm text-surface-raised disabled:opacity-40">
+                {t.admin.receiptTaxRatesSave}
+              </button>
+            </form>
           </div>
         ) : null}
 

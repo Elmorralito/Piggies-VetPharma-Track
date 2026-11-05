@@ -37,9 +37,15 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     UpdateSupplierCommand,
     UpdateSupplierHandler,
 )
+from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
+    ProvisionReceiptCatalogHandler,
+)
 from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
     ReceivePurchaseOrderLineCommand,
     ReceivePurchaseOrderLineHandler,
+)
+from piggies_vetpharma_track.application.use_cases.review_purchase_order_receipt import (
+    ReviewPurchaseOrderReceiptHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -53,9 +59,12 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_purchase_orders_handler,
     get_list_suppliers_handler,
+    get_provision_receipt_catalog_handler,
     get_receive_purchase_order_line_handler,
+    get_review_purchase_order_receipt_handler,
     get_update_draft_purchase_order_handler,
     get_update_supplier_handler,
+    require_procurement_route,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
@@ -81,8 +90,18 @@ from piggies_vetpharma_track.presentation.api.schemas.procurement_ops import (
     UpdatePurchaseOrderRequestBody,
     UpdateSupplierRequestBody,
 )
+from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+    ProvisionReceiptCatalogResponse,
+    PurchaseOrderReceiptReviewResponse,
+    ReceiptDraftLineResponse,
+    ReceiptTotalResponse,
+)
 
-router = APIRouter(prefix="/v1/procurement", tags=["procurement"])
+router = APIRouter(
+    prefix="/v1/procurement",
+    tags=["procurement"],
+    dependencies=[Depends(require_procurement_route)],
+)
 
 
 def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailResponse:
@@ -112,6 +131,7 @@ def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailRespo
         cancelled_at=detail.cancelled_at,
         purchase_request_id=detail.purchase_request_id,
         created_at=detail.created_at,
+        invoice_date=detail.invoice_date,
         author_email=detail.author_email,
         author_display_name=detail.author_display_name,
     )
@@ -276,6 +296,7 @@ def list_purchase_orders(
                 cancelled_at=item.cancelled_at,
                 purchase_request_id=item.purchase_request_id,
                 created_at=item.created_at,
+                invoice_date=item.invoice_date,
                 author_email=item.author_email,
                 author_display_name=item.author_display_name,
             )
@@ -362,9 +383,66 @@ def update_draft_purchase_order(
             command=UpdateDraftPurchaseOrderCommand(
                 purchase_order_id=purchase_order_id,
                 supplier_invoice_ref=body.supplier_invoice_ref,
+                invoice_date=body.invoice_date,
+                fields=frozenset(body.model_fields_set),
             ),
         )
         return status.HTTP_200_OK, _po_detail_response(result)
+
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.get(
+    "/purchase-orders/{purchase_order_id}/receipt-review",
+    response_model=PurchaseOrderReceiptReviewResponse,
+)
+def review_purchase_order_receipt(
+    purchase_order_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ReviewPurchaseOrderReceiptHandler, Depends(get_review_purchase_order_receipt_handler)],
+) -> PurchaseOrderReceiptReviewResponse:
+    """Show the parsed receipt rows and printed totals behind an order. Read-only."""
+    result = handler.handle(context=context, purchase_order_id=purchase_order_id)
+    return PurchaseOrderReceiptReviewResponse(
+        receipt_import_id=result.receipt_import_id,
+        lines=[
+            ReceiptDraftLineResponse(
+                description=line.description,
+                quantity=line.quantity,
+                unit_cost=line.unit_cost,
+                matched_item_id=line.matched_item_id,
+                included=line.included,
+                reason=line.reason,
+            )
+            for line in result.lines
+        ],
+        totals=[ReceiptTotalResponse(label=total.label, amount_text=total.amount_text) for total in result.totals],
+    )
+
+
+@router.post(
+    "/purchase-orders/{purchase_order_id}/catalog-lines",
+    response_model=ProvisionReceiptCatalogResponse,
+)
+def provision_purchase_order_catalog(
+    purchase_order_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ProvisionReceiptCatalogHandler, Depends(get_provision_receipt_catalog_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ProvisionReceiptCatalogResponse | JSONResponse:
+    """Register missing catalog rows for a receipt-backed draft order (SHA-256 po_number)."""
+    payload = {"purchase_order_id": str(purchase_order_id), "action": "catalog-lines"}
+
+    def execute() -> tuple[int, ProvisionReceiptCatalogResponse]:
+        result = handler.handle_for_purchase_order(context=context, purchase_order_id=purchase_order_id)
+        body = ProvisionReceiptCatalogResponse(
+            products_created=result.products_created,
+            items_created=result.items_created,
+            products_reused=result.products_reused,
+            items_reused=result.items_reused,
+            lines_registered=result.lines_registered,
+        )
+        return status.HTTP_200_OK, body
 
     return gate.run(payload=payload, execute=execute)
 

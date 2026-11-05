@@ -31,6 +31,7 @@ class InventoryItemSummary:
     currency: str | None = None
     reference_product_id: UUID | None = None
     created_at: datetime | None = None
+    updated_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 
@@ -67,6 +68,7 @@ class InventoryItemDetail:
     currency: str | None = None
     reference_product_id: UUID | None = None
     created_at: datetime | None = None
+    updated_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
 

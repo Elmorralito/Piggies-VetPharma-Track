@@ -451,10 +451,12 @@ cmd_build_push() {
   IMAGE_TAG="${tag}"
   docker_login_ghcr
 
-  log "INFO" "building ${BACKEND_IMAGE}:${tag} from modules/backend"
-  docker build -t "${BACKEND_IMAGE}:${tag}" "${ROOT}/modules/backend"
-  log "INFO" "building ${FRONTEND_IMAGE}:${tag} from modules/frontend"
-  docker build -t "${FRONTEND_IMAGE}:${tag}" "${ROOT}/modules/frontend"
+  # k8s-ha workers are amd64. Colima on Apple Silicon otherwise publishes an arm64 image the nodes cannot run.
+  local platform="${PREPROD_IMAGE_PLATFORM:-linux/amd64}"
+  log "INFO" "building ${BACKEND_IMAGE}:${tag} from modules/backend platform=${platform}"
+  docker build --platform "${platform}" -t "${BACKEND_IMAGE}:${tag}" "${ROOT}/modules/backend"
+  log "INFO" "building ${FRONTEND_IMAGE}:${tag} from modules/frontend platform=${platform}"
+  docker build --platform "${platform}" -t "${FRONTEND_IMAGE}:${tag}" "${ROOT}/modules/frontend"
   log "INFO" "pushing ${BACKEND_IMAGE}:${tag}"
   docker push "${BACKEND_IMAGE}:${tag}"
   log "INFO" "pushing ${FRONTEND_IMAGE}:${tag}"

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -21,6 +22,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     SupplierSnapshot,
     UpdateSupplierRequest,
 )
+from piggies_vetpharma_track.application.ports.receipt_intelligence import ReceiptImportRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
@@ -311,6 +313,7 @@ class CreatePurchaseOrderCommand:
     po_number: str
     lines: tuple[CreatePurchaseOrderLineCommand, ...]
     supplier_invoice_ref: str | None = None
+    invoice_date: date | None = None
 
 
 class CreatePurchaseOrderHandler:
@@ -356,6 +359,7 @@ class CreatePurchaseOrderHandler:
                     po_number=command.po_number,
                     lines=lines,
                     supplier_invoice_ref=command.supplier_invoice_ref,
+                    invoice_date=command.invoice_date,
                     created_by_user_id=context.user_id,
                 ),
             )
@@ -372,6 +376,8 @@ class UpdateDraftPurchaseOrderCommand:
 
     purchase_order_id: UUID
     supplier_invoice_ref: str | None = None
+    invoice_date: date | None = None
+    fields: frozenset[str] = frozenset()
 
 
 class UpdateDraftPurchaseOrderHandler:
@@ -406,6 +412,8 @@ class UpdateDraftPurchaseOrderHandler:
                 tenant_id=context.tenant_id,
                 purchase_order_id=command.purchase_order_id,
                 supplier_invoice_ref=command.supplier_invoice_ref,
+                invoice_date=command.invoice_date,
+                fields=command.fields,
             )
             self._uow.commit()
         except Exception:
@@ -431,10 +439,12 @@ class ConfirmPurchaseOrderHandler:
         repo: ProcurementRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        imports: ReceiptImportRepository | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
+        self._imports = imports
 
     def handle(self, *, context: AuthContext, command: ConfirmPurchaseOrderCommand) -> PurchaseOrderDetail:
         """function handle."""
@@ -455,6 +465,11 @@ class ConfirmPurchaseOrderHandler:
                 purchase_order_id=command.purchase_order_id,
                 confirmed_at=command.confirmed_at,
             )
+            if self._imports is not None and re.fullmatch(r"[a-f0-9]{64}", result.po_number):
+                self._imports.note_linked_order_confirmed(
+                    tenant_id=context.tenant_id,
+                    sha256=result.po_number,
+                )
             self._uow.commit()
         except Exception:
             self._uow.rollback()

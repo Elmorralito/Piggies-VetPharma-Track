@@ -2,6 +2,10 @@
 export const common_en = {
   code: "Code",
   codeOptional: "Code (optional — 8-hex if empty)",
+  customCode: "Custom code",
+  customCodePlaceholder: "Optional",
+  customCodeHelp:
+    "Optional reference of your own. The system ID (8 hex characters) is generated automatically and never changes.",
   lotCodeOptional: "Lot code (optional — 8-hex if empty)",
   name: "Name",
   item: "Item",
@@ -53,6 +57,10 @@ export const common_en = {
 export const common_es = {
   code: "Código",
   codeOptional: "Código (opcional — 8 hex si vacío)",
+  customCode: "Código personalizado",
+  customCodePlaceholder: "Opcional",
+  customCodeHelp:
+    "Referencia propia opcional. El ID del sistema (8 caracteres hex) se genera solo y nunca cambia.",
   lotCodeOptional: "Código de lote (opcional — 8 hex si vacío)",
   name: "Nombre",
   item: "Artículo",

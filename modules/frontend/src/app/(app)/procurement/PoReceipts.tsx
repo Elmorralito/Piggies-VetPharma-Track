@@ -76,9 +76,9 @@ export function PoReceipts({ purchaseOrderId, onError }: Props) {
   }
 
   return (
-    <div className="ml-2 border-l border-line pl-3 space-y-1">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="text-xs font-medium text-ink-muted">{p.receipts}</span>
+    <section className="space-y-2 border-t border-line/80 pt-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h3 className="text-sm font-medium text-ink">{p.receipts}</h3>
         <label className={`underline text-teal text-xs cursor-pointer ${busy ? "opacity-40 pointer-events-none" : ""}`}>
           {busy ? p.uploadingReceipts : p.attachReceipt}
           <input
@@ -93,34 +93,36 @@ export function PoReceipts({ purchaseOrderId, onError }: Props) {
       </div>
       {receipts && receipts.length === 0 ? <p className="text-xs text-ink-muted">{p.noReceipts}</p> : null}
       {receipts && receipts.length > 0 ? (
-        <ul className="space-y-1">
+        <ul className="divide-y divide-line/70 border border-line/80">
           {receipts.map((receipt) => (
-            <li key={receipt.attachment_id} className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="code">{receipt.filename}</span>
+            <li key={receipt.attachment_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
+              <span className="code min-w-0 break-all text-ink">{receipt.filename}</span>
               <span className="text-ink-muted">{formatBytes(receipt.size_bytes)}</span>
-              <button
-                type="button"
-                className="underline text-teal"
-                onClick={() =>
-                  void openReceipt(purchaseOrderId, receipt.attachment_id).catch((err) =>
-                    onError(formatApiError(err)),
-                  )
-                }
-              >
-                {p.openReceipt}
-              </button>
-              <button
-                type="button"
-                className="underline text-block"
-                disabled={busy}
-                onClick={() => void remove(receipt.attachment_id)}
-              >
-                {p.removeReceipt}
-              </button>
+              <span className="ml-auto flex items-center gap-3">
+                <button
+                  type="button"
+                  className="underline text-teal underline-offset-2"
+                  onClick={() =>
+                    void openReceipt(purchaseOrderId, receipt.attachment_id).catch((err) =>
+                      onError(formatApiError(err)),
+                    )
+                  }
+                >
+                  {p.openReceipt}
+                </button>
+                <button
+                  type="button"
+                  className="underline text-block underline-offset-2"
+                  disabled={busy}
+                  onClick={() => void remove(receipt.attachment_id)}
+                >
+                  {p.removeReceipt}
+                </button>
+              </span>
             </li>
           ))}
         </ul>
       ) : null}
-    </div>
+    </section>
   );
 }

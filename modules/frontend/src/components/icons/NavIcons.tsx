@@ -202,6 +202,10 @@ export function AccountIcon(props: IconProps) {
   );
 }
 
+export function ChevronDownIcon(props: IconProps) {
+  return strokeIcon(<path d="m6 9 6 6 6-6" />, props);
+}
+
 export function PlusIcon(props: IconProps) {
   return strokeIcon(
     <>
@@ -225,10 +229,12 @@ export function CloseIcon(props: IconProps) {
 export function SwitchOrganizationIcon(props: IconProps) {
   return strokeIcon(
     <>
-      <path d="M8 7.5h9.5" />
-      <path d="m15 4.5 3 3-3 3" />
-      <path d="M16 16.5H6.5" />
-      <path d="m9.5 13.5-3 3 3 3" />
+      <rect x="2.75" y="3.5" width="8" height="6.25" rx="1" />
+      <path d="M12.25 6.6h8" />
+      <path d="m17.75 4.15 2.5 2.45-2.5 2.45" />
+      <rect x="13.25" y="14.25" width="8" height="6.25" rx="1" />
+      <path d="M11.75 17.4H3.75" />
+      <path d="m6.25 14.9-2.5 2.5 2.5 2.45" />
     </>,
     props,
   );
@@ -237,9 +243,38 @@ export function SwitchOrganizationIcon(props: IconProps) {
 export function SignOutIcon(props: IconProps) {
   return strokeIcon(
     <>
-      <path d="M10 7V5.5A1.5 1.5 0 0 1 11.5 4H18a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20h-6.5A1.5 1.5 0 0 1 10 18.5V17" />
-      <path d="M14 12H4.5" />
-      <path d="m7 9-3 3 3 3" />
+      <path d="M13.5 6.25V5.1A1.35 1.35 0 0 0 12.15 3.75H6.1A1.35 1.35 0 0 0 4.75 5.1v13.8a1.35 1.35 0 0 0 1.35 1.35h6.05a1.35 1.35 0 0 0 1.35-1.35v-1.15" />
+      <path d="M10 12h9" />
+      <path d="m16.25 8.75 3 3.25-3 3.25" />
+    </>,
+    props,
+  );
+}
+
+export function ApproveIcon(props: IconProps) {
+  return strokeIcon(<path d="M5 12.5 9.5 17 19 7" />, props);
+}
+
+export function CancelOrderIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M7 3.5h7l4 4V20.5H7Z" />
+      <path d="M14 3.5V8h4" />
+      <path d="M9.5 12.5 14.5 17.5" />
+      <path d="M14.5 12.5 9.5 17.5" />
+    </>,
+    props,
+  );
+}
+
+export function CancelLineIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M4 8h9" />
+      <path d="M4 12h6" />
+      <path d="M4 16h5" />
+      <path d="M15.5 10.5 20 15" />
+      <path d="M20 10.5 15.5 15" />
     </>,
     props,
   );

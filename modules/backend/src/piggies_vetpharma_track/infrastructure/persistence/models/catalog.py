@@ -179,6 +179,11 @@ class ReferenceProduct(TimestampMixin, Base):
     storage_condition: Mapped[str | None] = mapped_column(String(64), nullable=True)
     controlled_schedule: Mapped[str | None] = mapped_column(String(64), nullable=True)
     active_ingredient: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        onupdate=func.now(),
+    )
 
     tenant: Mapped[Tenant] = relationship(back_populates="reference_products")
     inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="reference_product")
@@ -272,6 +277,11 @@ class InventoryItem(TimestampMixin, Base):
     reference_product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        onupdate=func.now(),
+    )
 
     tenant: Mapped[Tenant] = relationship(back_populates="inventory_items")
     reference_product: Mapped[ReferenceProduct] = relationship(back_populates="inventory_items")

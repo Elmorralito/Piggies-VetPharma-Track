@@ -8,6 +8,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
+
 
 class PurchaseRequestLineBody(BaseModel):
     """One requested product line on POST /purchase-requests."""
@@ -54,7 +56,7 @@ class ConvertPurchaseRequestBody(BaseModel):
 
     expected_version: int = Field(ge=1)
     supplier_id: UUID
-    po_number: str = Field(min_length=1, max_length=64)
+    po_number: OptionalCode64 = ""
     converted_at: datetime | None = None
     line_pricing: list[ConvertLinePricingBody] = Field(min_length=1)
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)

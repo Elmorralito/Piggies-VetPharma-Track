@@ -536,6 +536,25 @@ export const es_LATAM: MessageCatalog = {
     feedMillModuleToggle: "Planta de alimento",
     feedMillModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Planta de alimento se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan raciones y lotes históricos.",
+    consumeModuleToggle: "Consumir",
+    consumeModuleToggleHelp:
+      "Activado por defecto. Si se desactiva, Consumir se oculta de la bancada y las llamadas de consumo se rechazan. Se conserva el consumo histórico.",
+    procurementModuleToggle: "Compras",
+    procurementModuleToggleHelp:
+      "Activa o desactiva solicitudes, órdenes y recibir en sitio. Compras sigue en la navegación mientras quede al menos una parte activa.",
+    procurementRequestsToggle: "Solicitudes",
+    procurementRequestsToggleHelp: "Activado por defecto. Si se desactiva, se oculta Solicitudes y se rechazan las llamadas de solicitudes.",
+    procurementOrdersToggle: "Órdenes",
+    procurementOrdersToggleHelp: "Activado por defecto. Si se desactiva, se oculta Órdenes y se rechazan las llamadas de órdenes. Se conservan las órdenes históricas.",
+    procurementReceiveToggle: "Recibir en sitio",
+    procurementReceiveToggleHelp: "Activado por defecto. Si se desactiva, se oculta Recibir en sitio y se rechaza recibir una línea al inventario.",
+    receiptTaxRatesTitle: "Tasas de comprobante",
+    receiptTaxRatesHelp:
+      "Porcentajes que se aplican cuando el total de una partida incluye IVA, retención u otra deducción y el PDF no trae el porcentaje en la línea.",
+    receiptIvaRate: "IVA (%)",
+    receiptRetentionRate: "Retención (%)",
+    receiptOtherDeductionRate: "Otras deducciones (%)",
+    receiptTaxRatesSave: "Guardar tasas",
     fefoConsumeTitle: "Consumo de existencias",
     fefoConsumeSectionHelp:
       "Controla cómo Consumir elige los lotes. No oculta la pantalla de Consumir.",
@@ -569,6 +588,11 @@ export const es_LATAM: MessageCatalog = {
       "Correcciones de libro está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
     feedMillModuleDisabled:
       "Planta de alimento está desactivada para esta organización. Un administrador puede habilitarla en Consola de admin → Configuración de la organización.",
+    consumeModuleDisabled:
+      "Consumir está desactivado para esta organización. Un administrador puede habilitarlo en Consola de admin → Configuración de la organización.",
+    procurementModuleDisabled:
+      "Compras está desactivada para esta organización. Un administrador puede habilitar solicitudes, órdenes o recibir en sitio en Consola de admin → Módulos.",
+    modulePartial: "Parcial",
     emailHelp:
       "Correo de acceso único dentro de esta organización. Debe coincidir con su correo de Cognito / Google / GitHub.",
     displayNameHelp: "Nombre que aparece en la bancada y en listas de usuarios.",
@@ -716,7 +740,6 @@ export const es_LATAM: MessageCatalog = {
     created: "Proveedor registrado.",
     exists:
       "Ese código de proveedor ya existe. Usa otro código, o reactiva el existente en la lista de abajo.",
-    codePlaceholder: "Código de proveedor",
     namePlaceholder: "Nombre del proveedor",
     identificationNumber: "Número de identificación",
     identificationNumberHelp: "NIT, RUC u otro registro. Déjalo en blanco si no lo tienes.",
@@ -790,6 +813,7 @@ export const es_LATAM: MessageCatalog = {
     confirmDeactivateItem:
       "¿Desactivar el artículo de proveedor “{label}”? Sale de las selecciones activas de catálogo y compras sin borrar el historial.",
     classColumn: "Clase",
+    updatedColumn: "Última actualización",
     itemClassSupply: "Insumo",
     itemClassFeedIngredient: "Ingrediente de alimento",
     itemClassSupervisedSupply: "Insumo supervisado",
@@ -1001,7 +1025,7 @@ export const es_LATAM: MessageCatalog = {
     suggestedItem: "sugerido",
     cancelPo: "Cancelar OC",
     poCancelled: "Orden de compra cancelada.",
-    poNumberPlaceholder: "Número de OC",
+    poNumberPlaceholder: "Número de OC (opcional — 8 hex si vacío)",
     qtyOrderedPlaceholder: "Cant. pedida",
     unitCostPlaceholder: "Costo unitario",
     createPoButton: "Crear OC",
@@ -1009,6 +1033,8 @@ export const es_LATAM: MessageCatalog = {
     poConfirmed: "OC confirmada.",
     poLineCancelled: "Línea de OC cancelada.",
     purchaseOrders: "Órdenes de compra",
+    orderDetail: "Detalle",
+    orderDetailTitle: "Detalle de la orden",
     linesCount: "{count} líneas",
     cancelLine: "Cancelar línea",
     receiveTitle: "Recibir línea de OC en la ubicación de trabajo",
@@ -1036,7 +1062,47 @@ export const es_LATAM: MessageCatalog = {
       "Selecciona un sitio y galpón (ubicación de trabajo) en el encabezado antes de crear una OC.",
     destinationSiteRequiredRequestGuidance:
       "Selecciona un sitio y galpón (ubicación de trabajo) en el encabezado antes de enviar una solicitud.",
-    poNumberHelp: "Número de referencia externo o interno de la OC.",
+    poNumberColumn: "Número de OC",
+    linesColumn: "Líneas",
+    poNumberHelp:
+      "Déjalo vacío para generar 8 caracteres hex. Una orden creada desde un comprobante usa el SHA-256 del PDF.",
+    approveOrder: "Aprobar",
+    approveOrderHint: "Confirma el borrador y deja las líneas listas para recibir.",
+    cancelPoHint: "Cancela la orden. Solo si aún no se ha recibido nada.",
+    cancelLineHint: "Cancela esta línea del borrador.",
+    orderLinesValue: "Valor de las líneas en la orden",
+    orderReceiptTotals: "Totales impresos en el comprobante",
+    orderPendingCatalogHint:
+      "Las filas sin artículo de proveedor entran a la orden cuando se registra el catálogo.",
+    provisionCatalogBeforeApprove: "Registrar catálogo",
+    provisionCatalogHelp:
+      "Crea artículos de proveedor faltantes desde el comprobante vinculado (número de OC = SHA del PDF) antes de aprobar.",
+    provisionCatalogDone: "Catálogo actualizado desde el comprobante.",
+    pendingApproval: "Pendiente de aprobación",
+    poStatus: {
+      DRAFT: "Pendiente de aprobación",
+      CONFIRMED: "Confirmada",
+      PARTIALLY_RECEIVED: "Recibida parcialmente",
+      FULLY_RECEIVED: "Recibida completa",
+      CANCELLED: "Cancelada",
+    } as Record<string, string>,
+    lineStatus: {
+      UNRECEIVED: "Sin recibir",
+      PARTIALLY_RECEIVED: "Recibida parcialmente",
+      FULLY_RECEIVED: "Recibida completa",
+      OVER_RECEIVED: "Recibida de más",
+      CANCELLED: "Cancelada",
+    } as Record<string, string>,
+    requestStatus: {
+      draft: "Borrador",
+      approved: "Aprobada",
+      rejected: "Rechazada",
+      cancelled: "Cancelada",
+      converted: "Convertida en orden",
+    } as Record<string, string>,
+    purchaseDate: "Fecha de compra",
+    purchaseDateHelp:
+      "Día en que el proveedor expidió la factura. No es la fecha en que se guardó ni se aprobó la orden.",
     supplierInvoiceRef: "Ref. factura proveedor",
     supplierInvoiceRefHelp: "Número de factura del PDF del proveedor (p. ej. BIO 20267, FERI1889419).",
     supplierInvoiceRefPlaceholder: "Factura No (opcional)",
@@ -1088,14 +1154,45 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeCodes: "Códigos de bloqueo",
     receiptIntakeInvoices: "Números de factura",
     receiptIntakeLines: "Líneas extraídas",
+    receiptIntakeHistory: "Comprobantes guardados",
+    receiptIntakeHistoryEmpty: "Aún no hay comprobantes guardados en los sitios que puedes ingresar.",
+    receiptIntakeFile: "Archivo",
+    receiptIntakeOpen: "Abrir",
+    receiptStateUploaded: "Guardado",
+    receiptStateExtracting: "Leyendo",
+    receiptStateNeedsReview: "En revisión",
+    receiptStatePendingApproval: "Pendiente de aprobación",
+    receiptStateApprovedForApply: "Aprobado para aplicar",
+    receiptStateFinalized: "Finalizado",
+    receiptStateFailed: "Falló la lectura",
+    receiptStateCancelled: "Cancelado",
+    receiptIntakeDuplicateOpened: "Ese PDF ya estaba guardado. Se abrió el ingreso original y sus líneas extraídas.",
+    receiptDraftLines: "Productos leídos",
+    receiptDraftCreated: "Orden borrador creada. Apruébala en Compras → Órdenes. El número es el SHA-256 del PDF.",
+    receiptDraftExisting: "Esta factura ya tiene una orden. Revísala en Compras → Órdenes.",
+    receiptDraftNone: "Ninguna línea coincidió con un artículo de ese proveedor, así que no se abrió una orden.",
+    receiptDraftIncluded: "en la orden",
+    receiptDraftUnmatched: "sin artículo de proveedor",
+    receiptDraftNoPrice: "sin precio",
+    receiptDraftBlocked: "extracción bloqueada",
     receiptIntakeTotals: "Totales",
     receiptIntakePreview: "PDF original",
     receiptIntakeCancel: "Cancelar ingreso",
     receiptIntakeCancelling: "Cancelando…",
     receiptIntakeReading: "Leyendo el PDF. El inventario no cambia.",
+    receiptProvisionCatalog: "Registrar productos en catálogo",
+    receiptProvisionCatalogHelp:
+      "Crea productos de referencia y artículos de proveedor para las líneas sin coincidencia, usando el proveedor elegido al ingresar.",
+    receiptProvisionDone: "Catálogo actualizado. Se actualizó la orden borrador.",
+    receiptIntakeOpenSync: "Destino guardado con este comprobante",
   },
 
   transfers: {
+    status: {
+      initiated: "Iniciada",
+      completed: "Completada",
+      cancelled: "Cancelada",
+    } as Record<string, string>,
     title: "Transferencias",
     subtitle:
       "Completar una transferencia escribe exactamente dos movimientos opuestos en el libro y reubica el lote.",
@@ -1233,6 +1330,12 @@ export const es_LATAM: MessageCatalog = {
   },
 
   replenishment: {
+    status: {
+      draft: "Borrador",
+      approved: "Aprobada",
+      rejected: "Rechazada",
+      dispatched: "Despachada",
+    } as Record<string, string>,
     title: "Reposición",
     subtitle:
       "Los borradores nunca se aprueban solos. Las aprobaciones usan versionado optimista; el despacho requiere aprobación.",

@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { FormEvent, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
+import { CustomCodeField } from "@/components/CustomCodeField";
 import { DetailDialog } from "@/components/DetailDialog";
 import { FormField } from "@/components/FormField";
 import { NodeActions } from "@/components/NodeActions";
@@ -14,6 +15,7 @@ import {
 } from "@/data/reference";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { locationLabel } from "@/lib/locationLabel";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type {
@@ -77,6 +79,70 @@ function penKey(id: string) {
 
 function childrenId(key: string) {
   return `loc-children-${key.replace(":", "-")}`;
+}
+
+type NamedNode = { name: string; code: string; is_active: boolean };
+
+/** Active nodes first, then name, then code. Numeric so “2” stays before “10”. */
+function sortLocationTree(sites: SiteNode[], locale: string): SiteNode[] {
+  const collator = new Intl.Collator(locale.startsWith("es") ? "es" : "en", {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const compare = (a: NamedNode, b: NamedNode) => {
+    if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+    const byName = collator.compare(a.name, b.name);
+    if (byName !== 0) return byName;
+    return collator.compare(a.code, b.code);
+  };
+  const byOrder = <T extends NamedNode>(nodes: readonly T[]): T[] => [...nodes].sort(compare);
+  return byOrder(sites).map((site) => ({
+    ...site,
+    barns: byOrder(site.barns).map((barn) => ({
+      ...barn,
+      pens: byOrder(barn.pens).map((pen) => ({
+        ...pen,
+        bins: byOrder(pen.bins),
+      })),
+    })),
+  }));
+}
+
+type FactRow = {
+  key: string;
+  label?: string;
+  value: ReactNode;
+  mono?: boolean;
+  separated?: boolean;
+};
+
+/** One fact per row. Labeled fields share a column; sentence facts sit full width. */
+function LocationFacts({ rows }: { rows: FactRow[] }) {
+  return (
+    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-xs leading-5">
+      {rows.map((row) =>
+        row.label ? (
+          <div key={row.key} className="contents">
+            <dt className="m-0 text-ink-muted">{row.label}</dt>
+            <dd
+              className={`m-0 min-w-0 break-words text-ink ${row.mono ? "code break-all" : ""}`}
+            >
+              {row.value}
+            </dd>
+          </div>
+        ) : (
+          <dd
+            key={row.key}
+            className={`col-span-2 m-0 min-w-0 break-words text-ink-muted ${
+              row.separated ? "mt-1" : ""
+            }`}
+          >
+            {row.value}
+          </dd>
+        ),
+      )}
+    </dl>
+  );
 }
 
 function ChevronIcon({ open, className }: { open: boolean; className?: string }) {
@@ -159,6 +225,21 @@ export function LocationTreePanel({
   const [editCountry, setEditCountry] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [didSeedExpand, setDidSeedExpand] = useState(false);
+  const siteCodes = useCustomCodes("site");
+  const barnCodes = useCustomCodes("barn");
+  const penCodes = useCustomCodes("pen");
+  const binCodes = useCustomCodes("bin");
+  const reloadSiteCodes = siteCodes.reload;
+  const reloadBarnCodes = barnCodes.reload;
+  const reloadPenCodes = penCodes.reload;
+  const reloadBinCodes = binCodes.reload;
+  useEffect(() => {
+    // The tree reloads after every create/edit; custom codes follow it.
+    void reloadSiteCodes();
+    void reloadBarnCodes();
+    void reloadPenCodes();
+    void reloadBinCodes();
+  }, [sites, reloadSiteCodes, reloadBarnCodes, reloadPenCodes, reloadBinCodes]);
 
   const filterQuery = useDeferredValue(filter.trim().toLowerCase());
   const filtering = filterQuery.length > 0;
@@ -173,8 +254,9 @@ export function LocationTreePanel({
   );
 
   const visibleSites = useMemo(() => {
-    if (!filterQuery) return sites;
-    return sites
+    const matched = !filterQuery
+      ? sites
+      : sites
       .map((site) => {
         const siteMatch = matchesFilter(
           filterQuery,
@@ -213,7 +295,8 @@ export function LocationTreePanel({
         return null;
       })
       .filter((site): site is SiteNode => site != null);
-  }, [sites, filterQuery]);
+    return sortLocationTree(matched, locale);
+  }, [sites, filterQuery, locale]);
 
   const filterExpandedKeys = useMemo(() => {
     if (!filtering) return null;
@@ -306,6 +389,27 @@ export function LocationTreePanel({
     setEditTarget(target);
   }
 
+  const editEntity =
+    editTarget === null
+      ? null
+      : editTarget.kind === "sites"
+        ? ({ entity: "site", id: editTarget.site.id } as const)
+        : editTarget.kind === "barns"
+          ? ({ entity: "barn", id: editTarget.barn.id } as const)
+          : editTarget.kind === "pens"
+            ? ({ entity: "pen", id: editTarget.pen.id } as const)
+            : ({ entity: "bin", id: editTarget.bin.id } as const);
+  const editCodes =
+    editEntity === null
+      ? null
+      : editEntity.entity === "site"
+        ? siteCodes.codes
+        : editEntity.entity === "barn"
+          ? barnCodes.codes
+          : editEntity.entity === "pen"
+            ? penCodes.codes
+            : binCodes.codes;
+
   async function saveEdit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editTarget) return;
@@ -333,7 +437,7 @@ export function LocationTreePanel({
           idempotencyKey: newIdempotencyKey(),
           body: {
             name,
-            code: name,
+            code: editTarget.site.code,
             timezone: String(form.get("timezone") || "UTC"),
             country_code: country || null,
             ...stageBody,
@@ -344,19 +448,17 @@ export function LocationTreePanel({
         await apiFetch(`locations/barns/${editTarget.barn.id}`, {
           method: "PATCH",
           idempotencyKey: newIdempotencyKey(),
-          body: { name, code: name, ...stageBody },
+          body: { name, code: editTarget.barn.code, ...stageBody },
         });
         onMessage(t.locations.barnUpdated);
       } else if (editTarget.kind === "pens") {
-        const code = String(form.get("code") ?? "").trim() || name;
         await apiFetch(`locations/pens/${editTarget.pen.id}`, {
           method: "PATCH",
           idempotencyKey: newIdempotencyKey(),
-          body: { name, code, ...stageBody },
+          body: { name, code: editTarget.pen.code, ...stageBody },
         });
         onMessage(t.locations.penUpdated);
       } else {
-        const code = String(form.get("code") ?? "").trim() || name;
         const qtyRaw = String(form.get("capacity_quantity") ?? "").trim();
         const uomRaw = String(form.get("capacity_uom") ?? "").trim();
         await apiFetch(`locations/bins/${editTarget.bin.id}`, {
@@ -364,13 +466,18 @@ export function LocationTreePanel({
           idempotencyKey: newIdempotencyKey(),
           body: {
             name,
-            code,
+            code: editTarget.bin.code,
             capacity_quantity: qtyRaw || null,
             capacity_uom: uomRaw || null,
             ...stageBody,
           },
         });
         onMessage(t.locations.binUpdated);
+      }
+      const customCode = String(form.get("custom_code") ?? "").trim();
+      const previousCode = editCodes?.[editEntity?.id ?? ""] ?? "";
+      if (editEntity && customCode !== previousCode) {
+        await saveCustomCode(editEntity.entity, editEntity.id, customCode);
       }
       setEditTarget(null);
       await onReload();
@@ -463,6 +570,57 @@ export function LocationTreePanel({
                     name: site.country_code,
                   })
                 : null;
+              const stage = effectiveStageBadge(
+                site,
+                locale,
+                t.locations.productionStageInheritedSuffix,
+              );
+              const siteFacts: FactRow[] = [
+                { key: "code", label: t.locations.code, value: site.code, mono: true },
+              ];
+              if (siteCodes.codes[site.id]) {
+                siteFacts.push({
+                  key: "custom_code",
+                  label: t.common.customCode,
+                  value: siteCodes.codes[site.id],
+                  mono: true,
+                });
+              }
+              if (country) {
+                siteFacts.push({
+                  key: "country",
+                  label: t.locations.country,
+                  value: countryLabel(country),
+                });
+              }
+              siteFacts.push({
+                key: "timezone",
+                label: t.locations.timezone,
+                value: site.timezone,
+              });
+              if (stage) {
+                siteFacts.push({
+                  key: "stage",
+                  label: t.locations.productionStage,
+                  value: stage,
+                });
+              }
+              if (site.author_display_name || site.author_email || site.created_at) {
+                siteFacts.push({
+                  key: "audit",
+                  separated: true,
+                  value: (
+                    <AuditStamp
+                      author={site.author_display_name || site.author_email}
+                      createdAt={site.created_at}
+                    />
+                  ),
+                });
+              }
+              siteFacts.push({
+                key: "barns",
+                value: t.locations.barnCount.replace("{count}", String(site.barns.length)),
+              });
               return (
                 <li key={site.id} className="space-y-2 min-w-0 pt-3 first:pt-0">
                   <div className="flex flex-wrap gap-3 justify-between items-start">
@@ -486,29 +644,7 @@ export function LocationTreePanel({
                             <span className="text-ink-muted"> · {t.locations.inactive}</span>
                           ) : null}
                         </p>
-                        <p className="text-xs text-ink-muted flex flex-wrap gap-x-3 gap-y-1">
-                          <span className="code break-all">{site.code}</span>
-                          {country ? <span>{countryLabel(country)}</span> : null}
-                          <span>{site.timezone}</span>
-                          {(() => {
-                            const badge = effectiveStageBadge(
-                              site,
-                              locale,
-                              t.locations.productionStageInheritedSuffix,
-                            );
-                            return badge ? <span>{badge}</span> : null;
-                          })()}
-                          <AuditStamp
-                            author={site.author_display_name || site.author_email}
-                            createdAt={site.created_at}
-                          />
-                          <span>
-                            {t.locations.barnCount.replace(
-                              "{count}",
-                              String(site.barns.length),
-                            )}
-                          </span>
-                        </p>
+                        {siteOpen ? <LocationFacts rows={siteFacts} /> : null}
                       </div>
                     </div>
                     <NodeActions
@@ -576,6 +712,9 @@ export function LocationTreePanel({
                                     </p>
                                     <p className="text-xs text-ink-muted flex flex-wrap gap-x-3 gap-y-1">
                                       <span className="code break-all">{barn.code}</span>
+                                      {barnCodes.codes[barn.id] ? (
+                                        <span className="break-all text-ink">{barnCodes.codes[barn.id]}</span>
+                                      ) : null}
                                       {(() => {
                                         const badge = effectiveStageBadge(
                                           barn,
@@ -653,6 +792,11 @@ export function LocationTreePanel({
                                                   <span className="code text-xs text-ink-muted break-all">
                                                     {pen.code}
                                                   </span>
+                                                  {penCodes.codes[pen.id] ? (
+                                                    <span className="text-xs text-ink break-all">
+                                                      {penCodes.codes[pen.id]}{" "}
+                                                    </span>
+                                                  ) : null}
                                                   {!pen.is_active ? (
                                                     <span className="text-ink-muted">
                                                       {" "}
@@ -747,6 +891,11 @@ export function LocationTreePanel({
                                                             <span className="code text-xs text-ink-muted break-all">
                                                               {bin.code}
                                                             </span>
+                                                            {binCodes.codes[bin.id] ? (
+                                                              <span className="text-xs text-ink break-all">
+                                                                {binCodes.codes[bin.id]}{" "}
+                                                              </span>
+                                                            ) : null}
                                                             {!bin.is_active ? (
                                                               <span className="text-ink-muted">
                                                                 {" "}
@@ -851,6 +1000,10 @@ export function LocationTreePanel({
       >
         {editTarget ? (
           <form onSubmit={(event) => void saveEdit(event)} className="space-y-4">
+            <CustomCodeField
+              key={`${editEntity?.id}:${editCodes?.[editEntity?.id ?? ""] ?? ""}`}
+              defaultValue={editCodes?.[editEntity?.id ?? ""] ?? ""}
+            />
             {editTarget.kind === "sites" ? (
               <>
                 <FormField
@@ -968,15 +1121,6 @@ export function LocationTreePanel({
 
             {editTarget.kind === "pens" ? (
               <>
-                <FormField label={t.common.code} description={t.locations.penCodeHelp}>
-                  <input
-                    name="code"
-                    maxLength={64}
-                    defaultValue={editTarget.pen.code}
-                    className="w-full border border-line px-2.5 py-2"
-                    disabled={saving}
-                  />
-                </FormField>
                 <FormField label={t.locations.name} description={t.locations.penNameHelp}>
                   <input
                     name="name"
@@ -1010,15 +1154,6 @@ export function LocationTreePanel({
 
             {editTarget.kind === "bins" ? (
               <>
-                <FormField label={t.common.code} description={t.locations.binCodeHelp}>
-                  <input
-                    name="code"
-                    maxLength={64}
-                    defaultValue={editTarget.bin.code}
-                    className="w-full border border-line px-2.5 py-2"
-                    disabled={saving}
-                  />
-                </FormField>
                 <FormField label={t.locations.name} description={t.locations.binNameHelp}>
                   <input
                     name="name"

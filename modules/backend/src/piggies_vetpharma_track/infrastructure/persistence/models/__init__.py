@@ -16,6 +16,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
     InventoryCount,
     InventoryCountLine,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
 from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import (
     FeedBatch,
     Ration,
@@ -76,6 +77,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.transfers import 
 
 __all__ = [
     "AnimalGroup",
+    "EntityCustomCode",
     "AppUser",
     "Barn",
     "Base",

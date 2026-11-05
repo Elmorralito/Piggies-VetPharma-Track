@@ -110,6 +110,7 @@ export default function ConsumePage() {
   const submitLock = useRef(false);
 
   useEffect(() => {
+    if (!settings.consume_module_enabled) return;
     void (async () => {
       try {
         const data = await apiFetch<{ items: InventoryItem[] }>("items", {
@@ -143,7 +144,7 @@ export default function ConsumePage() {
         setError({ ...formatApiError(err) });
       }
     })();
-  }, []);
+  }, [settings.consume_module_enabled]);
 
   function itemFor(itemId: string) {
     return items.find((i) => i.id === itemId);
@@ -347,6 +348,14 @@ export default function ConsumePage() {
 
   const fieldClass = "vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm";
   const locked = submitting;
+
+  if (!settings.consume_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.consumeModuleDisabled} />
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 w-full min-w-0 max-w-4xl">

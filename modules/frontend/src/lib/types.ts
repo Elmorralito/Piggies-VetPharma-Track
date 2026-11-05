@@ -29,6 +29,10 @@ export type TenantSettings = {
   transfers_module_enabled: boolean;
   ledger_module_enabled: boolean;
   feed_mill_module_enabled: boolean;
+  consume_module_enabled: boolean;
+  procurement_requests_enabled: boolean;
+  procurement_orders_enabled: boolean;
+  procurement_receive_enabled: boolean;
   fefo_consume_enabled: boolean;
   count_variance_tolerance: string;
   count_approver_threshold: string | null;
@@ -39,6 +43,9 @@ export type TenantSettings = {
   tracking_tolerance_value: string;
   default_locale: "en_US" | "es_LATAM";
   session_idle_timeout_minutes: number;
+  receipt_iva_rate_percent?: string;
+  receipt_retention_rate_percent?: string;
+  receipt_other_deduction_rate_percent?: string;
 };
 
 export type TrackingGranularity = "week" | "month";
@@ -119,6 +126,7 @@ export type BinNode = LocationStageFields & {
   name: string;
   is_active: boolean;
   created_at?: string | null;
+  updated_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
   capacity_quantity?: string | null;
