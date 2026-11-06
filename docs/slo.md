@@ -32,6 +32,29 @@ Indexes supporting these plans:
 - `ix_input_txn_tenant_item_bin_occurred_at`
 - `ix_input_txn_tenant_id_lot_id`
 - `ix_inventory_lot_tenant_item_bin_fefo`
+- `ix_input_txn_receipt_lot_cost` (partial, receipt legs; prices lots for Insights)
+
+### Insights reads
+
+Verified by the opt-in benchmark `tests/persistence/test_insights_benchmark.py`
+(`INSIGHTS_BENCHMARK=1`; see `docs/ops-dashboard-strategy.md` §10). The fixture is a
+tenant with 5 sites, 4 barns per site, 50 bins per barn, 300 items, 20,000 lots,
+5,000 purchase-order lines, and **500,000** ledger legs over 24 months. Each read goes
+through the HTTP API (auth, scope, settings, SQL, JSON), 50 iterations after a warm-up.
+
+| Read                                           | p95 target |
+| ---------------------------------------------- | ---------- |
+| `GET /v1/insights/overview` (tenant, 3 months) | < 1,000 ms |
+| `GET /v1/insights/purchasing` (12 months)      | < 1,000 ms |
+| `GET /v1/insights/stock` (one site)            | < 500 ms   |
+| `GET /v1/insights/stock` (tenant, by barn)     | < 1,200 ms |
+| `GET /v1/insights/waste` (tenant, 12 months)   | < 800 ms   |
+| `GET /v1/insights/expiry` (tenant)             | < 500 ms   |
+| `GET /v1/consumption-tracking/summary`         | < 750 ms   |
+| Response payload (any read)                    | < 300 KB   |
+
+Measure on a quiet host: a CPU-saturated machine inflates p95 several-fold without
+any change to the queries.
 
 ## Dependency failure policy
 
@@ -45,7 +68,7 @@ Indexes supporting these plans:
 
 ## Deployment verification
 
-1. Migrate to Alembic head (`0022_drop_redundant_indexes`).
+1. Migrate to Alembic head (`alembic upgrade head`; `0085_receipt_lot_cost_index` at the time of the Insights read API).
 2. Probe `/health/live` (200) and `/health/ready` (200 with Postgres up).
 3. Confirm ledger write succeeds while outbox sink/broker is failing (events remain pending)
    — covered by `test_ledger_write_survives_broker_outage`.

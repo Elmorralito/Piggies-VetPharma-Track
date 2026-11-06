@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import lru_cache
 from typing import Annotated
 
@@ -60,6 +60,21 @@ from piggies_vetpharma_track.application.use_cases.evaluate_reorder_policies imp
 from piggies_vetpharma_track.application.use_cases.get_inventory_item import GetInventoryItemHandler
 from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer import (
     InitiateStockTransferHandler,
+)
+from piggies_vetpharma_track.application.use_cases.insights_access import InsightsAccessResolver
+from piggies_vetpharma_track.application.use_cases.insights_admin import (
+    GetInsightsScopeHandler,
+    ListInsightsSettingsHandler,
+    ReplaceInsightsScopeHandler,
+    RevokeInsightsOverrideHandler,
+    SaveInsightsOverrideHandler,
+)
+from piggies_vetpharma_track.application.use_cases.insights_reads import (
+    ExpiryHandler,
+    OverviewHandler,
+    PurchasingHandler,
+    StockHandler,
+    WasteHandler,
 )
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.list_collection_reads import (
@@ -273,6 +288,13 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.global_sear
     PurchaseOrderSearchSource,
     PurchaseRequestSearchSource,
     ReplenishmentRequestSearchSource,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.insights import SqlAlchemyInsightsQuery
+from piggies_vetpharma_track.infrastructure.persistence.repositories.insights_admin import (
+    SqlAlchemyInsightsAdminRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.insights_config import (
+    SqlAlchemyInsightsConfigRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
@@ -1725,13 +1747,60 @@ def get_list_bins_due_for_count_handler(
     )
 
 
+def _insights_access(session: Session) -> InsightsAccessResolver:
+    """Live grants, stored scope and rules, overrides, and tenant flags for one request."""
+    return InsightsAccessResolver(
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        config=SqlAlchemyInsightsConfigRepository(session),
+        tenant_settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_insights_overview_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> OverviewHandler:
+    """Compose the management overview read."""
+    query = SqlAlchemyInsightsQuery(session)
+    access = _insights_access(session)
+    return OverviewHandler(access=access, query=query, expiry=ExpiryHandler(access=access, query=query))
+
+
+def get_insights_stock_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> StockHandler:
+    """Compose the stock and days-of-cover read."""
+    return StockHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
+def get_insights_waste_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> WasteHandler:
+    """Compose the waste read."""
+    return WasteHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
+def get_insights_purchasing_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> PurchasingHandler:
+    """Compose the purchasing read."""
+    return PurchasingHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
+def get_insights_expiry_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ExpiryHandler:
+    """Compose the expiry exposure read."""
+    return ExpiryHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
 def get_list_consumption_tracking_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListConsumptionTrackingHandler:
     """Compose the consumption & purchase tracker read."""
     return ListConsumptionTrackingHandler(
         query=SqlAlchemyConsumptionTrackingQuery(session),
-        settings=SqlAlchemyTenantSettingsRepository(session),
+        access=_insights_access(session),
+        facts=SqlAlchemyInsightsQuery(session),
     )
 
 
@@ -2061,3 +2130,47 @@ def get_get_receipt_document_content_handler(
         documents=SqlAlchemyReceiptDocumentStore(session),
         authorizer=_authorizer(session),
     )
+
+
+def _insights_admin[H](make: Callable[..., H], session: Session) -> H:
+    """Build an Insights admin handler over live grants. The idempotency gate commits the write."""
+    return make(
+        repo=SqlAlchemyInsightsAdminRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_insights_settings_list_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListInsightsSettingsHandler:
+    """Compose the settings catalog read."""
+    return _insights_admin(ListInsightsSettingsHandler, session)
+
+
+def get_insights_settings_save_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SaveInsightsOverrideHandler:
+    """Compose the setting-value write."""
+    return _insights_admin(SaveInsightsOverrideHandler, session)
+
+
+def get_insights_settings_revoke_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> RevokeInsightsOverrideHandler:
+    """Compose the setting-value revoke."""
+    return _insights_admin(RevokeInsightsOverrideHandler, session)
+
+
+def get_insights_scope_get_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetInsightsScopeHandler:
+    """Compose the per-user scope read."""
+    return _insights_admin(GetInsightsScopeHandler, session)
+
+
+def get_insights_scope_replace_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ReplaceInsightsScopeHandler:
+    """Compose the per-user scope write."""
+    return _insights_admin(ReplaceInsightsScopeHandler, session)

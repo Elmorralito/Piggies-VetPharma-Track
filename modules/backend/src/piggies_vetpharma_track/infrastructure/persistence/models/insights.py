@@ -1,0 +1,160 @@
+"""Insights configuration inputs: per-user scope, scope rules, overrides, saved views.
+
+Nothing here is a balance, a cost, or a KPI. Those stay derived from the ledger.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from piggies_vetpharma_track.domain.insights import SCOPE_DIMENSIONS, SCOPE_MODES
+from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
+
+OVERRIDE_SCOPE_KINDS = ("tenant", "site", "item_class", "item")
+
+
+def _in_list(column: str, values: tuple[str, ...] | frozenset[str]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in sorted(values))})"
+
+
+def _user_fk(column: str, name: str) -> ForeignKeyConstraint:
+    return ForeignKeyConstraint(["tenant_id", column], ["app_user.tenant_id", "app_user.id"], name=name)
+
+
+class InsightsUserScope(Base):
+    """How one user's Insights horizon starts: grants, the whole tenant, or rules only."""
+
+    __tablename__ = "insights_user_scope"
+    __table_args__ = (
+        CheckConstraint(_in_list("mode", SCOPE_MODES), name="ck_insights_user_scope_mode"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("user_id", "fk_insights_user_scope_user"),
+        _user_fk("updated_by_user_id", "fk_insights_user_scope_updated_by"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, server_default="inherit_grants")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class InsightsScopeRule(TimestampMixin, Base):
+    """One narrowing rule for one user. Revoked, never edited, so history survives."""
+
+    __tablename__ = "insights_scope_rule"
+    __table_args__ = (
+        CheckConstraint(_in_list("dimension", SCOPE_DIMENSIONS), name="ck_insights_scope_rule_dimension"),
+        CheckConstraint("char_length(trim(value)) > 0", name="ck_insights_scope_rule_value"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("user_id", "fk_insights_scope_rule_user"),
+        _user_fk("created_by_user_id", "fk_insights_scope_rule_created_by"),
+        _user_fk("revoked_by_user_id", "fk_insights_scope_rule_revoked_by"),
+        Index("ix_insights_scope_rule_tenant_user", "tenant_id", "user_id"),
+        Index(
+            "uq_insights_scope_rule_active",
+            "tenant_id",
+            "user_id",
+            "dimension",
+            "value",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    dimension: Mapped[str] = mapped_column(String(24), nullable=False)
+    value: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+
+class ConfigurationOverride(TimestampMixin, Base):
+    """A setting value for one site, item class, or item. Revoked, never edited in place."""
+
+    __tablename__ = "configuration_override"
+    __table_args__ = (
+        CheckConstraint(_in_list("scope_kind", OVERRIDE_SCOPE_KINDS), name="ck_configuration_override_scope_kind"),
+        CheckConstraint("char_length(trim(scope_value)) > 0", name="ck_configuration_override_scope_value"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("created_by_user_id", "fk_configuration_override_created_by"),
+        _user_fk("revoked_by_user_id", "fk_configuration_override_revoked_by"),
+        Index(
+            "uq_configuration_override_active",
+            "tenant_id",
+            "setting_key",
+            "scope_kind",
+            "scope_value",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    setting_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    scope_value: Mapped[str] = mapped_column(String(64), nullable=False)
+    value: Mapped[Any] = mapped_column(JSONB, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+
+class InsightsSavedView(TimestampMixin, Base):
+    """A named filter set on an Insights route. Only its owner (or the tenant, when shared) can open it."""
+
+    __tablename__ = "insights_saved_view"
+    __table_args__ = (
+        CheckConstraint("char_length(trim(name)) > 0", name="ck_insights_saved_view_name"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("owner_user_id", "fk_insights_saved_view_owner"),
+        Index("uq_insights_saved_view_owner_name", "tenant_id", "owner_user_id", "name", unique=True),
+        Index(
+            "uq_insights_saved_view_owner_default",
+            "tenant_id",
+            "owner_user_id",
+            "route",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    route: Mapped[str] = mapped_column(String(120), nullable=False)
+    params: Mapped[Any] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    shared_with_tenant: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, onupdate=func.now())

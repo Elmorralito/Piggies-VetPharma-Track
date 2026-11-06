@@ -29,6 +29,12 @@ from piggies_vetpharma_track.infrastructure.persistence.models.identity import (
     TenantAccessRequest,
     UserRole,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
+    ConfigurationOverride,
+    InsightsSavedView,
+    InsightsScopeRule,
+    InsightsUserScope,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
@@ -77,6 +83,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.transfers import 
 
 __all__ = [
     "AnimalGroup",
+    "ConfigurationOverride",
+    "InsightsSavedView",
+    "InsightsScopeRule",
+    "InsightsUserScope",
     "EntityCustomCode",
     "AppUser",
     "Barn",

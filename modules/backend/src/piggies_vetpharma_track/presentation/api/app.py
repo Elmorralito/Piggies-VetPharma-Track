@@ -50,6 +50,8 @@ from piggies_vetpharma_track.presentation.api.routers.counts import router as co
 from piggies_vetpharma_track.presentation.api.routers.custom_codes import router as custom_codes_router
 from piggies_vetpharma_track.presentation.api.routers.feed_mill import router as feed_mill_router
 from piggies_vetpharma_track.presentation.api.routers.health import router as health_router
+from piggies_vetpharma_track.presentation.api.routers.insights import router as insights_router
+from piggies_vetpharma_track.presentation.api.routers.insights_admin import router as insights_admin_router
 from piggies_vetpharma_track.presentation.api.routers.ledger import router as ledger_router
 from piggies_vetpharma_track.presentation.api.routers.locations import router as locations_router
 from piggies_vetpharma_track.presentation.api.routers.procurement import (
@@ -134,6 +136,8 @@ def create_app(
     api.include_router(transfers_router)
     api.include_router(counts_router)
     api.include_router(consumption_tracking_router)
+    api.include_router(insights_router)
+    api.include_router(insights_admin_router)
     api.include_router(replenishment_router)
     api.include_router(procurement_router)
     api.include_router(receipt_imports_router)

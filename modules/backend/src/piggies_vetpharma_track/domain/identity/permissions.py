@@ -11,6 +11,7 @@ from collections.abc import Mapping
 
 from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
+    ROLE_DIRECTOR,
     ROLE_DISPATCH,
     ROLE_PROCUREMENT_ORDERS,
     ROLE_PROCUREMENT_RECEIVE,
@@ -35,6 +36,10 @@ COMPLIANCE_MANAGE = "compliance.manage"
 FEED_MILL_MANAGE = "feed_mill.manage"
 RECEIPTS_INTAKE = "receipts.intake"
 GRANTS_ASSIGN = "grants.assign"
+INSIGHTS_VIEW = "insights.view"
+INSIGHTS_COST_VIEW = "insights.cost.view"
+INSIGHTS_CONFIGURE = "insights.configure"
+INSIGHTS_SCOPE_ASSIGN = "insights.scope.assign"
 
 # (code, short label). Order is the admin checklist order.
 PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
@@ -55,6 +60,10 @@ PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
     (FEED_MILL_MANAGE, "Feed mill"),
     (RECEIPTS_INTAKE, "Receipt intake"),
     (GRANTS_ASSIGN, "Assign role grants"),
+    (INSIGHTS_VIEW, "View insights"),
+    (INSIGHTS_COST_VIEW, "View insights costs"),
+    (INSIGHTS_CONFIGURE, "Configure insights"),
+    (INSIGHTS_SCOPE_ASSIGN, "Assign insights scope"),
 )
 
 PERMISSION_CODES: frozenset[str] = frozenset(code for code, _label in PERMISSION_CATALOG)
@@ -106,6 +115,10 @@ _APPROVER: frozenset[str] = frozenset(
 
 _VETERINARIAN: frozenset[str] = frozenset({COMPLIANCE_MANAGE})
 
+# Director reads Insights including money. Configuring thresholds and assigning
+# other people's scope stay with tenant_admin or a custom role.
+_DIRECTOR: frozenset[str] = frozenset({INSIGHTS_VIEW, INSIGHTS_COST_VIEW})
+
 BUILTIN_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     ROLE_DISPATCH: _INVENTORY_MANAGER,
     ROLE_APPROVER: _APPROVER,
@@ -113,6 +126,7 @@ BUILTIN_ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     ROLE_PROCUREMENT_REQUESTS: frozenset({PROCUREMENT_REQUESTS}),
     ROLE_PROCUREMENT_ORDERS: frozenset({PROCUREMENT_ORDERS}),
     ROLE_PROCUREMENT_RECEIVE: frozenset({PROCUREMENT_RECEIVE}),
+    ROLE_DIRECTOR: _DIRECTOR,
 }
 
 

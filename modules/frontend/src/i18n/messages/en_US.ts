@@ -243,6 +243,7 @@ export const en_US = {
     rolePurchaseRequests: "Purchase requests",
     rolePurchaseOrders: "Purchase orders",
     roleReceiveAtSite: "Receive at site",
+    roleDirector: "Director",
     roleAtSite: "{role} · {site}",
     roleTenantWide: "{role} · all sites",
     aclTitle: "How roles work",

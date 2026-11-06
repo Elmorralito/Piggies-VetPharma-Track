@@ -68,6 +68,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     TokenExpiredError,
     UserNotFoundError,
 )
+from piggies_vetpharma_track.domain.insights.errors import InsightsConfigError, InsightsInvalidQueryError
 from piggies_vetpharma_track.domain.ledger.errors import (
     LedgerAlreadyCorrectedError,
     LedgerDomainError,
@@ -452,6 +453,18 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
+        )
+
+    @app.exception_handler(InsightsInvalidQueryError)
+    async def handle_insights_invalid_query(_request: Request, exc: InsightsInvalidQueryError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message, details=exc.details)
+
+    @app.exception_handler(InsightsConfigError)
+    async def handle_insights_config(_request: Request, exc: InsightsConfigError) -> JSONResponse:
+        _log_api_error(status_code=exc.http_status, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=exc.http_status, error_code=exc.error_code, message=exc.message, details=exc.details
         )
 
     @app.exception_handler(AuthorizationError)

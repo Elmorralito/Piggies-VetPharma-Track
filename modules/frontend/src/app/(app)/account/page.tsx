@@ -117,6 +117,8 @@ export default function AccountPage() {
         return t.admin.rolePurchaseOrders;
       case "procurement_receive":
         return t.admin.roleReceiveAtSite;
+      case "director":
+        return t.admin.roleDirector;
       default:
         return code;
     }

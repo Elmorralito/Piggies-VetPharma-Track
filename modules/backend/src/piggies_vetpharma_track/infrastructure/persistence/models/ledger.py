@@ -177,6 +177,14 @@ class InputTransaction(TimestampMixin, Base):
             "occurred_at",
         ),
         Index("ix_input_txn_tenant_id_lot_id", "tenant_id", "lot_id"),
+        # Lot cost (Insights): an index-only scan over receipt legs instead of the whole ledger.
+        Index(
+            "ix_input_txn_receipt_lot_cost",
+            "tenant_id",
+            "lot_id",
+            postgresql_include=["quantity", "unit_cost", "currency"],
+            postgresql_where=text("movement_type = 'receipt'"),
+        ),
         Index("ix_input_txn_tenant_id_occurred_at", "tenant_id", "occurred_at"),
         Index(
             "ix_input_txn_tenant_id_po_line_receipt_id",

@@ -248,6 +248,7 @@ export const es_LATAM: MessageCatalog = {
     rolePurchaseRequests: "Solicitudes de compra",
     rolePurchaseOrders: "Órdenes de compra",
     roleReceiveAtSite: "Recepción en sitio",
+    roleDirector: "Director",
     roleAtSite: "{role} · {site}",
     roleTenantWide: "{role} · todos los sitios",
     aclTitle: "Cómo funcionan los roles",
