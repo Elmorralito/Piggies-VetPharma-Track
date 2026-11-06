@@ -276,10 +276,31 @@ export const help_es: HelpContent = {
       terms: ["tenant", "tenant-slug", "access-request", "working-location", "role-grant", "permission", "ledger", "global-search", "module-flag", "idempotency-key", "uuid"],
     },
 
+    insights: {
+      title: "Análisis",
+      summary:
+        "Vista de dirección de gasto, cobertura, desperdicio y vencimientos para los sitios que puedes ver. El informe de balance completo está en Análisis → Balance.",
+      audience: "Dirección y quien tenga el permiso insights.view. El dinero además requiere insights.cost.view.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué muestra Análisis",
+          blocks: [
+            {
+              kind: "p",
+              text: "Resumen, Compras, Existencias, Desperdicio y Vencimientos comparten una barra de filtros. Los filtros quedan en la dirección, así que una vista se puede marcar. Las vistas guardadas de este navegador recuerdan un nombre para la dirección actual. Balance es el informe de lo pedido, recibido y consumido que antes estaba en el Panel.",
+            },
+          ],
+        },
+      ],
+      related: ["dashboard"],
+      terms: [],
+    },
+
     dashboard: {
       title: "Panel",
       summary:
-        "Tu página de inicio: existencias en la ubicación de trabajo y el informe de balance que compara lo pedido, recibido y consumido contra su promedio móvil.",
+        "Tu página de inicio: existencias en la ubicación de trabajo y las alertas que requieren atención. El informe de balance completo está en Análisis.",
       audience: "Todos ven las existencias de trabajo. El informe de balance es para gestores de inventario, aprobadores y administradores.",
       sections: [
         {
@@ -290,7 +311,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "**Existencias de trabajo** (panel derecho): lo que hay ahora en tu ubicación de trabajo, calculado desde el libro.",
-                "**Informe de balance** (área principal): por producto y sitio, cuánto se pidió, recibió y consumió en el periodo actual o el último cerrado, y si es inusualmente alto o bajo frente a periodos anteriores.",
+                "**Alertas** (área principal): productos fuera de su banda de promedio móvil. El informe completo de lo pedido, recibido y consumido está en `Análisis` → `Balance`.",
               ],
             },
           ],

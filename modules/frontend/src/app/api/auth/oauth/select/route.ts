@@ -11,6 +11,7 @@ import { ApiClientError } from "@/lib/errors";
 import { clearTenantChoiceCookie, stateSecret } from "@/lib/oauth-server";
 import { TENANT_CHOICE_COOKIE, openTenantChoice } from "@/lib/oauth-transaction";
 import { safePostLoginPath } from "@/lib/safe-path";
+import type { AuthContext } from "@/lib/types";
 
 export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
@@ -40,9 +41,19 @@ export async function POST(request: NextRequest) {
         body: { selection_token: choice.selectionToken, tenant_slug: body.tenant_slug },
       },
     );
-    const response = applyAuthResponseHeaders(
-      NextResponse.json({ next: safePostLoginPath(choice.nextPath) }),
-    );
+    let next = safePostLoginPath(choice.nextPath);
+    if (next === "/") {
+      try {
+        const me = await backendFetch<AuthContext>("/api/v1/auth/me", { token: token.access_token });
+        const director =
+          me.role_codes.includes("director") ||
+          me.site_role_grants.some((grant) => grant.role_code === "director");
+        if (director) next = "/insights";
+      } catch {
+        next = "/";
+      }
+    }
+    const response = applyAuthResponseHeaders(NextResponse.json({ next }));
     setSessionCookie(response, token.access_token, token.expires_in);
     clearTenantChoiceCookie(response);
     return response;

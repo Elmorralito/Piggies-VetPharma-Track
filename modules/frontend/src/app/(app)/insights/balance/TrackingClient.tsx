@@ -15,7 +15,6 @@ import type {
   ConsumptionTracking,
   InventoryItem,
   TrackedMetric,
-  TrackingRow,
   TrackingStatus,
 } from "@/lib/types";
 

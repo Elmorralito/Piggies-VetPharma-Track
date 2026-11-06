@@ -1,16 +1,16 @@
 "use client";
 
-import { Suspense, useMemo } from "react";
+import { useMemo } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
-import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
+import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 
-import TrackingClient from "./counts/TrackingClient";
+import { PanelTriage } from "./PanelTriage";
 import { WorkingStockPanel } from "./WorkingStockPanel";
 
-const BALANCE_ROLES = ["inventory_manager", "approver", ROLE_TENANT_ADMIN] as const;
+const BALANCE_ROLES = ["inventory_manager", "approver", "director", ROLE_TENANT_ADMIN] as const;
 
 export default function HomeClient() {
   const t = useMessages();
@@ -18,7 +18,9 @@ export default function HomeClient() {
   const { auth, selectedBinId } = useSelectedBin();
   const roles = useMemo(() => grantRoleCodes(auth), [auth]);
   const canSeeBalance =
-    hasTenantAdmin(auth) || BALANCE_ROLES.some((role) => roles.has(role));
+    hasTenantAdmin(auth) ||
+    hasPermission(auth, "insights.view") ||
+    BALANCE_ROLES.some((role) => roles.has(role));
   // Working stock is location-scoped; hide the rail until a working location is set.
   const showWorkingStock = Boolean(selectedBinId);
 
@@ -51,17 +53,7 @@ export default function HomeClient() {
           }
         >
           {canSeeBalance ? (
-            <section aria-labelledby="home-balance-heading">
-              <Suspense
-                fallback={
-                  <p className="text-ink-muted py-6 text-sm" role="status">
-                    {h.balanceLoading}
-                  </p>
-                }
-              >
-                <TrackingClient embedded />
-              </Suspense>
-            </section>
+            <PanelTriage />
           ) : (
             <p className="vp-panel text-sm text-ink-muted text-pretty">{h.balanceRestricted}</p>
           )}

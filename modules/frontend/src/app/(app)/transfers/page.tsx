@@ -32,8 +32,23 @@ export default function TransfersPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   const bins = sites.flatMap((s) =>
-    s.barns.flatMap((b) => b.pens.flatMap((p) => p.bins.map((bin) => ({ ...bin, label: `${s.name} / ${b.name} / ${p.name} / ${bin.name}` })))),
+    s.barns.flatMap((b) =>
+      b.pens.flatMap((p) =>
+        p.bins.map((bin) => ({ ...bin, siteId: s.id, label: `${s.name} / ${b.name} / ${p.name} / ${bin.name}` })),
+      ),
+    ),
   );
+  const [seed, setSeed] = useState({ item: "", sourceSite: "", destSite: "" });
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSeed({
+      item: params.get("item_id") ?? "",
+      sourceSite: params.get("source_site_id") ?? "",
+      destSite: params.get("destination_site_id") ?? "",
+    });
+  }, []);
+  const seedSource = bins.find((bin) => bin.siteId === seed.sourceSite)?.id ?? selectedBinId ?? "";
+  const seedDestination = bins.find((bin) => bin.siteId === seed.destSite)?.id ?? "";
 
   async function reload() {
     try {
@@ -137,9 +152,9 @@ export default function TransfersPage() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={initiate} className="grid sm:grid-cols-2 gap-4 vp-panel">
+      <form key={`${seed.item}-${seed.sourceSite}-${seed.destSite}-${items.length}-${bins.length}`} onSubmit={initiate} className="grid sm:grid-cols-2 gap-4 vp-panel">
         <FormField label={c.item} description={c.itemHelp}>
-          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+          <select name="item_id" required defaultValue={seed.item} className="w-full border border-line px-2.5 py-2">
             <option value="">{c.item}</option>
             {items.map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>
@@ -150,7 +165,7 @@ export default function TransfersPage() {
           <input name="lot_id" required placeholder={tr.lotIdPlaceholder} className="w-full border border-line px-2.5 py-2 code text-xs" />
         </FormField>
         <FormField label={tr.sourceBin} description={tr.sourceBinHelp}>
-          <select name="source_bin_id" defaultValue={selectedBinId ?? ""} className="w-full border border-line px-2.5 py-2">
+          <select name="source_bin_id" defaultValue={seedSource} className="w-full border border-line px-2.5 py-2">
             <option value="">{tr.sourceBin}</option>
             {bins.map((b) => (
               <option key={b.id} value={b.id}>{b.label}</option>
@@ -158,7 +173,7 @@ export default function TransfersPage() {
           </select>
         </FormField>
         <FormField label={tr.destinationBin} description={tr.destinationBinHelp}>
-          <select name="destination_bin_id" required className="w-full border border-line px-2.5 py-2">
+          <select name="destination_bin_id" required defaultValue={seedDestination} className="w-full border border-line px-2.5 py-2">
             <option value="">{tr.destinationBin}</option>
             {bins.map((b) => (
               <option key={b.id} value={b.id}>{b.label}</option>

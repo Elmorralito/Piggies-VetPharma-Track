@@ -300,10 +300,31 @@ export const help_en: HelpContent = {
       terms: ["tenant", "tenant-slug", "access-request", "working-location", "role-grant", "permission", "ledger", "global-search", "module-flag", "idempotency-key", "uuid"],
     },
 
+    insights: {
+      title: "Insights",
+      summary:
+        "Management view of spend, stock cover, waste, and expiry for the sites you can see. The full balance report lives at Insights → Balance.",
+      audience: "Directors and anyone with the insights.view permission. Money also needs insights.cost.view.",
+      sections: [
+        {
+          id: "overview",
+          title: "What Insights shows",
+          blocks: [
+            {
+              kind: "p",
+              text: "Overview, Purchasing, Stock, Waste, and Expiry share one filter bar. Filters stay in the address, so a view can be bookmarked. Saved views in this browser remember a name for the current address. Balance is the ordered, received, and consumed report that used to live on the Dashboard.",
+            },
+          ],
+        },
+      ],
+      related: ["dashboard"],
+      terms: [],
+    },
+
     dashboard: {
       title: "Dashboard",
       summary:
-        "Your home page: on-hand stock at the working location, and the balance report comparing ordered, received, and consumed quantities against their moving average.",
+        "Your home page: on-hand stock at the working location, and the alerts that need attention. The full balance report is under Insights.",
       audience: "Everyone sees working stock. The balance report is for inventory managers, approvers, and organization administrators.",
       sections: [
         {
@@ -314,7 +335,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "**Working stock** (right-hand panel): what is on hand at your working location right now, calculated from the ledger.",
-                "**Balance report** (main area): for each product and site, how much was ordered, received, and consumed in the current or last complete period, and whether that is unusually high or low compared with earlier periods.",
+                "**Alerts** (main area): products outside their moving-average band. The full ordered, received, and consumed report is `Insights` → `Balance`.",
               ],
             },
           ],

@@ -480,6 +480,15 @@ export default function ProcurementClient() {
   const orderPrefs = useTablePrefs("procurement.orders", orderColumns, {
     userId: auth.user_id,
   });
+  const orderSeed = useMemo(
+    () => ({
+      itemId: searchParams.get("item_id"),
+      siteId: searchParams.get("site_id"),
+      supplierId: searchParams.get("supplier_id"),
+      status: searchParams.get("status"),
+    }),
+    [searchParams],
+  );
   const sortedOrders = useMemo(
     () =>
       orderPrefs.sortRows(orders, (po, columnId) => {
@@ -500,7 +509,20 @@ export default function ProcurementClient() {
       }),
     [orderPrefs.sort, orderPrefs.sortRows, orders, p.pendingApproval],
   );
-  const orderPaging = usePagedList(sortedOrders, orderPrefs.pageSize);
+  const visibleOrders = useMemo(
+    () =>
+      sortedOrders.filter((po) => {
+        if (orderSeed.itemId && !(po.lines ?? []).some((line) => line.item_id === orderSeed.itemId)) return false;
+        if (orderSeed.siteId && po.destination_site_id !== orderSeed.siteId) return false;
+        if (orderSeed.supplierId && po.supplier_id !== orderSeed.supplierId) return false;
+        if (!orderSeed.status) return true;
+        const wanted = orderSeed.status.split(",").map((part) => part.trim()).filter(Boolean);
+        const open = !po.cancelled_at && po.status !== "CANCELLED" && po.status !== "FULLY_RECEIVED";
+        return wanted.some((part) => (part === "open" ? open : part === po.status));
+      }),
+    [orderSeed, sortedOrders],
+  );
+  const orderPaging = usePagedList(visibleOrders, orderPrefs.pageSize);
 
   const productById = useMemo(() => {
     const map: Record<string, ReferenceProduct> = {};

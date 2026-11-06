@@ -64,6 +64,7 @@ export const HELP_ANCHORS = {
     "faq",
   ],
   dashboard: ["overview", "before", "working-stock", "balance", "filters", "chart", "statuses", "faq"],
+  insights: ["overview"],
   locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
   suppliers: ["overview", "before", "register", "list", "rules", "errors", "faq"],
   catalog: [
@@ -215,12 +216,35 @@ export const MODULE_ACCESS = {
     permissions: ["feed_mill.manage"],
     moduleFlag: "feed_mill_module_enabled",
   },
+  insights: {
+    roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
+    permissions: ["insights.view"],
+  },
   adminConsole: { roles: [ROLE_TENANT_ADMIN] },
   adminGrants: {
     roles: [ROLE_TENANT_ADMIN, "inventory_manager"],
     permissions: ["grants.assign"],
   },
 } as const satisfies Record<string, ModuleAccess>;
+
+/** Whether an Insights deep link should be a link. Forbidden modules stay text. */
+export function insightLinkAllowed(href: string, auth: AuthContext, settings: TenantSettings): boolean {
+  const access = href.startsWith("/procurement")
+    ? MODULE_ACCESS.procurement
+    : href.startsWith("/ledger")
+      ? MODULE_ACCESS.ledger
+      : href.startsWith("/transfers")
+        ? MODULE_ACCESS.transfers
+        : href.startsWith("/stock/consume")
+          ? MODULE_ACCESS.consume
+          : href.startsWith("/catalog")
+            ? MODULE_ACCESS.catalog
+            : href.startsWith("/replenishment")
+              ? MODULE_ACCESS.replenishment
+              : null;
+  if (!access) return true;
+  return moduleAccessDecision(access, auth, settings) === "allowed";
+}
 
 const ACCESS = MODULE_ACCESS;
 
@@ -238,6 +262,13 @@ export type NavModule = {
 /** Sidebar order. Every entry must name the manual page that documents it. */
 export const NAV_MODULES: readonly NavModule[] = [
   { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN, group: "daily" },
+  {
+    href: "/insights",
+    labelKey: "insights",
+    helpSlug: "insights",
+    access: ACCESS.insights,
+    group: "daily",
+  },
   {
     href: "/stock/consume",
     labelKey: "consume",

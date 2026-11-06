@@ -48,6 +48,10 @@ export default function ReplenishmentPage() {
   const [requests, setRequests] = useState<Request[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [seedItem, setSeedItem] = useState("");
+  useEffect(() => {
+    setSeedItem(new URLSearchParams(window.location.search).get("item_id") ?? "");
+  }, []);
 
   async function reload() {
     try {
@@ -172,10 +176,15 @@ export default function ReplenishmentPage() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      <form onSubmit={upsertPolicy} className="grid sm:grid-cols-2 gap-4 vp-panel">
+      <form key={`${seedItem}-${items.length}`} onSubmit={upsertPolicy} className="grid sm:grid-cols-2 gap-4 vp-panel">
         <p className="sm:col-span-2 font-medium">{r.stockPolicyTitle}</p>
         <FormField label={c.item} description={c.itemHelp}>
-          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+          <select
+            name="item_id"
+            required
+            defaultValue={seedItem}
+            className="w-full border border-line px-2.5 py-2"
+          >
             <option value="">{c.item}</option>
             {items.map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>

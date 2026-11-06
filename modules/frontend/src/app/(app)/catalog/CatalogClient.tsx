@@ -276,7 +276,9 @@ export default function CatalogClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
-  const [itemClass, setItemClass] = useState("supply");
+  const classSeed = searchParams.get("item_class");
+  const supplierSeed = searchParams.get("supplier_id");
+  const [itemClass, setItemClass] = useState(classSeed || "supply");
   const [createBaseUom, setCreateBaseUom] = useState("");
   const [itemReferenceProductId, setItemReferenceProductId] = useState("");
   const [editProductId, setEditProductId] = useState<string | null>(null);
@@ -462,14 +464,15 @@ export default function CatalogClient() {
           },
         );
         if (controller.signal.aborted) return;
-        setProducts(data.items ?? []);
+        const rows = data.items ?? [];
+        setProducts(classSeed ? rows.filter((row) => row.item_class === classSeed) : rows);
         setProductPageCursor(cursor);
         setProductNextCursor(data.next_cursor ?? null);
       } finally {
         if (listAbort.current === controller) setListBusy(false);
       }
     },
-    [deferredQuery, productPrefs.pageSize, queryNorm],
+    [classSeed, deferredQuery, productPrefs.pageSize, queryNorm],
   );
 
   const loadItemPage = useCallback(
@@ -492,14 +495,15 @@ export default function CatalogClient() {
           },
         );
         if (controller.signal.aborted) return;
-        setItems(data.items ?? []);
+        const rows = data.items ?? [];
+        setItems(supplierSeed ? rows.filter((row) => row.supplier_id === supplierSeed) : rows);
         setItemPageCursor(cursor);
         setItemNextCursor(data.next_cursor ?? null);
       } finally {
         if (listAbort.current === controller) setListBusy(false);
       }
     },
-    [deferredQuery, itemPrefs.pageSize, queryNorm],
+    [deferredQuery, itemPrefs.pageSize, queryNorm, supplierSeed],
   );
 
   async function reloadProductOptions() {
