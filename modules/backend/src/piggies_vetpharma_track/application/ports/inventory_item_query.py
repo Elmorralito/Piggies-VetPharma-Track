@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
@@ -31,6 +32,7 @@ class InventoryItemSearchHit:  # pylint: disable=too-many-instance-attributes
     matched_lot_code: str | None
     actor_email: str | None = None
     actor_display_name: str | None = None
+    created_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

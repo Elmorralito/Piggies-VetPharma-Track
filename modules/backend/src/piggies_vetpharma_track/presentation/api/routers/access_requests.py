@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from piggies_vetpharma_track.application.use_cases.request_tenant_access import 
     RequestTenantAccessHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.auth_rate_limit import allow_access_request_attempt
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_db_session,
@@ -42,6 +43,16 @@ from piggies_vetpharma_track.presentation.api.schemas.access_requests import (
     TenantAccessRequestListResponse,
     TenantAccessRequestResponse,
 )
+
+
+def _client_key(request: Request) -> str:
+    forwarded = (request.headers.get("x-forwarded-for") or "").split(",", 1)[0].strip()
+    if forwarded:
+        return forwarded
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
 
 auth_router = APIRouter(prefix="/v1/auth/tenant-access-requests", tags=["auth"])
 admin_router = APIRouter(prefix="/v1/admin/access-requests", tags=["admin-access-requests"])
@@ -69,10 +80,13 @@ def _to_admin_response(row: TenantAccessRequestRecord) -> TenantAccessRequestRes
 )
 def create_tenant_access_request(
     body: TenantAccessRequestCreateBody,
+    request: Request,
     handler: Annotated[RequestTenantAccessHandler, Depends(get_request_tenant_access_handler)],
     session: Annotated[Session, Depends(get_db_session)],
 ) -> TenantAccessRequestAcceptedResponse:
     """Submit a join request. Response never reveals whether the tenant exists."""
+    if not allow_access_request_attempt(f"access-request:{_client_key(request)}"):
+        raise HTTPException(status_code=429, detail="Too many attempts; try again shortly")
     result = handler.handle(
         RequestTenantAccessCommand(
             selection_token=body.selection_token,

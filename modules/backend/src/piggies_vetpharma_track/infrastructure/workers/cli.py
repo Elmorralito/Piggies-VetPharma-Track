@@ -94,6 +94,7 @@ def run_outbox(*, once: bool) -> int:
             access_key_id=settings.cognito_admin_access_key_id,
             secret_access_key=settings.cognito_admin_secret_access_key,
         ),
+        invite_tenant_slugs=settings.cognito_invite_allowed_slugs(),
     )
 
     def tick() -> None:

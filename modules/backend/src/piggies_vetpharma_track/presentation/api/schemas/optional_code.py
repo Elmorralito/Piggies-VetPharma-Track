@@ -27,6 +27,11 @@ def blank_to_short_code(value: object) -> str:
 
 
 # validate_default so omitted/blank defaults also become short codes.
+OptionalCode32 = Annotated[
+    str,
+    BeforeValidator(blank_to_short_code),
+    Field(min_length=1, max_length=32, validate_default=True),
+]
 OptionalCode64 = Annotated[
     str,
     BeforeValidator(blank_to_short_code),

@@ -68,6 +68,7 @@ class CreateSiteCommand:
     name: str
     timezone: str = "UTC"
     country_code: str | None = None
+    production_stage_id: UUID | None = None
 
 
 class CreateSiteHandler:
@@ -89,6 +90,7 @@ class CreateSiteHandler:
                 timezone=timezone,
                 country_code=country_code,
                 created_by_user_id=context.user_id,
+                production_stage_id=command.production_stage_id,
             )
             self._uow.commit()
         except Exception:
@@ -104,6 +106,7 @@ class CreateBarnCommand:
     site_id: UUID
     code: str
     name: str
+    production_stage_id: UUID | None = None
 
 
 class CreateBarnHandler:
@@ -138,6 +141,7 @@ class CreateBarnHandler:
                 code=command.code,
                 name=command.name,
                 created_by_user_id=context.user_id,
+                production_stage_id=command.production_stage_id,
             )
             # Always provision barn-level default storage so barn-only working
             # location can resolve to a stockable bin (pen/bin UI may hide these).
@@ -169,6 +173,7 @@ class CreatePenCommand:
     barn_id: UUID
     code: str
     name: str
+    production_stage_id: UUID | None = None
 
 
 class CreatePenHandler:
@@ -203,6 +208,7 @@ class CreatePenHandler:
                 code=command.code,
                 name=command.name,
                 created_by_user_id=context.user_id,
+                production_stage_id=command.production_stage_id,
             )
             self._uow.commit()
         except Exception:
@@ -220,6 +226,7 @@ class CreateBinCommand:
     name: str
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = None
+    production_stage_id: UUID | None = None
 
 
 class CreateBinHandler:
@@ -256,6 +263,7 @@ class CreateBinHandler:
                 capacity_quantity=command.capacity_quantity,
                 capacity_uom=command.capacity_uom,
                 created_by_user_id=context.user_id,
+                production_stage_id=command.production_stage_id,
             )
             self._uow.commit()
         except Exception:
@@ -450,3 +458,213 @@ def _scope_for(kind: LocationKind, location_id: UUID) -> LocationScopeRef:
     if kind is LocationKind.PEN:
         return LocationScopeRef(pen_id=location_id)
     return LocationScopeRef(bin_id=location_id)
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateSiteCommand:
+    """Application command: update site identity and locale."""
+
+    site_id: UUID
+    code: str
+    name: str
+    timezone: str
+    country_code: str | None = None
+    production_stage_id: UUID | None = None
+    set_production_stage: bool = False
+
+
+class UpdateSiteHandler:
+    """Authorize LOCATIONS_MANAGE at the site, then update fields."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateSiteCommand) -> SiteNode:
+        """function handle."""
+        timezone = require_timezone(command.timezone)
+        country_code = require_country(command.country_code) if command.country_code else None
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=command.site_id)),
+            LOCATIONS_MANAGE,
+        )
+        try:
+            result = self._writer.update_site(
+                tenant_id=context.tenant_id,
+                site_id=command.site_id,
+                code=command.code,
+                name=command.name,
+                timezone=timezone,
+                country_code=country_code,
+                production_stage_id=command.production_stage_id,
+                set_production_stage=command.set_production_stage,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateBarnCommand:
+    """Application command: update barn code/name and optional production stage."""
+
+    barn_id: UUID
+    code: str
+    name: str
+    production_stage_id: UUID | None = None
+    set_production_stage: bool = False
+
+
+class UpdateBarnHandler:
+    """Authorize LOCATIONS_MANAGE at the barn's site, then update."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateBarnCommand) -> BarnNode:
+        """function handle."""
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(barn_id=command.barn_id)),
+            LOCATIONS_MANAGE,
+        )
+        try:
+            result = self._writer.update_barn(
+                tenant_id=context.tenant_id,
+                barn_id=command.barn_id,
+                code=command.code,
+                name=command.name,
+                production_stage_id=command.production_stage_id,
+                set_production_stage=command.set_production_stage,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdatePenCommand:
+    """Application command: update pen code/name and optional production stage."""
+
+    pen_id: UUID
+    code: str
+    name: str
+    production_stage_id: UUID | None = None
+    set_production_stage: bool = False
+
+
+class UpdatePenHandler:
+    """Authorize LOCATIONS_MANAGE at the pen's site, then update."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        settings: TenantSettingsRepository,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._settings = settings
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdatePenCommand) -> PenNode:
+        """function handle."""
+        if not self._settings.get(tenant_id=context.tenant_id).pen_bin_hierarchy_enabled:
+            raise PenBinHierarchyDisabledError()
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(pen_id=command.pen_id)),
+            LOCATIONS_MANAGE,
+        )
+        try:
+            result = self._writer.update_pen(
+                tenant_id=context.tenant_id,
+                pen_id=command.pen_id,
+                code=command.code,
+                name=command.name,
+                production_stage_id=command.production_stage_id,
+                set_production_stage=command.set_production_stage,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateBinCommand:
+    """Application command: update bin identity, capacity, and optional stage."""
+
+    bin_id: UUID
+    code: str
+    name: str
+    capacity_quantity: Decimal | None = None
+    capacity_uom: str | None = None
+    production_stage_id: UUID | None = None
+    set_production_stage: bool = False
+
+
+class UpdateBinHandler:
+    """Authorize LOCATIONS_MANAGE at the bin's site, then update."""
+
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        settings: TenantSettingsRepository,
+        uow: UnitOfWork,
+    ) -> None:
+        self._writer = writer
+        self._authorizer = authorizer
+        self._settings = settings
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: UpdateBinCommand) -> BinNode:
+        """function handle."""
+        if not self._settings.get(tenant_id=context.tenant_id).pen_bin_hierarchy_enabled:
+            raise PenBinHierarchyDisabledError()
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+            LOCATIONS_MANAGE,
+        )
+        try:
+            result = self._writer.update_bin(
+                tenant_id=context.tenant_id,
+                bin_id=command.bin_id,
+                code=command.code,
+                name=command.name,
+                capacity_quantity=command.capacity_quantity,
+                production_stage_id=command.production_stage_id,
+                set_production_stage=command.set_production_stage,
+                capacity_uom=command.capacity_uom,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result

@@ -2,13 +2,23 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
+import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import {
+  TablePagination,
+  TablePrefsControl,
+  TableSortHeader,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { hasPermission } from "@/lib/acl";
@@ -23,6 +33,253 @@ import { oversizedReceipt, RECEIPT_ACCEPT, uploadReceipts } from "./receipts";
 const RECEIPT_INPUT_CLASS =
   "w-full border border-line px-2.5 py-1.5 text-sm file:mr-3 file:border-0 file:bg-teal-soft file:px-2.5 file:py-1 file:text-teal-deep";
 
+type ReceiptReview = {
+  receipt_import_id: string | null;
+  lines: { description: string; quantity: string; unit_cost: string | null; reason: string }[];
+  totals: { label: string; amount_text: string }[];
+};
+
+function trimQty(value: string): string {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? String(parsed) : value;
+}
+
+function formatMoney(amount: number, currency: string): string {
+  if (!Number.isFinite(amount)) return "—";
+  return `${amount.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}`;
+}
+
+function lineValue(line: PurchaseOrderDetail["lines"][number]): number | null {
+  if (!line.unit_cost) return null;
+  const value = Number(line.qty_ordered) * Number(line.unit_cost);
+  return Number.isFinite(value) ? value : null;
+}
+
+function sumLineValues(lines: PurchaseOrderDetail["lines"]): [string, number][] {
+  const totals = new Map<string, number>();
+  for (const line of lines) {
+    if (line.cancelled_at) continue;
+    const value = lineValue(line);
+    if (value === null) continue;
+    totals.set(line.currency, (totals.get(line.currency) ?? 0) + value);
+  }
+  return [...totals.entries()];
+}
+
+function OrderFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm text-ink break-words">{children}</dd>
+    </div>
+  );
+}
+
+function OrderDetail({
+  po,
+  supplierName,
+  siteName,
+  itemById,
+  onPurchaseDate,
+  onApprove,
+  onCancelOrder,
+  onCancelLine,
+  onError,
+  onProvisionCatalog,
+  receiptBacked,
+}: {
+  po: PurchaseOrderDetail;
+  supplierName: string | null;
+  siteName: string | null;
+  itemById: Record<string, InventoryItem>;
+  onPurchaseDate: (value: string) => void;
+  onApprove: () => void;
+  onCancelOrder: () => void;
+  onCancelLine: (lineId: string) => void;
+  onError: (error: { title: string; guidance: string }) => void;
+  onProvisionCatalog?: () => void;
+  receiptBacked: boolean;
+}) {
+  const t = useMessages();
+  const p = t.procurement;
+  const c = t.common;
+  const status = p.poStatus[po.status] ?? po.status;
+  const [review, setReview] = useState<ReceiptReview | null>(null);
+  const lineCount = po.lines.length;
+  useEffect(() => {
+    if (!receiptBacked) return;
+    let cancelled = false;
+    apiFetch<ReceiptReview>(`procurement/purchase-orders/${po.id}/receipt-review`)
+      .then((body) => {
+        if (!cancelled) setReview(body);
+      })
+      .catch(() => {
+        if (!cancelled) setReview(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [po.id, lineCount, receiptBacked]);
+  const hasPendingCatalog =
+    review?.lines.some((line) => line.reason === "unmatched" && line.unit_cost) ?? false;
+  const orderValues = sumLineValues(po.lines);
+  return (
+    <div className="space-y-4">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        <OrderFact label={p.poNumberColumn}>
+          <span className="code break-all">{po.po_number}</span>
+          <AuditStamp author={po.author_display_name || po.author_email} createdAt={po.created_at} />
+        </OrderFact>
+        <OrderFact label={c.status}>{status}</OrderFact>
+        <OrderFact label={p.supplierOption}>{supplierName ?? "—"}</OrderFact>
+        <OrderFact label={p.destinationSite}>{siteName ?? "—"}</OrderFact>
+        <OrderFact label={p.supplierInvoiceRef}>{po.supplier_invoice_ref || "—"}</OrderFact>
+        <OrderFact label={p.purchaseDate}>
+          {po.status === "DRAFT" && !po.cancelled_at ? (
+            <input
+              key={po.invoice_date ?? "unset"}
+              type="date"
+              aria-label={p.purchaseDate}
+              title={p.purchaseDateHelp}
+              defaultValue={po.invoice_date ?? ""}
+              className="border border-line px-2 py-1 text-ink"
+              onChange={(event) => {
+                if (event.target.value) onPurchaseDate(event.target.value);
+              }}
+            />
+          ) : po.invoice_date ? (
+            <span className="code">{po.invoice_date}</span>
+          ) : (
+            "—"
+          )}
+        </OrderFact>
+      </dl>
+      {po.status === "DRAFT" || canCancelPo(po) ? (
+        <div className="flex flex-wrap gap-2">
+          {po.status === "DRAFT" ? (
+            <button type="button" className="min-h-9 bg-teal px-3 text-sm text-surface-raised" onClick={onApprove}>
+              {p.approveOrder}
+            </button>
+          ) : null}
+          {canCancelPo(po) ? (
+            <button
+              type="button"
+              className="min-h-9 border border-line px-3 text-sm text-block"
+              onClick={onCancelOrder}
+            >
+              {p.cancelPo}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {receiptBacked && review && review.lines.length > 0 ? (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink">{p.receiptDraftLines}</h3>
+            {hasPendingCatalog && po.status === "DRAFT" && onProvisionCatalog ? (
+              <button
+                type="button"
+                className="min-h-9 border border-line px-3 text-xs text-ink"
+                title={p.provisionCatalogHelp}
+                onClick={onProvisionCatalog}
+              >
+                {p.provisionCatalogBeforeApprove}
+              </button>
+            ) : null}
+          </div>
+          <ul className="max-h-64 space-y-1 overflow-y-auto border border-line p-2">
+            {review.lines.map((line, index) => (
+              <li key={`${line.description}-${index}`} className="text-xs">
+                <span className="font-medium">{line.description}</span>
+                {" · "}
+                <span className="font-mono">{trimQty(line.quantity)}</span>
+                {" · "}
+                {line.reason === "included"
+                  ? p.receiptDraftIncluded
+                  : line.reason === "no_price"
+                    ? p.receiptDraftNoPrice
+                    : line.reason === "submission_blocked"
+                      ? p.receiptDraftBlocked
+                      : p.receiptDraftUnmatched}
+              </li>
+            ))}
+          </ul>
+          {hasPendingCatalog ? <p className="text-xs text-ink-muted">{p.orderPendingCatalogHint}</p> : null}
+        </section>
+      ) : null}
+      <section className="space-y-2">
+        <h3 className="text-sm font-medium text-ink">{p.linesColumn}</h3>
+        {po.lines.length === 0 ? (
+          <p className="text-xs text-ink-muted">{p.linesCount.replace("{count}", "0")}</p>
+        ) : (
+          <ul className="divide-y divide-line/70 border border-line/80">
+            {po.lines.map((line) => {
+              const item = itemById[line.item_id];
+              const total = lineValue(line);
+              return (
+                <li key={line.line_id} className="flex items-start justify-between gap-3 px-3 py-2 text-xs">
+                  <div className={`min-w-0 ${line.cancelled_at ? "text-ink-muted line-through" : "text-ink"}`}>
+                    <p className="font-medium break-words">{item?.name ?? line.item_id.slice(0, 8)}</p>
+                    <p className="text-ink-muted">
+                      <span className="font-mono">{item?.code ?? ""}</span>
+                      {item?.code ? " · " : ""}
+                      <span className="font-mono">
+                        {trimQty(line.qty_received)}/{trimQty(line.qty_ordered)}
+                      </span>{" "}
+                      {line.qty_uom}
+                      {line.unit_cost ? ` × ${formatMoney(Number(line.unit_cost), line.currency)}` : ""}
+                      {` · ${line.cancelled_at ? c.cancelled : (p.lineStatus[line.line_status] ?? line.line_status)}`}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    {total !== null ? (
+                      <span className="font-mono text-ink">{formatMoney(total, line.currency)}</span>
+                    ) : null}
+                    {!line.cancelled_at && po.status === "DRAFT" ? (
+                      <button
+                        type="button"
+                        className="underline text-block underline-offset-2"
+                        onClick={() => onCancelLine(line.line_id)}
+                      >
+                        {p.cancelLine}
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+      {orderValues.length > 0 || (review && review.totals.length > 0) ? (
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium text-ink">{p.receiptIntakeTotals}</h3>
+          <dl className="space-y-1 border border-line/80 px-3 py-2 text-sm">
+            {orderValues.map(([currency, amount]) => (
+              <div key={currency} className="flex items-baseline justify-between gap-3">
+                <dt className="text-ink-muted">{p.orderLinesValue}</dt>
+                <dd className="font-mono font-medium text-ink">{formatMoney(amount, currency)}</dd>
+              </div>
+            ))}
+            {review && review.totals.length > 0 ? (
+              <>
+                <p className="pt-1 text-xs text-ink-muted">{p.orderReceiptTotals}</p>
+                {review.totals.map((total, index) => (
+                  <div key={`${total.label}-${index}`} className="flex items-baseline justify-between gap-3">
+                    <dt className="text-ink-muted">{total.label}</dt>
+                    <dd className="font-mono text-ink">{total.amount_text}</dd>
+                  </div>
+                ))}
+              </>
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
+      <PoReceipts purchaseOrderId={po.id} onError={onError} />
+    </div>
+  );
+}
+
 function siteForBin(sites: SiteNode[], binId: string | null): SiteNode | null {
   if (!binId) return null;
   for (const site of sites) {
@@ -33,6 +290,42 @@ function siteForBin(sites: SiteNode[], binId: string | null): SiteNode | null {
     }
   }
   return null;
+}
+
+type ReferenceProduct = {
+  id: string;
+  code: string;
+  name: string;
+  item_class: string;
+  base_uom: string;
+  is_active: boolean;
+};
+
+function productOptionLabel(product: ReferenceProduct): string {
+  const bits = [product.item_class, product.base_uom].filter(Boolean);
+  const suffix = bits.length > 0 ? ` (${bits.join(" · ")})` : "";
+  return `${product.code} — ${product.name}${suffix}`;
+}
+
+/** Prefer supplier-matched SKUs for the requested product; allow other product matches. */
+function itemsForRequestedProduct(
+  items: InventoryItem[],
+  productId: string,
+  supplierId: string,
+): InventoryItem[] {
+  return items
+    .filter(
+      (item) =>
+        item.is_active &&
+        item.reference_product_id === productId &&
+        (!item.supplier_id || !supplierId || item.supplier_id === supplierId),
+    )
+    .sort((a, b) => {
+      const aRank = a.supplier_id && a.supplier_id === supplierId ? 0 : 1;
+      const bRank = b.supplier_id && b.supplier_id === supplierId ? 0 : 1;
+      if (aRank !== bRank) return aRank - bRank;
+      return a.code.localeCompare(b.code);
+    });
 }
 
 type Supplier = { id: string; code: string; name: string };
@@ -58,6 +351,10 @@ type PurchaseOrderSummary = {
   destination_site_id: string;
   supplier_invoice_ref?: string | null;
   cancelled_at?: string | null;
+  created_at?: string | null;
+  invoice_date?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
 };
 
 type PurchaseOrderDetail = PurchaseOrderSummary & {
@@ -68,7 +365,8 @@ type PurchaseOrderDetail = PurchaseOrderSummary & {
 type PurchaseRequestLine = {
   line_id: string;
   line_number: number;
-  item_id: string;
+  reference_product_id: string;
+  item_id?: string | null;
   qty_requested: string;
   qty_uom: string;
 };
@@ -80,6 +378,9 @@ type PurchaseRequest = {
   version: number;
   note: string | null;
   purchase_order_id: string | null;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   lines: PurchaseRequestLine[];
 };
 
@@ -106,6 +407,10 @@ function canCancelPo(po: PurchaseOrderDetail): boolean {
   });
 }
 
+function isShaPoNumber(value: string): boolean {
+  return value.length === 64 && /^[a-f0-9]+$/i.test(value);
+}
+
 export default function ProcurementClient() {
   const t = useMessages();
   const c = t.common;
@@ -114,35 +419,101 @@ export default function ProcurementClient() {
   const searchParams = useSearchParams();
   const tab = resolveTab(searchParams.get("tab"));
   const requestFilter = resolveRequestFilter(searchParams.get("pr_status"));
-  const { selectedBinId, sites, auth } = useSelectedBin();
+  const { selectedBinId, sites, auth, settings } = useSelectedBin();
   const destinationSite = useMemo(
     () => siteForBin(sites, selectedBinId),
     [sites, selectedBinId],
   );
   const siteId = destinationSite?.id ?? null;
-  const canRequests =
-    hasPermission(auth, "procurement.requests", siteId) || hasPermission(auth, "procurement.approve", siteId);
-  const canOrders = hasPermission(auth, "procurement.orders", siteId);
-  const canReceive = hasPermission(auth, "procurement.receive", siteId);
+  const requestsEnabled = settings.procurement_requests_enabled !== false;
+  const ordersEnabled = settings.procurement_orders_enabled !== false;
+  const receiveEnabled = settings.procurement_receive_enabled !== false;
+  const canRaiseRequests = hasPermission(auth, "procurement.requests", siteId);
   const canApprove = hasPermission(auth, "procurement.approve", siteId);
+  const canOrders = ordersEnabled && hasPermission(auth, "procurement.orders", siteId);
+  const canReceive = receiveEnabled && hasPermission(auth, "procurement.receive", siteId);
   const canConvert = canOrders;
+  const canRequestsTab =
+    requestsEnabled && (canRaiseRequests || canApprove || canOrders);
 
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [orders, setOrders] = useState<PurchaseOrderDetail[]>([]);
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [requestItemId, setRequestItemId] = useState("");
+  const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const [requestProductId, setRequestProductId] = useState("");
   const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertSupplierId, setConvertSupplierId] = useState("");
+  const [convertItemByLine, setConvertItemByLine] = useState<Record<number, string>>({});
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [openOrderId, setOpenOrderId] = useState<string | null>(null);
+  const closeOrderDetail = useCallback(() => setOpenOrderId(null), []);
+  const [catalogBusy, setCatalogBusy] = useState(false);
 
   const itemById = useMemo(() => {
     const map: Record<string, InventoryItem> = {};
     for (const item of items) map[item.id] = item;
     return map;
   }, [items]);
+  const supplierById = useMemo(() => {
+    const map: Record<string, Supplier> = {};
+    for (const supplier of suppliers) map[supplier.id] = supplier;
+    return map;
+  }, [suppliers]);
+  const openOrder = orders.find((po) => po.id === openOrderId) ?? null;
+  const openOrderSite = openOrder
+    ? (sites.find((item) => item.id === openOrder.destination_site_id) ?? null)
+    : null;
 
-  const requestItem = requestItemId ? itemById[requestItemId] : undefined;
+  const orderColumns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "number", label: p.poNumberColumn, defaultOrder: 0 },
+      { id: "status", label: c.status, defaultOrder: 1 },
+      { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 2 },
+      { id: "date", label: p.purchaseDate, defaultOrder: 3 },
+      { id: "lines", label: p.linesColumn, defaultOrder: 4 },
+      { id: "actions", label: "", pinned: "last", sortable: false },
+    ],
+    [c.status, p.linesColumn, p.poNumberColumn, p.purchaseDate, p.supplierInvoiceRef],
+  );
+  const orderPrefs = useTablePrefs("procurement.orders", orderColumns, {
+    userId: auth.user_id,
+  });
+  const sortedOrders = useMemo(
+    () =>
+      orderPrefs.sortRows(orders, (po, columnId) => {
+        switch (columnId) {
+          case "number":
+            return po.po_number;
+          case "status":
+            return p.poStatus[po.status] ?? po.status;
+          case "invoice":
+            return po.supplier_invoice_ref ?? "";
+          case "date":
+            return po.invoice_date ?? "";
+          case "lines":
+            return po.lines.length;
+          default:
+            return "";
+        }
+      }),
+    [orderPrefs.sort, orderPrefs.sortRows, orders, p.pendingApproval],
+  );
+  const orderPaging = usePagedList(sortedOrders, orderPrefs.pageSize);
+
+  const productById = useMemo(() => {
+    const map: Record<string, ReferenceProduct> = {};
+    for (const product of products) map[product.id] = product;
+    return map;
+  }, [products]);
+
+  const activeProducts = useMemo(
+    () => products.filter((product) => product.is_active),
+    [products],
+  );
+
+  const requestProduct = requestProductId ? productById[requestProductId] : undefined;
 
   const receivableLines = useMemo(() => {
     return orders.flatMap((po) =>
@@ -159,7 +530,7 @@ export default function ProcurementClient() {
   const search = searchParams.toString();
   useEffect(() => {
     const allowed = (["requests", "orders", "receive"] as const).filter((name) => {
-      if (name === "requests") return canRequests;
+      if (name === "requests") return canRequestsTab;
       if (name === "orders") return canOrders;
       return canReceive;
     });
@@ -170,7 +541,7 @@ export default function ProcurementClient() {
     else params.set("tab", next);
     const qs = params.toString();
     router.replace(qs ? `/procurement?${qs}` : "/procurement");
-  }, [canRequests, canOrders, canReceive, tab, router, search]);
+  }, [canRequestsTab, canOrders, canReceive, tab, router, search]);
 
   function setTab(next: Tab) {
     const params = new URLSearchParams(searchParams.toString());
@@ -195,12 +566,13 @@ export default function ProcurementClient() {
   }
 
   async function reloadOrdersAndCatalog() {
-    const [s, poList, i] = await Promise.all([
+    const [s, poList, i, prod] = await Promise.all([
       apiFetch<{ items: Supplier[] }>("procurement/suppliers", { searchParams: { limit: "100" } }),
       apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
         searchParams: { limit: "50" },
       }),
       apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+      apiFetch<{ items: ReferenceProduct[] }>("products", { searchParams: { limit: "200" } }),
     ]);
     const summaries = poList.items ?? [];
     const details = await Promise.all(
@@ -209,6 +581,34 @@ export default function ProcurementClient() {
     setSuppliers(s.items ?? []);
     setOrders(details);
     setItems(i.items ?? []);
+    setProducts(prod.items ?? []);
+  }
+
+  function openConvert(req: PurchaseRequest) {
+    setConvertingId((cur) => {
+      if (cur === req.id) {
+        setConvertSupplierId("");
+        setConvertItemByLine({});
+        return null;
+      }
+      setConvertSupplierId("");
+      setConvertItemByLine({});
+      return req.id;
+    });
+  }
+
+  function onConvertSupplierChange(req: PurchaseRequest, supplierId: string) {
+    setConvertSupplierId(supplierId);
+    const next: Record<number, string> = {};
+    for (const line of req.lines) {
+      const suggested = itemsForRequestedProduct(items, line.reference_product_id, supplierId);
+      const preferred =
+        (line.item_id && suggested.some((item) => item.id === line.item_id) && line.item_id) ||
+        suggested[0]?.id ||
+        "";
+      next[line.line_number] = preferred;
+    }
+    setConvertItemByLine(next);
   }
 
   async function reloadRequests(filter: RequestFilter = requestFilter) {
@@ -327,12 +727,12 @@ export default function ProcurementClient() {
     }
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
-    const itemId = String(form.get("item_id"));
-    const item = itemById[itemId];
-    if (!item?.base_uom) {
+    const productId = String(form.get("reference_product_id"));
+    const product = productById[productId];
+    if (!product?.base_uom) {
       setError({
-        title: c.item,
-        guidance: p.uomFromItemHelp,
+        title: p.productOption,
+        guidance: p.uomFromProductHelp,
       });
       return;
     }
@@ -345,16 +745,16 @@ export default function ProcurementClient() {
           note: String(form.get("note") || "").trim() || null,
           lines: [
             {
-              item_id: itemId,
+              reference_product_id: productId,
               qty_requested: String(form.get("qty_requested")),
-              qty_uom: item.base_uom,
+              qty_uom: product.base_uom,
               line_number: 1,
             },
           ],
         },
       });
       formEl.reset();
-      setRequestItemId("");
+      setRequestProductId("");
       setMessage(p.requestCreated);
       setRequestFilter("draft");
       await reloadRequests("draft");
@@ -413,19 +813,29 @@ export default function ProcurementClient() {
     const formEl = event.currentTarget;
     const form = new FormData(formEl);
     const currency = String(form.get("currency") || "USD");
+    const supplierId = String(form.get("supplier_id") || convertSupplierId);
     const receiptFiles = selectedReceipts(form);
     if (!receiptsWithinLimit(receiptFiles)) return;
+    for (const line of req.lines) {
+      if (!convertItemByLine[line.line_number]) {
+        setError({
+          title: p.convertItemLabel,
+          guidance: p.convertItemRequiredHelp,
+        });
+        return;
+      }
+    }
     try {
       const converted = await apiFetch<{ purchase_order_id: string | null }>(`purchase-requests/${req.id}/convert`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           expected_version: req.version,
-          supplier_id: String(form.get("supplier_id")),
+          supplier_id: supplierId,
           po_number: String(form.get("po_number")),
           supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
           line_pricing: req.lines.map((line) => ({
-            item_id: line.item_id,
+            item_id: convertItemByLine[line.line_number],
             line_number: line.line_number,
             unit_cost: String(form.get(`unit_cost_${line.line_number}`)),
             currency,
@@ -434,6 +844,8 @@ export default function ProcurementClient() {
       });
       formEl.reset();
       setConvertingId(null);
+      setConvertSupplierId("");
+      setConvertItemByLine({});
       setMessage(p.requestConverted);
       if (converted.purchase_order_id) await attachAfterSave(converted.purchase_order_id, receiptFiles);
       await Promise.all([reloadRequests(), reloadOrdersAndCatalog()]);
@@ -447,8 +859,54 @@ export default function ProcurementClient() {
     }
   }
 
+  async function setPurchaseDate(poId: string, invoiceDate: string) {
+    setError(null);
+    try {
+      await apiFetch(`procurement/purchase-orders/${poId}`, {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: { invoice_date: invoiceDate },
+      });
+      await reloadOrdersAndCatalog();
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }
+
+  async function provisionPoCatalog(poId: string) {
+    setError(null);
+    setCatalogBusy(true);
+    try {
+      await apiFetch(`procurement/purchase-orders/${poId}/catalog-lines`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {},
+      });
+      setMessage(p.provisionCatalogDone);
+      await reloadOrdersAndCatalog();
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setCatalogBusy(false);
+    }
+  }
+
   async function confirmPo(poId: string) {
     setError(null);
+    const po = orders.find((row) => row.id === poId);
+    if (po && po.status === "DRAFT" && isShaPoNumber(po.po_number)) {
+      try {
+        await apiFetch(`procurement/purchase-orders/${poId}/catalog-lines`, {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: {},
+        });
+        await reloadOrdersAndCatalog();
+      } catch (err) {
+        setError(formatApiError(err));
+        return;
+      }
+    }
     try {
       await apiFetch(`procurement/purchase-orders/${poId}/confirm`, {
         method: "POST",
@@ -456,6 +914,7 @@ export default function ProcurementClient() {
         body: {},
       });
       setMessage(p.poConfirmed);
+      closeOrderDetail();
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -471,6 +930,7 @@ export default function ProcurementClient() {
         body: {},
       });
       setMessage(p.poCancelled);
+      closeOrderDetail();
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -549,8 +1009,13 @@ export default function ProcurementClient() {
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{p.subtitle}</p>
       </header>
 
+      {!requestsEnabled && !ordersEnabled && !receiveEnabled ? (
+        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.procurementModuleDisabled} />
+      ) : (
+      <>
+
       <div className="flex gap-1 border-b border-line" role="tablist" aria-label={p.title}>
-        {canRequests ? (
+        {canRequestsTab ? (
         <button
           type="button"
           role="tab"
@@ -588,10 +1053,11 @@ export default function ProcurementClient() {
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
 
-      {tab === "requests" && canRequests ? (
+      {tab === "requests" && canRequestsTab ? (
         <div className="space-y-8" role="tabpanel">
           <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{p.requestsIntro}</p>
 
+          {canRaiseRequests ? (
           <form onSubmit={createRequest} className="grid sm:grid-cols-2 gap-4 vp-panel">
             <p className="sm:col-span-2 font-medium">{p.createRequest}</p>
             <FormField label={p.destinationSiteRequest} description={p.destinationSiteHelp}>
@@ -599,18 +1065,18 @@ export default function ProcurementClient() {
                 {destinationSite ? locationLabel(destinationSite) : p.destinationSiteFromSpine}
               </p>
             </FormField>
-            <FormField label={c.item} description={c.itemHelp}>
+            <FormField label={p.productOption} description={p.productHelp}>
               <select
-                name="item_id"
+                name="reference_product_id"
                 required
-                value={requestItemId}
-                onChange={(e) => setRequestItemId(e.target.value)}
+                value={requestProductId}
+                onChange={(e) => setRequestProductId(e.target.value)}
                 className="w-full border border-line px-2.5 py-2"
               >
-                <option value="">{c.item}</option>
-                {items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {itemOptionLabel(i)}
+                <option value="">{p.productOption}</option>
+                {activeProducts.map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {productOptionLabel(product)}
                   </option>
                 ))}
               </select>
@@ -623,9 +1089,9 @@ export default function ProcurementClient() {
                 className="w-full border border-line px-2.5 py-2"
               />
             </FormField>
-            <FormField label={p.uomFromItem} description={p.uomFromItemHelp}>
+            <FormField label={p.uomFromProduct} description={p.uomFromProductHelp}>
               <p className="border border-line bg-block-soft/40 px-2.5 py-2 text-sm text-ink code">
-                {requestItem?.base_uom || "—"}
+                {requestProduct?.base_uom || "—"}
               </p>
             </FormField>
             <FormField label={p.noteOptional} description={p.noteHelp} className="sm:col-span-2">
@@ -637,12 +1103,13 @@ export default function ProcurementClient() {
             </FormField>
             <button
               type="submit"
-              disabled={!destinationSite || !requestItem}
+              disabled={!destinationSite || !requestProduct}
               className="sm:col-span-2 bg-teal text-surface-raised py-2 disabled:opacity-40"
             >
               {p.createRequestButton}
             </button>
           </form>
+          ) : null}
 
           <div className="vp-list">
             <div className="px-4 py-3 border-b border-line flex flex-wrap gap-3 items-center justify-between">
@@ -670,10 +1137,14 @@ export default function ProcurementClient() {
                     <div>
                       <p className="font-medium code">{req.id.slice(0, 8)}…</p>
                       <p className="text-ink-muted">
-                        {req.status} · v{req.version} ·{" "}
+                        {p.requestStatus[req.status] ?? req.status} · v{req.version} ·{" "}
                         {p.linesCount.replace("{count}", String(req.lines.length))}
                         {req.note ? ` · ${req.note}` : ""}
                       </p>
+                      <AuditStamp
+                        author={req.author_display_name || req.author_email}
+                        createdAt={req.created_at}
+                      />
                     </div>
                     <div className="flex flex-wrap gap-3 items-center">
                       {req.status === "draft" && canApprove ? (
@@ -694,7 +1165,7 @@ export default function ProcurementClient() {
                           </button>
                         </>
                       ) : null}
-                      {(req.status === "draft" || req.status === "approved") && (
+                      {(req.status === "draft" || req.status === "approved") && canRaiseRequests ? (
                         <button
                           type="button"
                           className="underline text-block"
@@ -702,14 +1173,12 @@ export default function ProcurementClient() {
                         >
                           {c.cancel}
                         </button>
-                      )}
+                      ) : null}
                       {req.status === "approved" && canConvert ? (
                         <button
                           type="button"
                           className="underline text-teal"
-                          onClick={() =>
-                            setConvertingId((cur) => (cur === req.id ? null : req.id))
-                          }
+                          onClick={() => openConvert(req)}
                         >
                           {p.convertToPo}
                         </button>
@@ -717,15 +1186,18 @@ export default function ProcurementClient() {
                     </div>
                   </div>
                   <ul className="ml-2 space-y-1 border-l border-line pl-3">
-                    {req.lines.map((line) => (
-                      <li key={line.line_id} className="code text-xs">
-                        L{line.line_number} ·{" "}
-                        {itemById[line.item_id]
-                          ? itemOptionLabel(itemById[line.item_id])
-                          : line.item_id.slice(0, 8)}{" "}
-                        · {line.qty_requested} {line.qty_uom}
-                      </li>
-                    ))}
+                    {req.lines.map((line) => {
+                      const product = productById[line.reference_product_id];
+                      return (
+                        <li key={line.line_id} className="code text-xs">
+                          L{line.line_number} ·{" "}
+                          {product
+                            ? productOptionLabel(product)
+                            : line.reference_product_id.slice(0, 8)}{" "}
+                          · {line.qty_requested} {line.qty_uom}
+                        </li>
+                      );
+                    })}
                   </ul>
                   {convertingId === req.id ? (
                     <form
@@ -737,6 +1209,8 @@ export default function ProcurementClient() {
                         <select
                           name="supplier_id"
                           required
+                          value={convertSupplierId}
+                          onChange={(e) => onConvertSupplierChange(req, e.target.value)}
                           className="w-full border border-line px-2.5 py-2"
                         >
                           <option value="">{p.supplierOption}</option>
@@ -750,7 +1224,6 @@ export default function ProcurementClient() {
                       <FormField label={p.poNumberPlaceholder} description={p.poNumberHelp}>
                         <input
                           name="po_number"
-                          required
                           placeholder={p.poNumberPlaceholder}
                           className="w-full border border-line px-2.5 py-2"
                         />
@@ -774,20 +1247,62 @@ export default function ProcurementClient() {
                       <FormField label={p.currency} description={c.currencyHelp}>
                         <CurrencySelect required />
                       </FormField>
-                      {req.lines.map((line) => (
-                        <FormField
-                          key={line.line_id}
-                          label={`${p.unitCostPlaceholder} · L${line.line_number}`}
-                          description={p.unitCostHelp}
-                        >
-                          <input
-                            name={`unit_cost_${line.line_number}`}
-                            required
-                            placeholder={p.unitCostPlaceholder}
-                            className="w-full border border-line px-2.5 py-2"
-                          />
-                        </FormField>
-                      ))}
+                      {req.lines.map((line) => {
+                        const product = productById[line.reference_product_id];
+                        const suggestions = convertSupplierId
+                          ? itemsForRequestedProduct(
+                              items,
+                              line.reference_product_id,
+                              convertSupplierId,
+                            )
+                          : [];
+                        return (
+                          <div key={line.line_id} className="sm:col-span-2 grid sm:grid-cols-2 gap-3">
+                            <FormField
+                              label={`${p.convertItemLabel} · L${line.line_number}`}
+                              description={
+                                product
+                                  ? `${p.convertItemHelp} · ${productOptionLabel(product)}`
+                                  : p.convertItemHelp
+                              }
+                            >
+                              <select
+                                required
+                                disabled={!convertSupplierId}
+                                value={convertItemByLine[line.line_number] ?? ""}
+                                onChange={(e) =>
+                                  setConvertItemByLine((cur) => ({
+                                    ...cur,
+                                    [line.line_number]: e.target.value,
+                                  }))
+                                }
+                                className="w-full border border-line px-2.5 py-2 disabled:opacity-40"
+                              >
+                                <option value="">
+                                  {convertSupplierId ? p.convertItemOption : p.convertPickSupplierFirst}
+                                </option>
+                                {suggestions.map((item) => (
+                                  <option key={item.id} value={item.id}>
+                                    {itemOptionLabel(item)}
+                                    {item.supplier_id === convertSupplierId ? ` · ${p.suggestedItem}` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </FormField>
+                            <FormField
+                              label={`${p.unitCostPlaceholder} · L${line.line_number}`}
+                              description={p.unitCostHelp}
+                            >
+                              <input
+                                name={`unit_cost_${line.line_number}`}
+                                required
+                                placeholder={p.unitCostPlaceholder}
+                                className="w-full border border-line px-2.5 py-2"
+                              />
+                            </FormField>
+                          </div>
+                        );
+                      })}
                       <button
                         type="submit"
                         className="sm:col-span-2 bg-teal text-surface-raised py-2"
@@ -821,7 +1336,7 @@ export default function ProcurementClient() {
               {suppliers.length === 0 ? (
                 <p className="text-xs text-ink-muted mt-1.5">
                   {p.noSuppliersHint}{" "}
-                  <Link href="/catalog" className="underline text-teal">
+                  <Link href="/suppliers" className="underline text-teal">
                     {p.registerSuppliersInCatalog}
                   </Link>
                 </p>
@@ -835,7 +1350,6 @@ export default function ProcurementClient() {
             <FormField label={p.poNumberPlaceholder} description={p.poNumberHelp}>
               <input
                 name="po_number"
-                required
                 placeholder={p.poNumberPlaceholder}
                 className="w-full border border-line px-2.5 py-2"
               />
@@ -891,79 +1405,166 @@ export default function ProcurementClient() {
             </button>
           </form>
 
-          <div className="vp-list">
-            <p className="px-4 py-3 font-medium border-b border-line">{p.purchaseOrders}</p>
-            <ul className="divide-y divide-line">
-              {orders.length === 0 ? (
-                <li className="px-4 py-6 text-sm text-ink-muted">{p.noOrdersYet}</li>
+          <section className="vp-panel space-y-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-semibold tracking-tight text-balance">{p.purchaseOrders}</p>
+              {orders.length > 0 ? (
+                <TablePrefsControl prefs={orderPrefs} labels={t.tablePrefs} />
               ) : null}
-              {orders.map((po) => (
-                <li key={po.id} className="px-4 py-3 text-sm space-y-2">
-                  <div className="flex flex-wrap gap-3 items-center justify-between">
-                    <div>
-                      <p className="font-medium code">{po.po_number}</p>
-                      <p className="text-ink-muted">
-                        {po.status} · {p.linesCount.replace("{count}", String(po.lines.length))}
-                        {po.supplier_invoice_ref ? ` · ${po.supplier_invoice_ref}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex gap-3 items-center">
-                      {po.status === "DRAFT" ? (
-                        <button
-                          type="button"
-                          onClick={() => void confirmPo(po.id)}
-                          className="underline text-teal"
-                        >
-                          {c.confirm}
-                        </button>
-                      ) : null}
-                      {canCancelPo(po) ? (
-                        <button
-                          type="button"
-                          onClick={() => void cancelPo(po.id)}
-                          className="underline text-block"
-                        >
-                          {p.cancelPo}
-                        </button>
-                      ) : null}
-                      {po.confirmed_at && !po.cancelled_at ? (
-                        <button
-                          type="button"
-                          className="underline text-teal text-xs"
-                          onClick={() => setTab("receive")}
-                        >
-                          {p.goToReceive}
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <ul className="ml-2 space-y-1 border-l border-line pl-3">
-                    {po.lines.map((line) => (
-                      <li key={line.line_id} className="flex flex-wrap gap-2 justify-between">
-                        <span className="code text-xs">
-                          L{line.line_number} · {itemById[line.item_id]?.code ?? line.item_id.slice(0, 8)} ·{" "}
-                          {line.qty_received}/{line.qty_ordered} {line.qty_uom}
-                          {line.cancelled_at ? ` · ${c.cancelled}` : ` · ${line.line_status}`}
-                        </span>
-                        {!line.cancelled_at && po.status === "DRAFT" ? (
-                          <button
-                            type="button"
-                            className="underline text-block"
-                            onClick={() => void cancelLine(po.id, line.line_id)}
+            </div>
+            {orders.length === 0 ? (
+              <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                {p.noOrdersYet}
+              </p>
+            ) : (
+              <>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm vp-list [content-visibility:auto]">
+                    <thead className="text-left text-ink-muted">
+                      <tr>
+                        {orderPrefs.visibleColumns.map((col) => (
+                          <th
+                            key={col.id}
+                            className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
                           >
-                            {p.cancelLine}
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                  <PoReceipts purchaseOrderId={po.id} onError={setError} />
-                </li>
-              ))}
-            </ul>
-          </div>
+                            {col.pinned === "last" ? null : (
+                              <TableSortHeader
+                                label={col.label}
+                                columnId={col.id}
+                                sort={orderPrefs.sort}
+                                sortable={col.sortable !== false}
+                                onCycle={orderPrefs.cycleSort}
+                              />
+                            )}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orderPaging.pageRows.map((po) => {
+                        return (
+                            <tr key={po.id} className="border-t border-line align-top">
+                              {orderPrefs.visibleColumns.map((col) => {
+                                if (col.id === "number") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2">
+                                      <p className="font-medium code break-all text-ink">{po.po_number}</p>
+                                      <AuditStamp
+                                        author={po.author_display_name || po.author_email}
+                                        createdAt={po.created_at}
+                                      />
+                                    </td>
+                                  );
+                                }
+                                if (col.id === "status") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2 text-ink">
+                                      {p.poStatus[po.status] ?? po.status}
+                                    </td>
+                                  );
+                                }
+                                if (col.id === "invoice") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2 text-ink-muted">
+                                      {po.supplier_invoice_ref || "—"}
+                                    </td>
+                                  );
+                                }
+                                if (col.id === "date") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2">
+                                      {po.invoice_date ? (
+                                        <span className="code text-ink">{po.invoice_date}</span>
+                                      ) : (
+                                        <span className="text-ink-muted">—</span>
+                                      )}
+                                    </td>
+                                  );
+                                }
+                                if (col.id === "lines") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2 text-ink">
+                                      {p.linesCount.replace("{count}", String(po.lines.length))}
+                                    </td>
+                                  );
+                                }
+                                if (col.id === "actions") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2 whitespace-nowrap">
+                                      <div className="flex flex-nowrap items-center justify-end gap-3">
+                                        <button
+                                          type="button"
+                                          className="underline text-teal text-xs underline-offset-2"
+                                          onClick={() => setOpenOrderId(po.id)}
+                                        >
+                                          {p.orderDetail}
+                                        </button>
+                                        {po.confirmed_at && !po.cancelled_at ? (
+                                          <button
+                                            type="button"
+                                            className="underline text-teal text-xs underline-offset-2"
+                                            onClick={() => setTab("receive")}
+                                          >
+                                            {p.goToReceive}
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                    </td>
+                                  );
+                                }
+                                return <td key={col.id} className="px-3 py-2" />;
+                              })}
+                            </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <TablePagination
+                  labels={t.tablePagination}
+                  pageIndex={orderPaging.pageIndex}
+                  pageCount={orderPaging.pageCount}
+                  total={orderPaging.total}
+                  pageSize={orderPaging.pageSize}
+                  onPageChange={orderPaging.setPageIndex}
+                />
+              </>
+            )}
+          </section>
         </div>
       ) : null}
+
+      <DetailDialog
+        open={openOrder !== null}
+        title={p.orderDetailTitle}
+        onClose={closeOrderDetail}
+        closeLabel={c.close}
+        wide
+      >
+        {openOrder ? (
+          <OrderDetail
+            po={openOrder}
+            supplierName={
+              supplierById[openOrder.supplier_id]
+                ? `${supplierById[openOrder.supplier_id].code} — ${supplierById[openOrder.supplier_id].name}`
+                : null
+            }
+            siteName={openOrderSite ? locationLabel(openOrderSite) : null}
+            itemById={itemById}
+            onPurchaseDate={(value) => void setPurchaseDate(openOrder.id, value)}
+            onApprove={() => void confirmPo(openOrder.id)}
+            onCancelOrder={() => void cancelPo(openOrder.id)}
+            onCancelLine={(lineId) => void cancelLine(openOrder.id, lineId)}
+            onError={setError}
+            receiptBacked={isShaPoNumber(openOrder.po_number)}
+            onProvisionCatalog={
+              catalogBusy
+                ? undefined
+                : () => void provisionPoCatalog(openOrder.id)
+            }
+          />
+        ) : null}
+      </DetailDialog>
 
       {tab === "receive" && canReceive ? (
         <div className="space-y-8" role="tabpanel">
@@ -1046,6 +1647,8 @@ export default function ProcurementClient() {
           </form>
         </div>
       ) : null}
+      </>
+      )}
     </div>
   );
 }

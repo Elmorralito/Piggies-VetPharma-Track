@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { AuditStamp } from "@/components/AuditStamp";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import {
@@ -49,11 +50,16 @@ type Props = {
   inputRef?: RefObject<HTMLInputElement | null>;
   /** Replace the picked title in the box; default echoes the title. */
   echoPick?: boolean;
+  /**
+   * When false, typing still works but the remote `GET /search` round-trip is
+   * skipped (e.g. Catalog reference-product filter via URL `?q=`).
+   */
+  remoteSearch?: boolean;
 };
 
 const INPUT_TONE: Record<Tone, string> = {
   light: "w-full border border-line px-2.5 py-2",
-  dark: "w-full rounded-sm border border-surface-raised/25 bg-ink/70 px-2.5 py-1.5 text-sm text-surface-raised placeholder:text-surface-raised/40 focus:border-teal-soft/70 focus:outline-none",
+  dark: "w-full rounded-sm border border-surface-raised/25 bg-ink/70 px-2.5 py-1.5 text-sm text-surface-raised placeholder:text-surface-raised/65 focus:border-teal-soft/70 focus:outline-none",
 };
 
 /** Debounced combobox over `GET /search` with typed, badged hits. */
@@ -74,6 +80,7 @@ export function GlobalSearchBox({
   siteLabelFor,
   inputRef,
   echoPick = true,
+  remoteSearch = true,
 }: Props) {
   const t = useMessages();
   const s = t.search;
@@ -92,15 +99,24 @@ export function GlobalSearchBox({
     const trimmed = value.trim();
     if (
       disabled ||
+      !remoteSearch ||
       trimmed.length < 2 ||
       (pickedLabel && trimmed === pickedLabel)
     ) {
       setHits([]);
       setSearching(false);
       setSearchedOnce(false);
+      setOpen(false);
       return;
     }
+    const controller = new AbortController();
     const handle = window.setTimeout(() => {
+      const input = ref.current;
+      // Hidden twin (md vs mobile) must not fire search; layout visibility is the gate.
+      if (input == null || input.getClientRects().length === 0) {
+        setSearching(false);
+        return;
+      }
       void (async () => {
         setSearching(true);
         try {
@@ -113,7 +129,9 @@ export function GlobalSearchBox({
           if (kindsKey) params.kinds = kindsKey.split(",");
           const data = await apiFetch<GlobalSearchResponse>("search", {
             searchParams: params,
+            signal: controller.signal,
           });
+          if (controller.signal.aborted) return;
           setHits(data.items ?? []);
           setActive(-1);
           setOpen(true);
@@ -121,17 +139,23 @@ export function GlobalSearchBox({
           onResult?.(data);
           onError?.(null);
         } catch (err) {
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
+            return;
+          }
           setHits([]);
           onError?.(formatApiError(err));
         } finally {
-          setSearching(false);
+          if (!controller.signal.aborted) setSearching(false);
         }
       })();
     }, 280);
-    return () => window.clearTimeout(handle);
+    return () => {
+      window.clearTimeout(handle);
+      controller.abort();
+    };
     // onError/onResult are stable callbacks from the parent.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, binId, siteId, kindsKey, disabled, pickedLabel]);
+  }, [value, binId, siteId, kindsKey, disabled, pickedLabel, remoteSearch]);
 
   function pick(hit: GlobalSearchHit) {
     setPickedLabel(hit.title);
@@ -198,7 +222,7 @@ export function GlobalSearchBox({
           placeholder={placeholder ?? s.placeholder}
           autoComplete="off"
           role="combobox"
-          aria-expanded={showList}
+          aria-expanded={showList || showEmpty}
           aria-controls={listboxId}
           aria-autocomplete="list"
           aria-activedescendant={
@@ -254,6 +278,10 @@ export function GlobalSearchBox({
                         <span className="text-xs text-ink-muted block mt-0.5">
                           {hit.subtitle}
                         </span>
+                        <AuditStamp
+                          author={hit.actor_display_name || hit.actor_email}
+                          createdAt={hit.occurred_at}
+                        />
                         {hit.flags.includes("already_corrected") ? (
                           <span className="text-xs text-block block mt-0.5">
                             {s.alreadyCorrected}

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
@@ -29,6 +30,10 @@ class InventoryItemSummary:
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +67,10 @@ class InventoryItemDetail:
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +80,7 @@ class CreateInventoryItemRequest:
     reference_product_id: UUID
     code: str | None = None
     name: str | None = None
+    presentation: str | None = None
     supplier_sku: str | None = None
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
@@ -87,6 +97,7 @@ class CatalogQuery(Protocol):
         tenant_id: UUID,
         page: PageRequest,
         include_inactive: bool = False,
+        q: str | None = None,
     ) -> PageResult[InventoryItemSummary]:
         """Return one page of items ordered by (code, id)."""
 

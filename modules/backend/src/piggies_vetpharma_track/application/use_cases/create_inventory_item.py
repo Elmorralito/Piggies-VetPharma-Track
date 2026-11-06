@@ -21,12 +21,13 @@ from piggies_vetpharma_track.reference import require_currency
 
 
 @dataclass(frozen=True, slots=True)
-class CreateInventoryItemCommand:
+class CreateInventoryItemCommand:  # pylint: disable=too-many-instance-attributes
     """Create item linked to an existing reference product."""
 
     reference_product_id: UUID
     code: str | None = None
     name: str | None = None
+    presentation: str | None = None
     supplier_sku: str | None = None
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
@@ -66,6 +67,7 @@ class CreateInventoryItemHandler:
                     reference_product_id=command.reference_product_id,
                     code=command.code,
                     name=command.name,
+                    presentation=command.presentation,
                     supplier_sku=command.supplier_sku,
                     supplier_id=command.supplier_id,
                     unit_price=command.unit_price,

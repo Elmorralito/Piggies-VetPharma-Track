@@ -1,11 +1,32 @@
 """Port: location hierarchy tree reads and writes (FR-1.3)."""
 
+# pylint: disable=too-many-instance-attributes
+
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
+
+
+@dataclass(frozen=True, slots=True)
+class StageFields:
+    """Own override plus effective stage after walking parents.
+
+    ``production_stage_id`` null means inherit. Effective fields are the resolved
+    stage for display and consume; ``production_stage_inherited`` is true when
+    the effective stage came from a parent.
+    """
+
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +39,16 @@ class BinNode:
     capacity_quantity: Decimal | None
     capacity_uom: str | None
     is_active: bool
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +60,16 @@ class PenNode:
     name: str
     is_active: bool
     bins: tuple[BinNode, ...] = ()
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +81,16 @@ class BarnNode:
     name: str
     is_active: bool
     pens: tuple[PenNode, ...] = ()
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +104,16 @@ class SiteNode:
     is_active: bool
     country_code: str | None = None
     barns: tuple[BarnNode, ...] = ()
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +147,7 @@ class LocationWriter(Protocol):
         timezone: str = "UTC",
         country_code: str | None = None,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> SiteNode:
         """Create a site under the tenant."""
 
@@ -97,6 +159,7 @@ class LocationWriter(Protocol):
         code: str,
         name: str,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> BarnNode:
         """Create a barn under a site."""
 
@@ -108,6 +171,7 @@ class LocationWriter(Protocol):
         code: str,
         name: str,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> PenNode:
         """Create a pen under a barn."""
 
@@ -121,6 +185,7 @@ class LocationWriter(Protocol):
         capacity_quantity: Decimal | None = None,
         capacity_uom: str | None = None,
         created_by_user_id: UUID | None = None,
+        production_stage_id: UUID | None = None,
     ) -> BinNode:
         """Create a bin under a pen."""
 
@@ -150,3 +215,55 @@ class LocationWriter(Protocol):
 
     def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-reactivate a bin."""
+
+    def update_site(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        code: str,
+        name: str,
+        timezone: str,
+        country_code: str | None,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> SiteNode:
+        """Update site identity, locale, and optional production stage."""
+
+    def update_barn(
+        self,
+        *,
+        tenant_id: UUID,
+        barn_id: UUID,
+        code: str,
+        name: str,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> BarnNode:
+        """Update barn code/name and optional production stage."""
+
+    def update_pen(
+        self,
+        *,
+        tenant_id: UUID,
+        pen_id: UUID,
+        code: str,
+        name: str,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> PenNode:
+        """Update pen code/name and optional production stage."""
+
+    def update_bin(
+        self,
+        *,
+        tenant_id: UUID,
+        bin_id: UUID,
+        code: str,
+        name: str,
+        capacity_quantity: Decimal | None = None,
+        capacity_uom: str | None = None,
+        production_stage_id: UUID | None = None,
+        set_production_stage: bool = False,
+    ) -> BinNode:
+        """Update bin identity, capacity, and optional production stage."""

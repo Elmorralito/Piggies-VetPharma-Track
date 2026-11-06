@@ -38,6 +38,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_query_stock_handler,
     get_search_inventory_items_handler,
     get_tenant_db_session,
+    require_consume_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.optional_datetime import resolve_event_time
@@ -241,7 +242,11 @@ def get_bin_lots(
     )
 
 
-@router.post("/consume", response_model=ConsumeInventoryResponse)
+@router.post(
+    "/consume",
+    response_model=ConsumeInventoryResponse,
+    dependencies=[Depends(require_consume_module)],
+)
 def consume_inventory(
     body: ConsumeInventoryRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],

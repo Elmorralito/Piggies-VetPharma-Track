@@ -5,6 +5,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     FeedIngredient,
     InventoryItem,
     MedicalProduct,
+    ProductionStage,
     ReferenceProduct,
     UomConversion,
     UomType,
@@ -15,6 +16,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
     InventoryCount,
     InventoryCountLine,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
 from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import (
     FeedBatch,
     Ration,
@@ -41,6 +43,8 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     PurchaseOrderLine,
     PurchaseOrderLineReceipt,
     Supplier,
+    SupplierContact,
+    SupplierIdentifierType,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
     PurchaseRequest,
@@ -73,6 +77,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.transfers import 
 
 __all__ = [
     "AnimalGroup",
+    "EntityCustomCode",
     "AppUser",
     "Barn",
     "Base",
@@ -109,6 +114,7 @@ __all__ = [
     "ReceiptPageArtifact",
     "ReceiptTableSegment",
     "ReceiptTotalComponent",
+    "ProductionStage",
     "ReferenceProduct",
     "ReplenishmentRequest",
     "Role",
@@ -117,6 +123,8 @@ __all__ = [
     "StockPolicy",
     "StockTransfer",
     "Supplier",
+    "SupplierContact",
+    "SupplierIdentifierType",
     "Tenant",
     "UomConversion",
     "UomType",

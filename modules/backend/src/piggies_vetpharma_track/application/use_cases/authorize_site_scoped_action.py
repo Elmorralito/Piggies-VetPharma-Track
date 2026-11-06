@@ -21,6 +21,7 @@ from piggies_vetpharma_track.domain.identity.authorization import (
     assert_has_role_at_site,
     assert_permission_at_any_site,
     assert_permission_at_site,
+    has_any_permission_at_site,
     has_tenant_admin,
 )
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
@@ -155,6 +156,35 @@ class AuthorizeSiteScopedActionHandler:
             live_grants,
             permissions=permissions,
             stored=self._stored(context),
+        )
+
+    def sites_with_any_permission(
+        self,
+        context: AuthContext,
+        permissions: tuple[str, ...],
+    ) -> tuple[UUID, ...] | None:
+        """Sites where the caller holds any of ``permissions``.
+
+        ``None`` means tenant-wide (tenant_admin). An empty tuple means no
+        reachable sites — callers should fail closed.
+        """
+        live_grants = self._live_grants(context)
+        if has_tenant_admin(live_grants):
+            return None
+        stored = self._stored(context)
+        return tuple(
+            sorted(
+                {
+                    grant.site_id
+                    for grant in live_grants
+                    if has_any_permission_at_site(
+                        (grant,),
+                        permissions=permissions,
+                        site_id=grant.site_id,
+                        stored=stored,
+                    )
+                }
+            )
         )
 
     def assert_ledger_write(

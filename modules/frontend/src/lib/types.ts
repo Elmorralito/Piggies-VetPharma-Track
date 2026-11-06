@@ -29,6 +29,10 @@ export type TenantSettings = {
   transfers_module_enabled: boolean;
   ledger_module_enabled: boolean;
   feed_mill_module_enabled: boolean;
+  consume_module_enabled: boolean;
+  procurement_requests_enabled: boolean;
+  procurement_orders_enabled: boolean;
+  procurement_receive_enabled: boolean;
   fefo_consume_enabled: boolean;
   count_variance_tolerance: string;
   count_approver_threshold: string | null;
@@ -39,6 +43,9 @@ export type TenantSettings = {
   tracking_tolerance_value: string;
   default_locale: "en_US" | "es_LATAM";
   session_idle_timeout_minutes: number;
+  receipt_iva_rate_percent?: string;
+  receipt_retention_rate_percent?: string;
+  receipt_other_deduction_rate_percent?: string;
 };
 
 export type TrackingGranularity = "week" | "month";
@@ -103,38 +110,61 @@ export type ConsumptionTracking = {
   limit: number;
 };
 
-export type BinNode = {
+export type LocationStageFields = {
+  production_stage_id?: string | null;
+  production_stage_inherited?: boolean;
+  effective_production_stage_id?: string | null;
+  production_stage_code?: string | null;
+  production_stage_name?: string | null;
+  production_stage_name_es?: string | null;
+  production_stage_applies_to_all?: boolean;
+};
+
+export type BinNode = LocationStageFields & {
   id: string;
   code: string;
   name: string;
   is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   capacity_quantity?: string | null;
   capacity_uom?: string | null;
 };
 
-export type PenNode = {
+export type PenNode = LocationStageFields & {
   id: string;
   code: string;
   name: string;
   is_active: boolean;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   bins: BinNode[];
 };
 
-export type BarnNode = {
+export type BarnNode = LocationStageFields & {
   id: string;
   code: string;
   name: string;
   is_active: boolean;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   pens: PenNode[];
 };
 
-export type SiteNode = {
+export type SiteNode = LocationStageFields & {
   id: string;
   code: string;
   name: string;
   timezone: string;
   country_code?: string | null;
   is_active: boolean;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   barns: BarnNode[];
 };
 
@@ -156,13 +186,16 @@ export type InventoryItem = {
   unit_price?: string | null;
   currency?: string | null;
   reference_product_id?: string | null;
+  created_at?: string | null;
+  author_display_name?: string | null;
+  author_email?: string | null;
   requires_vfd?: boolean | null;
   withdrawal_days?: number | null;
   storage_condition?: string | null;
   medical?: {
     requires_vfd?: boolean;
-    withdrawal_days?: number;
-    storage_condition?: string;
+    withdrawal_days?: number | null;
+    storage_condition?: string | null;
     controlled_schedule?: string | null;
     active_ingredient?: string | null;
   } | null;

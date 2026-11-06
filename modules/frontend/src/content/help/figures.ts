@@ -59,14 +59,14 @@ const SHOTS = {
     src: "/manual/catalog.jpg",
     mobileSrc: "/manual/catalog-mobile.jpg",
     en: {
-      alt: "Catalog page with the supplier form and the reference-product form",
+      alt: "Catalog page with the reference-product form",
       caption:
-        "Catalog starts with a supplier and a reference product: class and base unit. Supplier items, the stockable SKUs, are registered further down this page.",
+        "Catalog defines reference products (class and base unit) and supplier items. Register vendors on the separate `Suppliers` screen first.",
     },
     es: {
-      alt: "Página de catálogo con el formulario de proveedor y el de producto de referencia",
+      alt: "Página de catálogo con el formulario de producto de referencia",
       caption:
-        "El catálogo empieza por un proveedor y un producto de referencia: clase y unidad base. Los artículos del proveedor, los SKU que se almacenan, se registran más abajo en esta página.",
+        "El catálogo define productos de referencia (clase y unidad base) y artículos de proveedor. Registra vendedores primero en la pantalla `Proveedores`.",
     },
   },
   consume: {
@@ -185,14 +185,14 @@ const SHOTS = {
     src: "/manual/admin.jpg",
     mobileSrc: "/manual/admin-mobile.jpg",
     en: {
-      alt: "Admin console with access summary, management tiles, and default language",
+      alt: "Admin console with management tiles and default language",
       caption:
-        "The admin console shows who is signed in and each role grant they hold. The tiles open `Manage users`, `Access requests`, `Manage UoM catalog`, and `Manage role grants`. Preferences sets the default language for people who have not chosen one.",
+        "The admin console opens `User management`, `Manage UoM catalog`, and organization preferences. Your own role grants are on `My account`.",
     },
     es: {
-      alt: "Consola de admin con el resumen de acceso, mosaicos de gestión y el idioma predeterminado",
+      alt: "Consola de admin con mosaicos de gestión y el idioma predeterminado",
       caption:
-        "La consola de admin muestra quién inició sesión y cada asignación de rol que tiene. Los mosaicos abren `Gestionar usuarios`, `Solicitudes de acceso`, `Gestionar catálogo de UdM` y `Gestionar asignación de roles`. Preferencias fija el idioma predeterminado de quien aún no eligió uno.",
+        "La consola de admin abre `Gestión de usuarios`, `Gestionar catálogo de UdM` y las preferencias de la organización. Tus asignaciones de rol están en `Mi cuenta`.",
     },
   },
   "access-requests": {

@@ -43,6 +43,10 @@ class TenantSettingsResponse(BaseModel):
     transfers_module_enabled: bool
     ledger_module_enabled: bool
     feed_mill_module_enabled: bool
+    consume_module_enabled: bool
+    procurement_requests_enabled: bool
+    procurement_orders_enabled: bool
+    procurement_receive_enabled: bool
     fefo_consume_enabled: bool
     count_variance_tolerance: Decimal
     count_approver_threshold: Decimal | None
@@ -53,6 +57,9 @@ class TenantSettingsResponse(BaseModel):
     tracking_tolerance_value: Decimal
     default_locale: TenantLocale
     session_idle_timeout_minutes: int
+    receipt_iva_rate_percent: Decimal
+    receipt_retention_rate_percent: Decimal
+    receipt_other_deduction_rate_percent: Decimal
 
 
 class UpdateTenantSettingsRequest(BaseModel):
@@ -65,6 +72,10 @@ class UpdateTenantSettingsRequest(BaseModel):
     transfers_module_enabled: bool | None = None
     ledger_module_enabled: bool | None = None
     feed_mill_module_enabled: bool | None = None
+    consume_module_enabled: bool | None = None
+    procurement_requests_enabled: bool | None = None
+    procurement_orders_enabled: bool | None = None
+    procurement_receive_enabled: bool | None = None
     fefo_consume_enabled: bool | None = None
     count_variance_tolerance: Decimal | None = Field(default=None, ge=0)
     count_approver_threshold: Decimal | None = Field(default=None, ge=0)
@@ -80,6 +91,9 @@ class UpdateTenantSettingsRequest(BaseModel):
     tracking_tolerance_value: Decimal | None = Field(default=None, ge=0)
     default_locale: TenantLocale | None = None
     session_idle_timeout_minutes: int | None = Field(default=None, ge=5, le=240)
+    receipt_iva_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    receipt_retention_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
@@ -92,6 +106,10 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.transfers_module_enabled,
             self.ledger_module_enabled,
             self.feed_mill_module_enabled,
+            self.consume_module_enabled,
+            self.procurement_requests_enabled,
+            self.procurement_orders_enabled,
+            self.procurement_receive_enabled,
             self.fefo_consume_enabled,
             self.count_variance_tolerance,
             self.count_approver_threshold,
@@ -102,6 +120,9 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.tracking_tolerance_value,
             self.default_locale,
             self.session_idle_timeout_minutes,
+            self.receipt_iva_rate_percent,
+            self.receipt_retention_rate_percent,
+            self.receipt_other_deduction_rate_percent,
         )
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
@@ -118,6 +139,10 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         transfers_module_enabled=settings.transfers_module_enabled,
         ledger_module_enabled=settings.ledger_module_enabled,
         feed_mill_module_enabled=settings.feed_mill_module_enabled,
+        consume_module_enabled=settings.consume_module_enabled,
+        procurement_requests_enabled=settings.procurement_requests_enabled,
+        procurement_orders_enabled=settings.procurement_orders_enabled,
+        procurement_receive_enabled=settings.procurement_receive_enabled,
         fefo_consume_enabled=settings.fefo_consume_enabled,
         count_variance_tolerance=settings.count_variance_tolerance,
         count_approver_threshold=settings.count_approver_threshold,
@@ -128,6 +153,9 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         tracking_tolerance_value=settings.tracking_tolerance_value,
         default_locale=settings.default_locale,  # type: ignore[arg-type]
         session_idle_timeout_minutes=settings.session_idle_timeout_minutes,
+        receipt_iva_rate_percent=settings.receipt_iva_rate_percent,
+        receipt_retention_rate_percent=settings.receipt_retention_rate_percent,
+        receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
     )
 
 
@@ -161,6 +189,10 @@ def update_tenant_settings(
                 transfers_module_enabled=body.transfers_module_enabled,
                 ledger_module_enabled=body.ledger_module_enabled,
                 feed_mill_module_enabled=body.feed_mill_module_enabled,
+                consume_module_enabled=body.consume_module_enabled,
+                procurement_requests_enabled=body.procurement_requests_enabled,
+                procurement_orders_enabled=body.procurement_orders_enabled,
+                procurement_receive_enabled=body.procurement_receive_enabled,
                 fefo_consume_enabled=body.fefo_consume_enabled,
                 count_variance_tolerance=body.count_variance_tolerance,
                 count_approver_threshold=body.count_approver_threshold,
@@ -172,6 +204,9 @@ def update_tenant_settings(
                 tracking_tolerance_value=body.tracking_tolerance_value,
                 default_locale=body.default_locale,
                 session_idle_timeout_minutes=body.session_idle_timeout_minutes,
+                receipt_iva_rate_percent=body.receipt_iva_rate_percent,
+                receipt_retention_rate_percent=body.receipt_retention_rate_percent,
+                receipt_other_deduction_rate_percent=body.receipt_other_deduction_rate_percent,
             ),
         )
         return status.HTTP_200_OK, _to_response(settings)

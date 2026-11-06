@@ -15,6 +15,7 @@ class UomTypeRecord:
     code: str
     name: str
     is_active: bool
+    name_es: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +28,7 @@ class UomUnitRecord:
     name: str
     is_active: bool
     type_code: str
+    name_es: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,7 @@ class CreateUomTypeRequest:
 
     code: str
     name: str
+    name_es: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +47,7 @@ class CreateUomUnitRequest:
     type_id: UUID
     code: str
     name: str
+    name_es: str | None = None
 
 
 class UomCatalogRepository(Protocol):
@@ -70,11 +74,29 @@ class UomCatalogRepository(Protocol):
     def create_unit(self, *, tenant_id: UUID, request: CreateUomUnitRequest) -> UomUnitRecord:
         """Insert a UoM unit."""
 
-    def set_type_active(self, *, tenant_id: UUID, type_id: UUID, is_active: bool) -> UomTypeRecord:
-        """Activate or deactivate a UoM type."""
+    def update_type(
+        self,
+        *,
+        tenant_id: UUID,
+        type_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> UomTypeRecord:
+        """Patch active flag and/or bilingual labels on a UoM type."""
 
-    def set_unit_active(self, *, tenant_id: UUID, unit_id: UUID, is_active: bool) -> UomUnitRecord:
-        """Activate or deactivate a UoM unit."""
+    def update_unit(
+        self,
+        *,
+        tenant_id: UUID,
+        unit_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> UomUnitRecord:
+        """Patch active flag and/or bilingual labels on a UoM unit."""
 
     def seed_defaults(self, *, tenant_id: UUID) -> tuple[UomTypeRecord, ...]:
         """Insert standard types/units if missing; idempotent per code."""

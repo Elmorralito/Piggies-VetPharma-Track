@@ -91,6 +91,15 @@ def test_no_grants_means_nothing() -> None:
     assert site_scope_for_kind((), kind=KIND_ITEM) == ()
 
 
+def test_role_outside_the_matrix_returns_no_hits() -> None:
+    """A grant that matches no kind cannot search, even with author: and free text."""
+    grants = (SiteRoleGrant(role_code="night_watch", site_id=SITE_A),)
+    handler, fakes = _handler(grants)
+    result = handler.handle(_context(), SearchEverythingCommand(q="feed author:me"))
+    assert result.items == ()
+    assert all(fake.calls == [] for fake in fakes.values())
+
+
 def test_site_filter_never_widens_scope() -> None:
     assert narrow_scope(None, site_id=SITE_A) == (SITE_A,)
     assert narrow_scope((SITE_A, SITE_B), site_id=SITE_A) == (SITE_A,)
@@ -143,6 +152,10 @@ class _FakeSettings:
             transfers_module_enabled=True,
             ledger_module_enabled=True,
             feed_mill_module_enabled=True,
+            consume_module_enabled=True,
+            procurement_requests_enabled=True,
+            procurement_orders_enabled=True,
+            procurement_receive_enabled=True,
             fefo_consume_enabled=True,
             count_variance_tolerance=Decimal(0),
             count_approver_threshold=None,

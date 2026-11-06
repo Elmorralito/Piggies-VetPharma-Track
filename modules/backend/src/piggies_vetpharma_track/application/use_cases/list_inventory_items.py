@@ -19,6 +19,7 @@ class ListInventoryItemsCommand:
     limit: int = 50
     cursor: str | None = None
     include_inactive: bool = False
+    q: str | None = None
 
 
 class ListInventoryItemsHandler:
@@ -38,4 +39,5 @@ class ListInventoryItemsHandler:
             tenant_id=tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             include_inactive=command.include_inactive,
+            q=command.q,
         )

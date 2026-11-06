@@ -7,13 +7,16 @@ import binascii
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     ExtractionSummary,
     ReceiptImportSnapshot,
     StoredDocument,
+)
+from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
+    DraftReceiptPurchaseOrderHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentCommand,
@@ -23,7 +26,11 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
     GetReceiptImportHandler,
+    ListReceiptImportsHandler,
     RequestExtractionHandler,
+)
+from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
+    ProvisionReceiptCatalogHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import InvalidReceiptPdfError
@@ -32,9 +39,12 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_cancel_receipt_import_handler,
     get_create_receipt_import_handler,
+    get_draft_receipt_purchase_order_handler,
     get_get_receipt_document_content_handler,
     get_get_receipt_import_handler,
     get_idempotency_gate,
+    get_list_receipt_imports_handler,
+    get_provision_receipt_catalog_handler,
     get_request_receipt_extraction_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -45,8 +55,12 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     InvoiceSegmentResponse,
     LineFragmentResponse,
     PageArtifactResponse,
+    ProvisionReceiptCatalogResponse,
     ReceiptDocumentContentResponse,
     ReceiptDocumentResponse,
+    ReceiptDraftLineResponse,
+    ReceiptDraftOrderResponse,
+    ReceiptImportListResponse,
     ReceiptImportResponse,
     TableSegmentResponse,
     TextTokenResponse,
@@ -171,6 +185,79 @@ def create_receipt_import(
         return status.HTTP_201_CREATED, _import_response(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.get("/receipt-imports", response_model=ReceiptImportListResponse)
+def list_receipt_imports(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListReceiptImportsHandler, Depends(get_list_receipt_imports_handler)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 50,
+) -> ReceiptImportListResponse:
+    """List stored receipt PDFs the caller may open. Lines load on the detail route."""
+    items = handler.handle(context=context, limit=limit)
+    return ReceiptImportListResponse(items=[_import_response(item) for item in items])
+
+
+@router.post(
+    "/receipt-imports/{receipt_import_id}/purchase-order",
+    response_model=ReceiptDraftOrderResponse,
+)
+def draft_receipt_purchase_order(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptDraftOrderResponse | JSONResponse:
+    """Open one draft purchase order from parsed lines. Does not receive stock."""
+
+    def execute() -> tuple[int, ReceiptDraftOrderResponse]:
+        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        body = ReceiptDraftOrderResponse(
+            purchase_order_id=result.purchase_order_id,
+            po_number=result.po_number,
+            created=result.created,
+            lines=[
+                ReceiptDraftLineResponse(
+                    description=line.description,
+                    quantity=line.quantity,
+                    unit_cost=line.unit_cost,
+                    matched_item_id=line.matched_item_id,
+                    included=line.included,
+                    reason=line.reason,
+                )
+                for line in result.lines
+            ],
+        )
+        status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
+        return status_code, body
+
+    return gate.run(payload={"receipt_import_id": str(receipt_import_id)}, execute=execute)
+
+
+@router.post(
+    "/receipt-imports/{receipt_import_id}/catalog-lines",
+    response_model=ProvisionReceiptCatalogResponse,
+)
+def provision_receipt_catalog(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ProvisionReceiptCatalogHandler, Depends(get_provision_receipt_catalog_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ProvisionReceiptCatalogResponse | JSONResponse:
+    """Create missing reference products and supplier items for unmatched parse rows."""
+
+    def execute() -> tuple[int, ProvisionReceiptCatalogResponse]:
+        result = handler.handle_for_import(context=context, receipt_import_id=receipt_import_id)
+        body = ProvisionReceiptCatalogResponse(
+            products_created=result.products_created,
+            items_created=result.items_created,
+            products_reused=result.products_reused,
+            items_reused=result.items_reused,
+            lines_registered=result.lines_registered,
+        )
+        return status.HTTP_200_OK, body
+
+    return gate.run(payload={"receipt_import_id": str(receipt_import_id), "action": "catalog-lines"}, execute=execute)
 
 
 @router.get("/receipt-imports/{receipt_import_id}", response_model=ReceiptImportResponse)

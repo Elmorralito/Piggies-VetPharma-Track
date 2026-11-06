@@ -77,6 +77,21 @@ export async function backendFetch<T>(
   }
 
   if (!response.ok) {
+    if (response.status === 429 || text.trim() === "local_rate_limited") {
+      const retryRaw = response.headers.get("retry-after");
+      const retryAfter = retryRaw ? Number.parseInt(retryRaw, 10) : Number.NaN;
+      throw new ApiClientError(429, {
+        error: {
+          error_code: "LOCAL_RATE_LIMITED",
+          message: "local_rate_limited",
+          details: {
+            path: url.pathname + url.search,
+            method,
+            ...(Number.isFinite(retryAfter) ? { retry_after_seconds: retryAfter } : {}),
+          },
+        },
+      });
+    }
     const errBody = parsed as ApiErrorBody | null;
     if (errBody?.error?.error_code) {
       throw new ApiClientError(response.status, errBody);

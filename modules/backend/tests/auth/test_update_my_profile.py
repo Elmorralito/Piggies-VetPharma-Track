@@ -99,7 +99,7 @@ def _ctx(user_id=None) -> AuthContext:  # noqa: ANN001
 
 def test_password_changeable_blocks_social() -> None:
     assert password_changeable(frozenset()) is True
-    assert password_changeable(frozenset({"cognito"})) is True
+    assert password_changeable(frozenset({"cognito"})) is False
     assert password_changeable(frozenset({"google"})) is False
     assert password_changeable(frozenset({"github", "cognito"})) is False
 
@@ -160,7 +160,7 @@ def test_password_updates_when_allowed() -> None:
     users = _Users()
     handler = UpdateMyProfileHandler(
         users=users,
-        identities=_Identities(frozenset({"cognito"})),
+        identities=_Identities(),
         passwords=_Passwords(),
         uow=_Uow(),
     )
@@ -170,3 +170,17 @@ def test_password_updates_when_allowed() -> None:
     )
     assert users.last_request is not None
     assert users.last_request.password_hash == "hash:newsecret1"
+
+
+def test_cognito_rejects_password_change() -> None:
+    handler = UpdateMyProfileHandler(
+        users=_Users(),
+        identities=_Identities(frozenset({"cognito"})),
+        passwords=_Passwords(),
+        uow=_Uow(),
+    )
+    with pytest.raises(PasswordChangeNotAllowedError):
+        handler.handle(
+            _ctx(),
+            UpdateMyProfileCommand(current_password="secret", new_password="newsecret1"),
+        )

@@ -20,6 +20,7 @@ from piggies_vetpharma_track.domain.identity.roles import (
 
 LOCATIONS_MANAGE = "locations.manage"
 CATALOG_MANAGE = "catalog.manage"
+SUPPLIERS_MANAGE = "suppliers.manage"
 STOCK_CONSUME = "stock.consume"
 PROCUREMENT_REQUESTS = "procurement.requests"
 PROCUREMENT_ORDERS = "procurement.orders"
@@ -39,6 +40,7 @@ GRANTS_ASSIGN = "grants.assign"
 PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
     (LOCATIONS_MANAGE, "Locations"),
     (CATALOG_MANAGE, "Catalog"),
+    (SUPPLIERS_MANAGE, "Suppliers"),
     (STOCK_CONSUME, "Consume stock"),
     (PROCUREMENT_REQUESTS, "Purchase requests"),
     (PROCUREMENT_ORDERS, "Purchase orders"),
@@ -59,8 +61,16 @@ PERMISSION_CODES: frozenset[str] = frozenset(code for code, _label in PERMISSION
 
 # Reads that several independent write caps share. List/get use any-of these.
 PROCUREMENT_PO_READ: frozenset[str] = frozenset({PROCUREMENT_ORDERS, PROCUREMENT_RECEIVE})
-PROCUREMENT_SUPPLIER_READ: frozenset[str] = frozenset({PROCUREMENT_ORDERS, PROCUREMENT_RECEIVE, RECEIPTS_INTAKE})
-PROCUREMENT_REQUEST_READ: frozenset[str] = frozenset({PROCUREMENT_REQUESTS, PROCUREMENT_APPROVE})
+PROCUREMENT_SUPPLIER_READ: frozenset[str] = frozenset(
+    {
+        PROCUREMENT_ORDERS,
+        PROCUREMENT_RECEIVE,
+        RECEIPTS_INTAKE,
+        CATALOG_MANAGE,
+        SUPPLIERS_MANAGE,
+    }
+)
+PROCUREMENT_REQUEST_READ: frozenset[str] = frozenset({PROCUREMENT_REQUESTS, PROCUREMENT_APPROVE, PROCUREMENT_ORDERS})
 VFD_READ: frozenset[str] = frozenset({COMPLIANCE_MANAGE, STOCK_CONSUME})
 
 # inventory_manager keeps every operational module it already reached, including
@@ -69,6 +79,7 @@ _INVENTORY_MANAGER: frozenset[str] = frozenset(
     {
         LOCATIONS_MANAGE,
         CATALOG_MANAGE,
+        SUPPLIERS_MANAGE,
         STOCK_CONSUME,
         PROCUREMENT_REQUESTS,
         PROCUREMENT_ORDERS,

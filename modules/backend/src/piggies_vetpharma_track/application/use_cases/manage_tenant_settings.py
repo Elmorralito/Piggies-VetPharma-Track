@@ -44,6 +44,10 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     transfers_module_enabled: bool | None = None
     ledger_module_enabled: bool | None = None
     feed_mill_module_enabled: bool | None = None
+    consume_module_enabled: bool | None = None
+    procurement_requests_enabled: bool | None = None
+    procurement_orders_enabled: bool | None = None
+    procurement_receive_enabled: bool | None = None
     fefo_consume_enabled: bool | None = None
     count_variance_tolerance: Decimal | None = None
     count_approver_threshold: Decimal | None = None
@@ -55,6 +59,9 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     tracking_tolerance_value: Decimal | None = None
     default_locale: str | None = None
     session_idle_timeout_minutes: int | None = None
+    receipt_iva_rate_percent: Decimal | None = None
+    receipt_retention_rate_percent: Decimal | None = None
+    receipt_other_deduction_rate_percent: Decimal | None = None
 
 
 class UpdateTenantSettingsHandler:
@@ -90,6 +97,10 @@ class UpdateTenantSettingsHandler:
                 transfers_module_enabled=command.transfers_module_enabled,
                 ledger_module_enabled=command.ledger_module_enabled,
                 feed_mill_module_enabled=command.feed_mill_module_enabled,
+                consume_module_enabled=command.consume_module_enabled,
+                procurement_requests_enabled=command.procurement_requests_enabled,
+                procurement_orders_enabled=command.procurement_orders_enabled,
+                procurement_receive_enabled=command.procurement_receive_enabled,
                 fefo_consume_enabled=command.fefo_consume_enabled,
                 count_variance_tolerance=command.count_variance_tolerance,
                 count_approver_threshold=command.count_approver_threshold,
@@ -101,6 +112,9 @@ class UpdateTenantSettingsHandler:
                 tracking_tolerance_value=command.tracking_tolerance_value,
                 default_locale=command.default_locale,
                 session_idle_timeout_minutes=command.session_idle_timeout_minutes,
+                receipt_iva_rate_percent=command.receipt_iva_rate_percent,
+                receipt_retention_rate_percent=command.receipt_retention_rate_percent,
+                receipt_other_deduction_rate_percent=command.receipt_other_deduction_rate_percent,
             )
             self._uow.commit()
         except Exception:

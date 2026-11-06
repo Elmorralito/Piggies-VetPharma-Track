@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -19,6 +20,7 @@ class CreateSiteRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    production_stage_id: UUID | None = None
 
 
 class CreateBarnRequest(BaseModel):
@@ -29,6 +31,7 @@ class CreateBarnRequest(BaseModel):
     site_id: UUID
     code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
+    production_stage_id: UUID | None = None
 
 
 class CreatePenRequest(BaseModel):
@@ -39,6 +42,7 @@ class CreatePenRequest(BaseModel):
     barn_id: UUID
     code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
+    production_stage_id: UUID | None = None
 
 
 class CreateBinRequest(BaseModel):
@@ -51,6 +55,51 @@ class CreateBinRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = Field(default=None, max_length=32)
+    production_stage_id: UUID | None = None
+
+
+class UpdateSiteRequest(BaseModel):
+    """PATCH /api/v1/locations/sites/{site_id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: OptionalCode64 = ""
+    name: str = Field(min_length=1, max_length=255)
+    timezone: str = Field(min_length=1, max_length=64)
+    country_code: str | None = Field(default=None, min_length=2, max_length=2)
+    production_stage_id: UUID | None = None
+
+
+class UpdateBarnRequest(BaseModel):
+    """PATCH /api/v1/locations/barns/{barn_id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: OptionalCode64 = ""
+    name: str = Field(min_length=1, max_length=255)
+    production_stage_id: UUID | None = None
+
+
+class UpdatePenRequest(BaseModel):
+    """PATCH /api/v1/locations/pens/{pen_id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: OptionalCode64 = ""
+    name: str = Field(min_length=1, max_length=255)
+    production_stage_id: UUID | None = None
+
+
+class UpdateBinRequest(BaseModel):
+    """PATCH /api/v1/locations/bins/{bin_id} body."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: OptionalCode64 = ""
+    name: str = Field(min_length=1, max_length=255)
+    capacity_quantity: Decimal | None = None
+    capacity_uom: str | None = Field(default=None, max_length=32)
+    production_stage_id: UUID | None = None
 
 
 class BinResponse(BaseModel):
@@ -64,6 +113,16 @@ class BinResponse(BaseModel):
     capacity_quantity: Decimal | None
     capacity_uom: str | None
     is_active: bool
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 class PenResponse(BaseModel):
@@ -76,6 +135,16 @@ class PenResponse(BaseModel):
     name: str
     is_active: bool
     bins: list[BinResponse] = Field(default_factory=list)
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 class BarnResponse(BaseModel):
@@ -88,6 +157,16 @@ class BarnResponse(BaseModel):
     name: str
     is_active: bool
     pens: list[PenResponse] = Field(default_factory=list)
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 class SiteResponse(BaseModel):
@@ -102,6 +181,16 @@ class SiteResponse(BaseModel):
     country_code: str | None = None
     is_active: bool
     barns: list[BarnResponse] = Field(default_factory=list)
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
+    production_stage_id: UUID | None = None
+    production_stage_inherited: bool = False
+    effective_production_stage_id: UUID | None = None
+    production_stage_code: str | None = None
+    production_stage_name: str | None = None
+    production_stage_name_es: str | None = None
+    production_stage_applies_to_all: bool = False
 
 
 class LocationTreeResponse(BaseModel):

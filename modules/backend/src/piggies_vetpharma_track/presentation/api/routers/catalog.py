@@ -32,8 +32,12 @@ from piggies_vetpharma_track.application.use_cases.list_inventory_items import (
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
     CreateReferenceProductCommand,
     CreateReferenceProductHandler,
+    DeactivateReferenceProductCommand,
+    DeactivateReferenceProductHandler,
     ListReferenceProductsCommand,
     ListReferenceProductsHandler,
+    UpdateReferenceProductCommand,
+    UpdateReferenceProductHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -41,10 +45,12 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_create_inventory_item_handler,
     get_create_reference_product_handler,
     get_deactivate_inventory_item_handler,
+    get_deactivate_reference_product_handler,
     get_get_inventory_item_handler,
     get_idempotency_gate,
     get_list_inventory_items_handler,
     get_list_reference_products_handler,
+    get_update_reference_product_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.catalog import (
@@ -56,6 +62,7 @@ from piggies_vetpharma_track.presentation.api.schemas.catalog import (
     MedicalProductAttributesResponse,
     ReferenceProductListResponse,
     ReferenceProductResponse,
+    UpdateReferenceProductRequestBody,
 )
 
 router = APIRouter(tags=["catalog"])
@@ -85,7 +92,12 @@ def _product_response(product: ReferenceProductSnapshot) -> ReferenceProductResp
         is_active=product.is_active,
         presentation=product.presentation,
         stage_applicability=product.stage_applicability,
+        characteristics=product.characteristics,
+        how_to_apply=product.how_to_apply,
+        warnings=product.warnings,
         medical=_medical_response(product.medical),
+        created_at=product.created_at,
+        updated_at=product.updated_at,
     )
 
 
@@ -104,18 +116,23 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         unit_price=item.unit_price,
         currency=item.currency,
         reference_product_id=item.reference_product_id,
+        created_at=item.created_at,
+        updated_at=item.updated_at,
+        author_email=item.author_email,
+        author_display_name=item.author_display_name,
         medical=_medical_response(item.medical),
         is_feed_ingredient=item.is_feed_ingredient,
     )
 
 
 @products_router.get("", response_model=ReferenceProductListResponse)
-def list_reference_products(
+def list_reference_products(  # pylint: disable=too-many-positional-arguments
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListReferenceProductsHandler, Depends(get_list_reference_products_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
+    q: Annotated[str | None, Query(max_length=128)] = None,
 ) -> ReferenceProductListResponse:
     """List reference products, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -124,6 +141,7 @@ def list_reference_products(
             limit=limit,
             cursor=cursor,
             include_inactive=include_inactive,
+            q=q,
         ),
     )
     return ReferenceProductListResponse(
@@ -165,6 +183,9 @@ def create_reference_product(
                 base_uom=body.base_uom,
                 presentation=body.presentation,
                 stage_applicability=body.stage_applicability,
+                characteristics=body.characteristics,
+                how_to_apply=body.how_to_apply,
+                warnings=body.warnings,
                 medical=medical,
             ),
         )
@@ -173,13 +194,80 @@ def create_reference_product(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
+@products_router.patch("/{product_id}", response_model=ReferenceProductResponse)
+def update_reference_product(
+    product_id: UUID,
+    body: UpdateReferenceProductRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateReferenceProductHandler, Depends(get_update_reference_product_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReferenceProductResponse | JSONResponse:
+    """Update mutable reference-product fields (Idempotency-Key required)."""
+
+    def execute() -> tuple[int, ReferenceProductResponse]:
+        medical = None
+        if body.medical is not None:
+            medical = ReferenceProductMedical(
+                requires_vfd=body.medical.requires_vfd,
+                withdrawal_days=body.medical.withdrawal_days,
+                storage_condition=body.medical.storage_condition,
+                controlled_schedule=body.medical.controlled_schedule,
+                active_ingredient=body.medical.active_ingredient,
+            )
+        result = handler.handle(
+            context=context,
+            command=UpdateReferenceProductCommand(
+                product_id=product_id,
+                name=body.name,
+                presentation=body.presentation,
+                clear_presentation=body.clear_presentation,
+                stage_applicability=body.stage_applicability,
+                clear_stage_applicability=body.clear_stage_applicability,
+                characteristics=body.characteristics,
+                clear_characteristics=body.clear_characteristics,
+                how_to_apply=body.how_to_apply,
+                clear_how_to_apply=body.clear_how_to_apply,
+                warnings=body.warnings,
+                clear_warnings=body.clear_warnings,
+                medical=medical,
+                is_active=body.is_active,
+            ),
+        )
+        return status.HTTP_200_OK, _product_response(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@products_router.post(
+    "/{product_id}/deactivate",
+    response_model=ReferenceProductResponse,
+)
+def deactivate_reference_product(
+    product_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DeactivateReferenceProductHandler, Depends(get_deactivate_reference_product_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReferenceProductResponse | JSONResponse:
+    """Soft-deactivate a reference product (Idempotency-Key required)."""
+
+    def execute() -> tuple[int, ReferenceProductResponse]:
+        result = handler.handle(
+            context=context,
+            command=DeactivateReferenceProductCommand(product_id=product_id),
+        )
+        return status.HTTP_200_OK, _product_response(result)
+
+    return gate.run(payload={"product_id": str(product_id)}, execute=execute)
+
+
 @items_router.get("", response_model=InventoryItemListResponse)
-def list_inventory_items(
+def list_inventory_items(  # pylint: disable=too-many-positional-arguments
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListInventoryItemsHandler, Depends(get_list_inventory_items_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
+    q: Annotated[str | None, Query(max_length=128)] = None,
 ) -> InventoryItemListResponse:
     """List inventory items, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -188,6 +276,7 @@ def list_inventory_items(
             limit=limit,
             cursor=cursor,
             include_inactive=include_inactive,
+            q=q,
         ),
     )
     return InventoryItemListResponse(
@@ -206,6 +295,10 @@ def list_inventory_items(
                 unit_price=item.unit_price,
                 currency=item.currency,
                 reference_product_id=item.reference_product_id,
+                created_at=item.created_at,
+                updated_at=item.updated_at,
+                author_email=item.author_email,
+                author_display_name=item.author_display_name,
             )
             for item in result.items
         ],
@@ -246,6 +339,7 @@ def create_inventory_item(
                 reference_product_id=body.reference_product_id,
                 code=code,
                 name=name,
+                presentation=body.presentation,
                 supplier_sku=body.supplier_sku,
                 supplier_id=body.supplier_id,
                 unit_price=body.unit_price,

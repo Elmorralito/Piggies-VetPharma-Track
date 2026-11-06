@@ -2,8 +2,10 @@
 
 from piggies_vetpharma_track.domain.purchase_request.errors import (
     PurchaseRequestDomainError,
+    PurchaseRequestLineInvalidError,
     PurchaseRequestNotApprovedError,
     PurchaseRequestNotFoundError,
+    PurchaseRequestSelfApprovalError,
     PurchaseRequestStateConflictError,
     StaleVersionError,
 )
@@ -23,8 +25,10 @@ from piggies_vetpharma_track.domain.purchase_request.status import (
 
 __all__ = [
     "PurchaseRequestDomainError",
+    "PurchaseRequestLineInvalidError",
     "PurchaseRequestNotApprovedError",
     "PurchaseRequestNotFoundError",
+    "PurchaseRequestSelfApprovalError",
     "PurchaseRequestStateConflictError",
     "REQUEST_STATUSES",
     "STATUS_APPROVED",

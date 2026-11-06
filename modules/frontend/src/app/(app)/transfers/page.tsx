@@ -32,7 +32,7 @@ export default function TransfersPage() {
   const [message, setMessage] = useState<string | null>(null);
 
   const bins = sites.flatMap((s) =>
-    s.barns.flatMap((b) => b.pens.flatMap((p) => p.bins.map((bin) => ({ ...bin, label: `${s.code}/${b.code}/${p.code}/${bin.code}` })))),
+    s.barns.flatMap((b) => b.pens.flatMap((p) => p.bins.map((bin) => ({ ...bin, label: `${s.name} / ${b.name} / ${p.name} / ${bin.name}` })))),
   );
 
   async function reload() {
@@ -142,7 +142,7 @@ export default function TransfersPage() {
           <select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{c.item}</option>
             {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.code}</option>
+              <option key={i.id} value={i.id}>{i.name}</option>
             ))}
           </select>
         </FormField>
@@ -182,7 +182,7 @@ export default function TransfersPage() {
           <li key={transfer.transfer_id} className="px-4 py-3 flex flex-wrap gap-2 justify-between text-sm">
             <span className="code text-xs space-y-1">
               <span className="block">
-                {transfer.transfer_id.slice(0, 8)} · {transfer.status}
+                {transfer.transfer_id.slice(0, 8)} · {tr.status[transfer.status] ?? transfer.status}
               </span>
               {transfer.outbound_transaction_id ? (
                 <span className="block text-ink-muted">

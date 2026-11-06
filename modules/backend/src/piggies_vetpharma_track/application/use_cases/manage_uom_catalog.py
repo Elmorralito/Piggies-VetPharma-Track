@@ -19,7 +19,11 @@ from piggies_vetpharma_track.domain.catalog.errors import (
     UomInactiveError,
     UomUnknownError,
 )
-from piggies_vetpharma_track.domain.catalog.uom import assert_same_uom_type
+from piggies_vetpharma_track.domain.catalog.uom import (
+    assert_same_uom_type,
+    prepare_uom_name,
+    prepare_uom_name_es,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
 
@@ -117,6 +121,7 @@ class CreateUomTypeCommand:
 
     code: str
     name: str
+    name_es: str | None = None
 
 
 class CreateUomTypeHandler:
@@ -139,7 +144,11 @@ class CreateUomTypeHandler:
         try:
             record = self._catalog.create_type(
                 tenant_id=context.tenant_id,
-                request=CreateUomTypeRequest(code=command.code, name=command.name),
+                request=CreateUomTypeRequest(
+                    code=command.code.strip(),
+                    name=prepare_uom_name(command.name),
+                    name_es=prepare_uom_name_es(command.name_es),
+                ),
             )
             self._uow.commit()
         except Exception:
@@ -155,6 +164,7 @@ class CreateUomUnitCommand:
     type_id: UUID
     code: str
     name: str
+    name_es: str | None = None
 
 
 class CreateUomUnitHandler:
@@ -179,8 +189,9 @@ class CreateUomUnitHandler:
                 tenant_id=context.tenant_id,
                 request=CreateUomUnitRequest(
                     type_id=command.type_id,
-                    code=command.code,
-                    name=command.name,
+                    code=command.code.strip(),
+                    name=prepare_uom_name(command.name),
+                    name_es=prepare_uom_name_es(command.name_es),
                 ),
             )
             self._uow.commit()
@@ -191,15 +202,18 @@ class CreateUomUnitHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class SetUomTypeActiveCommand:
-    """class SetUomTypeActiveCommand."""
+class UpdateUomTypeCommand:
+    """Patch active flag and/or bilingual display labels on a UoM type."""
 
     type_id: UUID
-    is_active: bool
+    is_active: bool | None = None
+    name: str | None = None
+    name_es: str | None = None
+    set_name_es: bool = False
 
 
-class SetUomTypeActiveHandler:
-    """class SetUomTypeActiveHandler."""
+class UpdateUomTypeHandler:
+    """class UpdateUomTypeHandler."""
 
     def __init__(
         self,
@@ -212,14 +226,19 @@ class SetUomTypeActiveHandler:
         self._grants = grants
         self._uow = uow
 
-    def handle(self, context: AuthContext, command: SetUomTypeActiveCommand) -> UomTypeRecord:
+    def handle(self, context: AuthContext, command: UpdateUomTypeCommand) -> UomTypeRecord:
         """function handle."""
         _require_tenant_admin(self._grants, context)
+        name = None if command.name is None else prepare_uom_name(command.name)
+        name_es = prepare_uom_name_es(command.name_es) if command.set_name_es else None
         try:
-            record = self._catalog.set_type_active(
+            record = self._catalog.update_type(
                 tenant_id=context.tenant_id,
                 type_id=command.type_id,
                 is_active=command.is_active,
+                name=name,
+                name_es=name_es,
+                set_name_es=command.set_name_es,
             )
             self._uow.commit()
         except Exception:
@@ -228,16 +247,24 @@ class SetUomTypeActiveHandler:
         return record
 
 
+# Backward-compatible aliases used by older import sites / deps wiring.
+SetUomTypeActiveCommand = UpdateUomTypeCommand
+SetUomTypeActiveHandler = UpdateUomTypeHandler
+
+
 @dataclass(frozen=True, slots=True)
-class SetUomUnitActiveCommand:
-    """class SetUomUnitActiveCommand."""
+class UpdateUomUnitCommand:
+    """Patch active flag and/or bilingual display labels on a UoM unit."""
 
     unit_id: UUID
-    is_active: bool
+    is_active: bool | None = None
+    name: str | None = None
+    name_es: str | None = None
+    set_name_es: bool = False
 
 
-class SetUomUnitActiveHandler:
-    """class SetUomUnitActiveHandler."""
+class UpdateUomUnitHandler:
+    """class UpdateUomUnitHandler."""
 
     def __init__(
         self,
@@ -250,20 +277,29 @@ class SetUomUnitActiveHandler:
         self._grants = grants
         self._uow = uow
 
-    def handle(self, context: AuthContext, command: SetUomUnitActiveCommand) -> UomUnitRecord:
+    def handle(self, context: AuthContext, command: UpdateUomUnitCommand) -> UomUnitRecord:
         """function handle."""
         _require_tenant_admin(self._grants, context)
+        name = None if command.name is None else prepare_uom_name(command.name)
+        name_es = prepare_uom_name_es(command.name_es) if command.set_name_es else None
         try:
-            record = self._catalog.set_unit_active(
+            record = self._catalog.update_unit(
                 tenant_id=context.tenant_id,
                 unit_id=command.unit_id,
                 is_active=command.is_active,
+                name=name,
+                name_es=name_es,
+                set_name_es=command.set_name_es,
             )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
         return record
+
+
+SetUomUnitActiveCommand = UpdateUomUnitCommand
+SetUomUnitActiveHandler = UpdateUomUnitHandler
 
 
 @dataclass(frozen=True, slots=True)

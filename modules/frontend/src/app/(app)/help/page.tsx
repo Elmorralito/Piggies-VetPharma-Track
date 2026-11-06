@@ -17,7 +17,7 @@ function GuideCard({ entry }: { entry: HelpEntry }) {
   const content = useHelpContent().modules[entry.slug];
   const figure = cardFigure(locale, entry.slug);
   return (
-    <li className="vp-panel flex flex-col gap-2">
+    <li className="flex flex-col gap-2 border-t border-line/70 pt-4">
       {figure ? (
         <Link href={helpHref(entry.slug)} className="block">
           <Image
@@ -38,11 +38,11 @@ function GuideCard({ entry }: { entry: HelpEntry }) {
       <p className="text-sm text-ink/85 leading-relaxed flex-1">
         <HelpText text={content.summary} />
       </p>
-      <p className="text-xs text-ink-muted">
+      <p className="text-sm text-ink-muted">
         <HelpText text={content.audience} />
       </p>
       {entry.href ? (
-        <Link href={entry.href} className="text-xs text-teal underline underline-offset-2 self-start">
+        <Link href={entry.href} className="text-sm text-teal underline underline-offset-2 self-start">
           {h.openModule.replace("{module}", content.title)}
         </Link>
       ) : null}
@@ -91,7 +91,7 @@ export default function HelpIndexPage() {
       <section aria-labelledby="help-reference" className="space-y-3">
         <h3 id="help-reference" className="text-lg font-semibold tracking-tight">{h.referenceHeading}</h3>
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <li className="vp-panel flex flex-col gap-2">
+          <li className="flex flex-col gap-2 border-t border-line/70 pt-4">
             <Link
               href="/help/glossary"
               className="font-semibold text-ink hover:text-teal-deep underline-offset-2 hover:underline"
@@ -99,7 +99,7 @@ export default function HelpIndexPage() {
               {h.glossaryTitle}
             </Link>
             <p className="text-sm text-ink/85 leading-relaxed">{h.glossarySubtitle}</p>
-            <p className="text-xs text-ink-muted">
+            <p className="text-sm text-ink-muted">
               {h.glossaryCount.replace("{count}", String(glossaryCount))}
             </p>
           </li>

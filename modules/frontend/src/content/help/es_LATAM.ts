@@ -22,7 +22,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "Arma granjas y almacenamiento en `Ubicaciones`.",
-                "Define productos y proveedores en `Catálogo`.",
+                "Registra proveedores en `Proveedores` y define productos en `Catálogo`.",
                 "Solicita, ordena y recibe mercancía en `Compras` — es la única forma de que el stock entre a una tolva.",
                 "Registra el uso en `Consumir`, mueve lotes completos en `Transferencias` y corrige errores en `Correcciones de libro`.",
                 "Controla reabastecimientos en `Reposición`, autorizaciones veterinarias en `Cumplimiento` y recetas de planta en `Planta de alimento`.",
@@ -99,11 +99,11 @@ export const help_es: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Abre `Mi cuenta` en la barra lateral para cambiar el nombre para mostrar en el escritorio. Cualquier persona con sesión iniciada puede hacerlo — no está limitado a los administradores de la organización.",
+              text: "Abre `Mi cuenta` desde la barra lateral para ver `Tu acceso` (correo de sesión, cada asignación de rol y cómo funcionan los roles), cambiar el nombre para mostrar en el área de trabajo y gestionar tu contraseña local cuando el inicio por correo esté habilitado. Cualquier persona con sesión iniciada puede hacerlo — no está limitado a los administradores de la organización.",
             },
             {
               kind: "p",
-              text: "Si tu cuenta usa correo y contraseña (incluida la invitación Cognito con contraseña en hosts LAN), también puedes fijar una contraseña local nueva: escribe la actual y una nueva (al menos 8 caracteres). Las cuentas vinculadas con Google o GitHub muestran un aviso en su lugar — el cambio de contraseña queda en ese proveedor (`PASSWORD_CHANGE_NOT_ALLOWED`).",
+              text: "Si tu cuenta usa correo y contraseña (incluida la invitación Cognito con contraseña en hosts LAN), también puedes fijar una contraseña local nueva: escribe la actual y una nueva (al menos 8 caracteres). Las cuentas vinculadas con Google o GitHub muestran un aviso en su lugar — el cambio de contraseña queda en ese proveedor (`PASSWORD_CHANGE_NOT_ALLOWED`). Los administradores de la organización y gestores de inventario también ven `Gestionar asignación de roles` desde `Tu acceso`.",
             },
           ],
         },
@@ -114,7 +114,7 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "**Barra lateral (izquierda):** marca, tu correo, los módulos que puedes abrir, `Mi cuenta`, el selector de idioma y `Cerrar sesión`. Solo aparecen los módulos que tus roles permiten.",
+                "**Barra lateral (izquierda):** marca, tu correo, el ícono de persona de `Mi cuenta` a su lado, los módulos que puedes abrir, el selector de idioma y `Cerrar sesión`. Solo aparecen los módulos que tus roles permiten.",
                 "**Botón de contraer:** el botón de tres líneas arriba de la barra la reduce a una franja de íconos. Pasa el cursor sobre un ícono para ver su nombre. La elección se recuerda en este dispositivo.",
                 "**Móvil:** en pantallas pequeñas la barra se oculta. Usa el botón redondo de menú abajo a la izquierda para abrirla; pulsa `Esc` o toca fuera para cerrarla.",
                 "**Encabezado (arriba, oscuro):** tu `Ubicación de trabajo`, el botón `Cambiar` / `Listo` y la búsqueda global.",
@@ -183,7 +183,7 @@ export const help_es: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Usa el selector de idioma al final de la barra lateral para cambiar entre inglés y español (Latinoamérica). La elección se guarda en este navegador y aplica de inmediato, también a este manual. Quien nunca eligió idioma ve el idioma predeterminado de la organización, que un administrador fija en `Consola de admin → Preferencias`.",
+              text: "Usa el selector de idioma al final de la barra lateral para cambiar entre inglés y español (Latinoamérica). La elección se guarda en este navegador y aplica de inmediato, también a este manual. Quien nunca eligió idioma ve el idioma predeterminado de la organización, que un administrador fija en `Consola de admin → Administración y preferencias`.",
             },
           ],
         },
@@ -563,10 +563,148 @@ export const help_es: HelpContent = {
       terms: ["site", "barn", "pen", "bin", "default-storage", "pen-bin-hierarchy", "working-location", "soft-deactivate"],
     },
 
+    suppliers: {
+      title: "Proveedores",
+      summary:
+        "Registra los proveedores de los que compras. Aparecen en artículos del catálogo, órdenes de compra e ingreso de comprobante.",
+      audience: "Gestores de inventario y administradores con `suppliers.manage`.",
+      sections: [
+        {
+          id: "overview",
+          title: "Para qué sirve esta pantalla",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Proveedores` es el directorio de vendedores de la organización. Catálogo y Compras eligen de esta lista; ya no registran proveedores ahí.",
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Necesitas el rol `inventory_manager` o el permiso `suppliers.manage` (los administradores siempre lo tienen).",
+                "`catalog.manage` solo no abre esta pantalla.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "register",
+          title: "Registrar un proveedor",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Código", required: false, text: "Código del proveedor. Vacío genera un código hex de 8." },
+                { name: "Nombre", required: true, text: "Nombre que se muestra en listas." },
+                {
+                  name: "Tipo de identificación",
+                  required: false,
+                  text: "Clase del número de identificación. La consola de administración define las opciones y el formato: alfanumérico, numérico, o numérico con dígito de verificación (de 9 a 15 dígitos, un guion y el dígito; un número de 10 dígitos usa el peso 43).",
+                },
+                {
+                  name: "Número de identificación",
+                  required: false,
+                  text: "NIT, RUC u otro registro. Déjalo en blanco si no lo tienes.",
+                },
+                {
+                  name: "Sector",
+                  required: false,
+                  text: "Sector en el que trabaja. Las sugerencias salen de sectores ya guardados. Escribe uno nuevo para registrarlo.",
+                },
+                {
+                  name: "Contactos",
+                  required: false,
+                  text: "Personas o áreas. Teléfono, correo y página web son canales opcionales de cada contacto. Marca uno como principal; si no, el primero queda como principal.",
+                },
+              ],
+            },
+            {
+              kind: "p",
+              text: "Haz clic en `Registrar proveedor`. Queda disponible en artículos del catálogo, órdenes de compra e ingreso de comprobante.",
+            },
+          ],
+        },
+        {
+          id: "list",
+          title: "Proveedores registrados",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada fila muestra nombre, código y el número de identificación o canales de contacto que guardaste.",
+                "`Editar datos` cambia el número de identificación y los contactos. Dejarlos en blanco los borra.",
+                "Usa el interruptor activo para desactivar, o `Activar` para recuperar uno inactivo.",
+                "Los inactivos siguen en esta lista pero salen de los selectores de catálogo y compras.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas que aplica el sistema",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Los códigos de proveedor son únicos por organización.",
+                "El tipo de identificación, el número, el sector, los contactos y cada canal (teléfono, correo, página web) son opcionales.",
+                "Un contacto guardado necesita nombre o al menos un canal. Solo uno puede ser el principal.",
+                "Crear un proveedor requiere `suppliers.manage`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Errores que puedes ver",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                {
+                  code: "DUPLICATE_SUPPLIER_CODE",
+                  meaning: "Ya existe un proveedor con ese código.",
+                  fix: "Usa otro código, o activa el proveedor existente.",
+                },
+                {
+                  code: "AUTHORIZATION_DENIED",
+                  meaning: "Tus concesiones no incluyen `suppliers.manage`.",
+                  fix: "Pide acceso a un administrador de la organización.",
+                },
+                {
+                  code: "INVALID_SUPPLIER_CONTACT",
+                  meaning: "El correo o la página web no sirven, o hay más de un contacto marcado como principal.",
+                  fix: "Corrige el canal, o déjalo en blanco. Marca un solo contacto principal.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            { kind: "subheading", text: "¿Dónde quedó Registrar proveedor en Catálogo?" },
+            {
+              kind: "p",
+              text: "Se movió aquí. Abre `Proveedores` en la barra lateral, o sigue `Registrar proveedores` desde el formulario de artículo del catálogo cuando la lista esté vacía.",
+            },
+          ],
+        },
+      ],
+      related: ["catalog", "procurement", "receipt-intake"],
+      terms: ["supplier", "soft-deactivate"],
+    },
+
     catalog: {
       title: "Catálogo",
       summary:
-        "Registra proveedores, define productos de referencia canónicos (incluidos atributos médicos como VFD y días de retiro) y crea los artículos de proveedor que pides, recibes y consumes.",
+        "Define productos de referencia canónicos (incluidos atributos médicos como VFD y días de retiro) y crea los artículos de proveedor que pides, recibes y consumes. Registra vendedores primero en `Proveedores`.",
       audience: "Gestores de inventario y administradores de la organización.",
       sections: [
         {
@@ -576,9 +714,9 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "**Proveedor:** quien te vende.",
-                "**Producto de referencia:** la identidad canónica de un producto — qué es (clase, unidad base, presentación, etapa, datos médicos). Un producto puede comprarse a varios proveedores.",
-                "**Artículo de proveedor (SKU):** el artículo inventariable y pedible ligado a un producto de referencia, normalmente la oferta de un proveedor. Órdenes, recepciones, consumos y stock usan artículos de proveedor.",
+                "**Proveedor:** quien te vende (se gestiona en la pantalla `Proveedores`).",
+                "**Producto de referencia:** la identidad canónica de un producto — qué es (clase, unidad base, etapa, datos médicos). Un producto puede comprarse a varios proveedores.",
+                "**Artículo de proveedor (SKU):** el artículo inventariable y pedible ligado a un producto de referencia, normalmente la oferta de un proveedor (incluida la presentación de empaque). Órdenes, recepciones, consumos y stock usan artículos de proveedor.",
               ],
             },
           ],
@@ -592,23 +730,10 @@ export const help_es: HelpContent = {
               items: [
                 "Necesitas el rol `inventory_manager` o el permiso `catalog.manage` (los administradores siempre lo tienen).",
                 "Deben existir unidades de medida. Si la lista `UdM base` dice `No hay unidades configuradas`, un administrador debe cargarlas o crearlas en `Consola de admin → Unidades de medida` (enlace `Abrir catálogo de UdM`).",
+                "Registra vendedores en `Proveedores` (`suppliers.manage`) antes de asociarlos a artículos.",
               ],
             },
             { kind: "p", text: "Orden recomendado: registrar proveedores → crear productos de referencia → crear artículos de proveedor." },
-          ],
-        },
-        {
-          id: "suppliers",
-          title: "Registrar un proveedor",
-          blocks: [
-            {
-              kind: "fields",
-              rows: [
-                { name: "Código", required: false, text: "Código del proveedor. Vacío genera un código hex de 8." },
-                { name: "Nombre", required: true, text: "Nombre que se muestra en listas." },
-              ],
-            },
-            { kind: "p", text: "Haz clic en `Registrar proveedor`. Queda disponible en artículos, órdenes de compra e ingreso de comprobante." },
           ],
         },
         {
@@ -622,8 +747,10 @@ export const help_es: HelpContent = {
                 { name: "Nombre", required: true, text: "Nombre del producto." },
                 { name: "Clase", required: true, text: "`Insumo`, `Ingrediente de alimento` o `Producto médico`. Médico habilita los campos médicos. La clase no se puede cambiar después." },
                 { name: "UdM base", required: true, text: "Unidad de inventario del catálogo de UdM, mostrada como `código (tipo) — nombre`. Toda cantidad del libro para este producto usa esta unidad." },
-                { name: "Presentación", required: false, text: "Tamaño del empaque según la etiqueta, p. ej. `100 ML`, `10 KG`." },
                 { name: "Aplicabilidad por etapa", required: false, text: "Etapa productiva: `Ambos`, `Ceba` o `Cría`." },
+                { name: "Características", required: false, text: "Texto libre que describe el producto (composición, forma, rasgos). Aplica a todas las clases." },
+                { name: "Modo de uso", required: false, text: "Instrucciones de aplicación o uso." },
+                { name: "Advertencias", required: false, text: "Notas de seguridad, manejo u otras precauciones." },
               ],
             },
             { kind: "p", text: "Haz clic en `Crear producto`. Verás `Producto de referencia creado.`" },
@@ -655,12 +782,13 @@ export const help_es: HelpContent = {
               kind: "fields",
               rows: [
                 { name: "Producto de referencia", required: true, text: "El producto canónico que representa." },
-                { name: "Proveedor", required: false, text: "Proveedor preferido. Regístralo primero si falta." },
+                { name: "Presentación", required: false, text: "Cantidad de empaque (solo número); el símbolo de la UdM base del producto seleccionado aparece al lado (se guarda p. ej. como `100 ml`). Distintos proveedores pueden ofrecer distintos tamaños de empaque." },
+                { name: "Proveedor", required: false, text: "Proveedor preferido. Regístralo en `Proveedores` si falta." },
                 { name: "SKU del proveedor", required: false, text: "Código del proveedor en la factura." },
                 { name: "Código", required: false, text: "Código del artículo. Vacío usa el código del producto más 8 caracteres hexadecimales al azar (por ejemplo `CORN-1a2b3c4d`)." },
               ],
             },
-            { kind: "p", text: "Haz clic en `Crear artículo`. Verás `Artículo de proveedor creado.` El artículo hereda la clase y la unidad base del producto." },
+            { kind: "p", text: "Haz clic en `Crear artículo`. Verás `Artículo de proveedor creado.` El artículo hereda la clase y la unidad base del producto; la presentación se define en el artículo." },
           ],
         },
         {
@@ -670,9 +798,9 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "`Productos de referencia` muestra código, nombre, clase y UdM base.",
+                "`Productos de referencia` lista cada producto con edición (lápiz) e interruptor activo. La fila indica si hay características / modo de uso / advertencias. Editar abre un formulario en línea para nombre, etapa, textos descriptivos y campos médicos. Código, clase y UdM base quedan fijos. Desactivar conserva el historial; los inactivos siguen visibles con la etiqueta `Inactivo`.",
                 "`Artículos de proveedor / SKUs` muestra código, producto de referencia y proveedor, con `Ver` (detalle) y `Desactivar`.",
-                "`Desactivar` retira un artículo: ya no se ofrece para trabajo nuevo, pero su historial y stock permanecen. Los desactivados ya no aparecen en esta lista.",
+                "`Desactivar` en un artículo lo retira del trabajo nuevo, pero conserva historial y stock. Los desactivados ya no aparecen en esta lista.",
               ],
             },
           ],
@@ -715,6 +843,7 @@ export const help_es: HelpContent = {
               rows: [
                 { code: "DUPLICATE_INVENTORY_ITEM_CODE", meaning: "Ya existe un artículo con ese código.", fix: "Usa otro código o déjalo vacío para generarlo." },
                 { code: "DUPLICATE_REFERENCE_PRODUCT_CODE", meaning: "Ya existe un producto con ese código.", fix: "Usa otro código." },
+                { code: "DUPLICATE_REFERENCE_PRODUCT_NAME", meaning: "Ya existe un producto con ese nombre (sin distinguir mayúsculas, incluidos inactivos).", fix: "Usa otro nombre exacto." },
                 { code: "DUPLICATE_SUPPLIER_CODE", meaning: "Ya existe un proveedor con ese código.", fix: "Usa otro código o selecciona el proveedor existente." },
                 { code: "UOM_UNKNOWN / UOM_INACTIVE", meaning: "La unidad no está en el catálogo de UdM o fue desactivada.", fix: "Pide a un administrador crearla o reactivarla en `Unidades de medida`." },
                 { code: "MEDICAL_ATTRIBUTES_REQUIRED", meaning: "A un producto médico le faltan datos médicos obligatorios.", fix: "Llena los campos médicos y envía de nuevo." },
@@ -733,8 +862,8 @@ export const help_es: HelpContent = {
           ],
         },
       ],
-      related: ["admin", "procurement", "consume", "compliance", "feed-mill"],
-      terms: ["reference-product", "inventory-item", "item-class", "supplier", "supplier-sku", "base-uom", "uom", "uom-type", "presentation", "stage-applicability", "active-ingredient", "medical-product", "vfd", "withdrawal-period", "storage-condition", "controlled-schedule", "soft-deactivate"],
+      related: ["suppliers", "admin", "procurement", "consume", "compliance", "feed-mill"],
+      terms: ["reference-product", "inventory-item", "item-class", "supplier", "supplier-sku", "base-uom", "uom", "uom-type", "presentation", "stage-applicability", "characteristics", "how-to-apply", "warnings", "active-ingredient", "medical-product", "vfd", "withdrawal-period", "storage-condition", "controlled-schedule", "soft-deactivate"],
     },
 
     consume: {
@@ -942,9 +1071,9 @@ export const help_es: HelpContent = {
               kind: "fields",
               rows: [
                 { name: "Solicitud para sitio", required: true, text: "Tomado de la ubicación de trabajo. Elige una en el encabezado primero." },
-                { name: "Artículo", required: true, text: "El artículo necesario." },
-                { name: "Cant. solicitada", required: true, text: "Cantidad en la unidad base del artículo." },
-                { name: "UdM (del ítem)", required: true, text: "Solo lectura: la unidad base del artículo." },
+                { name: "Producto", required: true, text: "Producto canónico que necesita el galpón (no un SKU de proveedor)." },
+                { name: "Cant. solicitada", required: true, text: "Cantidad en la unidad base del producto." },
+                { name: "UdM (del producto)", required: true, text: "Solo lectura: la unidad base del producto." },
                 { name: "Nota (opcional)", required: false, text: "Contexto para el aprobador, p. ej. faltante en galpón o grupo animal." },
               ],
             },
@@ -969,11 +1098,12 @@ export const help_es: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Proveedor", required: true, text: "Quien cumplirá la orden." },
+                { name: "Proveedor", required: true, text: "Quien cumplirá la orden. Filtra los artículos sugeridos." },
                 { name: "Número de OC", required: true, text: "Tu referencia de OC. Única en la organización." },
                 { name: "Ref. factura proveedor", required: false, text: "Número de factura del documento del proveedor, p. ej. `BIO 20267`." },
                 { name: "Comprobantes / facturas", required: false, text: "Archivos a adjuntar (ver Adjuntos)." },
                 { name: "Moneda", required: true, text: "Moneda ISO para todas las líneas." },
+                { name: "Artículo de proveedor · L<n>", required: true, text: "SKU sugerido para el producto y proveedor; puedes elegir otro artículo compatible." },
                 { name: "Costo unitario · L<n>", required: true, text: "Un precio por cada línea de la solicitud." },
               ],
             },
@@ -988,7 +1118,7 @@ export const help_es: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Proveedor", required: true, text: "Si la lista está vacía, usa `Registrar proveedores en Catálogo`." },
+                { name: "Proveedor", required: true, text: "Si la lista está vacía, usa `Registrar proveedores` en la pantalla `Proveedores`." },
                 { name: "Orden para sitio", required: true, text: "Tomado de la ubicación de trabajo." },
                 { name: "Número de OC", required: true, text: "Referencia única." },
                 { name: "Ref. factura proveedor", required: false, text: "Número de factura, si lo tienes." },
@@ -1911,7 +2041,7 @@ export const help_es: HelpContent = {
     admin: {
       title: "Consola de admin",
       summary:
-        "Administración de la organización: resumen de tu acceso, configuración y módulos, ventana de balance, usuarios, solicitudes de acceso, asignación de roles, roles personalizados y unidades de medida.",
+        "Administración de la organización: resumen de tu acceso, configuración y módulos, ventana de balance, usuarios, solicitudes de acceso, asignación de roles, roles personalizados, unidades de medida y tipos de identificación de proveedores.",
       audience: "Administradores de la organización. Los gestores de inventario también pueden abrir Asignación de roles.",
       sections: [
         {
@@ -1921,11 +2051,12 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "`/admin` — resumen de acceso, enlaces de administración, preferencias, módulos de la bancada y ventana de balance.",
+                "`/admin` — resumen de acceso, enlaces de administración, preferencias y mosaicos de módulos (incluye ventana de balance y política de conteo).",
                 "`/admin/users` — invitar y actualizar usuarios.",
                 "`/admin/access-requests` — aprobar o rechazar a quienes pidieron unirse.",
                 "`/admin/grants` — asignar roles en sitios y crear roles personalizados.",
                 "`/admin/uom` — tipos de unidad y unidades de medida.",
+                "`/admin/identifier-types` — clases de número de identificación de proveedores.",
               ],
             },
             { kind: "p", text: "Las subpáginas tienen un botón redondo de volver en el encabezado que regresa a la consola." },
@@ -1947,14 +2078,29 @@ export const help_es: HelpContent = {
         {
           id: "console",
           access: MODULE_ACCESS.adminConsole,
-          title: "Tu acceso y administración",
+          title: "Administración y preferencias",
           blocks: [
             {
               kind: "list",
               items: [
-                "`Tu acceso` muestra `Sesión iniciada como` con tu correo, una tarjeta por asignación de rol (el nombre del rol y luego el nombre del sitio y `Un sitio`, o `Toda la organización` para el admin de la organización) y `Cómo funcionan los roles`.",
-                "Los mosaicos de `Administración`: `Gestionar usuarios`, `Solicitudes de acceso`, `Gestionar catálogo de UdM` y `Gestionar asignación de roles`.",
-                "Cuando hay solicitudes en espera, `Solicitudes de acceso` muestra un conteo (hasta `99+`). El mismo conteo aparece en `Consola de admin` en la barra lateral.",
+                "Los mosaicos de `Administración y preferencias`: `Gestión de usuarios`, `Gestionar catálogo de UdM`, idioma predeterminado, tiempo de inactividad de sesión y `Ventana de balance`.",
+                "`Gestión de usuarios` abre usuarios, solicitudes de acceso y asignación de roles. Cuando hay solicitudes en espera, ese mosaico (y el de `Gestión de usuarios` en la consola) muestra un conteo (hasta `99+`). El mismo conteo aparece en `Consola de admin` en la barra lateral.",
+                "Tus propias asignaciones de rol están en `Mi cuenta → Tu acceso`, no en esta consola.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "user-management",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Gestión de usuarios",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Gestionar usuarios` crea y actualiza personas en esta organización.",
+                "`Solicitudes de acceso` aprueba o rechaza pedidos de unión con un rol de sitio.",
+                "`Gestionar asignación de roles` asigna roles de sitio o admin de la organización.",
               ],
             },
           ],
@@ -1967,14 +2113,17 @@ export const help_es: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Idioma predeterminado", required: true, text: "Idioma para quien aún no eligió uno. Cualquiera puede cambiarlo en la barra lateral. Este control está en `Preferencias`." },
-                { name: "Permitir solicitudes de acceso", required: false, text: "Primer interruptor de `Módulos de la bancada`. Encendido: alguien que ya inició sesión puede pedir unirse con el código exacto de la organización en `Elige una organización`. Tú decides en Solicitudes de acceso. Apagado: quien solicita recibe la misma respuesta genérica y la página no confirma si el código existe." },
+                { name: "Idioma predeterminado", required: true, text: "Idioma para quien aún no eligió uno. Cualquiera puede cambiarlo en la barra lateral. Este control está en `Administración y preferencias`." },
+                { name: "Permitir solicitudes de acceso", required: false, text: "Ábrelo desde el mosaico de `Módulos`. Encendido: alguien que ya inició sesión puede pedir unirse con el código exacto de la organización en `Elige una organización`. Tú decides en Solicitudes de acceso. Apagado: quien solicita recibe la misma respuesta genérica y la página no confirma si el código existe." },
                 { name: "Jerarquía corral / tolva", required: false, text: "Apagado por defecto. Apagado: al crear un galpón se crea almacenamiento por defecto y se muestra sitio → galpón. Encendido: gestionas corrales y tolvas manualmente." },
                 { name: "Consumir por FEFO", required: false, text: "Encendido por defecto. Encendido: los lotes se eligen solos (vencimiento más próximo, luego recepción más antigua; los lotes sin vencimiento al final). Apagado: cada línea de consumo debe elegir su lote." },
-                { name: "Transferencias / Correcciones de libro / Reposición / Cumplimiento / Planta de alimento", required: false, text: "Encendidos por defecto. Apagar oculta el módulo a todos y rechaza sus llamadas API. Los datos históricos se conservan." },
+                { name: "Compras", required: false, text: "Solicitudes, órdenes y recibir en sitio tienen cada uno su interruptor en el mosaico de Compras. Apagar oculta esa parte y rechaza sus llamadas API. Compras sigue en la navegación mientras quede al menos una parte activa. Se conservan solicitudes y órdenes históricas." },
+                { name: "Consumir / Transferencias / Correcciones de libro / Reposición / Cumplimiento / Planta de alimento", required: false, text: "Encendidos por defecto. Apagar oculta el módulo a todos y rechaza sus llamadas API. Los datos históricos se conservan. Consumir por FEFO sigue siendo un control aparte y solo cambia cómo se eligen los lotes." },
+                { name: "Ventana de balance", required: false, text: "Periodos de alerta del Panel, ventana móvil, regla y ancho de banda. Ábrelo desde su mosaico en `Administración y preferencias`." },
+                { name: "Conteos de inventario", required: false, text: "Tolerancia de variación, umbral de aprobador distinto y días de obsolescencia para las APIs de conteo. Ábrelo desde su mosaico en `Módulos`." },
               ],
             },
-            { kind: "p", text: "Cada cambio se guarda en cuanto haces clic (`Configuración guardada.`)." },
+            { kind: "p", text: "Haz clic en un mosaico de módulo para abrir su configuración. Los interruptores se guardan al instante (`Configuración guardada.`); la ventana de balance y la política de conteo usan sus botones Guardar." },
             { kind: "note", tone: "warn", text: "Apagar un módulo también oculta su guía en este manual." },
           ],
         },
@@ -1983,7 +2132,7 @@ export const help_es: HelpContent = {
           access: MODULE_ACCESS.adminConsole,
           title: "Ventana de balance",
           blocks: [
-            { kind: "p", text: "Controla cuándo se disparan las alertas de balance del Panel: lo pedido, recibido o consumido de un periodo fuera de la banda alrededor del promedio móvil de periodos anteriores." },
+            { kind: "p", text: "Abre `Consola de admin → Administración y preferencias → Ventana de balance`. Controla cuándo se disparan las alertas de balance del Panel: lo pedido, recibido o consumido de un periodo fuera de la banda alrededor del promedio móvil de periodos anteriores." },
             {
               kind: "fields",
               rows: [
@@ -2160,17 +2309,20 @@ export const help_es: HelpContent = {
     approver: { term: "Aprobador", definition: "Rol de sitio que decide solicitudes de compra y de reposición.", modules: ["procurement", "replenishment"] },
     veterinarian: { term: "Veterinario", definition: "Rol de sitio que gestiona VFD, grupos animales, evidencia y autorización de retiro.", modules: ["compliance"] },
     "procurement-roles": { term: "Roles aislados de compras", definition: "`procurement_requests`, `procurement_orders` y `procurement_receive`: cada uno habilita exactamente una pestaña de Compras.", modules: ["procurement", "admin"] },
-    "reference-product": { term: "Producto de referencia", definition: "Identidad canónica del producto (clase, unidad base, presentación, etapa, datos médicos). Los artículos de proveedor se ligan a él.", modules: ["catalog"] },
-    "inventory-item": { term: "Artículo de proveedor (artículo de inventario)", definition: "El SKU inventariable y pedible usado en órdenes, recepciones, consumos y stock.", modules: ["catalog", "procurement", "consume"] },
-    "item-class": { term: "Clase de artículo", definition: "`supply` (insumo), `feed_ingredient` (ingrediente) o `medical_product` (médico). Fija al crear.", modules: ["catalog"] },
-    supplier: { term: "Proveedor", definition: "Vendedor externo que vende artículos a tu organización.", modules: ["catalog", "procurement", "receipt-intake"] },
+    "reference-product": { term: "Producto de referencia", definition: "Identidad canónica del producto (clase, unidad base, etapa, datos médicos). Los artículos de proveedor se ligan a él.", modules: ["catalog"] },
+    "inventory-item": { term: "Artículo de proveedor (artículo de inventario)", definition: "El SKU inventariable y pedible usado en órdenes, recepciones, consumos y stock — incluida la presentación de empaque.", modules: ["catalog", "procurement", "consume"] },
+    "item-class": { term: "Clase de artículo", definition: "`supply` (insumo), `feed_ingredient` (ingrediente), `supervised_supply` (insumo supervisado) o `medical_product` (médico). Fija al crear. El insumo supervisado lleva principio activo y puede requerir VFD sin atributos médicos completos.", modules: ["catalog"] },
+    supplier: { term: "Proveedor", definition: "Vendedor externo que vende artículos a tu organización.", modules: ["suppliers", "catalog", "procurement", "receipt-intake"] },
     "supplier-sku": { term: "SKU del proveedor", definition: "El código de producto del proveedor, tal como aparece en su factura.", modules: ["catalog"] },
     uom: { term: "Unidad de medida (UdM)", definition: "Unidad de las cantidades, del catálogo de UdM de la organización.", example: "`kg`, `L`, `doses`", modules: ["admin", "catalog", "consume"] },
     "uom-type": { term: "Tipo de unidad", definition: "Familia de unidades, como masa, volumen o dosis. Las cantidades deben quedarse dentro del tipo de la unidad base.", modules: ["admin", "catalog"] },
     "base-uom": { term: "UdM base", definition: "Unidad de inventario del artículo. Toda cantidad del libro para el artículo la usa.", modules: ["catalog"] },
-    presentation: { term: "Presentación", definition: "Tamaño del empaque según la etiqueta.", example: "`100 ML`", modules: ["catalog"] },
+    presentation: { term: "Presentación", definition: "Tamaño del empaque según la etiqueta de un artículo de proveedor (SKU).", example: "`100 ML`", modules: ["catalog"] },
     "stage-applicability": { term: "Aplicabilidad por etapa", definition: "Etapa productiva a la que aplica: ambos, ceba o cría.", modules: ["catalog"] },
-    "active-ingredient": { term: "Principio activo", definition: "La sustancia activa de un producto médico.", modules: ["catalog"] },
+    characteristics: { term: "Características", definition: "Descripción opcional en texto libre de un producto de referencia (composición, forma, rasgos).", modules: ["catalog"] },
+    "how-to-apply": { term: "Modo de uso", definition: "Instrucciones opcionales de aplicación o uso en un producto de referencia.", modules: ["catalog"] },
+    warnings: { term: "Advertencias", definition: "Precauciones opcionales de seguridad o manejo en un producto de referencia.", modules: ["catalog"] },
+    "active-ingredient": { term: "Principio activo", definition: "La sustancia activa de un producto médico o insumo supervisado.", modules: ["catalog"] },
     "medical-product": { term: "Producto médico", definition: "Clase para medicamentos y vacunas; lleva datos de VFD, retiro y almacenamiento, y exige vencimiento del lote al recibir.", modules: ["catalog", "compliance"] },
     "storage-condition": { term: "Condición de almacenamiento", definition: "Ambiente, refrigerado o congelado.", modules: ["catalog"] },
     "controlled-schedule": { term: "Programa controlado", definition: "Etiqueta opcional para sustancias controladas.", modules: ["catalog"] },

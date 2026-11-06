@@ -180,6 +180,9 @@ class ReceiptImportRepository(Protocol):
     ) -> ReceiptImportSnapshot:
         """Insert an ``uploaded`` import with no document."""
 
+    def list_recent(self, *, tenant_id: UUID, limit: int) -> tuple[ReceiptImportSnapshot, ...]:
+        """Newest imports for the tenant, without extraction payloads."""
+
     def get(self, *, tenant_id: UUID, receipt_import_id: UUID) -> ReceiptImportSnapshot:
         """Load one import."""
 
@@ -198,5 +201,24 @@ class ReceiptImportRepository(Protocol):
     def queue_extraction(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         """Move ``uploaded``, ``needs_review``, or ``failed`` to ``extracting`` and insert a pending run."""
 
+    def list_active_supplier_items(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> tuple[tuple[UUID, str, str], ...]:
+        """Active items for one supplier: id, name, base unit."""
+
     def cancel(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         """Move the import to ``cancelled`` when that transition is legal."""
+
+    def note_linked_order_confirmed(self, *, tenant_id: UUID, sha256: str) -> None:
+        """Advance the import behind a confirmed receipt order to ``approved_for_apply``."""
+
+    def find_import_id_by_document_sha256(
+        self,
+        *,
+        tenant_id: UUID,
+        sha256: str,
+    ) -> UUID | None:
+        """Return the newest import whose stored PDF matches ``sha256``."""

@@ -11,6 +11,10 @@ export type ModuleFlag = keyof Pick<
   | "transfers_module_enabled"
   | "ledger_module_enabled"
   | "feed_mill_module_enabled"
+  | "consume_module_enabled"
+  | "procurement_requests_enabled"
+  | "procurement_orders_enabled"
+  | "procurement_receive_enabled"
 >;
 
 export type ModuleAccess = {
@@ -20,6 +24,8 @@ export type ModuleAccess = {
   permissions?: readonly string[];
   /** When set, the module is hidden unless the matching tenant settings flag is true. */
   moduleFlag?: ModuleFlag;
+  /** Hidden when every listed flag is off. Any one left on keeps the module visible. */
+  moduleFlagsAny?: readonly ModuleFlag[];
 };
 
 export type AccessDecision = "allowed" | "disabled" | "forbidden";
@@ -31,6 +37,7 @@ export function moduleAccessDecision(
   settings: TenantSettings,
 ): AccessDecision {
   if (access.moduleFlag && !settings[access.moduleFlag]) return "disabled";
+  if (access.moduleFlagsAny?.every((flag) => !settings[flag])) return "disabled";
   if (access.roles === null) return "allowed";
   if (hasTenantAdmin(auth)) return "allowed";
   const codes = grantRoleCodes(auth);
@@ -58,10 +65,10 @@ export const HELP_ANCHORS = {
   ],
   dashboard: ["overview", "before", "working-stock", "balance", "filters", "chart", "statuses", "faq"],
   locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
+  suppliers: ["overview", "before", "register", "list", "rules", "errors", "faq"],
   catalog: [
     "overview",
     "before",
-    "suppliers",
     "products",
     "medical",
     "items",
@@ -103,7 +110,21 @@ export const HELP_ANCHORS = {
     "faq",
   ],
   "feed-mill": ["overview", "before", "rations", "batches", "lists", "rules", "errors", "faq"],
-  admin: ["overview", "before", "console", "settings", "balance-window", "users", "access-requests", "grants", "custom-roles", "uom", "errors", "faq"],
+  admin: [
+    "overview",
+    "before",
+    "console",
+    "user-management",
+    "settings",
+    "balance-window",
+    "users",
+    "access-requests",
+    "grants",
+    "custom-roles",
+    "uom",
+    "errors",
+    "faq",
+  ],
 } as const;
 
 export type HelpSlug = keyof typeof HELP_ANCHORS;
@@ -121,8 +142,13 @@ const OPEN: ModuleAccess = { roles: null };
 /** Shared access rules for nav, help guides, and optional help sections. */
 export const MODULE_ACCESS = {
   locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
+  suppliers: { roles: ["inventory_manager"], permissions: ["suppliers.manage"] },
   catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
-  consume: { roles: ["inventory_manager"], permissions: ["stock.consume"] },
+  consume: {
+    roles: ["inventory_manager"],
+    permissions: ["stock.consume"],
+    moduleFlag: "consume_module_enabled",
+  },
   procurement: {
     roles: [
       "inventory_manager",
@@ -132,18 +158,26 @@ export const MODULE_ACCESS = {
       "procurement_receive",
     ],
     permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+    moduleFlagsAny: [
+      "procurement_requests_enabled",
+      "procurement_orders_enabled",
+      "procurement_receive_enabled",
+    ],
   },
   procurementRequests: {
-    roles: ["inventory_manager", "approver", "procurement_requests"],
-    permissions: ["procurement.requests", "procurement.approve"],
+    roles: ["inventory_manager", "approver", "procurement_requests", "procurement_orders"],
+    permissions: ["procurement.requests", "procurement.approve", "procurement.orders"],
+    moduleFlag: "procurement_requests_enabled",
   },
   procurementOrders: {
     roles: ["inventory_manager", "procurement_orders"],
     permissions: ["procurement.orders"],
+    moduleFlag: "procurement_orders_enabled",
   },
   procurementReceive: {
     roles: ["inventory_manager", "procurement_receive"],
     permissions: ["procurement.receive"],
+    moduleFlag: "procurement_receive_enabled",
   },
   receiptIntake: { roles: ["inventory_manager"], permissions: ["receipts.intake"] },
   transfers: {
@@ -190,35 +224,126 @@ export const MODULE_ACCESS = {
 
 const ACCESS = MODULE_ACCESS;
 
+export type NavGroup = "daily" | "catalog" | "setup" | "org";
+
 export type NavModule = {
   href: string;
   labelKey: keyof MessageCatalog["nav"];
   helpSlug: HelpSlug;
   access: ModuleAccess;
+  /** Sidebar section for scanability (barn staff vs admin). */
+  group: NavGroup;
 };
 
 /** Sidebar order. Every entry must name the manual page that documents it. */
 export const NAV_MODULES: readonly NavModule[] = [
-  { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN },
-  { href: "/locations", labelKey: "locations", helpSlug: "locations", access: ACCESS.locations },
-  { href: "/catalog", labelKey: "catalog", helpSlug: "catalog", access: ACCESS.catalog },
-  { href: "/stock/consume", labelKey: "consume", helpSlug: "consume", access: ACCESS.consume },
-  { href: "/procurement", labelKey: "procurement", helpSlug: "procurement", access: ACCESS.procurement },
+  { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN, group: "daily" },
+  {
+    href: "/stock/consume",
+    labelKey: "consume",
+    helpSlug: "consume",
+    access: ACCESS.consume,
+    group: "daily",
+  },
+  {
+    href: "/transfers",
+    labelKey: "transfers",
+    helpSlug: "transfers",
+    access: ACCESS.transfers,
+    group: "daily",
+  },
   {
     href: "/procurement/receipt-intake",
     labelKey: "receiptIntake",
     helpSlug: "receipt-intake",
     access: ACCESS.receiptIntake,
+    group: "daily",
   },
-  { href: "/transfers", labelKey: "transfers", helpSlug: "transfers", access: ACCESS.transfers },
-  { href: "/ledger", labelKey: "ledger", helpSlug: "ledger", access: ACCESS.ledger },
-  { href: "/replenishment", labelKey: "replenishment", helpSlug: "replenishment", access: ACCESS.replenishment },
-  { href: "/compliance", labelKey: "compliance", helpSlug: "compliance", access: ACCESS.compliance },
-  { href: "/feed-mill", labelKey: "feedMill", helpSlug: "feed-mill", access: ACCESS.feedMill },
-  { href: "/admin", labelKey: "adminConsole", helpSlug: "admin", access: ACCESS.adminConsole },
-  { href: "/account", labelKey: "account", helpSlug: "getting-started", access: OPEN },
-  { href: "/help", labelKey: "help", helpSlug: "getting-started", access: OPEN },
+  {
+    href: "/replenishment",
+    labelKey: "replenishment",
+    helpSlug: "replenishment",
+    access: ACCESS.replenishment,
+    group: "daily",
+  },
+  {
+    href: "/catalog",
+    labelKey: "catalog",
+    helpSlug: "catalog",
+    access: ACCESS.catalog,
+    group: "catalog",
+  },
+  {
+    href: "/suppliers",
+    labelKey: "suppliers",
+    helpSlug: "suppliers",
+    access: ACCESS.suppliers,
+    group: "catalog",
+  },
+  {
+    href: "/procurement",
+    labelKey: "procurement",
+    helpSlug: "procurement",
+    access: ACCESS.procurement,
+    group: "catalog",
+  },
+  {
+    href: "/locations",
+    labelKey: "locations",
+    helpSlug: "locations",
+    access: ACCESS.locations,
+    group: "setup",
+  },
+  {
+    href: "/ledger",
+    labelKey: "ledger",
+    helpSlug: "ledger",
+    access: ACCESS.ledger,
+    group: "setup",
+  },
+  {
+    href: "/compliance",
+    labelKey: "compliance",
+    helpSlug: "compliance",
+    access: ACCESS.compliance,
+    group: "setup",
+  },
+  {
+    href: "/feed-mill",
+    labelKey: "feedMill",
+    helpSlug: "feed-mill",
+    access: ACCESS.feedMill,
+    group: "setup",
+  },
+  {
+    href: "/admin",
+    labelKey: "adminConsole",
+    helpSlug: "admin",
+    access: ACCESS.adminConsole,
+    group: "org",
+  },
+  {
+    href: "/account",
+    labelKey: "account",
+    helpSlug: "getting-started",
+    access: OPEN,
+    group: "org",
+  },
+  {
+    href: "/help",
+    labelKey: "help",
+    helpSlug: "getting-started",
+    access: OPEN,
+    group: "org",
+  },
 ];
+
+export const NAV_GROUP_LABEL: Record<NavGroup, keyof MessageCatalog["nav"]> = {
+  daily: "groupDaily",
+  catalog: "groupCatalog",
+  setup: "groupSetup",
+  org: "groupOrg",
+};
 
 /** Manual reading order. Admin help is also open to inventory managers, who can assign role grants. */
 export const HELP_ENTRIES: readonly HelpEntry[] = [

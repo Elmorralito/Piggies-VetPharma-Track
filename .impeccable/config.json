@@ -1,0 +1,15 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": ["modules/frontend/src/app/(app)/counts/TrackingClient.tsx"],
+        "createdAt": "2026-10-30T23:05:58.654Z",
+        "reason": "Balance alert row accents (above/below) are domain status, not decorative AI side-tabs"
+      }
+    ]
+  }
+}

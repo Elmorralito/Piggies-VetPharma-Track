@@ -25,6 +25,9 @@ def test_create_product_accepts_ceba_enrichment_fields() -> None:
             "base_uom": "ml",
             "presentation": "100 ML",
             "stage_applicability": "ceba",
+            "characteristics": "Solución inyectable",
+            "how_to_apply": "Vía intramuscular",
+            "warnings": "No usar en gestación",
             "medical": {
                 "requires_vfd": True,
                 "withdrawal_days": 14,
@@ -35,6 +38,9 @@ def test_create_product_accepts_ceba_enrichment_fields() -> None:
     )
     assert body.presentation == "100 ML"
     assert body.stage_applicability == "ceba"
+    assert body.characteristics == "Solución inyectable"
+    assert body.how_to_apply == "Vía intramuscular"
+    assert body.warnings == "No usar en gestación"
     assert body.medical is not None
     assert body.medical.active_ingredient == "Enrofloxacina"
 
@@ -51,6 +57,16 @@ def test_create_item_requires_reference_product_and_price_pair() -> None:
     assert body.currency == "COP"
     assert body.unit_price is not None
     assert body.code is None
+
+
+def test_create_item_accepts_presentation() -> None:
+    body = CreateInventoryItemRequestBody.model_validate(
+        {
+            "reference_product_id": str(uuid4()),
+            "presentation": "  100 ml  ",
+        },
+    )
+    assert body.presentation == "100 ml"
 
 
 def test_create_item_rejects_price_without_currency() -> None:

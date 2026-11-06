@@ -16,13 +16,14 @@ exception (DEC-4); never silent clamp. Off-PO ledger receipts are disallowed
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -63,6 +64,19 @@ class Supplier(TimestampMixin, Base):
         UniqueConstraint("tenant_id", "code"),
         CheckConstraint("char_length(trim(code)) > 0", name="code_nonempty"),
         CheckConstraint("char_length(trim(name)) > 0", name="name_nonempty"),
+        CheckConstraint(
+            "identification_number IS NULL OR char_length(trim(identification_number)) > 0",
+            name="identification_number_nonempty",
+        ),
+        CheckConstraint(
+            "industry IS NULL OR char_length(trim(industry)) > 0",
+            name="industry_nonempty",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "identifier_type_id"],
+            ["supplier_identifier_type.tenant_id", "supplier_identifier_type.id"],
+            name="fk_supplier_identifier_type",
+        ),
         Index(
             "ix_supplier_tenant_id_created_by_user_id",
             "tenant_id",
@@ -83,6 +97,9 @@ class Supplier(TimestampMixin, Base):
     )
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    identification_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    identifier_type_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    industry: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -90,6 +107,125 @@ class Supplier(TimestampMixin, Base):
     tenant: Mapped[Tenant] = relationship(back_populates="suppliers")
     purchase_orders: Mapped[list[PurchaseOrder]] = relationship(back_populates="supplier")
     inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="supplier")
+    contacts: Mapped[list[SupplierContact]] = relationship(
+        back_populates="supplier",
+        cascade="all, delete-orphan",
+        order_by="SupplierContact.sort_order",
+    )
+    identifier_type: Mapped[SupplierIdentifierType | None] = relationship(
+        back_populates="suppliers",
+        foreign_keys=[identifier_type_id],
+        overlaps="tenant",
+    )
+
+
+class SupplierIdentifierType(TimestampMixin, Base):
+    """Tenant-configured kind of supplier identification number."""
+
+    __tablename__ = "supplier_identifier_type"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_supplier_identifier_type_tenant"),
+        UniqueConstraint("tenant_id", "code", name="uq_supplier_identifier_type_tenant_code"),
+        CheckConstraint("char_length(trim(code)) > 0", name="code_nonempty"),
+        CheckConstraint("char_length(trim(name)) > 0", name="name_nonempty"),
+        CheckConstraint(
+            "name_es IS NULL OR char_length(trim(name_es)) > 0",
+            name="ck_supplier_identifier_type_name_es_nonempty",
+        ),
+        CheckConstraint(
+            "data_type IN ('alphanumeric', 'numeric', 'numeric_check_digit')",
+            name="ck_supplier_identifier_type_data_type",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    name_es: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    data_type: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=text("'alphanumeric'"),
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+
+    suppliers: Mapped[list[Supplier]] = relationship(
+        back_populates="identifier_type",
+        overlaps="tenant",
+    )
+
+
+class SupplierContact(TimestampMixin, Base):
+    """Optional person or desk for a supplier. Channels are phone, email, and webpage."""
+
+    __tablename__ = "supplier_contact"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_supplier_contact_tenant"),
+        ForeignKeyConstraint(
+            ["tenant_id", "supplier_id"],
+            ["supplier.tenant_id", "supplier.id"],
+            name="fk_supplier_contact_supplier",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "name IS NULL OR char_length(trim(name)) > 0",
+            name="name_nonempty",
+        ),
+        CheckConstraint(
+            "phone IS NULL OR char_length(trim(phone)) > 0",
+            name="phone_nonempty",
+        ),
+        CheckConstraint(
+            "email IS NULL OR char_length(trim(email)) > 0",
+            name="email_nonempty",
+        ),
+        CheckConstraint(
+            "webpage IS NULL OR char_length(trim(webpage)) > 0",
+            name="webpage_nonempty",
+        ),
+        CheckConstraint(
+            "name IS NOT NULL OR phone IS NOT NULL OR email IS NOT NULL OR webpage IS NOT NULL",
+            name="contact_has_channel",
+        ),
+        CheckConstraint(
+            "webpage IS NULL OR webpage LIKE 'http://%' OR webpage LIKE 'https://%'",
+            name="webpage_scheme",
+        ),
+        CheckConstraint("sort_order >= 0", name="sort_order_nonneg"),
+        Index(
+            "ix_supplier_contact_tenant_id_supplier_id",
+            "tenant_id",
+            "supplier_id",
+        ),
+        Index(
+            "uq_supplier_contact_one_primary",
+            "tenant_id",
+            "supplier_id",
+            unique=True,
+            postgresql_where=text("is_primary"),
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    supplier_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    phone: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    webpage: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    supplier: Mapped[Supplier] = relationship(back_populates="contacts")
 
 
 class PurchaseOrder(TimestampMixin, Base):
@@ -150,6 +286,8 @@ class PurchaseOrder(TimestampMixin, Base):
     destination_site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     po_number: Mapped[str] = mapped_column(String(64), nullable=False)
     supplier_invoice_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Invoice issue date. Distinct from created_at (when the row was saved) and confirmed_at.
+    invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Lifecycle fact only — receiving statuses are derived from receipt rows (FR-3.3).
     confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

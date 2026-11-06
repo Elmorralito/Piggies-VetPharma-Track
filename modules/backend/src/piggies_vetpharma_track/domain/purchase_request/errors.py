@@ -75,3 +75,31 @@ class PurchaseRequestNotApprovedError(PurchaseRequestDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class PurchaseRequestLineInvalidError(PurchaseRequestDomainError):
+    """Create/convert refused when a line product, UoM, or resolved item is invalid."""
+
+    error_code = "PURCHASE_REQUEST_LINE_INVALID"
+
+    def __init__(
+        self,
+        message: str = "Purchase request line is invalid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class PurchaseRequestSelfApprovalError(PurchaseRequestDomainError):
+    """Approver cannot decide their own request (separation of duties)."""
+
+    error_code = "PURCHASE_REQUEST_SELF_APPROVAL"
+
+    def __init__(
+        self,
+        message: str = "You cannot approve or reject your own purchase request",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

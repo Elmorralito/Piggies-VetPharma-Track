@@ -15,6 +15,7 @@ class UomTypeResponse(BaseModel):
     id: UUID
     code: str
     name: str
+    name_es: str | None = None
     is_active: bool
 
 
@@ -28,6 +29,7 @@ class UomUnitResponse(BaseModel):
     type_code: str
     code: str
     name: str
+    name_es: str | None = None
     is_active: bool
 
 
@@ -45,6 +47,7 @@ class CreateUomTypeRequestBody(BaseModel):
 
     code: str = Field(min_length=1, max_length=32)
     name: str = Field(min_length=1, max_length=128)
+    name_es: str | None = Field(default=None, max_length=128)
 
 
 class CreateUomUnitRequestBody(BaseModel):
@@ -55,14 +58,31 @@ class CreateUomUnitRequestBody(BaseModel):
     type_id: UUID
     code: str = Field(min_length=1, max_length=32)
     name: str = Field(min_length=1, max_length=128)
+    name_es: str | None = Field(default=None, max_length=128)
 
 
-class SetUomActiveRequestBody(BaseModel):
-    """Activate or deactivate a UoM type or unit."""
+class PatchUomTypeRequestBody(BaseModel):
+    """PATCH UoM type: active flag and/or bilingual labels."""
 
     model_config = ConfigDict(extra="forbid")
 
-    is_active: bool
+    is_active: bool | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    name_es: str | None = Field(default=None, max_length=128)
+
+
+class PatchUomUnitRequestBody(BaseModel):
+    """PATCH UoM unit: active flag and/or bilingual labels."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=128)
+    name_es: str | None = Field(default=None, max_length=128)
+
+
+# Backward-compatible alias for older imports.
+SetUomActiveRequestBody = PatchUomTypeRequestBody
 
 
 class UomUnitListResponse(BaseModel):

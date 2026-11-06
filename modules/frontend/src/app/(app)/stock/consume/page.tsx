@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -11,7 +11,8 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
-import type { InventoryItem } from "@/lib/types";
+import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
+import type { InventoryItem, SiteNode } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
 
@@ -47,37 +48,81 @@ function newLine(): ConsumeLine {
   };
 }
 
-function formatLotLabel(lot: LotOption): string {
-  const qty = lot.quantity_on_hand;
-  const expiry = lot.expiry_date ? ` · exp ${lot.expiry_date}` : "";
-  return `${lot.lot_code} (${qty} on hand${expiry})`;
+function binNodeForId(sites: SiteNode[], binId: string | null) {
+  if (!binId) return null;
+  for (const site of sites) {
+    for (const barn of site.barns) {
+      for (const pen of barn.pens) {
+        const bin = pen.bins.find((row) => row.id === binId);
+        if (bin) return bin;
+      }
+    }
+  }
+  return null;
+}
+
+function formatLotLabel(
+  lot: LotOption,
+  copy: { lotOption: string; lotExpiry: string },
+): string {
+  const expiry = lot.expiry_date
+    ? copy.lotExpiry.replace("{date}", lot.expiry_date)
+    : "";
+  return copy.lotOption
+    .replace("{code}", lot.lot_code)
+    .replace("{qty}", lot.quantity_on_hand)
+    .replace("{expiry}", expiry);
 }
 
 export default function ConsumePage() {
   const t = useMessages();
   const c = t.common;
   const m = t.consume;
-  const { selectedBinId, settings } = useSelectedBin();
+  const { selectedBinId, settings, sites } = useSelectedBin();
   const fefoEnabled = settings.fefo_consume_enabled !== false;
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const [showAllProducts, setShowAllProducts] = useState(false);
   const [units, setUnits] = useState<
     { code: string; name: string; type_id: string; type_code: string }[]
   >([]);
   const [vfds, setVfds] = useState<VfdOption[]>([]);
   const [lines, setLines] = useState<ConsumeLine[]>([newLine()]);
+  const workingStage = useMemo(() => {
+    const bin = binNodeForId(sites, selectedBinId);
+    if (!bin?.production_stage_code) return null;
+    return {
+      code: bin.production_stage_code,
+      appliesToAll: Boolean(bin.production_stage_applies_to_all),
+    };
+  }, [sites, selectedBinId]);
+  const stageLimited = Boolean(workingStage && !workingStage.appliesToAll);
+
+  useEffect(() => {
+    setShowAllProducts(false);
+  }, [selectedBinId]);
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
   const [error, setError] = useState<{ title: string; guidance: string; vfd?: boolean } | null>(
     null,
   );
   const [result, setResult] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   useEffect(() => {
+    if (!settings.consume_module_enabled) return;
     void (async () => {
       try {
         const data = await apiFetch<{ items: InventoryItem[] }>("items", {
           searchParams: { limit: "200" },
         });
         setItems(data.items ?? []);
+        try {
+          const stageData = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+          setStages(stageData.items ?? []);
+        } catch {
+          setStages([]);
+        }
         try {
           const vfdData = await apiFetch<{ items?: VfdOption[]; vfds?: VfdOption[] }>(
             "compliance/vfds",
@@ -99,7 +144,7 @@ export default function ConsumePage() {
         setError({ ...formatApiError(err) });
       }
     })();
-  }, []);
+  }, [settings.consume_module_enabled]);
 
   function itemFor(itemId: string) {
     return items.find((i) => i.id === itemId);
@@ -189,6 +234,7 @@ export default function ConsumePage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitLock.current || submitting) return;
     setError(null);
     setResult(null);
     if (!selectedBinId) {
@@ -244,6 +290,8 @@ export default function ConsumePage() {
 
     const form = new FormData(event.currentTarget);
     const occurredAt = optionalIsoDateTime(form.get("occurred_at"));
+    submitLock.current = true;
+    setSubmitting(true);
     try {
       const response = await apiFetch<{
         legs: { input_transaction_id: string }[];
@@ -289,28 +337,38 @@ export default function ConsumePage() {
       ) {
         setIdempotencyKey(newIdempotencyKey());
       }
+    } finally {
+      submitLock.current = false;
+      setSubmitting(false);
     }
   }
 
   const pageTitle = fefoEnabled ? m.titleFefo : m.titleLot;
   const pageSubtitle = fefoEnabled ? m.subtitleFefo : m.subtitleLot;
 
-  return (
-    <div className="space-y-6 w-full min-w-0">
-      <header>
-        <ModuleTitle title={pageTitle} helpSlug="consume" />
-        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{pageSubtitle}</p>
-      </header>
+  const fieldClass = "vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm";
+  const locked = submitting;
 
-      {!selectedBinId ? (
-        <p className="vp-callout-warn px-4 py-3 text-sm">
-          {c.selectBinSpine}
+  if (!settings.consume_module_enabled) {
+    return (
+      <div className="max-w-xl">
+        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.consumeModuleDisabled} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6 w-full min-w-0 max-w-4xl">
+      <header className="vp-page-header space-y-1.5 max-w-prose">
+        <ModuleTitle
+          title={pageTitle}
+          helpSlug="consume"
+          headingClassName="text-2xl sm:text-3xl font-bold tracking-tight text-balance"
+        />
+        <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">
+          {pageSubtitle}
         </p>
-      ) : (
-        <p className="text-xs code text-ink-muted">
-          {m.binPrefix} {selectedBinId}
-        </p>
-      )}
+      </header>
 
       {error ? (
         <ErrorPanel
@@ -320,177 +378,251 @@ export default function ConsumePage() {
         />
       ) : null}
       {result ? (
-        <p className="vp-success text-sm font-medium whitespace-pre-line">{result}</p>
+        <p
+          role="status"
+          className="vp-success text-sm font-medium whitespace-pre-line text-pretty"
+        >
+          {result}
+        </p>
       ) : null}
 
-      <form onSubmit={onSubmit} className="space-y-4 vp-panel">
-        <FormField label="Occurred at (optional)" description="Leave blank to use server time (UTC now).">
-          <input name="occurred_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
-        </FormField>
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="font-medium">{m.linesHeading}</h3>
-          <button
-            type="button"
-            className="border border-line px-3 py-1 text-sm"
-            onClick={() => setLines((prev) => [...prev, newLine()])}
+      <form
+        onSubmit={(event) => void onSubmit(event)}
+        className="flex flex-col gap-7"
+        aria-busy={locked || undefined}
+      >
+        <fieldset disabled={locked} className="flex flex-col gap-7 border-0 p-0 m-0 min-w-0">
+          {/* Context strip: when + where of this consume event */}
+          <section
+            className="grid gap-4 sm:grid-cols-2 sm:gap-x-5 sm:items-end border-b border-line/70 pb-5"
+            aria-label={m.contextAria}
           >
-            {m.addLine}
-          </button>
-        </div>
-
-        {lines.map((line, index) => {
-          const vfdNeeded = needsVfd(line.item_id);
-          return (
-            <div
-              key={line.key}
-              className="space-y-3 rounded border border-line/90 bg-surface-raised/60 p-3.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm text-ink-muted">
-                  {m.lineLabel.replace("{n}", String(index + 1))}
+            <FormField label={m.occurredAtLabel} description={m.occurredAtHelp}>
+              <input name="occurred_at" type="datetime-local" className={fieldClass} />
+            </FormField>
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-[0.6875rem] font-medium tracking-[0.04em] uppercase text-ink-muted">
+                {m.binPrefix}
+              </p>
+              {!selectedBinId ? (
+                <p className="vp-callout-warn px-3 py-2.5 text-sm text-pretty min-h-11 flex items-center">
+                  {c.selectBinSpine}
                 </p>
-                {lines.length > 1 ? (
-                  <button
-                    type="button"
-                    className="text-sm text-block underline"
-                    onClick={() =>
-                      setLines((prev) => prev.filter((row) => row.key !== line.key))
-                    }
-                  >
-                    {m.removeLine}
-                  </button>
-                ) : null}
-              </div>
-              <FormField label={c.item} description={c.itemHelp}>
-                <select
-                  required
-                  value={line.item_id}
-                  onChange={(e) => updateLine(line.key, { item_id: e.target.value })}
-                  className="w-full border border-line px-2.5 py-2"
+              ) : (
+                <p
+                  className="min-h-11 flex items-center rounded-sm border border-line/70 bg-surface-sunken/50 px-2.5 py-2 code text-sm text-ink break-all leading-snug"
+                  title={selectedBinId}
                 >
-                  <option value="">{m.selectItem}</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.code} — {item.name}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-              {!fefoEnabled ? (
-                <div className="space-y-1">
-                  <FormField label={m.lotLabel} description={m.lotSelectHelp}>
-                    <select
-                      required
-                      value={line.lot_id}
-                      onChange={(e) => updateLine(line.key, { lot_id: e.target.value })}
-                      className="w-full border border-line px-2.5 py-2 code text-xs"
-                      disabled={!line.item_id || line.lotsLoading}
-                    >
-                      <option value="">
-                        {line.lotsLoading ? "…" : m.selectLot}
-                      </option>
-                      {line.lots.map((lot) => (
-                        <option key={lot.lot_id} value={lot.lot_id}>
-                          {formatLotLabel(lot)}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                  {line.item_id && !line.lotsLoading && line.lots.length === 0 ? (
-                    <p className="text-xs text-block">{m.noLotsPrefix}</p>
-                  ) : null}
-                </div>
-              ) : null}
-              <div className="grid sm:grid-cols-2 gap-3">
-                <FormField label={c.quantity} description={c.quantityHelp}>
-                  <input
-                    required
-                    type="number"
-                    step="any"
-                    min="0.000001"
-                    value={line.quantity}
-                    onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
-                    className="w-full border border-line px-2.5 py-2"
-                  />
-                </FormField>
-                <FormField label={c.uom} description={c.uomHelp}>
-                  {(() => {
-                    const item = itemFor(line.item_id);
-                    const baseUnit = units.find((u) => u.code === item?.base_uom);
-                    const filtered = baseUnit
-                      ? units.filter((u) => u.type_id === baseUnit.type_id)
-                      : units;
-                    if (filtered.length === 0) {
-                      return (
-                        <input
-                          required
-                          value={line.quantity_uom}
-                          onChange={(e) =>
-                            updateLine(line.key, { quantity_uom: e.target.value })
+                  {selectedBinId}
+                </p>
+              )}
+            </div>
+          </section>
+
+          {/* Line tickets */}
+          <section className="flex flex-col gap-2.5" aria-labelledby="consume-lines-heading">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+              <h3
+                id="consume-lines-heading"
+                className="text-base font-semibold tracking-tight text-ink text-balance"
+              >
+                {m.linesHeading}
+              </h3>
+              <button
+                type="button"
+                className="border border-line rounded-sm px-3 py-2 text-sm font-medium min-h-11 w-full sm:w-auto shrink-0 hover:bg-teal-soft/50 active:bg-teal-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-50"
+                onClick={() => setLines((prev) => [...prev, newLine()])}
+              >
+                {m.addLine}
+              </button>
+            </div>
+            {stageLimited ? (
+              <label className="flex items-center gap-2 text-sm text-ink-muted min-h-11 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showAllProducts}
+                  onChange={(event) => setShowAllProducts(event.target.checked)}
+                  className="h-5 w-5 accent-[var(--teal)]"
+                />
+                {m.showAllProducts}
+              </label>
+            ) : null}
+            {stageLimited && !showAllProducts ? (
+              <p className="text-xs text-ink-muted text-pretty leading-relaxed">{m.stageLimited}</p>
+            ) : null}
+
+            <ul className="flex flex-col gap-2.5 list-none p-0 m-0 mt-1">
+              {lines.map((line, index) => {
+                const vfdNeeded = needsVfd(line.item_id);
+                return (
+                  <li key={line.key} className="vp-tile space-y-2.5 min-w-0 py-3.5 px-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-[0.6875rem] font-medium tracking-[0.04em] uppercase text-ink-muted">
+                        {m.lineLabel.replace("{n}", String(index + 1))}
+                      </p>
+                      {lines.length > 1 ? (
+                        <button
+                          type="button"
+                          className="inline-flex items-center min-h-11 px-2 text-sm text-block underline underline-offset-2 hover:opacity-90 active:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                          onClick={() =>
+                            setLines((prev) => prev.filter((row) => row.key !== line.key))
                           }
-                          className="w-full border border-line px-2.5 py-2"
-                        />
-                      );
-                    }
-                    return (
+                        >
+                          {m.removeLine}
+                        </button>
+                      ) : null}
+                    </div>
+                    <FormField label={c.item} description={c.itemHelp}>
                       <select
                         required
-                        value={line.quantity_uom}
-                        onChange={(e) =>
-                          updateLine(line.key, { quantity_uom: e.target.value })
-                        }
-                        className="w-full border border-line px-2.5 py-2"
+                        value={line.item_id}
+                        onChange={(e) => updateLine(line.key, { item_id: e.target.value })}
+                        className={fieldClass}
                       >
-                        <option value="">{c.select}</option>
-                        {filtered.map((unit) => (
-                          <option key={unit.code} value={unit.code}>
-                            {unit.code} — {unit.name}
-                          </option>
-                        ))}
+                        <option value="">{m.selectItem}</option>
+                        {items
+                          .filter(
+                            (item) =>
+                              item.id === line.item_id ||
+                              showAllProducts ||
+                              productMatchesBarnStage(
+                                item.stage_applicability,
+                                workingStage,
+                                stages,
+                              ),
+                          )
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.code} — {item.name}
+                            </option>
+                          ))}
                       </select>
-                    );
-                  })()}
-                </FormField>
-              </div>
-              {vfdNeeded ? (
-                <div className="space-y-1">
-                  <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>
-                    <select
-                      required
-                      value={line.vfd_id}
-                      onChange={(e) => updateLine(line.key, { vfd_id: e.target.value })}
-                      className="w-full border border-line px-2.5 py-2 code text-xs"
-                    >
-                      <option value="">{m.selectVfd}</option>
-                      {vfds.map((vfd) => (
-                        <option key={vfd.id} value={vfd.id}>
-                          {vfd.authorization_code} v{vfd.version}
-                        </option>
-                      ))}
-                    </select>
-                  </FormField>
-                  {vfds.length === 0 ? (
-                    <p className="text-xs text-block">
-                      {m.noVfdsPrefix}{" "}
-                      <Link href="/compliance" className="underline">
-                        {m.issueOne}
-                      </Link>
-                      .
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+                    </FormField>
+                    {!fefoEnabled ? (
+                      <div className="space-y-1">
+                        <FormField label={m.lotLabel} description={m.lotSelectHelp}>
+                          <select
+                            required
+                            value={line.lot_id}
+                            onChange={(e) => updateLine(line.key, { lot_id: e.target.value })}
+                            className={`${fieldClass} code text-sm`}
+                            disabled={!line.item_id || line.lotsLoading}
+                          >
+                            <option value="">
+                              {line.lotsLoading ? "…" : m.selectLot}
+                            </option>
+                            {line.lots.map((lot) => (
+                              <option key={lot.lot_id} value={lot.lot_id}>
+                                {formatLotLabel(lot, m)}
+                              </option>
+                            ))}
+                          </select>
+                        </FormField>
+                        {line.item_id && !line.lotsLoading && line.lots.length === 0 ? (
+                          <p className="text-xs text-block text-pretty">{m.noLotsPrefix}</p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <div className="grid grid-cols-1 min-[22rem]:grid-cols-2 gap-3">
+                      <FormField label={c.quantity} description={c.quantityHelp} className="min-w-0">
+                        <input
+                          required
+                          type="number"
+                          step="any"
+                          min="0.000001"
+                          inputMode="decimal"
+                          value={line.quantity}
+                          onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
+                          className={`${fieldClass} tabular-nums`}
+                        />
+                      </FormField>
+                      <FormField label={c.uom} description={c.uomHelp} className="min-w-0">
+                        {(() => {
+                          const item = itemFor(line.item_id);
+                          const baseUnit = units.find((u) => u.code === item?.base_uom);
+                          const filtered = baseUnit
+                            ? units.filter((u) => u.type_id === baseUnit.type_id)
+                            : units;
+                          if (filtered.length === 0) {
+                            return (
+                              <input
+                                required
+                                value={line.quantity_uom}
+                                onChange={(e) =>
+                                  updateLine(line.key, { quantity_uom: e.target.value })
+                                }
+                                className={fieldClass}
+                              />
+                            );
+                          }
+                          return (
+                            <select
+                              required
+                              value={line.quantity_uom}
+                              onChange={(e) =>
+                                updateLine(line.key, { quantity_uom: e.target.value })
+                              }
+                              className={fieldClass}
+                            >
+                              <option value="">{c.select}</option>
+                              {filtered.map((unit) => (
+                                <option key={unit.code} value={unit.code}>
+                                  {unit.code} — {unit.name}
+                                </option>
+                              ))}
+                            </select>
+                          );
+                        })()}
+                      </FormField>
+                    </div>
+                    {vfdNeeded ? (
+                      <div className="space-y-1 border-t border-line/50 pt-3">
+                        <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>
+                          <select
+                            required
+                            value={line.vfd_id}
+                            onChange={(e) => updateLine(line.key, { vfd_id: e.target.value })}
+                            className={`${fieldClass} code text-sm`}
+                          >
+                            <option value="">{m.selectVfd}</option>
+                            {vfds.map((vfd) => (
+                              <option key={vfd.id} value={vfd.id}>
+                                {vfd.authorization_code} v{vfd.version}
+                              </option>
+                            ))}
+                          </select>
+                        </FormField>
+                        {vfds.length === 0 ? (
+                          <p className="text-xs text-block text-pretty">
+                            {m.noVfdsPrefix}{" "}
+                            <Link
+                              href="/compliance"
+                              className="underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                            >
+                              {m.issueOne}
+                            </Link>
+                            .
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </fieldset>
 
-        <button
-          type="submit"
-          className="bg-teal text-surface-raised px-4 py-2 disabled:opacity-50"
-          disabled={!selectedBinId}
-        >
-          {m.consumeButton}
-        </button>
+        <div className="sticky bottom-0 z-10 -mx-2 px-2 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-line/60 bg-surface-raised/95 sm:static sm:mx-0 sm:px-0 sm:border-0 sm:bg-transparent sm:pt-1 sm:pb-0">
+          <button
+            type="submit"
+            className="vp-btn-primary px-4 py-2.5 min-h-11 w-full sm:w-fit font-medium disabled:opacity-50"
+            disabled={!selectedBinId || locked}
+            aria-busy={locked || undefined}
+          >
+            {locked ? c.saving : m.consumeButton}
+          </button>
+        </div>
       </form>
     </div>
   );

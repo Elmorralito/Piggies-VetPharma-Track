@@ -51,7 +51,7 @@ def _insert_medical_item(
     *,
     tenant_id: uuid.UUID,
     code: str,
-    name: str = "Medical",
+    name: str | None = None,
     base_uom: str = "mg",
     requires_vfd: bool = False,
     withdrawal_days: int = 0,
@@ -60,6 +60,7 @@ def _insert_medical_item(
     item_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     item_id = item_id or uuid.uuid4()
+    name = name or code
     with engine.begin() as conn:
         conn.execute(
             text(

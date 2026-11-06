@@ -16,7 +16,8 @@ class ConsumeInventoryRequest:  # pylint: disable=too-many-instance-attributes
     When ``lot_id`` is set, only that purchased lot is drawn down. When omitted,
     allocation uses FEFO (earliest expiry, then oldest receipt).
 
-    ``vfd_id`` is required when the item's ``medical_product.requires_vfd`` is
+    ``vfd_id`` is required when the item's medical subtype or reference
+    product ``requires_vfd`` is
     true (FR-8.1). Non-VFD items ignore a provided ``vfd_id``.
     """
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Deploy / activate the private pre-prod instance from a developer or agent machine.
 #
+# Agent contract: .agents/skills/preprod-deploy/SKILL.md
+# Skill entrypoint (preferred for agents):
+#   .agents/skills/preprod-deploy/scripts/deploy-preprod.sh
+# This file is the implementation; the skill wrapper execs it.
+#
 # LOCAL ONLY. Pre-prod exists for rapid development and near-prod (UAT) testing, so it is
 # deliberately NOT deployed by CI, the Papita hub, or any workflow. This script refuses to run
 # when a CI environment is detected, and it can only ever target the pre-prod namespace.
@@ -10,16 +15,27 @@
 #
 # Usage:
 #   ./deploy/scripts/deploy-preprod.sh preflight
-#   ./deploy/scripts/deploy-preprod.sh up --dry-run [--image-tag 1.9.0]
-#   ./deploy/scripts/deploy-preprod.sh up --yes [--image-tag 1.9.0] [--no-rbac]
+#   ./deploy/scripts/deploy-preprod.sh nodes          # Ready/NotReady summary (no Proxmox needed)
+#   ./deploy/scripts/deploy-preprod.sh build-push [--image-tag preprod-<sha>]
+#   ./deploy/scripts/deploy-preprod.sh up --dry-run [--image-tag 1.10.0]
+#   ./deploy/scripts/deploy-preprod.sh up --yes [--image-tag 1.10.0] [--no-rbac]
+#   ./deploy/scripts/deploy-preprod.sh up --yes --from-local   # build+push HEAD, then helm up (Always)
 #   ./deploy/scripts/deploy-preprod.sh status | verify [--isolation] | logs <component> [--follow]
 #   ./deploy/scripts/deploy-preprod.sh pause | resume
 #   ./deploy/scripts/deploy-preprod.sh down [--purge] --yes
 #
 # Env:
-#   PREPROD_KUBE_CONTEXT  kubectl/helm context to use (default: current context)
-#   GHCR_USER, GHCR_TOKEN only needed the first time, to create the ghcr-pull Secret
-#                         (token needs read:packages). Never written to disk outside a 0700 temp dir.
+#   PREPROD_KUBECONFIG    kubeconfig file (exported as KUBECONFIG for kubectl/helm)
+#   PREPROD_KUBE_CONTEXT  kubectl/helm context (default: current context in that kubeconfig)
+#   GHCR_USER, GHCR_TOKEN create/refresh ghcr-pull (read:packages); build-push also needs write:packages
+#   GHCR_OWNER            GHCR namespace (default: elmorralito). Images:
+#                         ghcr.io/$GHCR_OWNER/piggies-vetpharma-track-{backend,frontend}
+#   GOOGLE_OAUTH_* / GITHUB_OAUTH_*  optional direct socials (no Cognito). Each provider needs
+#                         CLIENT_ID + CLIENT_SECRET + REDIRECT_URIS together; patched onto the app Secret.
+#   PREPROD_TS_AUTHKEY    reusable Tailscale auth key for deploy/preprod/tailscale-https-gw.yaml
+#                         (MagicDNS https://piggies-preprod.<tailnet>.ts.net). Creates Secret
+#                         piggies-preprod-ts-auth in namespace tailscale when missing.
+#   Never written to disk outside a 0700 temp dir; never printed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -33,8 +49,21 @@ readonly PROD_NAMESPACE="piggies-vetpharma"
 readonly FULLNAME="piggies-vetpharma" # chart fullnameOverride: resources are named piggies-vetpharma-*
 readonly SECRET_DB="piggies-vetpharma-postgres"
 readonly SECRET_APP="piggies-vetpharma-app"
+readonly SECRET_OAUTH_STATE="piggies-oauth-state"
 readonly SECRET_PULL="ghcr-pull"
+readonly TS_NAMESPACE="tailscale"
+readonly SECRET_TS_AUTH="piggies-preprod-ts-auth"
+readonly TS_GW_MANIFEST="${ROOT}/deploy/preprod/tailscale-https-gw.yaml"
+readonly TS_GW_DEPLOY="piggies-preprod-ts"
 readonly SELECTOR="app.kubernetes.io/instance=${RELEASE}"
+readonly GHCR_OWNER="${GHCR_OWNER:-elmorralito}"
+readonly BACKEND_IMAGE="ghcr.io/${GHCR_OWNER}/piggies-vetpharma-track-backend"
+readonly FRONTEND_IMAGE="ghcr.io/${GHCR_OWNER}/piggies-vetpharma-track-frontend"
+
+# Prefer an explicit admin/operator kubeconfig when set (does not rewrite the user's default).
+if [[ -n "${PREPROD_KUBECONFIG:-}" ]]; then
+  export KUBECONFIG="${PREPROD_KUBECONFIG}"
+fi
 
 KUBE_CONTEXT="${PREPROD_KUBE_CONTEXT:-}"
 ASSUME_YES=0
@@ -43,7 +72,9 @@ NO_RBAC=0
 ISOLATION=0
 PURGE=0
 FOLLOW=0
+FROM_LOCAL=0
 IMAGE_TAG=""
+PULL_POLICY=""
 WORKDIR=""
 
 log() {
@@ -119,10 +150,14 @@ can_i() {
 }
 
 print_target() {
-  local server
+  local server ctx
   server="$(kc config view --minify -o jsonpath='{.clusters[0].cluster.server}' 2>/dev/null || true)"
-  log "INFO" "context=${KUBE_CONTEXT:-$(kc config current-context 2>/dev/null || echo '?')} server=${server:-?}"
+  ctx="${KUBE_CONTEXT:-$(kc config current-context 2>/dev/null || echo '?')}"
+  log "INFO" "context=${ctx} server=${server:-?}"
   log "INFO" "namespace=${NAMESPACE} release=${RELEASE}"
+  if [[ "${ctx}" == *piggies-deploy* || "${ctx}" == *github-deploy* ]]; then
+    log "WARN" "context '${ctx}' is often prod-scoped and cannot manage preprod; export PREPROD_KUBECONFIG=\$HOME/.kube/k8s-ha-admin.conf"
+  fi
 }
 
 confirm() {
@@ -194,9 +229,70 @@ secret_exists() {
   kn get secret "$1" >/dev/null 2>&1
 }
 
+# Merge selected stringData keys into an existing Secret without rewriting other keys.
+# Args: secret_name key=value ...  (values never printed)
+patch_secret_stringdata() {
+  local name="$1" key value payload="{" pair first=1
+  shift
+  (( $# > 0 )) || return 0
+  payload='{"stringData":{'
+  for pair in "$@"; do
+    key="${pair%%=*}"
+    value="${pair#*=}"
+    ((first)) || payload+=','
+    first=0
+    # JSON-escape via python (no echo of value to the terminal).
+    payload+="$(KEY="$key" VAL="$value" python3 -c 'import json,os; print(json.dumps(os.environ["KEY"])+":"+json.dumps(os.environ["VAL"]))')"
+  done
+  payload+='}}'
+  kn patch secret "${name}" --type merge -p "${payload}" >/dev/null
+}
+
+# Optional direct Google/GitHub (no Cognito). All three keys of a provider or none.
+# Export GOOGLE_OAUTH_* / GITHUB_OAUTH_* before `up`; redirect URI host must match
+# frontend.publicOrigin (http://piggies-preprod.lab.papita/api/auth/oauth/<provider>/callback).
+apply_direct_oauth_from_env() {
+  local -a pairs=()
+  local g_id="${GOOGLE_OAUTH_CLIENT_ID:-}" g_sec="${GOOGLE_OAUTH_CLIENT_SECRET:-}" g_uri="${GOOGLE_OAUTH_REDIRECT_URIS:-}"
+  local h_id="${GITHUB_OAUTH_CLIENT_ID:-}" h_sec="${GITHUB_OAUTH_CLIENT_SECRET:-}" h_uri="${GITHUB_OAUTH_REDIRECT_URIS:-}"
+  local g_n=0 h_n=0
+
+  [[ -n "${g_id}" ]] && g_n=$((g_n + 1))
+  [[ -n "${g_sec}" ]] && g_n=$((g_n + 1))
+  [[ -n "${g_uri}" ]] && g_n=$((g_n + 1))
+  [[ -n "${h_id}" ]] && h_n=$((h_n + 1))
+  [[ -n "${h_sec}" ]] && h_n=$((h_n + 1))
+  [[ -n "${h_uri}" ]] && h_n=$((h_n + 1))
+
+  if ((g_n != 0 && g_n != 3)); then
+    die "Google OAuth needs GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, and GOOGLE_OAUTH_REDIRECT_URIS together (or leave all unset)."
+  fi
+  if ((h_n != 0 && h_n != 3)); then
+    die "GitHub OAuth needs GITHUB_OAUTH_CLIENT_ID, GITHUB_OAUTH_CLIENT_SECRET, and GITHUB_OAUTH_REDIRECT_URIS together (or leave all unset)."
+  fi
+  if ((g_n == 0 && h_n == 0)); then
+    log "INFO" "no GOOGLE_OAUTH_* / GITHUB_OAUTH_* in env; direct social buttons stay off until those are patched onto ${SECRET_APP}"
+    return 0
+  fi
+  ((g_n == 3)) && pairs+=(
+    "GOOGLE_OAUTH_CLIENT_ID=${g_id}"
+    "GOOGLE_OAUTH_CLIENT_SECRET=${g_sec}"
+    "GOOGLE_OAUTH_REDIRECT_URIS=${g_uri}"
+  )
+  ((h_n == 3)) && pairs+=(
+    "GITHUB_OAUTH_CLIENT_ID=${h_id}"
+    "GITHUB_OAUTH_CLIENT_SECRET=${h_sec}"
+    "GITHUB_OAUTH_REDIRECT_URIS=${h_uri}"
+  )
+  # Keep Cognito off: never set PUBLIC_DIRECT_AUTH=false from this path.
+  pairs+=("PUBLIC_DIRECT_AUTH=true")
+  patch_secret_stringdata "${SECRET_APP}" "${pairs[@]}"
+  log "OK" "patched ${SECRET_APP} with direct OAuth provider keys (values not displayed)"
+}
+
 # Secrets are created once from random values and never printed or rotated here.
 ensure_secrets() {
-  require_tools openssl base64
+  require_tools openssl base64 python3
   umask 077
   WORKDIR="$(mktemp -d)"
 
@@ -227,6 +323,16 @@ ensure_secrets() {
       --from-file=JWT_ISSUER="${WORKDIR}/JWT_ISSUER" >/dev/null
     log "OK" "created secret ${SECRET_APP} (random JWT key, not displayed)"
   fi
+  apply_direct_oauth_from_env
+
+  if secret_exists "${SECRET_OAUTH_STATE}"; then
+    log "OK" "secret ${SECRET_OAUTH_STATE} exists (left untouched)"
+  else
+    openssl rand -base64 48 | tr -d '\n' >"${WORKDIR}/OAUTH_STATE_SECRET"
+    kn create secret generic "${SECRET_OAUTH_STATE}" \
+      --from-file=OAUTH_STATE_SECRET="${WORKDIR}/OAUTH_STATE_SECRET" >/dev/null
+    log "OK" "created secret ${SECRET_OAUTH_STATE} (random PKCE key, not displayed)"
+  fi
 
   if secret_exists "${SECRET_PULL}"; then
     log "OK" "secret ${SECRET_PULL} exists (left untouched)"
@@ -236,7 +342,7 @@ ensure_secrets() {
   [[ -n "${user}" && -n "${token}" ]] ||
     die "secret ${SECRET_PULL} is missing. Export GHCR_USER and GHCR_TOKEN (read:packages) once, e.g. GHCR_TOKEN=\"\$(gh auth token)\"."
   [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
-  [[ "${token}" =~ ^[A-Za-z0-9_]+$ ]] || die "GHCR_TOKEN has unexpected characters"
+  [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
   auth="$(printf '%s:%s' "${user}" "${token}" | base64 | tr -d '\n')"
   printf '{"auths":{"ghcr.io":{"username":"%s","password":"%s","auth":"%s"}}}' \
     "${user}" "${token}" "${auth}" >"${WORKDIR}/.dockerconfigjson"
@@ -245,24 +351,132 @@ ensure_secrets() {
   log "OK" "created secret ${SECRET_PULL} (token not displayed)"
 }
 
-# ---------------------------------------------------------------- deploy
+# Tailscale HTTPS gateway (public TLD *.ts.net) so Google OAuth accepts the origin.
+ensure_ts_https_gw() {
+  require_tools kubectl
+  [[ -f "${TS_GW_MANIFEST}" ]] || die "missing ${TS_GW_MANIFEST}"
+  kc get namespace "${TS_NAMESPACE}" >/dev/null 2>&1 ||
+    die "namespace ${TS_NAMESPACE} is missing (expected for k8s-public-gw / preprod HTTPS)."
+
+  if kc -n "${TS_NAMESPACE}" get secret "${SECRET_TS_AUTH}" >/dev/null 2>&1; then
+    log "OK" "secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} exists (left untouched)"
+  else
+    local key="${PREPROD_TS_AUTHKEY:-}"
+    [[ -n "${key}" ]] ||
+      die "secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} missing. Create a reusable Tailscale auth key (Devices → Auth keys), then: export PREPROD_TS_AUTHKEY=tskey-auth-… and re-run up."
+    umask 077
+    local tmp
+    tmp="$(mktemp)"
+    printf '%s' "${key}" >"${tmp}"
+    kc -n "${TS_NAMESPACE}" create secret generic "${SECRET_TS_AUTH}" \
+      --from-file=TS_AUTHKEY="${tmp}" >/dev/null
+    rm -f "${tmp}"
+    log "OK" "created secret ${TS_NAMESPACE}/${SECRET_TS_AUTH} (key not displayed)"
+  fi
+
+  log "INFO" "applying Tailscale HTTPS gateway ${TS_GW_DEPLOY}"
+  kc apply -f "${TS_GW_MANIFEST}" >/dev/null
+  kc -n "${TS_NAMESPACE}" rollout status "deploy/${TS_GW_DEPLOY}" --timeout=180s </dev/null >/dev/null
+  log "OK" "Tailscale HTTPS gateway ready — use https://piggies-preprod.<tailnet>.ts.net (see frontend.publicOrigin)"
+}
+
+# ---------------------------------------------------------------- nodes / images / deploy
+
+cmd_nodes() {
+  require_tools kubectl
+  assert_not_prod
+  kc get --raw /version --request-timeout=10s >/dev/null 2>&1 ||
+    die "cannot reach the cluster. Join the tailnet (tailscale up) or the PVE VPN; set PREPROD_KUBECONFIG if needed."
+  print_target
+  kc get nodes -o wide
+  local ready not_ready
+  ready="$(kc get nodes --no-headers 2>/dev/null | awk '$2 ~ /^Ready/ {c++} END {print c+0}')"
+  not_ready="$(kc get nodes --no-headers 2>/dev/null | awk '$2 !~ /^Ready/ {c++} END {print c+0}')"
+  log "INFO" "ready_nodes=${ready} not_ready_nodes=${not_ready}"
+  if ((not_ready > 0)); then
+    log "WARN" "some nodes are NotReady/SchedulingDisabled. Start worker VMs via the Proxmox UI, 'qm start', or (optional) proxmox-ve MCP — deploy itself does not need Proxmox."
+  fi
+}
+
+default_local_tag() {
+  local sha
+  sha="$(git -C "${ROOT}" rev-parse --short=12 HEAD 2>/dev/null || true)"
+  [[ -n "${sha}" ]] || die "cannot resolve git HEAD for a local image tag"
+  printf 'preprod-%s' "${sha}"
+}
 
 resolve_image_tag() {
   local tag="${IMAGE_TAG}"
   if [[ -z "${tag}" ]]; then
-    tag="$(awk -F'"' '/^appVersion:/ {print $2}' "${CHART}/Chart.yaml")"
+    if ((FROM_LOCAL)); then
+      tag="$(default_local_tag)"
+    else
+      tag="$(awk -F'"' '/^appVersion:/ {print $2}' "${CHART}/Chart.yaml")"
+    fi
   fi
   tag="${tag#v}"
   [[ "${tag}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "invalid image tag '${tag}'"
   printf '%s' "${tag}"
 }
 
+docker_login_ghcr() {
+  local user="${GHCR_USER:-}" token="${GHCR_TOKEN:-}"
+  if [[ -n "${user}" && -n "${token}" ]]; then
+    [[ "${user}" =~ ^[A-Za-z0-9-]+$ ]] || die "GHCR_USER has unexpected characters"
+    [[ "${token}" =~ ^[A-Za-z0-9_./+=-]+$ ]] || die "GHCR_TOKEN has unexpected characters"
+    printf '%s' "${token}" | docker login ghcr.io -u "${user}" --password-stdin >/dev/null
+    log "OK" "docker logged in to ghcr.io as ${user} (token not displayed)"
+    return 0
+  fi
+  # Reuse an existing docker login to ghcr.io (do not print credentials).
+  if docker system info >/dev/null 2>&1 &&
+    python3 -c 'import json,os,sys
+p=os.path.expanduser("~/.docker/config.json")
+sys.exit(0 if os.path.exists(p) and "ghcr.io" in json.load(open(p)).get("auths",{}) else 1)'; then
+    log "OK" "using existing docker credentials for ghcr.io (GHCR_USER/TOKEN unset)"
+    return 0
+  fi
+  die "export GHCR_USER and GHCR_TOKEN (write:packages for push, read:packages for cluster pull), or docker login ghcr.io first."
+}
+
+cmd_build_push() {
+  require_tools docker git
+  assert_not_prod
+  local tag
+  # Standalone build-push defaults to a HEAD-based tag so unreleased commits are shippable.
+  if [[ -z "${IMAGE_TAG}" ]]; then
+    IMAGE_TAG="$(default_local_tag)"
+  fi
+  tag="$(resolve_image_tag)"
+  IMAGE_TAG="${tag}"
+  docker_login_ghcr
+
+  # k8s-ha workers are amd64. Colima on Apple Silicon otherwise publishes an arm64 image the nodes cannot run.
+  local platform="${PREPROD_IMAGE_PLATFORM:-linux/amd64}"
+  log "INFO" "building ${BACKEND_IMAGE}:${tag} from modules/backend platform=${platform}"
+  docker build --platform "${platform}" -t "${BACKEND_IMAGE}:${tag}" "${ROOT}/modules/backend"
+  log "INFO" "building ${FRONTEND_IMAGE}:${tag} from modules/frontend platform=${platform}"
+  docker build --platform "${platform}" -t "${FRONTEND_IMAGE}:${tag}" "${ROOT}/modules/frontend"
+  log "INFO" "pushing ${BACKEND_IMAGE}:${tag}"
+  docker push "${BACKEND_IMAGE}:${tag}"
+  log "INFO" "pushing ${FRONTEND_IMAGE}:${tag}"
+  docker push "${FRONTEND_IMAGE}:${tag}"
+  log "OK" "images pushed tag=${tag} (use: up --yes --image-tag ${tag})"
+}
+
 cmd_up() {
   require_tools kubectl helm
   assert_not_prod
-  local tag
+  local tag policy
   tag="$(resolve_image_tag)"
+  IMAGE_TAG="${tag}"
 
+  if ((FROM_LOCAL)); then
+    ((DRY_RUN)) && die "--from-local cannot be combined with --dry-run (build would still push)"
+    PULL_POLICY="${PULL_POLICY:-Always}"
+  fi
+
+  policy="${PULL_POLICY:-}"
   local release_args=(
     --namespace "${NAMESPACE}"
     -f "${CHART}/values.yaml"
@@ -270,11 +484,14 @@ cmd_up() {
     --set "backend.image.tag=${tag}"
     --set "frontend.image.tag=${tag}"
   )
+  if [[ -n "${policy}" ]]; then
+    release_args+=(--set "backend.image.pullPolicy=${policy}" --set "frontend.image.pullPolicy=${policy}")
+  fi
   if ((NO_RBAC)); then
     release_args+=(--set "access.rbac.enabled=false")
   fi
 
-  log "INFO" "image_tag=${tag} rbac=$((NO_RBAC ? 0 : 1))"
+  log "INFO" "image_tag=${tag} pull_policy=${policy:-chart-default} from_local=$((FROM_LOCAL)) rbac=$((NO_RBAC ? 0 : 1))"
   hm lint --strict "${CHART}" "${release_args[@]}" >/dev/null
   log "OK" "helm lint --strict"
 
@@ -289,14 +506,33 @@ cmd_up() {
     die "you cannot create Roles here. Re-run with --no-rbac, or ask an admin for namespace admin."
   fi
   confirm
+  if ((FROM_LOCAL)); then
+    cmd_build_push
+    tag="$(resolve_image_tag)"
+    IMAGE_TAG="${tag}"
+    # refresh tag on release_args (build may have normalized IMAGE_TAG)
+    release_args=(
+      --namespace "${NAMESPACE}"
+      -f "${CHART}/values.yaml"
+      -f "${CHART}/values.preprod.yaml"
+      --set "backend.image.tag=${tag}"
+      --set "frontend.image.tag=${tag}"
+      --set "backend.image.pullPolicy=${PULL_POLICY}"
+      --set "frontend.image.pullPolicy=${PULL_POLICY}"
+    )
+    if ((NO_RBAC)); then
+      release_args+=(--set "access.rbac.enabled=false")
+    fi
+  fi
   ensure_namespace
   ensure_secrets
 
   log "INFO" "helm upgrade --install (atomic, waits for hooks incl. alembic migrate)"
   hm upgrade --install "${RELEASE}" "${CHART}" "${release_args[@]}" \
-    --atomic --wait --timeout 10m --history-max 5
+    --atomic --wait --timeout 20m --history-max 5
+  ensure_ts_https_gw
   cmd_verify
-  log "INFO" "pre-prod is up. Access it over the tailnet/PVE LAN only; see docs/preprod-environment.md"
+  log "INFO" "pre-prod is up. OAuth origin: frontend.publicOrigin (*.ts.net); LAN nginx host still works for password login. See docs/preprod-environment.md"
 }
 
 # ---------------------------------------------------------------- verify / status
@@ -418,7 +654,7 @@ cmd_down() {
   hm uninstall "${RELEASE}" -n "${NAMESPACE}" --wait || log "WARN" "release was not installed"
   if ((PURGE)); then
     kn delete pvc -l "${SELECTOR}" --ignore-not-found
-    kn delete secret "${SECRET_DB}" "${SECRET_APP}" --ignore-not-found
+    kn delete secret "${SECRET_DB}" "${SECRET_APP}" "${SECRET_OAUTH_STATE}" --ignore-not-found
     log "INFO" "purged. (${SECRET_PULL} kept so the next 'up' needs no GHCR token.)"
   else
     log "INFO" "uninstalled. Data volume and Secrets kept; 'up' restores the same database."
@@ -445,6 +681,13 @@ main() {
         IMAGE_TAG="$2"
         shift
         ;;
+      --from-local) FROM_LOCAL=1 ;;
+      --pull-policy)
+        [[ $# -ge 2 ]] || die "--pull-policy requires a value"
+        PULL_POLICY="$2"
+        [[ "${PULL_POLICY}" =~ ^(Always|IfNotPresent|Never)$ ]] || die "--pull-policy must be Always|IfNotPresent|Never"
+        shift
+        ;;
       -h | --help) cmd="help" ;;
       -*) usage >&2; die "unknown flag: $1" ;;
       *) positional+=("$1") ;;
@@ -464,6 +707,8 @@ main() {
 
   case "${cmd}" in
     preflight) cmd_preflight ;;
+    nodes) cmd_nodes ;;
+    build-push) cmd_build_push ;;
     up) cmd_up ;;
     status) cmd_status ;;
     verify) cmd_verify ;;

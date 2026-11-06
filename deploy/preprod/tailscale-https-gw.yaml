@@ -1,0 +1,138 @@
+# Private HTTPS front door for pre-prod on the tailnet MagicDNS suffix (*.ts.net).
+# Google OAuth rejects lab.papita; Tailscale HTTPS certs on a public TLD fix that.
+#
+# Prerequisites:
+#   1. Namespace `tailscale` exists (privileged PSA — same as k8s-public-gw).
+#   2. Secret `piggies-preprod-ts-auth` with key TS_AUTHKEY (reusable auth key; never commit).
+#      deploy-preprod.sh creates it from PREPROD_TS_AUTHKEY when missing.
+#   3. Pre-prod frontend Service is up; NetworkPolicy already allows the `tailscale` ns.
+#
+# Result: https://piggies-preprod.<tailnet>.ts.net → ClusterIP frontend:3000
+# Note: `tailscale serve` only accepts localhost upstreams, so a sibling socat bridges
+#       127.0.0.1:3000 → the frontend Service (same pattern as k8s-public-gw L4 proxy).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: piggies-preprod-ts
+  namespace: tailscale
+  labels:
+    app: piggies-preprod-ts
+    piggies.io/environment: preprod
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: piggies-preprod-ts
+  template:
+    metadata:
+      labels:
+        app: piggies-preprod-ts
+        piggies.io/environment: preprod
+    spec:
+      serviceAccountName: default
+      containers:
+        - name: tailscale
+          image: ghcr.io/tailscale/tailscale:v1.84.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: piggies-preprod-ts-auth
+                  key: TS_AUTHKEY
+            - name: TS_HOSTNAME
+              value: piggies-preprod
+            - name: TS_STATE_DIR
+              value: /var/lib/tailscale
+            # tag:piggies-preprod is granted to tag:auth-client:443 in the tailnet ACL.
+            - name: TS_EXTRA_ARGS
+              value: "--advertise-tags=tag:piggies-preprod --accept-dns=false --ssh=false"
+          securityContext:
+            privileged: true
+            runAsUser: 0
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW"]
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/tailscale
+            - name: tun
+              mountPath: /dev/net/tun
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              set -eu
+              tailscaled --statedir=/var/lib/tailscale &
+              for i in $(seq 1 90); do
+                if tailscale status --json >/dev/null 2>&1; then
+                  break
+                fi
+                sleep 1
+              done
+              state="$(tailscale status --json 2>/dev/null | sed -n 's/.*"BackendState"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)"
+              if [ "$state" != "Running" ]; then
+                # Do not enable shell -x: auth key must not hit container logs.
+                # shellcheck disable=SC2086
+                tailscale up --authkey="$${TS_AUTHKEY}" --hostname="$${TS_HOSTNAME}" $${TS_EXTRA_ARGS}
+              fi
+              unset TS_AUTHKEY
+              for i in $(seq 1 60); do
+                st="$(tailscale status --json 2>/dev/null | sed -n 's/.*"BackendState"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)"
+                if [ "$st" = "Running" ]; then
+                  break
+                fi
+                sleep 1
+              done
+              # Sibling local-proxy binds 127.0.0.1:3000; give it a moment, then serve.
+              sleep 3
+              # HTTPS on MagicDNS (public TLD) with Tailscale-managed cert → localhost → frontend.
+              tailscale serve reset >/dev/null 2>&1 || true
+              if ! tailscale serve --bg http://127.0.0.1:3000; then
+                echo "tailscale serve failed" >&2
+                exit 1
+              fi
+              echo "tailscale serve up; dns=$(tailscale status --json | sed -n 's/.*"DNSName"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1); ip=$(tailscale ip -4)"
+              wait
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  st="$(tailscale status --json 2>/dev/null | sed -n 's/.*"BackendState"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1 || true)"
+                  [ "$st" = "Running" ]
+            initialDelaySeconds: 20
+            periodSeconds: 10
+        - name: local-proxy
+          image: alpine:3.20
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              set -eu
+              apk add --no-cache socat >/dev/null
+              UPSTREAM="piggies-vetpharma-frontend.piggies-vetpharma-preprod.svc.cluster.local:3000"
+              echo "socat 127.0.0.1:3000 -> $${UPSTREAM}"
+              exec socat TCP-LISTEN:3000,bind=127.0.0.1,fork,reuseaddr TCP:"$${UPSTREAM}"
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+      volumes:
+        - name: state
+          emptyDir: {}
+        - name: tun
+          hostPath:
+            path: /dev/net/tun
+            type: CharDevice

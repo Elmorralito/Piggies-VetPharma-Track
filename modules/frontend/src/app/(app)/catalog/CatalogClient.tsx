@@ -1,0 +1,2046 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  FormEvent,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+import { useSelectedBin } from "@/components/AppProviders";
+import { DetailDialog } from "@/components/DetailDialog";
+import { AuditStamp } from "@/components/AuditStamp";
+import { CustomCodeEditor } from "@/components/CustomCodeEditor";
+import { CustomCodeField } from "@/components/CustomCodeField";
+import { ErrorPanel } from "@/components/ErrorPanel";
+import { FormField } from "@/components/FormField";
+import { CloseIcon } from "@/components/icons/NavIcons";
+import { ModuleTitle } from "@/components/ModuleTitle";
+import {
+  TablePagination,
+  TablePrefsControl,
+  TableSortHeader,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { hasTenantAdmin } from "@/lib/acl";
+import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
+import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
+import type { InventoryItem } from "@/lib/types";
+
+type CatalogTab = "create" | "browse";
+type CatalogView = "products" | "items";
+type DetailTarget = { kind: "product"; id: string } | { kind: "item"; id: string };
+
+function resolveTab(raw: string | null): CatalogTab {
+  return raw === "create" ? "create" : "browse";
+}
+
+function resolveView(raw: string | null): CatalogView {
+  return raw === "items" ? "items" : "products";
+}
+
+function SpecField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-ink-muted text-xs">{label}</dt>
+      <dd className="text-sm text-ink mt-0.5 whitespace-pre-wrap break-words">{children}</dd>
+    </div>
+  );
+}
+
+function itemClassLabel(
+  code: string,
+  cat: {
+    itemClassSupply: string;
+    itemClassFeedIngredient: string;
+    itemClassSupervisedSupply: string;
+    itemClassMedicalProduct: string;
+  },
+): string {
+  switch (code) {
+    case "supply":
+      return cat.itemClassSupply;
+    case "feed_ingredient":
+      return cat.itemClassFeedIngredient;
+    case "supervised_supply":
+      return cat.itemClassSupervisedSupply;
+    case "medical_product":
+      return cat.itemClassMedicalProduct;
+    default:
+      return code;
+  }
+}
+
+type Supplier = { id: string; code: string; name: string; is_active: boolean };
+
+type ProductMedical = {
+  requires_vfd: boolean;
+  withdrawal_days?: number | null;
+  storage_condition?: string | null;
+  controlled_schedule?: string | null;
+  active_ingredient?: string | null;
+};
+
+type ReferenceProduct = {
+  id: string;
+  code: string;
+  name: string;
+  item_class: string;
+  base_uom: string;
+  is_active: boolean;
+  presentation?: string | null;
+  stage_applicability?: string | null;
+  characteristics?: string | null;
+  how_to_apply?: string | null;
+  warnings?: string | null;
+  medical?: ProductMedical | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+};
+
+function lastUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
+  return row.updated_at ?? row.created_at ?? "";
+}
+
+function formatUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
+  const value = lastUpdatedAt(row);
+  return value ? new Date(value).toLocaleString() : "—";
+}
+
+type RegistrationConfirm =
+  | { kind: "product"; code: string; name: string }
+  | {
+      kind: "item";
+      code: string;
+      name: string;
+      productLabel?: string;
+      presentation?: string;
+      supplierLabel?: string;
+    };
+
+function PencilIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function MagnifyingGlassIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16.5 16.5 4 4" />
+    </svg>
+  );
+}
+
+function composePresentation(quantity: string, uomCode: string): string | null {
+  const qty = quantity.trim().replace(",", ".");
+  if (!qty) return null;
+  const unit = uomCode.trim();
+  return unit ? `${qty} ${unit}` : qty;
+}
+
+function PresentationQuantityField({
+  label,
+  description,
+  uomSymbol,
+  defaultValue = "",
+  placeholder,
+}: {
+  label: string;
+  description: string;
+  uomSymbol: string;
+  defaultValue?: string;
+  placeholder: string;
+}) {
+  return (
+    <FormField label={label} description={description}>
+      <div className="flex min-h-11 items-stretch rounded-sm border border-line bg-surface-raised/40 focus-within:border-teal focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--teal)_35%,transparent)]">
+        <input
+          name="presentation_qty"
+          type="text"
+          inputMode="decimal"
+          pattern="[0-9]+([.,][0-9]+)?"
+          maxLength={32}
+          defaultValue={defaultValue}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 border-0 bg-transparent px-2.5 py-2 text-base sm:text-sm outline-none"
+          onChange={(event) => {
+            const next = event.target.value.replace(/[^\d.,]/g, "");
+            if (next !== event.target.value) event.target.value = next;
+          }}
+        />
+        <span
+          className="inline-flex shrink-0 items-center border-l border-line px-3 text-sm font-medium text-ink-muted code"
+          title={uomSymbol || undefined}
+        >
+          {uomSymbol || "—"}
+        </span>
+      </div>
+    </FormField>
+  );
+}
+
+export default function CatalogClient() {
+  const t = useMessages();
+  const { locale } = useLocale();
+  const c = t.common;
+  const cat = t.catalog;
+  const tablePrefsLabels = t.tablePrefs;
+  const tablePaginationLabels = t.tablePagination;
+  const { auth } = useSelectedBin();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = resolveTab(searchParams.get("tab"));
+  const view = resolveView(searchParams.get("view"));
+  const query = searchParams.get("q") ?? "";
+  const deferredQuery = useDeferredValue(query);
+  const queryNorm = deferredQuery.trim().toLowerCase();
+
+  const productColumns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "name", label: c.name, defaultOrder: 0 },
+      { id: "code", label: c.code, defaultOrder: 1 },
+      { id: "item_class", label: cat.classColumn, defaultOrder: 2 },
+      { id: "base_uom", label: c.uom, defaultOrder: 3 },
+      { id: "stage", label: cat.stageApplicability, defaultOrder: 4, defaultVisible: false },
+      { id: "status", label: c.status, defaultOrder: 5 },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 6 },
+      { id: "actions", label: "", pinned: "last", sortable: false },
+    ],
+    [c.code, c.name, c.status, c.uom, cat.classColumn, cat.stageApplicability],
+  );
+
+  const itemColumns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "code", label: c.code, defaultOrder: 0 },
+      { id: "reference_product", label: cat.referenceProduct, defaultOrder: 1 },
+      { id: "presentation", label: cat.presentation, defaultOrder: 2, defaultVisible: false },
+      { id: "supplier", label: cat.supplier, defaultOrder: 3 },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 4 },
+      { id: "actions", label: "", pinned: "last", sortable: false },
+    ],
+    [c.code, cat.presentation, cat.referenceProduct, cat.supplier],
+  );
+
+  const productCustomCodes = useCustomCodes("reference_product");
+  const itemCustomCodes = useCustomCodes("inventory_item");
+  const productPrefs = useTablePrefs("catalog.products", productColumns, {
+    userId: auth.user_id,
+  });
+  const itemPrefs = useTablePrefs("catalog.items", itemColumns, {
+    userId: auth.user_id,
+  });
+
+  const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  /** Active products for create dropdowns / name checks (loaded on demand). */
+  const [productOptions, setProductOptions] = useState<ReferenceProduct[]>([]);
+  const [detailExtras, setDetailExtras] = useState<Record<string, ReferenceProduct>>({});
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
+  const [itemClass, setItemClass] = useState("supply");
+  const [createBaseUom, setCreateBaseUom] = useState("");
+  const [itemReferenceProductId, setItemReferenceProductId] = useState("");
+  const [editProductId, setEditProductId] = useState<string | null>(null);
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [detailStack, setDetailStack] = useState<DetailTarget[]>([]);
+  /** Cursor used to fetch the current products page (`null` = first page). */
+  const [productPageCursor, setProductPageCursor] = useState<string | null>(null);
+  const [productPrevCursors, setProductPrevCursors] = useState<(string | null)[]>([]);
+  const [productNextCursor, setProductNextCursor] = useState<string | null>(null);
+  const [itemPageCursor, setItemPageCursor] = useState<string | null>(null);
+  const [itemPrevCursors, setItemPrevCursors] = useState<(string | null)[]>([]);
+  const [itemNextCursor, setItemNextCursor] = useState<string | null>(null);
+  const [listBusy, setListBusy] = useState(false);
+  const [createBusy, setCreateBusy] = useState<"product" | "item" | null>(null);
+  const createLock = useRef(false);
+  const listAbort = useRef<AbortController | null>(null);
+
+  const replaceCatalogParams = useCallback(
+    (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null }) => {
+      const params = new URLSearchParams(searchParams.toString());
+      const nextTab = patch.tab ?? resolveTab(params.get("tab"));
+      const nextView = patch.view ?? resolveView(params.get("view"));
+      if (nextTab === "browse") params.delete("tab");
+      else params.set("tab", nextTab);
+      if (nextView === "products") params.delete("view");
+      else params.set("view", nextView);
+      if (patch.q !== undefined) {
+        const trimmed = patch.q?.trim() ?? "";
+        if (trimmed) params.set("q", patch.q!);
+        else params.delete("q");
+      }
+      if (nextTab === "create") params.delete("q");
+      const qs = params.toString();
+      router.replace(qs ? `/catalog?${qs}` : "/catalog");
+    },
+    [router, searchParams],
+  );
+
+  const setTab = useCallback(
+    (next: CatalogTab) => {
+      replaceCatalogParams({ tab: next });
+      setError(null);
+      setMessage(null);
+    },
+    [replaceCatalogParams],
+  );
+
+  const setView = useCallback(
+    (next: CatalogView) => {
+      replaceCatalogParams({ tab: "browse", view: next });
+      setEditProductId(null);
+    },
+    [replaceCatalogParams],
+  );
+
+  const openDetail = useCallback((target: DetailTarget) => {
+    setDetailStack((stack) => {
+      const top = stack[stack.length - 1];
+      if (top && top.kind === target.kind && top.id === target.id) return stack;
+      return [...stack, target];
+    });
+  }, []);
+
+  const closeDetail = useCallback(() => {
+    setDetailStack((stack) => stack.slice(0, -1));
+  }, []);
+
+  const supplierById = useMemo(() => {
+    const map: Record<string, Supplier> = {};
+    for (const s of suppliers) map[s.id] = s;
+    return map;
+  }, [suppliers]);
+
+  const productById = useMemo(() => {
+    const map: Record<string, ReferenceProduct> = { ...detailExtras };
+    for (const p of productOptions) map[p.id] = p;
+    for (const p of products) map[p.id] = p;
+    return map;
+  }, [detailExtras, productOptions, products]);
+
+  const activeProducts = useMemo(
+    () => productOptions.filter((p) => p.is_active),
+    [productOptions],
+  );
+  const activeProductCount = activeProducts.length;
+  const activeItemCount = useMemo(
+    () => items.filter((item) => item.is_active).length,
+    [items],
+  );
+
+  // Server already filtered by `q`; sort only the current page (Operate: snappy).
+  const sortedProducts = useMemo(
+    () =>
+      productPrefs.sortRows(products, (product, columnId) => {
+        switch (columnId) {
+          case "name":
+            return product.name;
+          case "code":
+            return product.code;
+          case "item_class":
+            return itemClassLabel(product.item_class, cat);
+          case "base_uom":
+            return product.base_uom;
+          case "stage":
+            return product.stage_applicability ?? "";
+          case "status":
+            return product.is_active ? 0 : 1;
+          case "updated":
+            return lastUpdatedAt(product);
+          default:
+            return "";
+        }
+      }),
+    [cat, products, productPrefs.sort, productPrefs.sortRows],
+  );
+
+  const sortedItems = useMemo(
+    () =>
+      itemPrefs.sortRows(items, (item, columnId) => {
+        const product = item.reference_product_id
+          ? productById[item.reference_product_id]
+          : undefined;
+        const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
+        switch (columnId) {
+          case "code":
+            return item.code;
+          case "reference_product":
+            return product ? `${product.code} ${product.name}` : "";
+          case "presentation":
+            return item.presentation ?? "";
+          case "supplier":
+            return supplier?.code ?? "";
+          case "updated":
+            return lastUpdatedAt(item);
+          default:
+            return "";
+        }
+      }),
+    [items, itemPrefs.sort, itemPrefs.sortRows, productById, supplierById],
+  );
+
+  const detail = detailStack[detailStack.length - 1] ?? null;
+  const detailProduct = detail?.kind === "product" ? (productById[detail.id] ?? null) : null;
+  const detailItem = detail?.kind === "item" ? (items.find((item) => item.id === detail.id) ?? null) : null;
+  const detailItemProduct =
+    detailItem?.reference_product_id != null
+      ? (productById[detailItem.reference_product_id] ?? null)
+      : null;
+  const detailItemSupplier =
+    detailItem?.supplier_id != null ? (supplierById[detailItem.supplier_id] ?? null) : null;
+
+  const tabClass = (active: boolean) =>
+    `min-h-11 px-3 py-2 text-sm border-b-2 -mb-px transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+      active
+        ? "border-teal text-teal-deep font-semibold"
+        : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
+    }`;
+
+  const viewClass = (active: boolean) =>
+    `inline-flex min-h-9 items-center px-3 py-1.5 text-sm border rounded-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+      active
+        ? "border-teal bg-teal/10 text-teal-deep font-semibold"
+        : "border-line/80 text-ink-muted hover:text-ink hover:bg-teal-soft/40"
+    }`;
+
+  const loadProductPage = useCallback(
+    async (cursor: string | null) => {
+      listAbort.current?.abort();
+      const controller = new AbortController();
+      listAbort.current = controller;
+      setListBusy(true);
+      try {
+        const data = await apiFetch<{ items: ReferenceProduct[]; next_cursor: string | null }>(
+          "products",
+          {
+            signal: controller.signal,
+            searchParams: {
+              limit: String(productPrefs.pageSize),
+              include_inactive: "true",
+              ...(cursor ? { cursor } : {}),
+              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            },
+          },
+        );
+        if (controller.signal.aborted) return;
+        setProducts(data.items ?? []);
+        setProductPageCursor(cursor);
+        setProductNextCursor(data.next_cursor ?? null);
+      } finally {
+        if (listAbort.current === controller) setListBusy(false);
+      }
+    },
+    [deferredQuery, productPrefs.pageSize, queryNorm],
+  );
+
+  const loadItemPage = useCallback(
+    async (cursor: string | null) => {
+      listAbort.current?.abort();
+      const controller = new AbortController();
+      listAbort.current = controller;
+      setListBusy(true);
+      try {
+        const data = await apiFetch<{ items: InventoryItem[]; next_cursor: string | null }>(
+          "items",
+          {
+            signal: controller.signal,
+            searchParams: {
+              limit: String(itemPrefs.pageSize),
+              include_inactive: "true",
+              ...(cursor ? { cursor } : {}),
+              ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+            },
+          },
+        );
+        if (controller.signal.aborted) return;
+        setItems(data.items ?? []);
+        setItemPageCursor(cursor);
+        setItemNextCursor(data.next_cursor ?? null);
+      } finally {
+        if (listAbort.current === controller) setListBusy(false);
+      }
+    },
+    [deferredQuery, itemPrefs.pageSize, queryNorm],
+  );
+
+  async function reloadProductOptions() {
+    const data = await apiFetch<{ items: ReferenceProduct[] }>("products", {
+      searchParams: { limit: "200", include_inactive: "false" },
+    });
+    setProductOptions(data.items ?? []);
+  }
+
+  async function reloadSuppliers() {
+    const data = await apiFetch<{ items: Supplier[] }>("procurement/suppliers", {
+      searchParams: { limit: "200" },
+    });
+    setSuppliers((data.items ?? []).filter((s) => s.is_active));
+  }
+
+  async function reloadUnits() {
+    const data = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
+      "uom/units",
+    );
+    setUnits(data.items ?? []);
+  }
+
+  async function reloadStages() {
+    const data = await apiFetch<{ items: ProductionStage[] }>("production-stages");
+    setStages(data.items ?? []);
+  }
+
+  useEffect(() => {
+    void reloadStages().catch((err) => setError(formatApiError(err)));
+  }, []);
+
+  // Browse products: one page sized by table prefs (cursor API).
+  useEffect(() => {
+    if (tab !== "browse" || view !== "products") return;
+    let cancelled = false;
+    setProductPrevCursors([]);
+    void loadProductPage(null).catch((err) => {
+      if (cancelled) return;
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(formatApiError(err));
+    });
+    return () => {
+      cancelled = true;
+      listAbort.current?.abort();
+    };
+  }, [tab, view, loadProductPage]);
+
+  // Browse items: same; also warm product lookup for the reference column.
+  useEffect(() => {
+    if (tab !== "browse" || view !== "items") return;
+    let cancelled = false;
+    setItemPrevCursors([]);
+    void (async () => {
+      try {
+        await Promise.all([
+          loadItemPage(null),
+          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
+          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
+        ]);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(formatApiError(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      listAbort.current?.abort();
+    };
+    // productOptions/suppliers lengths intentionally omitted — warm once when empty
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, view, loadItemPage]);
+
+  // Create tab: dropdown options only when needed (skip on browse-first visits).
+  useEffect(() => {
+    if (tab !== "create") return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await Promise.all([
+          productOptions.length === 0 ? reloadProductOptions() : Promise.resolve(),
+          suppliers.length === 0 ? reloadSuppliers() : Promise.resolve(),
+          units.length === 0 ? reloadUnits() : Promise.resolve(),
+        ]);
+      } catch (err) {
+        if (!cancelled) setError(formatApiError(err));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  function normalizeProductName(value: string): string {
+    return value.trim().toLowerCase();
+  }
+
+  function findProductByNormalizedName(name: string, excludeId?: string): ReferenceProduct | undefined {
+    const key = normalizeProductName(name);
+    if (!key) return undefined;
+    const pool = [...productOptions, ...products];
+    return pool.find(
+      (product) => normalizeProductName(product.name) === key && product.id !== excludeId,
+    );
+  }
+
+  function goProductNext() {
+    if (!productNextCursor || listBusy) return;
+    setProductPrevCursors((stack) => [...stack, productPageCursor]);
+    void loadProductPage(productNextCursor).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goProductPrev() {
+    if (productPrevCursors.length === 0 || listBusy) return;
+    const prev = productPrevCursors[productPrevCursors.length - 1] ?? null;
+    setProductPrevCursors((stack) => stack.slice(0, -1));
+    void loadProductPage(prev).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goItemNext() {
+    if (!itemNextCursor || listBusy) return;
+    setItemPrevCursors((stack) => [...stack, itemPageCursor]);
+    void loadItemPage(itemNextCursor).catch((err) => setError(formatApiError(err)));
+  }
+
+  function goItemPrev() {
+    if (itemPrevCursors.length === 0 || listBusy) return;
+    const prev = itemPrevCursors[itemPrevCursors.length - 1] ?? null;
+    setItemPrevCursors((stack) => stack.slice(0, -1));
+    void loadItemPage(prev).catch((err) => setError(formatApiError(err)));
+  }
+
+  async function onCreateProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (createLock.current || createBusy) return;
+    setError(null);
+    setMessage(null);
+    setRegistration(null);
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    const productName = String(form.get("name"));
+    const existing = findProductByNormalizedName(productName);
+    if (existing) {
+      setError({
+        title: "DUPLICATE_REFERENCE_PRODUCT_NAME",
+        guidance: cat.duplicateProductNameLocal
+          .replace("{name}", existing.name)
+          .replace("{code}", existing.code),
+      });
+      return;
+    }
+    createLock.current = true;
+    setCreateBusy("product");
+    const baseUom = String(form.get("base_uom"));
+    const customCode = String(form.get("custom_code") || "").trim();
+    const body: Record<string, unknown> = {
+      name: productName,
+      item_class: itemClass,
+      base_uom: baseUom,
+    };
+    const stage = String(form.get("stage_applicability") || "").trim();
+    if (stage) body.stage_applicability = stage;
+    const characteristics = String(form.get("characteristics") || "").trim();
+    if (characteristics) body.characteristics = characteristics;
+    const howToApply = String(form.get("how_to_apply") || "").trim();
+    if (howToApply) body.how_to_apply = howToApply;
+    const warnings = String(form.get("warnings") || "").trim();
+    if (warnings) body.warnings = warnings;
+    if (itemClass === "medical_product") {
+      const activeIngredient = String(form.get("active_ingredient") || "").trim();
+      body.medical = {
+        requires_vfd: form.get("requires_vfd") === "on",
+        withdrawal_days: Number(form.get("withdrawal_days") || 0),
+        storage_condition: String(form.get("storage_condition") || "ambient"),
+        controlled_schedule: String(form.get("controlled_schedule") || "") || null,
+        ...(activeIngredient ? { active_ingredient: activeIngredient } : {}),
+      };
+    } else if (itemClass === "supervised_supply") {
+      const activeIngredient = String(form.get("active_ingredient") || "").trim();
+      body.medical = {
+        requires_vfd: form.get("requires_vfd") === "on",
+        ...(activeIngredient ? { active_ingredient: activeIngredient } : {}),
+      };
+    }
+    try {
+      const created = await apiFetch<ReferenceProduct>("products", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body,
+      });
+      if (customCode) await saveCustomCode("reference_product", created.id, customCode);
+      void productCustomCodes.reload();
+      formEl.reset();
+      setItemClass("supply");
+      setCreateBaseUom("");
+      setRegistration({ kind: "product", code: created.code, name: created.name });
+      setDetailExtras((prev) => ({ ...prev, [created.id]: created }));
+      setProductOptions((prev) =>
+        prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
+      );
+      setProductPrevCursors([]);
+      replaceCatalogParams({ tab: "browse", view: "products", q: null });
+      await loadProductPage(null);
+      openDetail({ kind: "product", id: created.id });
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      createLock.current = false;
+      setCreateBusy(null);
+    }
+  }
+
+  async function onUpdateProduct(event: FormEvent<HTMLFormElement>, product: ReferenceProduct) {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+    setRegistration(null);
+    setBusyProductId(product.id);
+    const form = new FormData(event.currentTarget);
+    const productName = String(form.get("name"));
+    const existing = findProductByNormalizedName(productName, product.id);
+    if (existing) {
+      setError({
+        title: "DUPLICATE_REFERENCE_PRODUCT_NAME",
+        guidance: cat.duplicateProductNameLocal
+          .replace("{name}", existing.name)
+          .replace("{code}", existing.code),
+      });
+      setBusyProductId(null);
+      return;
+    }
+    const stage = String(form.get("stage_applicability") || "").trim();
+    const characteristics = String(form.get("characteristics") || "").trim();
+    const howToApply = String(form.get("how_to_apply") || "").trim();
+    const warnings = String(form.get("warnings") || "").trim();
+    const body: Record<string, unknown> = {
+      name: productName,
+      clear_stage_applicability: !stage,
+      clear_characteristics: !characteristics,
+      clear_how_to_apply: !howToApply,
+      clear_warnings: !warnings,
+    };
+    if (stage) body.stage_applicability = stage;
+    if (characteristics) body.characteristics = characteristics;
+    if (howToApply) body.how_to_apply = howToApply;
+    if (warnings) body.warnings = warnings;
+    if (product.item_class === "medical_product") {
+      const activeIngredient = String(form.get("active_ingredient") || "").trim();
+      body.medical = {
+        requires_vfd: form.get("requires_vfd") === "on",
+        withdrawal_days: Number(form.get("withdrawal_days") || 0),
+        storage_condition: String(form.get("storage_condition") || "ambient"),
+        controlled_schedule: String(form.get("controlled_schedule") || "") || null,
+        ...(activeIngredient ? { active_ingredient: activeIngredient } : {}),
+      };
+    } else if (product.item_class === "supervised_supply") {
+      const activeIngredient = String(form.get("active_ingredient") || "").trim();
+      body.medical = {
+        requires_vfd: form.get("requires_vfd") === "on",
+        ...(activeIngredient ? { active_ingredient: activeIngredient } : {}),
+      };
+    }
+    try {
+      await apiFetch(`products/${product.id}`, {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body,
+      });
+      setMessage(cat.productUpdated);
+      setEditProductId(null);
+      await loadProductPage(productPageCursor);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  async function onCreateItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (createLock.current || createBusy) return;
+    setError(null);
+    setMessage(null);
+    setRegistration(null);
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    const referenceProductId = String(form.get("reference_product_id"));
+    const selectedProduct =
+      productById[referenceProductId] ??
+      activeProducts.find((p) => p.id === referenceProductId);
+    createLock.current = true;
+    setCreateBusy("item");
+    const body: Record<string, unknown> = {
+      reference_product_id: referenceProductId,
+    };
+    const customCode = String(form.get("custom_code") || "").trim();
+    const name = String(form.get("name") || "").trim();
+    if (name) body.name = name;
+    const presentation = composePresentation(
+      String(form.get("presentation_qty") || ""),
+      selectedProduct?.base_uom ?? "",
+    );
+    if (presentation) body.presentation = presentation;
+    const supplierSku = String(form.get("supplier_sku") || "").trim();
+    if (supplierSku) body.supplier_sku = supplierSku;
+    const supplierId = String(form.get("supplier_id") || "").trim();
+    if (supplierId) body.supplier_id = supplierId;
+    try {
+      const created = await apiFetch<InventoryItem>("items", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body,
+      });
+      if (customCode) await saveCustomCode("inventory_item", created.id, customCode);
+      void itemCustomCodes.reload();
+      formEl.reset();
+      setItemReferenceProductId("");
+      const product =
+        (created.reference_product_id ? productById[created.reference_product_id] : undefined) ??
+        selectedProduct;
+      const supplier = created.supplier_id ? supplierById[created.supplier_id] : undefined;
+      setRegistration({
+        kind: "item",
+        code: created.code,
+        name: created.name,
+        productLabel: product ? `${product.code} — ${product.name}` : undefined,
+        presentation: created.presentation?.trim() || undefined,
+        supplierLabel: supplier ? `${supplier.code} — ${supplier.name}` : undefined,
+      });
+      setItemPrevCursors([]);
+      replaceCatalogParams({ tab: "browse", view: "items", q: null });
+      await loadItemPage(null);
+      openDetail({ kind: "item", id: created.id });
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      createLock.current = false;
+      setCreateBusy(null);
+    }
+  }
+
+  async function deactivateItem(item: InventoryItem) {
+    if (!item.is_active) return;
+    const label = item.name?.trim() ? `${item.code} — ${item.name}` : item.code;
+    if (!window.confirm(cat.confirmDeactivateItem.replace("{label}", label))) return;
+    setError(null);
+    try {
+      await apiFetch(`items/${item.id}/deactivate`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {},
+      });
+      await loadItemPage(itemPageCursor);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }
+
+  async function deactivateProduct(product: ReferenceProduct) {
+    if (!product.is_active) return;
+    const label = `${product.code} — ${product.name}`;
+    if (!window.confirm(cat.confirmDeactivateProduct.replace("{label}", label))) return;
+    setBusyProductId(product.id);
+    setError(null);
+    setRegistration(null);
+    try {
+      await apiFetch(`products/${product.id}/deactivate`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {},
+      });
+      setMessage(cat.productDeactivated);
+      setEditProductId(null);
+      await loadProductPage(productPageCursor);
+      setProductOptions((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, is_active: false } : p)),
+      );
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6 w-full min-w-0">
+      <header className="space-y-1.5">
+        <ModuleTitle title={cat.title} helpSlug="catalog" />
+        <p className="text-ink-muted text-pretty leading-relaxed max-w-prose">{cat.subtitle}</p>
+      </header>
+
+      <div className="flex gap-1 border-b border-line" role="tablist" aria-label={cat.title}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "create"}
+          className={tabClass(tab === "create")}
+          onClick={() => setTab("create")}
+        >
+          {cat.tabCreate}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "browse"}
+          className={tabClass(tab === "browse")}
+          onClick={() => setTab("browse")}
+        >
+          {cat.tabBrowse}
+        </button>
+      </div>
+
+      {error ? (
+        <div className="flex flex-col gap-2 min-w-0 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <ErrorPanel title={error.title} guidance={error.guidance} />
+          </div>
+          <button
+            type="button"
+            aria-label={c.close}
+            title={c.close}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center self-end rounded-sm border border-line/80 bg-surface-raised/70 text-ink-muted transition-colors hover:bg-teal-soft/70 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal sm:self-start"
+            onClick={() => setError(null)}
+          >
+            <CloseIcon className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
+      {registration ? (
+        <div role="status" className="vp-panel space-y-2">
+          <p className="font-semibold tracking-tight vp-success">
+            {registration.kind === "product" ? cat.productCreated : cat.itemCreated}
+          </p>
+          <ul className="space-y-1 text-sm text-ink">
+            <li>
+              <span className="text-ink-muted">{c.code}: </span>
+              <span className="code">{registration.code}</span>
+            </li>
+            <li>
+              <span className="text-ink-muted">{c.name}: </span>
+              {registration.name}
+            </li>
+            {registration.kind === "item" && registration.productLabel ? (
+              <li>
+                <span className="text-ink-muted">{cat.referenceProduct}: </span>
+                {registration.productLabel}
+              </li>
+            ) : null}
+            {registration.kind === "item" && registration.presentation ? (
+              <li>
+                <span className="text-ink-muted">{cat.presentation}: </span>
+                <span className="code">{registration.presentation}</span>
+              </li>
+            ) : null}
+            {registration.kind === "item" && registration.supplierLabel ? (
+              <li>
+                <span className="text-ink-muted">{cat.supplier}: </span>
+                {registration.supplierLabel}
+              </li>
+            ) : null}
+          </ul>
+        </div>
+      ) : null}
+      {message ? <p className="vp-success text-sm font-semibold tracking-tight">{message}</p> : null}
+
+      {tab === "create" ? (
+      <div className="space-y-8" role="tabpanel">
+      <p
+        className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-teal/40 bg-teal-soft/70 px-3 py-2 text-sm text-ink tabular-nums"
+        aria-live="polite"
+      >
+        {cat.activeCatalogSummary
+          .replace("{products}", String(activeProductCount))
+          .replace("{items}", String(activeItemCount))}
+      </p>
+
+      <form onSubmit={(event) => void onCreateProduct(event)} className="space-y-5 vp-panel">
+        <div className="space-y-1.5">
+          <p className="font-semibold tracking-tight text-balance">{cat.createProduct}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createProductHelp}
+          </p>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <CustomCodeField />
+          <FormField label={c.name} description={cat.productNameHelp}>
+            <input
+              name="name"
+              required
+              maxLength={128}
+              pattern=".*\S.*"
+              placeholder={c.name}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <FormField label={cat.classColumn} description={cat.itemClassHelp}>
+            <select
+              value={itemClass}
+              onChange={(e) => setItemClass(e.target.value)}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            >
+              <option value="supply">{cat.itemClassSupply}</option>
+              <option value="feed_ingredient">{cat.itemClassFeedIngredient}</option>
+              <option value="supervised_supply">{cat.itemClassSupervisedSupply}</option>
+              <option value="medical_product">{cat.itemClassMedicalProduct}</option>
+            </select>
+          </FormField>
+          <FormField label={cat.baseUomPlaceholder} description={cat.baseUomHelp}>
+            <select
+              name="base_uom"
+              required
+              value={createBaseUom}
+              onChange={(event) => setCreateBaseUom(event.target.value)}
+              disabled={units.length === 0}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm disabled:opacity-60"
+            >
+              <option value="">{units.length === 0 ? cat.baseUomEmptyOption : c.select}</option>
+              {units.map((unit) => (
+                <option key={unit.code} value={unit.code}>
+                  {unit.code} ({unit.type_code}) — {unit.name}
+                </option>
+              ))}
+            </select>
+            {units.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                {cat.baseUomEmptyHint}{" "}
+                <Link href="/admin/uom" className="text-teal underline underline-offset-2">
+                  {cat.baseUomManageLink}
+                </Link>
+              </p>
+            ) : null}
+          </FormField>
+          <FormField label={cat.stageApplicability} description={cat.stageApplicabilityHelp}>
+            <select name="stage_applicability" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
+              <option value="">{c.optional}</option>
+              {stages.map((stage) => (
+                <option key={stage.id} value={stage.code}>
+                  {stageLabel(stage, locale)}
+                </option>
+              ))}
+            </select>
+            {hasTenantAdmin(auth) ? (
+              <p className="text-sm text-ink-muted">
+                <Link href="/admin/production-stages" className="text-teal underline underline-offset-2">
+                  {cat.stageManageLink}
+                </Link>
+              </p>
+            ) : null}
+          </FormField>
+          <div className="sm:col-span-2">
+            <FormField label={cat.characteristics} description={cat.characteristicsHelp}>
+              <textarea
+                name="characteristics"
+                rows={3}
+                maxLength={2000}
+                placeholder={cat.characteristics}
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+              />
+            </FormField>
+          </div>
+          <div className="sm:col-span-2">
+            <FormField label={cat.howToApply} description={cat.howToApplyHelp}>
+              <textarea
+                name="how_to_apply"
+                rows={3}
+                maxLength={2000}
+                placeholder={cat.howToApply}
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+              />
+            </FormField>
+          </div>
+          <div className="sm:col-span-2">
+            <FormField label={cat.warnings} description={cat.warningsHelp}>
+              <textarea
+                name="warnings"
+                rows={3}
+                maxLength={2000}
+                placeholder={cat.warnings}
+                className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+              />
+            </FormField>
+          </div>
+        </div>
+        {itemClass === "supervised_supply" ? (
+          <div className="grid sm:grid-cols-2 gap-4 border-t border-line pt-4">
+            <p className="sm:col-span-2 text-sm text-ink-muted">{cat.supervisedSupplyHelp}</p>
+            <FormField label={cat.activeIngredient} description={cat.activeIngredientEncouragedHelp}>
+              <input
+                name="active_ingredient"
+                placeholder={cat.activeIngredient}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+            <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
+              <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                <input name="requires_vfd" type="checkbox" className="h-4 w-4 accent-[var(--teal)]" />{" "}
+                {cat.requiresVfd}
+              </label>
+            </FormField>
+          </div>
+        ) : null}
+        {itemClass === "medical_product" ? (
+          <div className="grid sm:grid-cols-2 gap-4 border-t border-line pt-4">
+            <FormField label={cat.activeIngredient} description={cat.activeIngredientHelp}>
+              <input
+                name="active_ingredient"
+                placeholder={cat.activeIngredient}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+            <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
+              <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                <input name="requires_vfd" type="checkbox" className="h-4 w-4 accent-[var(--teal)]" />{" "}
+                {cat.requiresVfd}
+              </label>
+            </FormField>
+            <FormField label={cat.withdrawalDays} description={cat.withdrawalDaysHelp}>
+              <input
+                name="withdrawal_days"
+                type="number"
+                min={0}
+                defaultValue={0}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+            <FormField label={cat.storageCondition} description={cat.storageConditionHelp}>
+              <select name="storage_condition" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="ambient">
+                <option value="ambient">{cat.storageAmbient}</option>
+                <option value="refrigerated">{cat.storageRefrigerated}</option>
+                <option value="frozen">{cat.storageFrozen}</option>
+              </select>
+            </FormField>
+            <FormField label={cat.controlledScheduleOptional} description={cat.controlledScheduleHelp}>
+              <input
+                name="controlled_schedule"
+                placeholder={cat.controlledScheduleOptional}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+          </div>
+        ) : null}
+        <button
+          type="submit"
+          disabled={units.length === 0 || createBusy !== null}
+          aria-busy={createBusy === "product" || undefined}
+          className="vp-btn-primary px-4 py-2.5 min-h-11 disabled:opacity-60"
+        >
+          {createBusy === "product" ? c.saving : cat.createProductButton}
+        </button>
+      </form>
+
+      {activeProductCount === 0 ? (
+        <div className="space-y-1.5 rounded border border-dashed border-line bg-surface-raised/40 px-[1.15rem] py-[1.1rem]">
+          <p className="font-semibold tracking-tight text-balance text-ink-muted">{cat.createItem}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createItemNeedsProduct}
+          </p>
+        </div>
+      ) : (
+      <form onSubmit={(event) => void onCreateItem(event)} className="space-y-5 vp-panel">
+        <div className="space-y-1.5">
+          <p className="font-semibold tracking-tight text-balance">{cat.createItem}</p>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {cat.createItemHelp}
+          </p>
+        </div>
+        <div className="grid sm:grid-cols-2 gap-4">
+          <FormField label={cat.referenceProduct} description={cat.referenceProductHelp}>
+            <select
+              name="reference_product_id"
+              required
+              value={itemReferenceProductId}
+              onChange={(event) => setItemReferenceProductId(event.target.value)}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            >
+              <option value="">{c.select}</option>
+              {activeProducts.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.code} — {p.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <PresentationQuantityField
+            key={itemReferenceProductId || "none"}
+            label={cat.presentation}
+            description={cat.presentationHelp}
+            uomSymbol={productById[itemReferenceProductId]?.base_uom ?? ""}
+            placeholder={cat.presentationPlaceholder}
+          />
+          <FormField label={cat.supplier} description={cat.supplierHelp}>
+            <select name="supplier_id" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
+              <option value="">{cat.supplierOptional}</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+            {suppliers.length === 0 ? (
+              <p className="text-sm text-ink-muted">
+                {cat.noSuppliersHint}{" "}
+                <Link href="/suppliers" className="text-teal underline underline-offset-2">
+                  {cat.registerSuppliersLink}
+                </Link>
+              </p>
+            ) : null}
+          </FormField>
+          <FormField label={cat.supplierSku} description={cat.supplierSkuHelp}>
+            <input
+              name="supplier_sku"
+              maxLength={64}
+              placeholder={cat.supplierSku}
+              className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+            />
+          </FormField>
+          <CustomCodeField />
+        </div>
+        <button
+          type="submit"
+          disabled={createBusy !== null}
+          aria-busy={createBusy === "item" || undefined}
+          className="vp-btn-primary px-4 py-2.5 min-h-11 disabled:opacity-60"
+        >
+          {createBusy === "item" ? c.saving : cat.createItemButton}
+        </button>
+      </form>
+      )}
+      </div>
+      ) : (
+      <div className="space-y-5" role="tabpanel">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="group"
+          aria-label={cat.viewLabel}
+          className="inline-flex flex-wrap gap-1.5"
+        >
+          <button
+            type="button"
+            aria-pressed={view === "products"}
+            className={viewClass(view === "products")}
+            onClick={() => setView("products")}
+          >
+            {cat.viewProducts}
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "items"}
+            className={viewClass(view === "items")}
+            onClick={() => setView("items")}
+          >
+            {cat.viewItems}
+          </button>
+        </div>
+        {queryNorm ? (
+          <p className="text-sm text-ink-muted text-pretty max-w-prose">
+            {cat.browseFilterHint.replace("{q}", query.trim())}
+          </p>
+        ) : null}
+      </div>
+
+      {view === "products" ? (
+      <section className="vp-panel space-y-4" aria-busy={listBusy || undefined}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold tracking-tight text-balance">{cat.productsHeading}</p>
+          <TablePrefsControl prefs={productPrefs} labels={tablePrefsLabels} />
+        </div>
+        {products.length === 0 && queryNorm && !listBusy ? (
+          <p className="text-sm text-ink-muted text-pretty">{cat.noProductMatches}</p>
+        ) : null}
+        {products.length === 0 && !queryNorm && !listBusy ? (
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+              {cat.emptyProducts}
+            </p>
+            <button
+              type="button"
+              className="vp-btn-primary px-4 py-2.5 min-h-11"
+              onClick={() => setTab("create")}
+            >
+              {cat.emptyProductsCta}
+            </button>
+          </div>
+        ) : products.length > 0 || listBusy ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm vp-list [content-visibility:auto]">
+            <thead className="text-left text-ink-muted">
+              <tr>
+                {productPrefs.visibleColumns.map((col) => (
+                  <th
+                    key={col.id}
+                    className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
+                  >
+                    {col.pinned === "last" ? null : (
+                      <TableSortHeader
+                        label={col.label}
+                        columnId={col.id}
+                        sort={productPrefs.sort}
+                        sortable={col.sortable !== false}
+                        onCycle={productPrefs.cycleSort}
+                      />
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sortedProducts.map((product) => {
+                const showEdit = editProductId === product.id;
+                const rowBusy = busyProductId === product.id;
+                const colSpan = productPrefs.visibleColumns.length;
+                return (
+                  <Fragment key={product.id}>
+                    <tr className="border-t border-line align-top">
+                      {productPrefs.visibleColumns.map((col) => {
+                        if (col.id === "name") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
+                              <button
+                                type="button"
+                                className="text-left font-medium text-teal hover:underline underline-offset-2 break-words"
+                                aria-label={cat.openProductDetail.replace("{name}", product.name)}
+                                onClick={() => openDetail({ kind: "product", id: product.id })}
+                              >
+                                {product.name}
+                              </button>
+                              {!product.is_active ? (
+                                <span className="ml-2 text-xs font-semibold uppercase tracking-wide text-block">
+                                  {cat.productInactiveBadge}
+                                </span>
+                              ) : null}
+                              {product.characteristics || product.how_to_apply || product.warnings ? (
+                                <p className="text-xs text-ink-muted mt-0.5">
+                                  {[
+                                    product.characteristics ? cat.characteristics : null,
+                                    product.how_to_apply ? cat.howToApply : null,
+                                    product.warnings ? cat.warnings : null,
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                                </p>
+                              ) : null}
+                            </td>
+                          );
+                        }
+                        if (col.id === "code") {
+                          return (
+                            <td key={col.id} className="px-3 py-2">
+                              <button
+                                type="button"
+                                className="code text-xs text-teal hover:underline underline-offset-2"
+                                aria-label={cat.openProductDetail.replace("{name}", product.code)}
+                                onClick={() => openDetail({ kind: "product", id: product.id })}
+                              >
+                                {product.code}
+                              </button>
+                              {productCustomCodes.codes[product.id] ? (
+                                <span className="mt-0.5 block text-xs text-ink-muted break-words">
+                                  {productCustomCodes.codes[product.id]}
+                                </span>
+                              ) : null}
+                            </td>
+                          );
+                        }
+                        if (col.id === "item_class") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 text-ink-muted">
+                              {itemClassLabel(product.item_class, cat)}
+                            </td>
+                          );
+                        }
+                        if (col.id === "base_uom") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 code text-xs">
+                              {product.base_uom}
+                            </td>
+                          );
+                        }
+                        if (col.id === "stage") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 text-ink-muted">
+                              {stageLabelForCode(product.stage_applicability, stages, locale) || "—"}
+                            </td>
+                          );
+                        }
+                        if (col.id === "status") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 text-xs text-ink-muted">
+                              {product.is_active ? cat.productActiveOn : cat.productActiveOff}
+                            </td>
+                          );
+                        }
+                        if (col.id === "updated") {
+                          return (
+                            <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                              {formatUpdatedAt(product)}
+                            </td>
+                          );
+                        }
+                        if (col.id === "actions") {
+                          return (
+                            <td key={col.id} className="px-3 py-2">
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
+                                    showEdit
+                                      ? "border-teal bg-teal/10 text-teal-deep"
+                                      : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
+                                  }`}
+                                  aria-expanded={showEdit}
+                                  aria-label={cat.productActionEdit}
+                                  title={cat.productActionEdit}
+                                  disabled={rowBusy}
+                                  onClick={() => setEditProductId(showEdit ? null : product.id)}
+                                >
+                                  <PencilIcon className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={product.is_active}
+                                  aria-label={
+                                    product.is_active
+                                      ? cat.productActionDeactivate
+                                      : cat.productAlreadyInactive
+                                  }
+                                  title={
+                                    product.is_active
+                                      ? cat.productActionDeactivate
+                                      : cat.productAlreadyInactive
+                                  }
+                                  disabled={rowBusy || !product.is_active}
+                                  onClick={() => void deactivateProduct(product)}
+                                  className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                                >
+                                  <span
+                                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                      product.is_active ? "bg-teal" : "bg-line"
+                                    }`}
+                                    aria-hidden
+                                  >
+                                    <span
+                                      className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
+                                        product.is_active ? "translate-x-4" : "translate-x-0.5"
+                                      }`}
+                                    />
+                                  </span>
+                                  <span className="text-xs text-ink-muted whitespace-nowrap">
+                                    {product.is_active ? cat.productActiveOn : cat.productActiveOff}
+                                  </span>
+                                </button>
+                              </div>
+                            </td>
+                          );
+                        }
+                        return <td key={col.id} className="px-3 py-2" />;
+                      })}
+                    </tr>
+                    {showEdit ? (
+                      <tr className="border-t border-line bg-surface-raised/40">
+                        <td colSpan={colSpan} className="px-3 py-3">
+                          <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
+                            <p className="font-semibold tracking-tight text-sm">{cat.productEdit}</p>
+                            {!product.is_active ? (
+                              <p className="text-sm text-ink-muted">{cat.productInactiveEditHint}</p>
+                            ) : null}
+                            <form
+                              onSubmit={(event) => void onUpdateProduct(event, product)}
+                              className="grid sm:grid-cols-2 gap-3"
+                            >
+                              <FormField label={c.name} description={cat.productNameHelp}>
+                                <input
+                                  name="name"
+                                  required
+                                  defaultValue={product.name}
+                                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                />
+                              </FormField>
+                              <FormField
+                                label={cat.stageApplicability}
+                                description={cat.stageApplicabilityHelp}
+                              >
+                                <select
+                                  name="stage_applicability"
+                                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                  defaultValue={product.stage_applicability ?? ""}
+                                >
+                                  <option value="">{c.optional}</option>
+                                  {stages.map((stage) => (
+                                    <option key={stage.id} value={stage.code}>
+                                      {stageLabel(stage, locale)}
+                                    </option>
+                                  ))}
+                                  {product.stage_applicability &&
+                                  !stages.some((stage) => stage.code === product.stage_applicability) ? (
+                                    <option value={product.stage_applicability}>
+                                      {product.stage_applicability}
+                                    </option>
+                                  ) : null}
+                                </select>
+                              </FormField>
+                              <div className="sm:col-span-2">
+                                <FormField
+                                  label={cat.characteristics}
+                                  description={cat.characteristicsHelp}
+                                >
+                                  <textarea
+                                    name="characteristics"
+                                    rows={3}
+                                    maxLength={2000}
+                                    defaultValue={product.characteristics ?? ""}
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+                                  />
+                                </FormField>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <FormField label={cat.howToApply} description={cat.howToApplyHelp}>
+                                  <textarea
+                                    name="how_to_apply"
+                                    rows={3}
+                                    maxLength={2000}
+                                    defaultValue={product.how_to_apply ?? ""}
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+                                  />
+                                </FormField>
+                              </div>
+                              <div className="sm:col-span-2">
+                                <FormField label={cat.warnings} description={cat.warningsHelp}>
+                                  <textarea
+                                    name="warnings"
+                                    rows={3}
+                                    maxLength={2000}
+                                    defaultValue={product.warnings ?? ""}
+                                    className="vp-input w-full min-h-20 px-2.5 py-2 text-base sm:text-sm resize-y"
+                                  />
+                                </FormField>
+                              </div>
+                              {product.item_class === "supervised_supply" ? (
+                                <>
+                                  <p className="sm:col-span-2 text-sm text-ink-muted">
+                                    {cat.supervisedSupplyHelp}
+                                  </p>
+                                  <FormField
+                                    label={cat.activeIngredient}
+                                    description={cat.activeIngredientEncouragedHelp}
+                                  >
+                                    <input
+                                      name="active_ingredient"
+                                      defaultValue={product.medical?.active_ingredient ?? ""}
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                    />
+                                  </FormField>
+                                  <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
+                                    <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                                      <input
+                                        name="requires_vfd"
+                                        type="checkbox"
+                                        className="h-4 w-4 accent-[var(--teal)]"
+                                        defaultChecked={Boolean(product.medical?.requires_vfd)}
+                                      />{" "}
+                                      {cat.requiresVfd}
+                                    </label>
+                                  </FormField>
+                                </>
+                              ) : null}
+                              {product.item_class === "medical_product" ? (
+                                <>
+                                  <FormField
+                                    label={cat.activeIngredient}
+                                    description={cat.activeIngredientHelp}
+                                  >
+                                    <input
+                                      name="active_ingredient"
+                                      defaultValue={product.medical?.active_ingredient ?? ""}
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                    />
+                                  </FormField>
+                                  <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
+                                    <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                                      <input
+                                        name="requires_vfd"
+                                        type="checkbox"
+                                        className="h-4 w-4 accent-[var(--teal)]"
+                                        defaultChecked={Boolean(product.medical?.requires_vfd)}
+                                      />{" "}
+                                      {cat.requiresVfd}
+                                    </label>
+                                  </FormField>
+                                  <FormField
+                                    label={cat.withdrawalDays}
+                                    description={cat.withdrawalDaysHelp}
+                                  >
+                                    <input
+                                      name="withdrawal_days"
+                                      type="number"
+                                      min={0}
+                                      defaultValue={product.medical?.withdrawal_days ?? 0}
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                    />
+                                  </FormField>
+                                  <FormField
+                                    label={cat.storageCondition}
+                                    description={cat.storageConditionHelp}
+                                  >
+                                    <select
+                                      name="storage_condition"
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                      defaultValue={product.medical?.storage_condition ?? "ambient"}
+                                    >
+                                      <option value="ambient">{cat.storageAmbient}</option>
+                                      <option value="refrigerated">{cat.storageRefrigerated}</option>
+                                      <option value="frozen">{cat.storageFrozen}</option>
+                                    </select>
+                                  </FormField>
+                                  <FormField
+                                    label={cat.controlledScheduleOptional}
+                                    description={cat.controlledScheduleHelp}
+                                  >
+                                    <input
+                                      name="controlled_schedule"
+                                      defaultValue={product.medical?.controlled_schedule ?? ""}
+                                      className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                    />
+                                  </FormField>
+                                </>
+                              ) : null}
+                              <div className="sm:col-span-2">
+                                <button
+                                  type="submit"
+                                  disabled={rowBusy}
+                                  aria-busy={rowBusy || undefined}
+                                  className="vp-btn-primary px-4 py-2.5 min-h-11 text-sm disabled:opacity-40"
+                                >
+                                  {rowBusy ? c.saving : cat.productEdit}
+                                </button>
+                              </div>
+                            </form>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        ) : null}
+        {products.length > 0 || productPrevCursors.length > 0 || productNextCursor ? (
+          <TablePagination
+            mode="cursor"
+            labels={tablePaginationLabels}
+            count={products.length}
+            hasPrevious={productPrevCursors.length > 0}
+            hasNext={Boolean(productNextCursor)}
+            onPrevious={goProductPrev}
+            onNext={goProductNext}
+            busy={listBusy}
+          />
+        ) : null}
+      </section>
+      ) : (
+      <div className="space-y-4 vp-panel" aria-busy={listBusy || undefined}>
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="font-semibold tracking-tight text-balance">{cat.itemsHeading}</p>
+          <TablePrefsControl prefs={itemPrefs} labels={tablePrefsLabels} />
+        </div>
+        {items.length === 0 && queryNorm && !listBusy ? (
+          <p className="text-sm text-ink-muted text-pretty">{cat.noItemMatches}</p>
+        ) : null}
+        {items.length === 0 && !queryNorm && !listBusy ? (
+          <div className="space-y-3 py-1">
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+              {activeProductCount === 0 ? cat.emptyItemsNeedsProduct : cat.emptyItems}
+            </p>
+            <button
+              type="button"
+              className="vp-btn-primary px-4 py-2.5 min-h-11"
+              onClick={() => setTab("create")}
+            >
+              {activeProductCount === 0 ? cat.emptyProductsCta : cat.emptyItemsCta}
+            </button>
+          </div>
+        ) : items.length > 0 || listBusy ? (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm vp-list [content-visibility:auto]">
+            <thead className="text-left text-ink-muted">
+              <tr>
+                {itemPrefs.visibleColumns.map((col) => (
+                  <th
+                    key={col.id}
+                    className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
+                  >
+                    {col.pinned === "last" ? null : (
+                      <TableSortHeader
+                        label={col.label}
+                        columnId={col.id}
+                        sort={itemPrefs.sort}
+                        sortable={col.sortable !== false}
+                        onCycle={itemPrefs.cycleSort}
+                      />
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sortedItems.map((item) => {
+                const product = item.reference_product_id
+                  ? productById[item.reference_product_id]
+                  : null;
+                const supplier = item.supplier_id ? supplierById[item.supplier_id] : null;
+                const presentation = item.presentation?.trim() || null;
+                return (
+                  <tr key={item.id} className="border-t border-line align-top">
+                    {itemPrefs.visibleColumns.map((col) => {
+                      if (col.id === "code") {
+                        return (
+                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[16rem] sm:max-w-[22rem]">
+                            <button
+                              type="button"
+                              className="code text-xs text-teal hover:underline underline-offset-2 text-left break-all"
+                              aria-label={cat.openItemDetail.replace("{code}", item.code)}
+                              onClick={() => openDetail({ kind: "item", id: item.id })}
+                            >
+                              {item.code}
+                            </button>
+                            {item.name ? (
+                              <button
+                                type="button"
+                                className="block text-xs text-teal hover:underline underline-offset-2 text-left mt-0.5 break-words"
+                                aria-label={cat.openItemDetail.replace("{code}", item.name)}
+                                onClick={() => openDetail({ kind: "item", id: item.id })}
+                              >
+                                {item.name}
+                              </button>
+                            ) : null}
+                            {itemCustomCodes.codes[item.id] ? (
+                              <span className="mt-0.5 block text-xs text-ink-muted break-words">
+                                {itemCustomCodes.codes[item.id]}
+                              </span>
+                            ) : null}
+                            <AuditStamp
+                              author={item.author_display_name || item.author_email}
+                              createdAt={item.created_at}
+                            />
+                          </td>
+                        );
+                      }
+                      if (col.id === "reference_product") {
+                        return (
+                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
+                            {product ? (
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  className="text-left text-teal hover:underline underline-offset-2 break-words"
+                                  aria-label={cat.openProductDetail.replace("{name}", product.name)}
+                                  onClick={() =>
+                                    openDetail({ kind: "product", id: product.id })
+                                  }
+                                >
+                                  <span className="code text-xs">{product.code}</span>
+                                  {" — "}
+                                  {product.name}
+                                </button>
+                                {presentation &&
+                                !itemPrefs.isColumnVisible("presentation") ? (
+                                  <div className="text-xs text-ink-muted mt-0.5">
+                                    × {presentation}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        );
+                      }
+                      if (col.id === "presentation") {
+                        return (
+                          <td key={col.id} className="px-3 py-2 text-ink-muted">
+                            {presentation ? `× ${presentation}` : "—"}
+                          </td>
+                        );
+                      }
+                      if (col.id === "supplier") {
+                        return (
+                          <td key={col.id} className="px-3 py-2">
+                            {supplier ? (
+                              <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
+                                {supplier.code}
+                              </Link>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        );
+                      }
+                      if (col.id === "updated") {
+                        return (
+                          <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                            {formatUpdatedAt(item)}
+                          </td>
+                        );
+                      }
+                      if (col.id === "actions") {
+                        return (
+                          <td key={col.id} className="px-3 py-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70"
+                                aria-label={cat.itemActionView}
+                                title={cat.itemActionView}
+                                onClick={() => openDetail({ kind: "item", id: item.id })}
+                              >
+                                <MagnifyingGlassIcon className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={item.is_active}
+                                aria-label={
+                                  item.is_active
+                                    ? cat.itemActionDeactivate
+                                    : cat.productAlreadyInactive
+                                }
+                                title={
+                                  item.is_active
+                                    ? cat.itemActionDeactivate
+                                    : cat.productAlreadyInactive
+                                }
+                                disabled={!item.is_active}
+                                onClick={() => void deactivateItem(item)}
+                                className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                              >
+                                <span
+                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                                    item.is_active ? "bg-teal" : "bg-line"
+                                  }`}
+                                  aria-hidden
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
+                                      item.is_active ? "translate-x-4" : "translate-x-0.5"
+                                    }`}
+                                  />
+                                </span>
+                                <span className="text-xs text-ink-muted whitespace-nowrap">
+                                  {item.is_active ? cat.productActiveOn : cat.productActiveOff}
+                                </span>
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      }
+                      return <td key={col.id} className="px-3 py-2" />;
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        ) : null}
+        {items.length > 0 || itemPrevCursors.length > 0 || itemNextCursor ? (
+          <TablePagination
+            mode="cursor"
+            labels={tablePaginationLabels}
+            count={items.length}
+            hasPrevious={itemPrevCursors.length > 0}
+            hasNext={Boolean(itemNextCursor)}
+            onPrevious={goItemPrev}
+            onNext={goItemNext}
+            busy={listBusy}
+          />
+        ) : null}
+      </div>
+      )}
+      </div>
+      )}
+
+      <DetailDialog
+        open={detail?.kind === "product" && Boolean(detailProduct)}
+        title={cat.productDetailTitle}
+        onClose={closeDetail}
+        closeLabel={c.close}
+      >
+        {detailProduct ? (
+          <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
+            <SpecField label={c.code}>
+              <span className="code">{detailProduct.code}</span>
+            </SpecField>
+            <SpecField label={c.customCode}>
+              <CustomCodeEditor
+                key={`${detailProduct.id}:${productCustomCodes.codes[detailProduct.id] ?? ""}`}
+                entity="reference_product"
+                entityId={detailProduct.id}
+                value={productCustomCodes.codes[detailProduct.id]}
+                onSaved={productCustomCodes.reload}
+              />
+            </SpecField>
+            <SpecField label={c.name}>{detailProduct.name}</SpecField>
+            <SpecField label={cat.classColumn}>
+              {itemClassLabel(detailProduct.item_class, cat)}
+            </SpecField>
+            <SpecField label={cat.baseUomPlaceholder}>{detailProduct.base_uom}</SpecField>
+            <SpecField label={c.status}>
+              {detailProduct.is_active ? cat.productActiveOn : cat.productActiveOff}
+            </SpecField>
+            {detailProduct.stage_applicability ? (
+              <SpecField label={cat.stageApplicability}>
+                {stageLabelForCode(detailProduct.stage_applicability, stages, locale)}
+              </SpecField>
+            ) : null}
+            {detailProduct.characteristics ? (
+              <div className="sm:col-span-2">
+                <SpecField label={cat.characteristics}>{detailProduct.characteristics}</SpecField>
+              </div>
+            ) : null}
+            {detailProduct.how_to_apply ? (
+              <div className="sm:col-span-2">
+                <SpecField label={cat.howToApply}>{detailProduct.how_to_apply}</SpecField>
+              </div>
+            ) : null}
+            {detailProduct.warnings ? (
+              <div className="sm:col-span-2">
+                <SpecField label={cat.warnings}>{detailProduct.warnings}</SpecField>
+              </div>
+            ) : null}
+            {detailProduct.medical?.active_ingredient ? (
+              <SpecField label={cat.activeIngredient}>{detailProduct.medical.active_ingredient}</SpecField>
+            ) : null}
+            {detailProduct.medical ? (
+              <SpecField label={cat.requiresVfd}>
+                {detailProduct.medical.requires_vfd ? c.yes : c.no}
+              </SpecField>
+            ) : null}
+            {detailProduct.medical?.withdrawal_days != null ? (
+              <SpecField label={cat.withdrawalDays}>{detailProduct.medical.withdrawal_days}</SpecField>
+            ) : null}
+            {detailProduct.medical?.storage_condition ? (
+              <SpecField label={cat.storageCondition}>{detailProduct.medical.storage_condition}</SpecField>
+            ) : null}
+            {detailProduct.medical?.controlled_schedule ? (
+              <SpecField label={cat.controlledScheduleOptional}>
+                {detailProduct.medical.controlled_schedule}
+              </SpecField>
+            ) : null}
+          </dl>
+        ) : null}
+      </DetailDialog>
+
+      <DetailDialog
+        open={detail?.kind === "item" && Boolean(detailItem)}
+        title={cat.itemDetailTitle}
+        onClose={closeDetail}
+        closeLabel={c.close}
+      >
+        {detailItem ? (
+          <>
+            <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-3">
+              <SpecField label={c.code}>
+                <span className="code">{detailItem.code}</span>
+              </SpecField>
+              <SpecField label={c.customCode}>
+                <CustomCodeEditor
+                  key={`${detailItem.id}:${itemCustomCodes.codes[detailItem.id] ?? ""}`}
+                  entity="inventory_item"
+                  entityId={detailItem.id}
+                  value={itemCustomCodes.codes[detailItem.id]}
+                  onSaved={itemCustomCodes.reload}
+                />
+              </SpecField>
+              <SpecField label={c.name}>{detailItem.name}</SpecField>
+              {detailItem.presentation ? (
+                <SpecField label={cat.presentation}>
+                  <span className="code">{detailItem.presentation}</span>
+                </SpecField>
+              ) : null}
+              {detailItem.stage_applicability ? (
+                <SpecField label={cat.stageApplicability}>
+                  {stageLabelForCode(detailItem.stage_applicability, stages, locale)}
+                </SpecField>
+              ) : null}
+              {detailItem.supplier_sku ? (
+                <SpecField label={cat.supplierSku}>
+                  <span className="code">{detailItem.supplier_sku}</span>
+                </SpecField>
+              ) : null}
+              {detailItem.unit_price != null && detailItem.unit_price !== "" ? (
+                <SpecField label={cat.unitPrice}>
+                  {detailItem.unit_price}
+                  {detailItem.currency ? ` ${detailItem.currency}` : ""}
+                </SpecField>
+              ) : null}
+              <SpecField label={c.status}>
+                {detailItem.is_active ? c.active : c.inactive}
+              </SpecField>
+              <SpecField label={cat.referenceProduct}>
+                {detailItemProduct ? (
+                  <button
+                    type="button"
+                    className="text-left text-teal hover:underline underline-offset-2"
+                    aria-label={cat.openProductDetail.replace("{name}", detailItemProduct.name)}
+                    onClick={() => openDetail({ kind: "product", id: detailItemProduct.id })}
+                  >
+                    <span className="code text-xs">{detailItemProduct.code}</span>
+                    {" — "}
+                    {detailItemProduct.name}
+                  </button>
+                ) : (
+                  "—"
+                )}
+              </SpecField>
+              <SpecField label={cat.supplier}>
+                {detailItemSupplier ? (
+                  <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
+                    {detailItemSupplier.code}
+                    {detailItemSupplier.name ? ` — ${detailItemSupplier.name}` : ""}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </SpecField>
+            </dl>
+            <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm border-t border-line pt-3">
+              <Link href={`/catalog/items/${detailItem.id}`} className="underline text-teal">
+                {cat.viewFullItemPage}
+              </Link>
+              <Link href="/suppliers" className="underline text-teal">
+                {cat.openSupplierPage}
+              </Link>
+            </div>
+          </>
+        ) : null}
+      </DetailDialog>
+    </div>
+  );
+}

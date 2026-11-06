@@ -197,7 +197,9 @@ Order is intentional — do not skip or invert steps 2–4.
    flow; hide public password/social UI; ingress deny parallel auth paths on
    public hosts.
 5. **Orchestrated invite (option B):** `CreateTenantUser` → outbox → platform
-   invite principal `AdminCreateUser` (+ admin “resend invite”).
+   invite principal `AdminCreateUser` when the tenant slug is in
+   `COGNITO_INVITE_TENANT_SLUGS` (public: admin tenant only; empty = never
+   invite). Other tenants keep `app_user` + grants without Cognito create.
 6. **Deprecate** public use of Piggies `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` /
    password forms (env may remain for LAN/compose).
 7. **Other agroinversiones apps:** same Cognito portal + their own RP

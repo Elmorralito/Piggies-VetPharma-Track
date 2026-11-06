@@ -6,6 +6,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import { TablePagination, usePagedList } from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
@@ -117,7 +118,9 @@ function formatActivityLabel(
 export default function AdminUsersPage() {
   const { auth } = useSelectedBin();
   const t = useMessages();
+  const tablePaginationLabels = t.tablePagination;
   const [users, setUsers] = useState<TenantUser[]>([]);
+  const userPaging = usePagedList(users);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [openUserId, setOpenUserId] = useState<string | null>(null);
@@ -359,8 +362,9 @@ export default function AdminUsersPage() {
         {users.length === 0 ? (
           <p className="text-sm text-ink-muted">{t.admin.noUsers}</p>
         ) : (
+          <>
           <ul className="divide-y divide-line">
-            {users.map((user) => {
+            {userPaging.pageRows.map((user) => {
               const isOpen = openUserId === user.id;
               const showEdit = isOpen && openPanel === "edit";
               const showHistory = isOpen && openPanel === "history";
@@ -594,6 +598,15 @@ export default function AdminUsersPage() {
               );
             })}
           </ul>
+          <TablePagination
+            labels={tablePaginationLabels}
+            pageIndex={userPaging.pageIndex}
+            pageCount={userPaging.pageCount}
+            total={userPaging.total}
+            pageSize={userPaging.pageSize}
+            onPageChange={userPaging.setPageIndex}
+          />
+          </>
         )}
       </section>
     </div>

@@ -17,6 +17,10 @@ _LOGIN_LIMIT = 20
 _LOGIN_WINDOW_SECONDS = 60.0
 _AUTHORIZE_LIMIT = 30
 _AUTHORIZE_WINDOW_SECONDS = 60.0
+_ACCESS_REQUEST_LIMIT = 20
+_ACCESS_REQUEST_WINDOW_SECONDS = 60.0
+_COGNITO_EXCHANGE_LIMIT = 30
+_COGNITO_EXCHANGE_WINDOW_SECONDS = 60.0
 
 
 def _prune(bucket: deque[float], *, now: float, window: float) -> None:
@@ -45,6 +49,24 @@ def allow_login_attempt(key: str) -> bool:
 def allow_authorize_attempt(key: str) -> bool:
     """Throttle Hosted UI authorize URL minting."""
     return allow_attempt(key, limit=_AUTHORIZE_LIMIT, window_seconds=_AUTHORIZE_WINDOW_SECONDS)
+
+
+def allow_access_request_attempt(key: str) -> bool:
+    """Throttle tenant access-request create attempts (including probes)."""
+    return allow_attempt(
+        key,
+        limit=_ACCESS_REQUEST_LIMIT,
+        window_seconds=_ACCESS_REQUEST_WINDOW_SECONDS,
+    )
+
+
+def allow_cognito_exchange_attempt(key: str) -> bool:
+    """Throttle Cognito code/token exchange."""
+    return allow_attempt(
+        key,
+        limit=_COGNITO_EXCHANGE_LIMIT,
+        window_seconds=_COGNITO_EXCHANGE_WINDOW_SECONDS,
+    )
 
 
 def reset_auth_rate_limits_for_tests() -> None:

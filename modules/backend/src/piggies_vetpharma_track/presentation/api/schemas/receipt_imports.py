@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -128,3 +129,54 @@ class ReceiptImportResponse(BaseModel):
     state: str
     document: ReceiptDocumentResponse | None
     extraction: ExtractionSummaryResponse | None
+
+
+class ReceiptDraftLineResponse(BaseModel):
+    """One parsed receipt row and whether it was copied onto the draft order."""
+
+    description: str
+    quantity: Decimal
+    unit_cost: Decimal | None
+    matched_item_id: UUID | None
+    included: bool
+    reason: str
+
+
+class ReceiptDraftOrderResponse(BaseModel):
+    """Draft purchase order opened from a receipt, plus the parse report."""
+
+    purchase_order_id: UUID | None
+    po_number: str | None
+    created: bool
+    lines: list[ReceiptDraftLineResponse]
+
+
+class ReceiptTotalResponse(BaseModel):
+    """One total printed on the receipt, as text."""
+
+    label: str
+    amount_text: str
+
+
+class PurchaseOrderReceiptReviewResponse(BaseModel):
+    """Parsed rows and printed totals behind a receipt-backed purchase order."""
+
+    receipt_import_id: UUID | None
+    lines: list[ReceiptDraftLineResponse]
+    totals: list[ReceiptTotalResponse]
+
+
+class ProvisionReceiptCatalogResponse(BaseModel):
+    """Supplier catalog rows created or reused from parsed receipt lines."""
+
+    products_created: int
+    items_created: int
+    products_reused: int
+    items_reused: int
+    lines_registered: int
+
+
+class ReceiptImportListResponse(BaseModel):
+    """Stored receipt imports, newest first. Extraction is loaded on the detail route."""
+
+    items: list[ReceiptImportResponse]

@@ -52,8 +52,10 @@ class MedicalAttributesRequiredError(CatalogDomainError):
     def __init__(
         self,
         message: str = "medical_product items require medical subtype attributes",
+        *,
+        details: dict[str, Any] | None = None,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, details=details)
 
 
 class InvalidStorageConditionError(CatalogDomainError):
@@ -71,17 +73,54 @@ class InvalidStorageConditionError(CatalogDomainError):
 
 
 class InvalidStageApplicabilityError(CatalogDomainError):
-    """stage_applicability is not ambos/ceba/cria."""
+    """Stage code is not an active production stage for this organization."""
 
     error_code = "INVALID_STAGE_APPLICABILITY"
 
     def __init__(
         self,
-        message: str = "stage_applicability must be ambos, ceba, or cria",
+        message: str = "Choose an active production stage, or leave stage blank",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class InvalidProductionStageError(CatalogDomainError):
+    """Admin stage code or name is not usable."""
+
+    error_code = "INVALID_PRODUCTION_STAGE"
+
+    def __init__(
+        self,
+        message: str = "Enter a code and a name for the production stage",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicateProductionStageError(CatalogDomainError):
+    """Another stage in this organization already uses that code."""
+
+    error_code = "DUPLICATE_PRODUCTION_STAGE"
+
+    def __init__(
+        self,
+        message: str = "That production stage code already exists",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class ProductionStageNotFoundError(CatalogDomainError):
+    """No production stage matches that id in the tenant."""
+
+    error_code = "PRODUCTION_STAGE_NOT_FOUND"
+
+    def __init__(self, message: str = "Production stage not found") -> None:
+        super().__init__(message)
 
 
 class InvalidCatalogPriceError(CatalogDomainError):
@@ -115,6 +154,20 @@ class DuplicateReferenceProductCodeError(CatalogDomainError):
     def __init__(
         self,
         message: str = "Reference product code already exists in tenant",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class DuplicateReferenceProductNameError(CatalogDomainError):
+    """Tenant-scoped case-insensitive name collision (including inactive)."""
+
+    error_code = "DUPLICATE_REFERENCE_PRODUCT_NAME"
+
+    def __init__(
+        self,
+        message: str = "Reference product name already exists in tenant",
         *,
         details: dict[str, Any] | None = None,
     ) -> None:
@@ -197,4 +250,13 @@ class UomTypeNotFoundError(CatalogDomainError):
     error_code = "UOM_TYPE_NOT_FOUND"
 
     def __init__(self, message: str = "UoM type not found in tenant") -> None:
+        super().__init__(message)
+
+
+class InvalidUomLabelError(CatalogDomainError):
+    """UoM type/unit display name failed validation."""
+
+    error_code = "INVALID_UOM_LABEL"
+
+    def __init__(self, message: str = "UoM label is not valid") -> None:
         super().__init__(message)

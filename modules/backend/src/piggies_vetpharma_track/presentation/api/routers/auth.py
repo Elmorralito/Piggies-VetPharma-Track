@@ -54,6 +54,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.site_role_g
 )
 from piggies_vetpharma_track.presentation.api.auth_rate_limit import (
     allow_authorize_attempt,
+    allow_cognito_exchange_attempt,
     allow_login_attempt,
 )
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -179,9 +180,11 @@ def list_oauth_providers(
 @router.post("/cognito/exchange", response_model=TenantSelectionResponse)
 def exchange_cognito_identity(
     body: CognitoExchangeRequest,
+    request: Request,
     handler: Annotated[CompleteCognitoLoginHandler, Depends(get_complete_cognito_login_handler)],
 ) -> TenantSelectionResponse:
     """Prove a Cognito ID token and name the tenants the person may enter."""
+    _throttle_or_429(allow_cognito_exchange_attempt(f"cognito-exchange:{_client_key(request)}"))
     outcome = handler.handle(CompleteCognitoLoginCommand(id_token=body.id_token))
     return _selection_response(outcome)
 
@@ -216,6 +219,7 @@ def start_cognito_authorize(
 @router.post("/cognito/callback", response_model=TenantSelectionResponse)
 def complete_cognito_code(
     body: CognitoCodeExchangeRequest,
+    request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
     cognito: Annotated[CognitoIdpClient | None, Depends(get_cognito_idp_client)],
     handler: Annotated[CompleteCognitoLoginHandler, Depends(get_complete_cognito_login_handler)],
@@ -223,6 +227,7 @@ def complete_cognito_code(
     """Exchange Cognito authorization code (PKCE) for a tenant-choice ticket."""
     if cognito is None:
         raise OAuthProviderDisabledError()
+    _throttle_or_429(allow_cognito_exchange_attempt(f"cognito-callback:{_client_key(request)}"))
     _require_cognito_redirect(settings, body.redirect_uri)
     id_token = cognito.exchange_authorization_code(
         code=body.code,

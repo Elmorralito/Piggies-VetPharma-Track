@@ -2,6 +2,10 @@
 export const common_en = {
   code: "Code",
   codeOptional: "Code (optional — 8-hex if empty)",
+  customCode: "Custom code",
+  customCodePlaceholder: "Optional",
+  customCodeHelp:
+    "Optional reference of your own. The system ID (8 hex characters) is generated automatically and never changes.",
   lotCodeOptional: "Lot code (optional — 8-hex if empty)",
   name: "Name",
   item: "Item",
@@ -10,6 +14,11 @@ export const common_en = {
   create: "Create",
   confirm: "Confirm",
   cancel: "Cancel",
+  close: "Close",
+  remove: "Remove",
+  edit: "Edit",
+  save: "Save",
+  saving: "Saving…",
   deactivate: "Deactivate",
   active: "Active",
   inactive: "Inactive",
@@ -42,11 +51,16 @@ export const common_en = {
   lotCodeHelp: "Optional lot identifier. Leave empty to auto-generate.",
   currencyHelp: "Currency from the shared catalog (e.g. USD, EUR).",
   itemHelp: "Inventory catalog item this action applies to.",
+  auditBy: "{author} · created {when}",
 } as const;
 
 export const common_es = {
   code: "Código",
   codeOptional: "Código (opcional — 8 hex si vacío)",
+  customCode: "Código personalizado",
+  customCodePlaceholder: "Opcional",
+  customCodeHelp:
+    "Referencia propia opcional. El ID del sistema (8 caracteres hex) se genera solo y nunca cambia.",
   lotCodeOptional: "Código de lote (opcional — 8 hex si vacío)",
   name: "Nombre",
   item: "Artículo",
@@ -55,6 +69,11 @@ export const common_es = {
   create: "Crear",
   confirm: "Confirmar",
   cancel: "Cancelar",
+  close: "Cerrar",
+  remove: "Quitar",
+  edit: "Editar",
+  save: "Guardar",
+  saving: "Guardando…",
   deactivate: "Desactivar",
   active: "Activo",
   inactive: "Inactivo",
@@ -87,4 +106,5 @@ export const common_es = {
   lotCodeHelp: "Identificador de lote opcional. Vacío lo genera automáticamente.",
   currencyHelp: "Moneda del catálogo compartido (p. ej. USD, EUR).",
   itemHelp: "Artículo del catálogo al que aplica esta acción.",
+  auditBy: "{author} · creado {when}",
 } as const;

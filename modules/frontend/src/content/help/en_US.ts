@@ -22,7 +22,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Set up farms and storage in `Locations`.",
-                "Define products and suppliers in `Catalog`.",
+                "Register suppliers in `Suppliers`, then define products in `Catalog`.",
                 "Request, order, and receive goods in `Procurement` — this is the only way stock enters a bin.",
                 "Record usage in `Consume`, move whole lots in `Transfers`, and fix mistakes in `Ledger corrections`.",
                 "Control reorders in `Replenishment`, veterinary authorizations in `Compliance`, and mill recipes in `Feed mill`.",
@@ -99,11 +99,11 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Open `My account` in the sidebar to change the display name shown in the workbench. Every signed-in person can do this — it is not limited to organization administrators.",
+              text: "Open `My account` from the sidebar to see `Your access` (signed-in email, each role grant, and how roles work), change the display name shown in the workbench, and manage your local password when email sign-in is enabled. Every signed-in person can do this — it is not limited to organization administrators.",
             },
             {
               kind: "p",
-              text: "If your account uses email/password (including Cognito password invite on LAN hosts), you can also set a new local password: enter the current password and a new one (at least 8 characters). Accounts linked with Google or GitHub show a notice instead — password changes stay with that provider (`PASSWORD_CHANGE_NOT_ALLOWED`).",
+              text: "If your account uses email/password (including Cognito password invite on LAN hosts), you can also set a new local password: enter the current password and a new one (at least 8 characters). Accounts linked with Google or GitHub show a notice instead — password changes stay with that provider (`PASSWORD_CHANGE_NOT_ALLOWED`). Organization admins and inventory managers also see `Manage role grants` from `Your access`.",
             },
           ],
         },
@@ -114,7 +114,7 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "**Sidebar (left):** brand, your email, the modules you are allowed to open, `My account`, the language switcher, and `Sign out`. Only modules your roles allow are shown.",
+                "**Sidebar (left):** brand, your email, the `My account` person icon beside them, the modules you are allowed to open, the language switcher, and `Sign out`. Only modules your roles allow are shown.",
                 "**Collapse button:** the three-line button at the top of the sidebar shrinks it to an icon rail. Hover an icon to see its name. The choice is remembered on this device.",
                 "**Mobile:** on small screens the sidebar is hidden. Use the round menu button at the bottom-left to open it; press `Esc` or tap outside to close.",
                 "**Header (top, dark):** your `Working location`, the `Change` / `Done` button, and the global search box.",
@@ -183,7 +183,7 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Use the language control at the bottom of the sidebar to switch between English and Spanish (Latin America). Your choice is saved in this browser and applies immediately, including this manual. Users who never chose a language see the organization's default language, which an organization administrator sets in `Admin console → Preferences`.",
+              text: "Use the language control at the bottom of the sidebar to switch between English and Spanish (Latin America). Your choice is saved in this browser and applies immediately, including this manual. Users who never chose a language see the organization's default language, which an organization administrator sets in `Admin console → Management & preferences`.",
             },
           ],
         },
@@ -607,10 +607,145 @@ export const help_en: HelpContent = {
       terms: ["site", "barn", "pen", "bin", "default-storage", "pen-bin-hierarchy", "working-location", "soft-deactivate"],
     },
 
+    suppliers: {
+      title: "Suppliers",
+      summary:
+        "Register the vendors you buy from. Suppliers appear on catalog items, purchase orders, and receipt intake.",
+      audience: "Inventory managers and organization administrators with `suppliers.manage`.",
+      sections: [
+        {
+          id: "overview",
+          title: "What this screen is for",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Suppliers` is the vendor directory for the organization. Catalog and Procurement pick from this list; they no longer register suppliers themselves.",
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Before you start",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "You need the `inventory_manager` role or the `suppliers.manage` permission (organization administrators always have it).",
+                "`catalog.manage` alone is not enough to open this screen.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "register",
+          title: "Register a supplier",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Code", required: false, text: "Supplier code. Leave empty for an 8-hex code." },
+                { name: "Name", required: true, text: "Supplier name as shown in lists." },
+                {
+                  name: "Identification type",
+                  required: false,
+                  text: "Kind of identification number. The admin console sets the options and the value format: alphanumeric, numeric, or numeric with a check digit (9 to 15 digits, a hyphen, and a verification digit; a 10-digit number uses weight 43).",
+                },
+                {
+                  name: "Identification number",
+                  required: false,
+                  text: "Tax or registry number (NIT, RUC, or similar). Leave blank if you do not have it.",
+                },
+                {
+                  name: "Industry",
+                  required: false,
+                  text: "Sector the supplier works in. Suggestions come from industries already saved. Type a new one to register it.",
+                },
+                {
+                  name: "Contacts",
+                  required: false,
+                  text: "People or desks. Phone, email, and webpage are optional channels on each contact. Mark one as the main contact; if you do not, the first contact becomes the main one.",
+                },
+              ],
+            },
+            { kind: "p", text: "Click `Register supplier`. The supplier becomes available on catalog items, purchase orders, and receipt intake." },
+          ],
+        },
+        {
+          id: "list",
+          title: "Registered suppliers",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Each row shows name, code, and any identification number or contact channels you saved.",
+                "`Edit details` changes the identification number and contacts. Leaving them blank clears them.",
+                "Use the active switch to deactivate, or `Activate` to bring an inactive supplier back.",
+                "Inactive suppliers stay on this list but drop out of catalog and purchase-order pickers.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Rules the system enforces",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Supplier codes are unique per organization.",
+                "Identification type, identification number, industry, contacts, and each channel (phone, email, webpage) are optional.",
+                "A saved contact needs a name or at least one channel. Only one contact can be the main contact.",
+                "Creating a supplier requires `suppliers.manage`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Errors you may see",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                {
+                  code: "DUPLICATE_SUPPLIER_CODE",
+                  meaning: "A supplier with that code already exists.",
+                  fix: "Use another code, or activate the existing supplier.",
+                },
+                {
+                  code: "AUTHORIZATION_DENIED",
+                  meaning: "Your grants do not include `suppliers.manage`.",
+                  fix: "Ask an organization administrator for access.",
+                },
+                {
+                  code: "INVALID_SUPPLIER_CONTACT",
+                  meaning: "A contact email or webpage is not usable, or more than one contact is marked main.",
+                  fix: "Correct the channel, or leave it blank. Mark a single main contact.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "FAQ",
+          blocks: [
+            { kind: "subheading", text: "Where did Register supplier go on Catalog?" },
+            {
+              kind: "p",
+              text: "It moved here. Open `Suppliers` from the sidebar, or follow `Register suppliers` from the catalog item form when the list is empty.",
+            },
+          ],
+        },
+      ],
+      related: ["catalog", "procurement", "receipt-intake"],
+      terms: ["supplier", "soft-deactivate"],
+    },
+
     catalog: {
       title: "Catalog",
       summary:
-        "Register suppliers, define canonical reference products (including medical attributes such as VFD and withdrawal days), and create the stockable supplier items you order, receive, and consume.",
+        "Define canonical reference products (including medical attributes such as VFD and withdrawal days), and create the stockable supplier items you order, receive, and consume. Register vendors on `Suppliers` first.",
       audience: "Inventory managers and organization administrators.",
       sections: [
         {
@@ -620,9 +755,9 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "**Supplier:** the vendor who sells to you.",
-                "**Reference product:** the canonical identity of a product — what it is (class, base unit, presentation, stage, medical facts). One product can be bought from several suppliers.",
-                "**Supplier item (stock SKU):** the stockable, orderable item linked to a reference product, usually a specific supplier's offer. Purchase orders, receipts, consumption, and stock all use supplier items.",
+                "**Supplier:** the vendor who sells to you (managed on the `Suppliers` screen).",
+                "**Reference product:** the canonical identity of a product — what it is (class, base unit, stage, medical facts). One product can be bought from several suppliers.",
+                "**Supplier item (stock SKU):** the stockable, orderable item linked to a reference product, usually a specific supplier's offer (including pack presentation). Purchase orders, receipts, consumption, and stock all use supplier items.",
               ],
             },
           ],
@@ -636,23 +771,10 @@ export const help_en: HelpContent = {
               items: [
                 "You need the `inventory_manager` role or the `catalog.manage` permission (organization administrators always have it).",
                 "Units of measure must exist. If the `Base UoM` list says `No units configured`, an organization administrator must seed or create units in `Admin console → Units of measure` (`Open UoM catalog` link).",
+                "Register vendors on `Suppliers` (`suppliers.manage`) before attaching them to items.",
               ],
             },
             { kind: "p", text: "Recommended order: register suppliers → create reference products → create supplier items." },
-          ],
-        },
-        {
-          id: "suppliers",
-          title: "Register a supplier",
-          blocks: [
-            {
-              kind: "fields",
-              rows: [
-                { name: "Code", required: false, text: "Supplier code. Leave empty for an 8-hex code." },
-                { name: "Name", required: true, text: "Supplier name as shown in lists." },
-              ],
-            },
-            { kind: "p", text: "Click `Register supplier`. The supplier becomes available on items, purchase orders, and receipt intake." },
           ],
         },
         {
@@ -666,8 +788,10 @@ export const help_en: HelpContent = {
                 { name: "Name", required: true, text: "Product name." },
                 { name: "Class", required: true, text: "`Supply`, `Feed ingredient`, or `Medical product`. Medical unlocks the medical fields. The class cannot be changed later." },
                 { name: "Base UoM", required: true, text: "The stockkeeping unit from the UoM catalog, shown as `code (type) — name`. Every ledger quantity for this product is in this unit." },
-                { name: "Presentation", required: false, text: "Pack size as printed on the label, e.g. `100 ML`, `10 KG`." },
                 { name: "Stage applicability", required: false, text: "Production stage: `Ambos (both)`, `Ceba`, or `Cria`." },
+                { name: "Characteristics", required: false, text: "Free-text description of the product (composition, form, traits). Applies to all item classes." },
+                { name: "How to apply", required: false, text: "Usage or application instructions." },
+                { name: "Warnings", required: false, text: "Safety, handling, or other caution notes." },
               ],
             },
             { kind: "p", text: "Click `Create product`. You see `Reference product created.`" },
@@ -703,12 +827,13 @@ export const help_en: HelpContent = {
               kind: "fields",
               rows: [
                 { name: "Reference product", required: true, text: "The canonical product this item represents." },
-                { name: "Supplier", required: false, text: "Preferred supplier for this item. Register it first if missing." },
+                { name: "Presentation", required: false, text: "Pack quantity as a number; the selected product's base UoM symbol is shown beside the field (stored as e.g. `100 ml`). Different suppliers can offer different pack sizes." },
+                { name: "Supplier", required: false, text: "Preferred supplier for this item. Register it on `Suppliers` if missing." },
                 { name: "Supplier SKU", required: false, text: "The vendor's product code from the invoice." },
                 { name: "Code", required: false, text: "Item code. Leave blank to use the product code plus 8 random hex characters (for example `CORN-1a2b3c4d`)." },
               ],
             },
-            { kind: "p", text: "Click `Create item`. You see `Supplier item created.` The item inherits the product's class and base unit." },
+            { kind: "p", text: "Click `Create item`. You see `Supplier item created.` The item inherits the product's class and base unit; presentation is set on the item." },
           ],
         },
         {
@@ -718,9 +843,9 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "`Reference products` shows code, name, class, and base UoM.",
+                "`Reference products` lists each product with edit (pencil) and an active switch. Rows show which of characteristics / how to apply / warnings are set. Edit opens an inline form for name, stage, descriptive text, and medical fields. Code, class, and base UoM stay fixed. Soft-deactivate keeps history; inactive products stay visible with an `Inactive` badge.",
                 "`Supplier items / stock SKUs` shows code, reference product, and supplier, with `View` (detail page) and `Deactivate`.",
-                "`Deactivate` retires an item: it is no longer offered for new work, but its history and stock remain. Deactivated items no longer appear in this list.",
+                "`Deactivate` on an item retires it for new work but keeps history and stock. Deactivated items no longer appear in this list.",
               ],
             },
           ],
@@ -766,6 +891,7 @@ export const help_en: HelpContent = {
               rows: [
                 { code: "DUPLICATE_INVENTORY_ITEM_CODE", meaning: "An item with that code already exists.", fix: "Use a different code, or leave it blank to generate one." },
                 { code: "DUPLICATE_REFERENCE_PRODUCT_CODE", meaning: "A product with that code already exists.", fix: "Use a different code." },
+                { code: "DUPLICATE_REFERENCE_PRODUCT_NAME", meaning: "A product with that name already exists (case-insensitive, including inactive).", fix: "Use a different exact name." },
                 { code: "DUPLICATE_SUPPLIER_CODE", meaning: "A supplier with that code already exists.", fix: "Use a different code, or select the existing supplier." },
                 { code: "UOM_UNKNOWN / UOM_INACTIVE", meaning: "The unit is not in the UoM catalog, or it was deactivated.", fix: "Ask an organization administrator to create or reactivate it in `Units of measure`." },
                 { code: "MEDICAL_ATTRIBUTES_REQUIRED", meaning: "A medical product is missing required medical facts.", fix: "Fill the medical fields and submit again." },
@@ -784,8 +910,8 @@ export const help_en: HelpContent = {
           ],
         },
       ],
-      related: ["admin", "procurement", "consume", "compliance", "feed-mill"],
-      terms: ["reference-product", "inventory-item", "item-class", "supplier", "supplier-sku", "base-uom", "uom", "uom-type", "presentation", "stage-applicability", "active-ingredient", "medical-product", "vfd", "withdrawal-period", "storage-condition", "controlled-schedule", "soft-deactivate"],
+      related: ["suppliers", "admin", "procurement", "consume", "compliance", "feed-mill"],
+      terms: ["reference-product", "inventory-item", "item-class", "supplier", "supplier-sku", "base-uom", "uom", "uom-type", "presentation", "stage-applicability", "characteristics", "how-to-apply", "warnings", "active-ingredient", "medical-product", "vfd", "withdrawal-period", "storage-condition", "controlled-schedule", "soft-deactivate"],
     },
 
     consume: {
@@ -996,9 +1122,9 @@ export const help_en: HelpContent = {
               kind: "fields",
               rows: [
                 { name: "Request for site", required: true, text: "Taken from the working location. Select one in the header first." },
-                { name: "Item", required: true, text: "The supplier item needed." },
-                { name: "Qty requested", required: true, text: "Quantity in the item's base unit." },
-                { name: "UoM (from item)", required: true, text: "Read-only: the item's base unit." },
+                { name: "Product", required: true, text: "Canonical product needed at the barn (not a supplier SKU)." },
+                { name: "Qty requested", required: true, text: "Quantity in the product's base unit." },
+                { name: "UoM (from product)", required: true, text: "Read-only: the product's base unit." },
                 { name: "Note (optional)", required: false, text: "Context for the approver, e.g. barn shortage or animal group." },
               ],
             },
@@ -1023,11 +1149,12 @@ export const help_en: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Supplier", required: true, text: "Vendor who will fulfill the order." },
+                { name: "Supplier", required: true, text: "Vendor who will fulfill the order. Filters suggested supplier items." },
                 { name: "PO number", required: true, text: "Your PO reference. Must be unique in the organization." },
                 { name: "Supplier invoice ref", required: false, text: "Invoice number from the supplier document, e.g. `BIO 20267`." },
                 { name: "Receipts / invoices", required: false, text: "Files to attach (see Attachments)." },
                 { name: "Currency", required: true, text: "ISO currency for all lines." },
+                { name: "Supplier item · L<n>", required: true, text: "Suggested SKU for the requested product and supplier; pick another matching item if needed." },
                 { name: "Unit cost · L<n>", required: true, text: "One price per request line." },
               ],
             },
@@ -1042,7 +1169,7 @@ export const help_en: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Supplier", required: true, text: "Vendor. If the list is empty, use `Register suppliers in Catalog`." },
+                { name: "Supplier", required: true, text: "Vendor. If the list is empty, use `Register suppliers` on the `Suppliers` screen." },
                 { name: "Order for site", required: true, text: "From the working location." },
                 { name: "PO number", required: true, text: "Unique PO reference." },
                 { name: "Supplier invoice ref", required: false, text: "Invoice number, if known." },
@@ -1997,7 +2124,7 @@ export const help_en: HelpContent = {
     admin: {
       title: "Admin console",
       summary:
-        "Organization administration: your access overview, organization settings and module switches, the balance window, users, access requests, role grants, custom roles, and units of measure.",
+        "Organization administration: your access overview, organization settings and module switches, the balance window, users, access requests, role grants, custom roles, units of measure, and supplier identification types.",
       audience: "Organization administrators. Inventory managers can also open Role grants.",
       sections: [
         {
@@ -2007,11 +2134,12 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "`/admin` — access overview, management links, preferences, workbench modules, and balance window.",
+                "`/admin` — access overview, management links, preferences, and module tiles (including balance window and count policy).",
                 "`/admin/users` — invite and update users.",
                 "`/admin/access-requests` — approve or reject people who asked to join.",
                 "`/admin/grants` — assign roles at sites and create custom roles.",
                 "`/admin/uom` — unit types and units of measure.",
+                "`/admin/identifier-types` — kinds of supplier identification number.",
               ],
             },
             { kind: "p", text: "Sub-pages have a round back button in the header that returns to the console." },
@@ -2033,14 +2161,29 @@ export const help_en: HelpContent = {
         {
           id: "console",
           access: MODULE_ACCESS.adminConsole,
-          title: "Your access and management",
+          title: "Management and preferences",
           blocks: [
             {
               kind: "list",
               items: [
-                "`Your access` shows `Signed in as` with your email, one card per role grant (the role name, then the site name and `One site`, or `Whole organization` for organization admin), and `How roles work`.",
-                "`Management` tiles: `Manage users`, `Access requests`, `Manage UoM catalog`, and `Manage role grants`.",
-                "When access requests are waiting, `Access requests` shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
+                "`Management & preferences` tiles: `User management`, `Manage UoM catalog`, default language, session idle timeout, and `Balance window`.",
+                "`User management` opens users, access requests, and role grants. When access requests are waiting, that tile (and the `User management` tile on the console) shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
+                "Your own role grants live under `My account → Your access`, not on this console.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "user-management",
+          access: MODULE_ACCESS.adminConsole,
+          title: "User management",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "`Manage users` creates and updates people in this organization.",
+                "`Access requests` approves or rejects join requests with a site role.",
+                "`Manage role grants` assigns site roles or organization admin.",
               ],
             },
           ],
@@ -2053,15 +2196,18 @@ export const help_en: HelpContent = {
             {
               kind: "fields",
               rows: [
-                { name: "Default language", required: true, text: "Language for users who have not chosen one. Anyone can still switch from the sidebar. This control is under `Preferences`." },
+                { name: "Default language", required: true, text: "Language for users who have not chosen one. Anyone can still switch from the sidebar. This control is under `Management & preferences`." },
                 { name: "Session idle timeout (minutes)", required: true, text: "Sign-out after this many minutes without API activity (5–240, default 15). Absolute JWT life still applies. Needs Redis (`REDIS_URL`) on the API for enforcement; changing the value applies on the next sign-in." },
-                { name: "Allow access requests", required: false, text: "First switch under `Workbench modules`. On: someone already signed in can ask to join by exact organization code on `Choose an organization`. You decide in Access requests. Off: the requester still gets the same generic reply, and the page never confirms whether a code exists." },
+                { name: "Allow access requests", required: false, text: "Open from the `Modules` tile. On: someone already signed in can ask to join by exact organization code on `Choose an organization`. You decide in Access requests. Off: the requester still gets the same generic reply, and the page never confirms whether a code exists." },
                 { name: "Pen / bin hierarchy", required: false, text: "Off by default. Off: creating a barn creates default storage and screens show site → barn. On: manage pens and bins manually." },
                 { name: "Consume by FEFO", required: false, text: "On by default. On: lots are picked automatically (earliest expiry, then oldest receipt; lots with no expiry last). Off: every consume line must pick its lot." },
-                { name: "Transfers / Ledger corrections / Replenishment / Compliance / Feed mill", required: false, text: "On by default. Off hides the module from every user and rejects its API calls. Historical data is kept." },
+                { name: "Procurement", required: false, text: "Requests, purchase orders, and receiving at the site each have their own switch under the Procurement tile. Off hides that part and rejects its API calls. Procurement stays in the nav while at least one part is on. Historical requests and orders are kept." },
+                { name: "Consume / Transfers / Ledger corrections / Replenishment / Compliance / Feed mill", required: false, text: "On by default. Off hides the module from every user and rejects its API calls. Historical data is kept. Consume by FEFO stays a separate control and only changes how lots are picked." },
+                { name: "Balance window", required: false, text: "Dashboard alert periods, moving window, band rule, and width. Open from its tile under `Management & preferences`." },
+                { name: "Inventory counts", required: false, text: "Variance tolerance, distinct-approver threshold, and stale-days policy for count APIs. Open from its `Modules` tile." },
               ],
             },
-            { kind: "p", text: "Each change is saved as soon as you click it (`Settings saved.`)." },
+            { kind: "p", text: "Click a module tile to open its configuration. Toggle changes save immediately (`Settings saved.`); balance window and count policy use their Save buttons." },
             { kind: "note", tone: "warn", text: "Switching a module off also hides its guide in this manual." },
           ],
         },
@@ -2070,7 +2216,7 @@ export const help_en: HelpContent = {
           access: MODULE_ACCESS.adminConsole,
           title: "Balance window",
           blocks: [
-            { kind: "p", text: "Controls when Dashboard balance alerts fire: a period's ordered, received, or consumed quantity outside the band around the moving average of earlier periods." },
+            { kind: "p", text: "Open `Admin console → Management & preferences → Balance window`. Controls when Dashboard balance alerts fire: a period's ordered, received, or consumed quantity outside the band around the moving average of earlier periods." },
             {
               kind: "fields",
               rows: [
@@ -2247,17 +2393,20 @@ export const help_en: HelpContent = {
     approver: { term: "Approver", definition: "Site role that decides purchase requests and replenishment requests.", modules: ["procurement", "replenishment"] },
     veterinarian: { term: "Veterinarian", definition: "Site role that manages VFDs, animal groups, evidence, and withdrawal clearance.", modules: ["compliance"] },
     "procurement-roles": { term: "Isolated procurement roles", definition: "`procurement_requests`, `procurement_orders`, and `procurement_receive`: each unlocks exactly one Procurement tab.", modules: ["procurement", "admin"] },
-    "reference-product": { term: "Reference product", definition: "Canonical product identity (class, base unit, presentation, stage, medical facts). Supplier items link to it.", modules: ["catalog"] },
-    "inventory-item": { term: "Supplier item (inventory item)", definition: "The stockable, orderable SKU used in orders, receipts, consumption, and stock.", modules: ["catalog", "procurement", "consume"] },
-    "item-class": { term: "Item class", definition: "`supply`, `feed_ingredient`, or `medical_product`. Fixed after creation.", modules: ["catalog"] },
-    supplier: { term: "Supplier", definition: "External vendor who sells inventory items to your organization.", modules: ["catalog", "procurement", "receipt-intake"] },
+    "reference-product": { term: "Reference product", definition: "Canonical product identity (class, base unit, stage, medical facts). Supplier items link to it.", modules: ["catalog"] },
+    "inventory-item": { term: "Supplier item (inventory item)", definition: "The stockable, orderable SKU used in orders, receipts, consumption, and stock — including pack presentation.", modules: ["catalog", "procurement", "consume"] },
+    "item-class": { term: "Item class", definition: "`supply`, `feed_ingredient`, `supervised_supply`, or `medical_product`. Fixed after creation. Supervised supply carries an active ingredient and may require VFD without full medical attributes.", modules: ["catalog"] },
+    supplier: { term: "Supplier", definition: "External vendor who sells inventory items to your organization.", modules: ["suppliers", "catalog", "procurement", "receipt-intake"] },
     "supplier-sku": { term: "Supplier SKU", definition: "The vendor's own product code, as printed on their invoice.", modules: ["catalog"] },
     uom: { term: "Unit of measure (UoM)", definition: "Unit for quantities, from the organization's UoM catalog.", example: "`kg`, `L`, `doses`", modules: ["admin", "catalog", "consume"] },
     "uom-type": { term: "Unit type", definition: "Family of units, such as mass, volume, or dose. Quantities must stay within the base unit's type.", modules: ["admin", "catalog"] },
     "base-uom": { term: "Base UoM", definition: "An item's stockkeeping unit. Every ledger quantity for the item uses it.", modules: ["catalog"] },
-    presentation: { term: "Presentation", definition: "Pack size as on the label.", example: "`100 ML`", modules: ["catalog"] },
+    presentation: { term: "Presentation", definition: "Pack size as on the label for a supplier item (SKU).", example: "`100 ML`", modules: ["catalog"] },
     "stage-applicability": { term: "Stage applicability", definition: "Production stage a product applies to: ambos (both), ceba, or cria.", modules: ["catalog"] },
-    "active-ingredient": { term: "Active ingredient", definition: "The principle active of a medical product.", modules: ["catalog"] },
+    characteristics: { term: "Characteristics", definition: "Optional free-text description of a reference product (composition, form, traits).", modules: ["catalog"] },
+    "how-to-apply": { term: "How to apply", definition: "Optional usage or application instructions on a reference product.", modules: ["catalog"] },
+    warnings: { term: "Warnings", definition: "Optional safety or handling cautions on a reference product.", modules: ["catalog"] },
+    "active-ingredient": { term: "Active ingredient", definition: "The principle active of a medical product or supervised supply.", modules: ["catalog"] },
     "medical-product": { term: "Medical product", definition: "Item class for medicines and vaccines; carries VFD, withdrawal, and storage facts, and requires lot expiry at receipt.", modules: ["catalog", "compliance"] },
     "storage-condition": { term: "Storage condition", definition: "Ambient, refrigerated, or frozen.", modules: ["catalog"] },
     "controlled-schedule": { term: "Controlled schedule", definition: "Optional label for controlled substances.", modules: ["catalog"] },

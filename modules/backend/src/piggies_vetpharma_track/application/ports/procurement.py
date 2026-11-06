@@ -5,12 +5,35 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierContactRecord:
+    """Optional supplier contact. Phone, email, and webpage are the channels."""
+
+    name: str | None
+    phone: str | None
+    email: str | None
+    webpage: str | None
+    is_primary: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SupplierIdentifierTypeRecord:
+    """Configurable kind of identification number."""
+
+    id: UUID
+    code: str
+    name: str
+    data_type: str
+    is_active: bool
+    name_es: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,6 +44,16 @@ class SupplierSnapshot:
     code: str
     name: str
     is_active: bool
+    identification_number: str | None = None
+    industry: str | None = None
+    contacts: tuple[SupplierContactRecord, ...] = ()
+    identifier_type_id: UUID | None = None
+    identifier_type_code: str | None = None
+    identifier_type_name: str | None = None
+    identifier_type_name_es: str | None = None
+    created_at: datetime | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,14 +63,32 @@ class CreateSupplierRequest:
     code: str
     name: str
     created_by_user_id: UUID | None = None
+    identification_number: str | None = None
+    industry: str | None = None
+    contacts: tuple[SupplierContactRecord, ...] = ()
+    identifier_type_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class UpdateSupplierRequest:
-    """Partial supplier update; omitted fields stay unchanged."""
+    """Partial supplier update; omitted fields stay unchanged.
+
+    ``identification_number`` is written only when ``set_identification_number``
+    is true, including clearing it with None. ``industry`` follows the same
+    rule via ``set_industry``. ``contacts`` replaces the set
+    when it is not None; an empty tuple clears every contact.
+    ``identifier_type_id`` is written only when ``set_identifier_type`` is true.
+    """
 
     name: str | None = None
     is_active: bool | None = None
+    identification_number: str | None = None
+    set_identification_number: bool = False
+    industry: str | None = None
+    set_industry: bool = False
+    contacts: tuple[SupplierContactRecord, ...] | None = None
+    identifier_type_id: UUID | None = None
+    set_identifier_type: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +112,7 @@ class CreatePurchaseOrderRequest:
     po_number: str
     lines: tuple[PurchaseOrderLineInput, ...]
     supplier_invoice_ref: str | None = None
+    invoice_date: date | None = None
     created_by_user_id: UUID | None = None
 
 
@@ -94,6 +146,10 @@ class PurchaseOrderSummary:
     supplier_invoice_ref: str | None = None
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
+    created_at: datetime | None = None
+    invoice_date: date | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +166,10 @@ class PurchaseOrderDetail:
     supplier_invoice_ref: str | None = None
     cancelled_at: datetime | None = None
     purchase_request_id: UUID | None = None
+    created_at: datetime | None = None
+    invoice_date: date | None = None
+    author_email: str | None = None
+    author_display_name: str | None = None
 
 
 class ProcurementRepository(Protocol):
@@ -120,7 +180,33 @@ class ProcurementRepository(Protocol):
         *,
         tenant_id: UUID,
         page: PageRequest,
+        include_profile: bool = False,
     ) -> PageResult[SupplierSnapshot]: ...
+
+    def list_supplier_industries(self, *, tenant_id: UUID) -> tuple[str, ...]: ...
+
+    def list_supplier_identifier_types(self, *, tenant_id: UUID) -> tuple[SupplierIdentifierTypeRecord, ...]: ...
+
+    def create_supplier_identifier_type(
+        self,
+        *,
+        tenant_id: UUID,
+        code: str,
+        name: str,
+        data_type: str,
+        name_es: str | None = None,
+    ) -> SupplierIdentifierTypeRecord: ...
+
+    def update_supplier_identifier_type(
+        self,
+        *,
+        tenant_id: UUID,
+        type_id: UUID,
+        is_active: bool | None = None,
+        name: str | None = None,
+        name_es: str | None = None,
+        set_name_es: bool = False,
+    ) -> SupplierIdentifierTypeRecord: ...
 
     def create_supplier(
         self,
@@ -151,6 +237,13 @@ class ProcurementRepository(Protocol):
         purchase_order_id: UUID,
     ) -> PurchaseOrderDetail: ...
 
+    def find_purchase_order_by_number(
+        self,
+        *,
+        tenant_id: UUID,
+        po_number: str,
+    ) -> PurchaseOrderDetail | None: ...
+
     def create_purchase_order(
         self,
         *,
@@ -164,7 +257,26 @@ class ProcurementRepository(Protocol):
         tenant_id: UUID,
         purchase_order_id: UUID,
         supplier_invoice_ref: str | None,
+        invoice_date: date | None,
+        fields: frozenset[str],
     ) -> PurchaseOrderDetail: ...
+
+    def record_invoice_date(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        invoice_date: date,
+    ) -> None: ...
+
+    def append_draft_lines(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_id: UUID,
+        lines: tuple[PurchaseOrderLineInput, ...],
+    ) -> None:
+        """Add lines missing from an unconfirmed order. An item already on the order is skipped."""
 
     def confirm_purchase_order(
         self,
