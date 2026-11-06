@@ -57,7 +57,7 @@ Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 Full prod feature set at reduced scale in its own namespace, with its own Postgres/Redis, default-deny
 NetworkPolicies and group-scoped RBAC for live changes. Overlay: `values.preprod.yaml` (do **not** stack
 `values.public.yaml`). **Deployed locally, never by CI/hub:** `./deploy/scripts/deploy-preprod.sh up --yes`
-(agents: `.agents/skills/preprod-deploy` → entrypoint `.agents/skills/preprod-deploy/scripts/deploy-preprod.sh`).
+(agents: skill `.agents/skills/preprod-deploy`).
 Prerequisites, isolation model and verification: [`docs/preprod-environment.md`](../../../docs/preprod-environment.md).
 
 ```bash
