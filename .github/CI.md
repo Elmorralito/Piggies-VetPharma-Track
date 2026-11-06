@@ -113,8 +113,8 @@ git fetch origin main
 
 ```bash
 ./deploy/scripts/deploy-dev.sh up --build
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --ref v1.0.0
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --dry-run
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.11.0 --ref v1.11.0
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.11.0 --dry-run
 ```
 
 ## Toolchain pins
