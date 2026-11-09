@@ -7,6 +7,11 @@ A product is one of two shapes:
   sit on that row, on the code row below it, or on the code row above it.
 - Bioaditivos: one row that starts with an item index, a name, a quantity, and
   a unit amount.
+- Tabular (for example Colanta): one row with an item index, optional numeric
+  codes, a name, then a run of numeric columns. Quantity and unit price are the
+  one pair whose product reconciles with the last amount, with or without a tax
+  rate. A row with no pair, or with two different pairs, is not merchandise.
+  This shape is only read when the document has no ``CANT:`` rows.
 
 Lot and expiry tokens stay out of the description. A line with no quantity is
 not merchandise. A line with no reconcilable unit price stays unpriced.
@@ -25,6 +30,13 @@ _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
 _CREATION = re.compile(r"(\d{4})-(\d{2})-(\d{2})\s*Fecha y hora de creaci[oó]n", re.IGNORECASE)
 _INVOICE_STAMP = re.compile(r"Fecha y hora Factura\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
+_EXPEDITION_ISO = re.compile(r"Expedici[oó]n\s*:?\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
+_EXPEDITION_HEADER = re.compile(r"\bExpedici[oó]n\b", re.IGNORECASE)
+_ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+_DMY_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_ROW_INDEX = re.compile(r"^(?P<index>\d{1,4})\s+(?P<rest>.+)$")
+_NUMBER_TOKEN = re.compile(r"\d[\d.,]*")
+_MAX_QUANTITY = Decimal("100000")
 _BIO_LINE = re.compile(
     r"^\d+\s+(?P<name>[A-Za-zÁÉÍÓÚÜÑáéíóúüñ].{2,}?)\s+"
     r"(?P<qty>\d+[.,]\d{2})\s+(?P<unit>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\b"
@@ -38,6 +50,35 @@ _AMOUNT = re.compile(r"\d[\d.,]*")
 _DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _CODE_LINE = re.compile(r"^\d+\s+\d{6,}\b")
 _LETTERS = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]")
+_HEADER_WORDS = frozenset(
+    {
+        "BRUTO",
+        "CANT",
+        "CANTIDAD",
+        "COD",
+        "CODIGO",
+        "DESC",
+        "DESCRIPCION",
+        "DESCUENTO",
+        "DTO",
+        "IVA",
+        "LOTE",
+        "NETO",
+        "PRECIO",
+        "PRODUCTO",
+        "REF",
+        "REFERENCIA",
+        "TOTAL",
+        "UN",
+        "UND",
+        "UNIT",
+        "UNITARIO",
+        "VALOR",
+        "VENC",
+        "VENCIMIENTO",
+    }
+)
+_MAX_LINE_DISCOUNT = Decimal("0.5")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +114,24 @@ def parse_invoice_date(lines: tuple[str, ...]) -> date | None:
     stamp = _INVOICE_STAMP.search(text)
     if stamp is not None:
         return _calendar(int(stamp.group(3)), int(stamp.group(2)), int(stamp.group(1)))
+    iso = _EXPEDITION_ISO.search(text)
+    if iso is not None:
+        return _calendar(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+    return _expedition_column(lines)
+
+
+def _expedition_column(lines: tuple[str, ...]) -> date | None:
+    """``Expedición`` as a column header, with the date on the row below it."""
+    for index, line in enumerate(lines[:-1]):
+        if not _EXPEDITION_HEADER.search(line) or re.search(r"\d", line):
+            continue
+        below = lines[index + 1]
+        iso = _ISO_DATE.search(below)
+        if iso is not None:
+            return _calendar(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+        dmy = _DMY_DATE.search(below)
+        if dmy is not None:
+            return _calendar(int(dmy.group(3)), int(dmy.group(2)), int(dmy.group(1)))
     return None
 
 
@@ -90,6 +149,7 @@ def parse_merchandise(
 ) -> tuple[MerchandiseLine, ...]:
     """Return merchandise rows in document order. Headers and totals are ignored."""
     rows = tuple(lines)
+    tabular = not any(_CANT.search(raw_text) for _, _, raw_text in rows)
     parsed: list[MerchandiseLine] = []
     for index, (page_number, line_index, raw_text) in enumerate(rows):
         bio = _BIO_LINE.match(raw_text.strip())
@@ -111,6 +171,19 @@ def parse_merchandise(
             continue
         cant = _CANT.search(raw_text)
         if cant is None:
+            row = _tabular_row(raw_text, tax_rates) if tabular else None
+            if row is not None:
+                description, quantity, unit_cost = row
+                parsed.append(
+                    MerchandiseLine(
+                        page_number=page_number,
+                        line_index=line_index,
+                        raw_text=raw_text.strip(),
+                        description=description,
+                        quantity=quantity,
+                        unit_cost=unit_cost,
+                    )
+                )
             continue
         quantity = _parse_amount(cant.group(1))
         description = _description(rows, index, raw_text)
@@ -146,6 +219,65 @@ def match_supplier_item(
     if len(_fold(ranked[0].name)) > len(_fold(ranked[1].name)):
         return ranked[0]
     return None
+
+
+def _tabular_row(
+    raw_text: str,
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal] | None:
+    """Index, codes, name, numeric columns. Ambiguous or unreconciled rows are skipped."""
+    match = _ROW_INDEX.match(raw_text.strip())
+    if match is None or int(match.group("index")) == 0:
+        return None
+    tokens = match.group("rest").split()
+    cut = len(tokens)
+    while cut and _NUMBER_TOKEN.fullmatch(tokens[cut - 1]):
+        cut -= 1
+    name_tokens = tokens[:cut]
+    while name_tokens and not _LETTERS.search(name_tokens[0]):
+        name_tokens.pop(0)
+    description = _clean_name(" ".join(name_tokens))
+    if not _is_name(description):
+        return None
+    amounts = [_column_amount(token) for token in tokens[cut:]]
+    pair = _reconciled_pair(amounts, extra_rates)
+    if pair is None:
+        return None
+    return description, pair[0], pair[1]
+
+
+def _column_amount(token: str) -> Decimal | None:
+    digits = re.sub(r"\D", "", token)
+    if len(digits) >= 8 and token.isdigit():
+        return None
+    return _parse_amount(token)
+
+
+def _reconciled_pair(
+    amounts: list[Decimal | None],
+    extra_rates: tuple[Decimal, ...],
+) -> tuple[Decimal, Decimal] | None:
+    """The single (quantity, unit) pair before the last amount whose product reconciles with it."""
+    positive = [value for value in amounts if value is not None and value > 0]
+    if len(positive) < 3:
+        return None
+    *columns, total = positive
+    found: set[tuple[Decimal, Decimal]] = set()
+    for qty_at, quantity in enumerate(columns):
+        if quantity > _MAX_QUANTITY:
+            continue
+        for unit in columns[qty_at + 1 :]:
+            if _reconciles(quantity * unit, total, extra_rates):
+                found.add((quantity, unit))
+    if len(found) != 1:
+        return None
+    return found.pop()
+
+
+def _reconciles(expected: Decimal, total: Decimal, rates: tuple[Decimal, ...]) -> bool:
+    if _close(expected, total):
+        return True
+    return any(0 < rate <= 100 and _close(expected * (1 + rate / Decimal("100")), total) for rate in rates)
 
 
 def _description(
@@ -190,7 +322,26 @@ def _unit_cost_near(
         cost = _unit_cost(quantity, text, extra_rates)
         if cost is not None:
             return cost
+    for text in candidates:
+        cost = _discounted_unit_cost(quantity, text)
+        if cost is not None:
+            return cost
     return None
+
+
+def _discounted_unit_cost(quantity: Decimal, raw_text: str) -> Decimal | None:
+    """Net unit price when the line total is the gross price less a line discount.
+
+    Used only after no pair reconciles. The discount must stay within ``_MAX_LINE_DISCOUNT``.
+    """
+    amounts = _money_amounts(raw_text)
+    if quantity <= 0 or len(amounts) < 2:
+        return None
+    gross_unit, total = amounts[-2], amounts[-1]
+    gross = gross_unit * quantity
+    if gross_unit <= 0 or not gross * (1 - _MAX_LINE_DISCOUNT) <= total < gross:
+        return None
+    return (total / quantity).quantize(Decimal("0.01"))
 
 
 def _unit_cost(
@@ -287,7 +438,8 @@ def _description_before(
 def _is_name(text: str) -> bool:
     if _is_skippable(text) or _CODE_LINE.match(text) or _CANT.search(text):
         return False
-    if len(text) > 120:
+    if len(text) > 120 or ":" in text:
+        # A label such as ``Dirección:`` or ``Medios de pago:`` is invoice header text.
         return False
     return len(_LETTERS.findall(text)) >= 4
 
@@ -297,7 +449,13 @@ def _is_skippable(text: str) -> bool:
     if not text or _DATE.match(text):
         return True
     markers = ("CUFE", "NIT", "PAGINA", "SON:", "NUMERO TOTAL", "FACTURA", "RANGO AUTORIZADO")
-    return any(marker in folded for marker in markers)
+    return any(marker in folded for marker in markers) or _is_column_header(folded)
+
+
+def _is_column_header(folded: str) -> bool:
+    """A row made only of table column titles, such as ``VALOR UN BRUTO``."""
+    words = folded.split()
+    return len(words) >= 2 and all(word in _HEADER_WORDS for word in words)
 
 
 def _clean_name(text: str) -> str:

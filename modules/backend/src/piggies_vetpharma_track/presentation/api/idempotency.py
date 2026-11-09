@@ -68,6 +68,7 @@ class IdempotencyGate:
         *,
         payload: Any,
         execute: Callable[[], tuple[int, _T]],
+        persist_body: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
     ) -> _T | JSONResponse:
         """Execute once; identical retries return the stored response without re-running.
 
@@ -84,6 +85,7 @@ class IdempotencyGate:
         try:
             status_code, body = execute()
             body_dict = body.model_dump(mode="json") if isinstance(body, BaseModel) else cast(dict[str, Any], body)
+            stored_body = persist_body(body_dict) if persist_body is not None else body_dict
             self._store.save(
                 tenant_id=self._tenant_id,
                 request=SaveIdempotentResponseRequest(
@@ -92,7 +94,7 @@ class IdempotencyGate:
                     request_path=self._request.url.path,
                     payload_hash=digest,
                     response_status=status_code,
-                    response_body=body_dict,
+                    response_body=stored_body,
                 ),
             )
             self._session.commit()

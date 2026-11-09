@@ -17,11 +17,13 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
 )
 from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
     DraftReceiptPurchaseOrderHandler,
+    DraftReceiptPurchaseOrderResult,
 )
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentCommand,
     AttachReceiptDocumentHandler,
     CancelReceiptImportHandler,
+    ChangeReceiptSupplierHandler,
     CreateReceiptImportCommand,
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
@@ -38,6 +40,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_attach_receipt_document_handler,
     get_auth_context,
     get_cancel_receipt_import_handler,
+    get_change_receipt_supplier_handler,
     get_create_receipt_import_handler,
     get_draft_receipt_purchase_order_handler,
     get_get_receipt_document_content_handler,
@@ -50,11 +53,13 @@ from piggies_vetpharma_track.presentation.api.deps import (
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     AttachReceiptDocumentRequestBody,
+    ChangeReceiptSupplierRequestBody,
     CreateReceiptImportRequestBody,
     ExtractionSummaryResponse,
     InvoiceSegmentResponse,
     LineFragmentResponse,
     PageArtifactResponse,
+    ProvisionReceiptCatalogRequestBody,
     ProvisionReceiptCatalogResponse,
     ReceiptDocumentContentResponse,
     ReceiptDocumentResponse,
@@ -148,8 +153,28 @@ def _import_response(snapshot: ReceiptImportSnapshot) -> ReceiptImportResponse:
         destination_site_id=snapshot.destination_site_id,
         destination_barn_id=snapshot.destination_barn_id,
         state=snapshot.state,
+        created_by_user_id=snapshot.created_by_user_id,
         document=_document_response(snapshot.document),
         extraction=_extraction_response(snapshot.extraction),
+    )
+
+
+def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDraftOrderResponse:
+    return ReceiptDraftOrderResponse(
+        purchase_order_id=result.purchase_order_id,
+        po_number=result.po_number,
+        created=result.created,
+        lines=[
+            ReceiptDraftLineResponse(
+                description=line.description,
+                quantity=line.quantity,
+                unit_cost=line.unit_cost,
+                matched_item_id=line.matched_item_id,
+                included=line.included,
+                reason=line.reason,
+            )
+            for line in result.lines
+        ],
     )
 
 
@@ -198,6 +223,20 @@ def list_receipt_imports(
     return ReceiptImportListResponse(items=[_import_response(item) for item in items])
 
 
+@router.get(
+    "/receipt-imports/{receipt_import_id}/purchase-order",
+    response_model=ReceiptDraftOrderResponse,
+)
+def preview_receipt_purchase_order(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
+) -> ReceiptDraftOrderResponse:
+    """Return the parse report and any order already opened. Does not create one."""
+    result = handler.handle(context=context, receipt_import_id=receipt_import_id, commit=False)
+    return _draft_order_response(result)
+
+
 @router.post(
     "/receipt-imports/{receipt_import_id}/purchase-order",
     response_model=ReceiptDraftOrderResponse,
@@ -208,28 +247,12 @@ def draft_receipt_purchase_order(
     handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ReceiptDraftOrderResponse | JSONResponse:
-    """Open one draft purchase order from parsed lines. Does not receive stock."""
+    """Open one unconfirmed purchase order from parsed lines. Does not receive stock."""
 
     def execute() -> tuple[int, ReceiptDraftOrderResponse]:
         result = handler.handle(context=context, receipt_import_id=receipt_import_id)
-        body = ReceiptDraftOrderResponse(
-            purchase_order_id=result.purchase_order_id,
-            po_number=result.po_number,
-            created=result.created,
-            lines=[
-                ReceiptDraftLineResponse(
-                    description=line.description,
-                    quantity=line.quantity,
-                    unit_cost=line.unit_cost,
-                    matched_item_id=line.matched_item_id,
-                    included=line.included,
-                    reason=line.reason,
-                )
-                for line in result.lines
-            ],
-        )
         status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
-        return status_code, body
+        return status_code, _draft_order_response(result)
 
     return gate.run(payload={"receipt_import_id": str(receipt_import_id)}, execute=execute)
 
@@ -243,11 +266,24 @@ def provision_receipt_catalog(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ProvisionReceiptCatalogHandler, Depends(get_provision_receipt_catalog_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    body: ProvisionReceiptCatalogRequestBody | None = None,
 ) -> ProvisionReceiptCatalogResponse | JSONResponse:
-    """Create missing reference products and supplier items for unmatched parse rows."""
+    """Create missing reference products and supplier items for unmatched parse rows.
+
+    With ``line_index`` only that row is registered; ``reference_product_id`` links it to an
+    existing product and ``item_name`` replaces the name read from the PDF. A draft order
+    already opened for the PDF gains the newly matched rows.
+    """
+    scope = body or ProvisionReceiptCatalogRequestBody()
 
     def execute() -> tuple[int, ProvisionReceiptCatalogResponse]:
-        result = handler.handle_for_import(context=context, receipt_import_id=receipt_import_id)
+        result = handler.handle_for_import(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            line_index=scope.line_index,
+            reference_product_id=scope.reference_product_id,
+            item_name=scope.item_name,
+        )
         body = ProvisionReceiptCatalogResponse(
             products_created=result.products_created,
             items_created=result.items_created,
@@ -257,7 +293,12 @@ def provision_receipt_catalog(
         )
         return status.HTTP_200_OK, body
 
-    return gate.run(payload={"receipt_import_id": str(receipt_import_id), "action": "catalog-lines"}, execute=execute)
+    payload = {
+        "receipt_import_id": str(receipt_import_id),
+        "action": "catalog-lines",
+        **scope.model_dump(mode="json"),
+    }
+    return gate.run(payload=payload, execute=execute)
 
 
 @router.get("/receipt-imports/{receipt_import_id}", response_model=ReceiptImportResponse)
@@ -347,3 +388,27 @@ def cancel_receipt_import(
         return status.HTTP_200_OK, _import_response(result)
 
     return gate.run(payload=payload, execute=execute)
+
+
+@router.post("/receipt-imports/{receipt_import_id}/supplier", response_model=ReceiptImportResponse)
+def change_receipt_supplier(
+    receipt_import_id: UUID,
+    body: ChangeReceiptSupplierRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ChangeReceiptSupplierHandler, Depends(get_change_receipt_supplier_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Move a receipt still in review, and its unconfirmed order, to another supplier."""
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            supplier_id=body.supplier_id,
+        )
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(
+        payload={"receipt_import_id": str(receipt_import_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )

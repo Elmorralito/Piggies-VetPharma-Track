@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
 import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
@@ -82,6 +83,8 @@ function OrderDetail({
   itemById,
   onPurchaseDate,
   onApprove,
+  approving,
+  actionError,
   onCancelOrder,
   onCancelLine,
   onError,
@@ -94,6 +97,8 @@ function OrderDetail({
   itemById: Record<string, InventoryItem>;
   onPurchaseDate: (value: string) => void;
   onApprove: () => void;
+  approving: boolean;
+  actionError: { title: string; guidance: string } | null;
   onCancelOrder: () => void;
   onCancelLine: (lineId: string) => void;
   onError: (error: { title: string; guidance: string }) => void;
@@ -154,11 +159,18 @@ function OrderDetail({
           )}
         </OrderFact>
       </dl>
+      {actionError ? <ErrorPanel title={actionError.title} guidance={actionError.guidance} /> : null}
       {po.status === "DRAFT" || canCancelPo(po) ? (
         <div className="flex flex-wrap gap-2">
           {po.status === "DRAFT" ? (
-            <button type="button" className="min-h-9 bg-teal px-3 text-sm text-surface-raised" onClick={onApprove}>
-              {p.approveOrder}
+            <button
+              type="button"
+              className="min-h-9 bg-teal px-3 text-sm text-surface-raised disabled:opacity-60"
+              disabled={approving}
+              aria-busy={approving}
+              onClick={onApprove}
+            >
+              {approving ? p.approveOrderWorking : p.approveOrder}
             </button>
           ) : null}
           {canCancelPo(po) ? (
@@ -355,6 +367,7 @@ type PurchaseOrderSummary = {
   invoice_date?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
+  receipt_filename?: string | null;
 };
 
 type PurchaseOrderDetail = PurchaseOrderSummary & {
@@ -407,8 +420,8 @@ function canCancelPo(po: PurchaseOrderDetail): boolean {
   });
 }
 
-function isShaPoNumber(value: string): boolean {
-  return value.length === 64 && /^[a-f0-9]+$/i.test(value);
+function isShaPoNumber(value: string | null | undefined): boolean {
+  return typeof value === "string" && value.length === 64 && /^[a-f0-9]+$/i.test(value);
 }
 
 export default function ProcurementClient() {
@@ -450,6 +463,7 @@ export default function ProcurementClient() {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const closeOrderDetail = useCallback(() => setOpenOrderId(null), []);
   const [catalogBusy, setCatalogBusy] = useState(false);
+  const [approving, setApproving] = useState(false);
 
   const itemById = useMemo(() => {
     const map: Record<string, InventoryItem> = {};
@@ -469,13 +483,14 @@ export default function ProcurementClient() {
   const orderColumns = useMemo<TableColumnDef[]>(
     () => [
       { id: "number", label: p.poNumberColumn, defaultOrder: 0 },
-      { id: "status", label: c.status, defaultOrder: 1 },
-      { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 2 },
-      { id: "date", label: p.purchaseDate, defaultOrder: 3 },
-      { id: "lines", label: p.linesColumn, defaultOrder: 4 },
+      { id: "receipt", label: p.poReceiptFile, defaultOrder: 1 },
+      { id: "status", label: c.status, defaultOrder: 2 },
+      { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 3 },
+      { id: "date", label: p.purchaseDate, defaultOrder: 4 },
+      { id: "lines", label: p.linesColumn, defaultOrder: 5 },
       { id: "actions", label: "", pinned: "last", sortable: false },
     ],
-    [c.status, p.linesColumn, p.poNumberColumn, p.purchaseDate, p.supplierInvoiceRef],
+    [c.status, p.linesColumn, p.poNumberColumn, p.poReceiptFile, p.purchaseDate, p.supplierInvoiceRef],
   );
   const orderPrefs = useTablePrefs("procurement.orders", orderColumns, {
     userId: auth.user_id,
@@ -495,6 +510,8 @@ export default function ProcurementClient() {
         switch (columnId) {
           case "number":
             return po.po_number;
+          case "receipt":
+            return po.receipt_filename ?? "";
           case "status":
             return p.poStatus[po.status] ?? po.status;
           case "invoice":
@@ -915,21 +932,16 @@ export default function ProcurementClient() {
 
   async function confirmPo(poId: string) {
     setError(null);
+    setApproving(true);
     const po = orders.find((row) => row.id === poId);
-    if (po && po.status === "DRAFT" && isShaPoNumber(po.po_number)) {
-      try {
+    try {
+      if (po && po.status === "DRAFT" && isShaPoNumber(po.po_number)) {
         await apiFetch(`procurement/purchase-orders/${poId}/catalog-lines`, {
           method: "POST",
           idempotencyKey: newIdempotencyKey(),
           body: {},
         });
-        await reloadOrdersAndCatalog();
-      } catch (err) {
-        setError(formatApiError(err));
-        return;
       }
-    }
-    try {
       await apiFetch(`procurement/purchase-orders/${poId}/confirm`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
@@ -940,6 +952,9 @@ export default function ProcurementClient() {
       await reload();
     } catch (err) {
       setError(formatApiError(err));
+      await reloadOrdersAndCatalog().catch(() => undefined);
+    } finally {
+      setApproving(false);
     }
   }
 
@@ -1478,6 +1493,13 @@ export default function ProcurementClient() {
                                     </td>
                                   );
                                 }
+                                if (col.id === "receipt") {
+                                  return (
+                                    <td key={col.id} className="px-3 py-2 text-ink">
+                                      {po.receipt_filename || "—"}
+                                    </td>
+                                  );
+                                }
                                 if (col.id === "status") {
                                   return (
                                     <td key={col.id} className="px-3 py-2 text-ink">
@@ -1513,21 +1535,28 @@ export default function ProcurementClient() {
                                 if (col.id === "actions") {
                                   return (
                                     <td key={col.id} className="px-3 py-2 whitespace-nowrap">
-                                      <div className="flex flex-nowrap items-center justify-end gap-3">
+                                      <div className="flex flex-nowrap items-center justify-end gap-2">
                                         <button
                                           type="button"
-                                          className="underline text-teal text-xs underline-offset-2"
-                                          onClick={() => setOpenOrderId(po.id)}
+                                          aria-label={p.orderDetail}
+                                          title={p.orderDetail}
+                                          className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                                          onClick={() => {
+                                            setError(null);
+                                            setOpenOrderId(po.id);
+                                          }}
                                         >
-                                          {p.orderDetail}
+                                          <OrderDetailIcon className="h-4 w-4" />
                                         </button>
-                                        {po.confirmed_at && !po.cancelled_at ? (
+                                        {canReceive && po.confirmed_at && !po.cancelled_at ? (
                                           <button
                                             type="button"
-                                            className="underline text-teal text-xs underline-offset-2"
+                                            aria-label={p.goToReceive}
+                                            title={p.goToReceive}
+                                            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
                                             onClick={() => setTab("receive")}
                                           >
-                                            {p.goToReceive}
+                                            <ReceiveArrivalIcon className="h-4 w-4" />
                                           </button>
                                         ) : null}
                                       </div>
@@ -1575,6 +1604,8 @@ export default function ProcurementClient() {
             itemById={itemById}
             onPurchaseDate={(value) => void setPurchaseDate(openOrder.id, value)}
             onApprove={() => void confirmPo(openOrder.id)}
+            approving={approving}
+            actionError={error}
             onCancelOrder={() => void cancelPo(openOrder.id)}
             onCancelLine={(lineId) => void cancelLine(openOrder.id, lineId)}
             onError={setError}

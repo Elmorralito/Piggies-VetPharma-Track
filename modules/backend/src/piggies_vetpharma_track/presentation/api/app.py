@@ -37,6 +37,12 @@ from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
 from piggies_vetpharma_track.presentation.api.routers.admin_users import (
     router as admin_users_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.api_access_tokens import (
+    admin_router as admin_api_tokens_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.api_access_tokens import (
+    router as api_tokens_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.auth import router as auth_router
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
@@ -119,6 +125,8 @@ def create_app(
     api.include_router(auth_router)
     api.include_router(tenant_access_requests_auth_router)
     api.include_router(authorization_router)
+    api.include_router(api_tokens_router)
+    api.include_router(admin_api_tokens_router)
     api.include_router(admin_users_router)
     api.include_router(admin_access_requests_router)
     api.include_router(admin_uom_router)

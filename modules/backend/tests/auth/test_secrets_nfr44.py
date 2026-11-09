@@ -51,6 +51,9 @@ def test_redact_secrets_masks_jwt_password_and_db_url() -> None:
     assert "***" in redact_secrets("JWT_SECRET_KEY=super-secret-value-here")
     assert "***" in redact_secrets("password=hunter2")
     assert "***" in redact_secrets("Authorization: Bearer abc.def.ghi")
+    redacted_pat = redact_secrets("token=vpt_abcdefghijklmnopqrstuvwxyz012345")
+    assert "abcdefghijklmnopqrstuvwxyz012345" not in redacted_pat
+    assert "vpt_***" in redacted_pat
     assert "***" in redact_secrets("client_secret=super-secret-value")
     assert "***" in redact_secrets("code_verifier=pkce-verifier-value")
     assert "***" in redact_secrets("id_token=header.payload.sig")

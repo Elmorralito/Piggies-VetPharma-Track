@@ -5,7 +5,7 @@ import TrackingClient from "./TrackingClient";
 export default function BalancePage() {
   return (
     <Suspense fallback={null}>
-      <TrackingClient />
+      <TrackingClient framed />
     </Suspense>
   );
 }

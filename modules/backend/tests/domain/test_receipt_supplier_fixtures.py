@@ -27,6 +27,9 @@ def _extract(name: str):
         ("Medicamentos_7_-_Bioaditivos.pdf", "BIO20267", "FORCERIS"),
         ("Medicamentos_2_-_Ivanagro.pdf", "FERI1886814", "LOTE"),
         ("Medicamentos_3_-_Ivanagro.pdf", "FERI1887273", "LOTE"),
+        ("Medicamentos_1_-_Colanta.pdf", "520A45090", "CIRCUMVENT"),
+        ("Medicamentos_8_-_Ivanagro.pdf", "FERI1893386", "Circumvent"),
+        ("Medicamentos_10_-_Ivanagro.pdf", "FERI1894857", "Piggyfast"),
     ],
 )
 def test_supplier_pdf_keeps_one_invoice_and_line_text(filename: str, invoice: str, needle: str) -> None:

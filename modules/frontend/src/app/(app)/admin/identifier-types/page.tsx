@@ -9,14 +9,15 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { NodeActions } from "@/components/NodeActions";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import type { Locale } from "@/i18n/locales";
+import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { identifierTypeDisplayName } from "@/lib/identifierTypeLabel";
 import {
-  localeNameRowsFromRecord,
-  overrideFromLocaleNameRows,
+  formatLocaleNameSummary,
+  joinLocaleNames,
+  splitLocaleNames,
   type LocaleNameRow,
 } from "@/lib/localeNameOverrides";
 import type { IdentifierDataType } from "@/lib/supplierIdentification";
@@ -60,6 +61,7 @@ export default function AdminIdentifierTypesPage() {
   const [editLocaleRows, setEditLocaleRows] = useState<LocaleNameRow[]>([]);
 
   const tenantDefaultLocale = settings.default_locale as Locale;
+  const defaultNameHelp = a.localeDefaultNameHelp.replace("{language}", LOCALE_LABELS[tenantDefaultLocale]);
 
   async function reload() {
     const data = await apiFetch<{ items: IdentifierType[] }>("admin/supplier-identifier-types");
@@ -90,15 +92,15 @@ export default function AdminIdentifierTypesPage() {
     setFeedback(null);
     const form = event.currentTarget;
     const data = new FormData(form);
-    const nameEs = overrideFromLocaleNameRows(createLocaleRows, "es_LATAM");
+    const stored = joinLocaleNames(String(data.get("name")), createLocaleRows, tenantDefaultLocale);
     try {
       await apiFetch("admin/supplier-identifier-types", {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
         body: {
           code: String(data.get("code")),
-          name: String(data.get("name")),
-          name_es: nameEs || null,
+          name: stored.name,
+          name_es: stored.name_es,
           data_type: String(data.get("data_type") || "alphanumeric"),
         },
       });
@@ -132,8 +134,9 @@ export default function AdminIdentifierTypesPage() {
 
   function startEdit(type: IdentifierType) {
     setEditingId(type.id);
-    setEditName(type.name);
-    setEditLocaleRows(localeNameRowsFromRecord(type));
+    const split = splitLocaleNames(type, tenantDefaultLocale);
+    setEditName(split.primary);
+    setEditLocaleRows(split.rows);
     setFeedback(null);
     setError(null);
   }
@@ -153,10 +156,7 @@ export default function AdminIdentifierTypesPage() {
       await apiFetch(`admin/supplier-identifier-types/${type.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body: {
-          name,
-          name_es: overrideFromLocaleNameRows(editLocaleRows, "es_LATAM") || null,
-        },
+        body: joinLocaleNames(name, editLocaleRows, tenantDefaultLocale),
       });
       setEditingId(null);
       setEditLocaleRows([]);
@@ -189,7 +189,7 @@ export default function AdminIdentifierTypesPage() {
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={a.identifierTypeName} description={a.identifierTypeNameHelp}>
+          <FormField label={a.identifierTypeName} description={defaultNameHelp}>
             <input
               name="name"
               required
@@ -249,9 +249,9 @@ export default function AdminIdentifierTypesPage() {
                       <span className="code">{type.code}</span>
                       {` · ${dataTypeLabel(type.data_type, a)}`}
                     </p>
-                    {type.name_es ? (
+                    {formatLocaleNameSummary(type, tenantDefaultLocale) ? (
                       <p className="text-xs text-ink-muted break-words">
-                        en: {type.name} · es: {type.name_es}
+                        {formatLocaleNameSummary(type, tenantDefaultLocale)}
                       </p>
                     ) : null}
                   </div>
@@ -271,7 +271,7 @@ export default function AdminIdentifierTypesPage() {
                 </div>
                 {editing ? (
                   <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
-                    <FormField label={a.identifierTypeName} description={a.identifierTypeNameHelp}>
+                    <FormField label={a.identifierTypeName} description={defaultNameHelp}>
                       <input
                         value={editName}
                         onChange={(event) => setEditName(event.target.value)}

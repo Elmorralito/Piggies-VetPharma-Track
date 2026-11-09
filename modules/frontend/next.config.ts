@@ -34,7 +34,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   async redirects() {
-    return [{ source: "/counts", destination: "/insights/balance", permanent: false }];
+    return [
+      { source: "/counts", destination: "/insights/balance", permanent: false },
+      { source: "/insights", destination: "/", permanent: false },
+    ];
   },
   // Playwright/CI hits the dev server via 127.0.0.1; Next 16 blocks that host by default.
   allowedDevOrigins: ["127.0.0.1", "localhost"],

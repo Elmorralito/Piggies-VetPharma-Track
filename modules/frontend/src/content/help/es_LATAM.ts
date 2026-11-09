@@ -105,6 +105,10 @@ export const help_es: HelpContent = {
               kind: "p",
               text: "Si tu cuenta usa correo y contraseña (incluida la invitación Cognito con contraseña en hosts LAN), también puedes fijar una contraseña local nueva: escribe la actual y una nueva (al menos 8 caracteres). Las cuentas vinculadas con Google o GitHub muestran un aviso en su lugar — el cambio de contraseña queda en ese proveedor (`PASSWORD_CHANGE_NOT_ALLOWED`). Los administradores de la organización y gestores de inventario también ven `Gestionar asignación de roles` desde `Tu acceso`.",
             },
+            {
+              kind: "p",
+              text: "Cuando tu rol incluye `Tokens de acceso a la API`, `Mi cuenta` también lista tus tokens personales. Crea uno con un nombre y una vigencia de 1 a 365 días (90 por defecto). Copia el secreto de inmediato; se muestra una sola vez y no se guarda. Un token puede hacer lo que tus roles permiten en cada solicitud, y deja de servir si esos roles cambian, si tu membresía se desactiva, o cuando vence o se revoca. Envíalo como `Authorization: Bearer vpt_…`.",
+            },
           ],
         },
         {
@@ -279,7 +283,7 @@ export const help_es: HelpContent = {
     insights: {
       title: "Análisis",
       summary:
-        "Vista de dirección de gasto, cobertura, desperdicio y vencimientos para los sitios que puedes ver. El informe de balance completo está en Análisis → Balance.",
+        "Vista de dirección de gasto, cobertura, desperdicio y vencimientos para los sitios que puedes ver, en las pestañas del Panel. El informe de balance completo es la pestaña Balance.",
       audience: "Dirección y quien tenga el permiso insights.view. El dinero además requiere insights.cost.view.",
       sections: [
         {
@@ -288,7 +292,7 @@ export const help_es: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Resumen, Compras, Existencias, Desperdicio y Vencimientos comparten una barra de filtros. Los filtros quedan en la dirección, así que una vista se puede marcar. Las vistas guardadas de este navegador recuerdan un nombre para la dirección actual. Balance es el informe de lo pedido, recibido y consumido que antes estaba en el Panel.",
+              text: "El Panel abre en Resumen: lo que requiere atención, las cifras clave y tus existencias de trabajo. Compras, Existencias, Desperdicio y Vencimientos comparten una barra de filtros. Los filtros quedan en la dirección, así que una vista se puede marcar. Las vistas guardadas de este navegador recuerdan un nombre para la dirección actual. Balance es el informe de lo pedido, recibido y consumido.",
             },
           ],
         },
@@ -300,7 +304,7 @@ export const help_es: HelpContent = {
     dashboard: {
       title: "Panel",
       summary:
-        "Tu página de inicio: existencias en la ubicación de trabajo y las alertas que requieren atención. El informe de balance completo está en Análisis.",
+        "Tu página de inicio: las alertas que requieren atención, las cifras clave y las existencias en la ubicación de trabajo. Las pestañas de arriba llevan a compras, existencias, desperdicio, vencimientos y el informe de balance completo.",
       audience: "Todos ven las existencias de trabajo. El informe de balance es para gestores de inventario, aprobadores y administradores.",
       sections: [
         {
@@ -311,7 +315,8 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "**Existencias de trabajo** (panel derecho): lo que hay ahora en tu ubicación de trabajo, calculado desde el libro.",
-                "**Alertas** (área principal): productos fuera de su banda de promedio móvil. El informe completo de lo pedido, recibido y consumido está en `Análisis` → `Balance`.",
+                "**Requiere atención** (área principal): productos fuera de su banda de promedio móvil, con la cantidad y el rango esperado. El informe completo de lo pedido, recibido y consumido es la pestaña `Balance`.",
+                "**Cifras clave** (debajo de las alertas): recibido, consumido, exceso, en riesgo, sin existencias y desperdicio, con los productos con más exceso y más riesgo. Quien tiene el permiso insights.view ve estas cifras y las pestañas.",
               ],
             },
           ],
@@ -325,7 +330,7 @@ export const help_es: HelpContent = {
               items: [
                 "Las existencias de trabajo aparecen solo después de elegir una ubicación de trabajo en el encabezado.",
                 "El informe de balance requiere el rol `inventory_manager` o `approver` en un sitio, o `tenant_admin`. Sin él verás: `El informe de balance requiere rol de gestor de inventario o aprobador en un sitio.`",
-                "Los números aparecen cuando ya hay recepciones en Compras y consumos en Consumir.",
+                "Los números aparecen cuando ya hay recepciones en Compras. Cuando Consumir está apagado, la cifra de consumido es esa recepción.",
               ],
             },
           ],
@@ -359,7 +364,7 @@ export const help_es: HelpContent = {
               rows: [
                 { name: "Producto", required: true, text: "El artículo del catálogo." },
                 { name: "Sitio", required: true, text: "La granja." },
-                { name: "Órdenes de compra", required: true, text: "Cantidad pedida en órdenes de compra del periodo." },
+                { name: "Órdenes de compra", required: true, text: "Cantidad pedida en el periodo de la fecha de la factura del proveedor. Una orden sin fecha de factura usa el día en que se aprobó." },
                 { name: "Recibido", required: true, text: "Cantidad recibida, separada en `Proveedores` (recibos de OC) y `Transferencias` (desde otros sitios)." },
                 { name: "Consumido", required: true, text: "Cantidad consumida en el periodo." },
                 { name: "Prom. · Banda (bajo cada cifra)", required: true, text: "No es una columna aparte: bajo cada cantidad, el promedio móvil de periodos anteriores y la banda permitida." },
@@ -1158,7 +1163,7 @@ export const help_es: HelpContent = {
                 "`Confirmar` (solo borradores) deja las líneas listas para recibir. Una OC confirmada no se confirma de nuevo.",
                 "`Cancelar línea` (solo borradores) cancela una línea.",
                 "`Cancelar OC` aparece en órdenes en borrador o confirmadas sin nada recibido.",
-                "`Ir a recibir →` salta a la pestaña de recepción en órdenes confirmadas.",
+                "El ícono de la hoja de la orden abre el detalle. El ícono de llegada salta a la pestaña de recepción en órdenes confirmadas, y no aparece cuando Recibir en sitio está apagado.",
                 "Cada línea muestra `L<n> · artículo · recibido/pedido unidad · estado de línea`.",
               ],
             },
@@ -1318,7 +1323,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "Necesitas `inventory_manager` o `receipts.intake`.",
-                "El proveedor debe estar registrado en el Catálogo. El botón `Conservar PDF` queda desactivado hasta que exista al menos un proveedor.",
+                "El proveedor debe estar registrado en el Catálogo. El botón `Cargar comprobante` queda desactivado hasta que exista al menos un proveedor.",
                 "El sitio y el galpón deben estar activos.",
               ],
             },
@@ -1341,8 +1346,9 @@ export const help_es: HelpContent = {
               kind: "steps",
               items: [
                 "Llena los cuatro campos.",
-                "Haz clic en `Conservar PDF`. El botón muestra `Guardando…`.",
+                "Haz clic en `Cargar comprobante`. El botón muestra `Guardando…`.",
                 "Aparecen los paneles `Evidencia guardada` y `PDF original`. Mientras el estado sea `extracting`, la pantalla se actualiza sola cada pocos segundos (`Leyendo el PDF. El inventario no cambia.`).",
+                "Cuando el estado es `En revisión`, quien cargó el PDF revisa la evidencia y pulsa `Cargar OC`. Eso abre una orden sin confirmar, pendiente de revisión en Compras → Órdenes. Terminar la lectura no crea la orden y el inventario no cambia.",
               ],
             },
           ],
@@ -1361,7 +1367,9 @@ export const help_es: HelpContent = {
                 "`Líneas extraídas`: líneas de texto crudo con su página (`p1`, `p2`…).",
                 "`Totales`: montos encontrados con sus etiquetas.",
                 "`PDF original`: vista previa del archivo guardado.",
-                "`Cancelar ingreso`: disponible mientras el ingreso está cargado, en revisión, fallido, pendiente de aprobación o aprobado para aplicar.",
+                "`Cargar OC`: solo para quien cargó el comprobante, cuando el estado es `En revisión` y la extracción no está bloqueada. La orden queda pendiente de revisión.",
+                "`Cancelar ingreso`: mientras el ingreso está cargado, en revisión, fallido o pendiente de aprobación y la orden sigue sin confirmar. Cancelar retira esa orden y borra el PDF, así que el mismo archivo se puede volver a cargar.",
+                "`Cambiar proveedor`: mientras el comprobante está en revisión o pendiente de aprobación y la orden aún no está aprobada. La orden pasa al proveedor elegido y las líneas que ya tenía quedan anuladas.",
               ],
             },
           ],
@@ -1375,12 +1383,13 @@ export const help_es: HelpContent = {
               rows: [
                 { status: "uploaded", text: "PDF guardado; extracción en cola." },
                 { status: "extracting", text: "Un proceso está leyendo el PDF." },
-                { status: "needs_review", text: "Extracción terminada; alguien debe revisar el resultado." },
-                { status: "pending_approval", text: "Revisado y esperando aprobación. Aún no se alcanza desde esta pantalla." },
-                { status: "approved_for_apply", text: "Aprobado; listo para aplicarse. Aún no se alcanza desde esta pantalla." },
+                { status: "needs_review", text: "Extracción terminada. Quien cargó el comprobante puede pulsar `Cargar OC`; la orden queda pendiente de revisión." },
+                { status: "pending_approval", text: "La orden de compra se cargó y espera aprobación en Compras → Órdenes. El PDF permanece aquí." },
+                { status: "approved_for_apply", text: "La orden de compra fue aprobada. El comprobante queda como evidencia." },
                 { status: "finalized", text: "Cerrado. Final. Aún no se alcanza desde esta pantalla." },
                 { status: "failed", text: "La extracción falló. En esta pantalla puedes cancelarla; reintentar no se ofrece aquí." },
-                { status: "cancelled", text: "Cancelado. Final." },
+                { status: "cancelled", text: "Eliminado por quien lo cargó. Se borran el PDF y los registros del ingreso." },
+                { status: "cancelled_by_approver", text: "El aprobador canceló la orden de compra. El comprobante y su PDF permanecen, con este estado." },
               ],
             },
           ],
@@ -1393,8 +1402,11 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "Nada aquí cambia stock, lotes ni el libro.",
-                "El archivo original se conserva tal como se subió; el mismo documento no puede guardarse dos veces.",
-                "Si adjuntar el PDF falla, el borrador vacío se cancela automáticamente.",
+                "La orden de compra solo se abre cuando quien cargó el comprobante pulsa `Cargar OC`. Queda sin confirmar.",
+                "El archivo original se conserva tal como se subió; el mismo documento no puede guardarse dos veces mientras ese ingreso exista.",
+                "Cancelar un ingreso retira la orden si aún no está confirmada y borra el PDF. Una orden confirmada se conserva, y también su comprobante. El sistema guarda quién lo canceló y de qué archivo se trataba.",
+                "Si el aprobador cancela la orden de compra, el comprobante sigue en la lista como cancelado por el aprobador y el PDF se conserva.",
+                "Si adjuntar el PDF falla, el borrador vacío se elimina automáticamente.",
               ],
             },
           ],
@@ -2122,7 +2134,19 @@ export const help_es: HelpContent = {
                 "`Gestionar usuarios` crea y actualiza personas en esta organización.",
                 "`Solicitudes de acceso` aprueba o rechaza pedidos de unión con un rol de sitio.",
                 "`Gestionar asignación de roles` asigna roles de sitio o admin de la organización.",
+                "`Tokens de acceso a la API` lista cada token personal de la organización para que puedas revocar uno. Cada persona crea el suyo desde `Mi cuenta` cuando un rol incluye ese permiso.",
               ],
+            },
+          ],
+        },
+        {
+          id: "api-tokens",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Tokens de acceso a la API",
+          blocks: [
+            {
+              kind: "p",
+              text: "Abre `Consola de admin → Gestión de usuarios → Tokens de acceso a la API`. La tabla lista cada token personal de la organización: titular, nombre, prefijo, creado, vence, último uso y estado. `Revocar` rechaza la siguiente solicitud que presente ese token. Desde aquí no se crea un token para otra persona.",
             },
           ],
         },

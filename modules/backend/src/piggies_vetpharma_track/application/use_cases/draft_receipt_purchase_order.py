@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from uuid import UUID
 
@@ -33,7 +34,11 @@ from piggies_vetpharma_track.application.use_cases.manage_purchase_order_attachm
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
-from piggies_vetpharma_track.domain.receipt_intelligence.import_state import STATE_NEEDS_REVIEW
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptOrderUploaderError
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
+    STATE_NEEDS_REVIEW,
+    STATE_PENDING_APPROVAL,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     MerchandiseLine,
     SupplierItemCandidate,
@@ -94,24 +99,34 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         self._uploader = uploader
         self._settings = settings
 
-    def handle(
+    def handle(  # pylint: disable=too-many-locals
         self,
         *,
         context: AuthContext,
         receipt_import_id: UUID,
+        commit: bool = True,
     ) -> DraftReceiptPurchaseOrderResult:
-        """Parse the latest extraction and open one draft order for matched, priced lines."""
+        """Parse the latest extraction and, when ``commit`` is set, open one draft order.
+
+        A preview (``commit`` false) returns the line report and any order already
+        opened for this PDF. It does not create or change an order. Opening an
+        order is limited to the user who stored the receipt, and the order stays
+        unconfirmed.
+        """
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
             PROCUREMENT_ORDERS,
         )
+        if commit and context.user_id != snapshot.created_by_user_id:
+            raise ReceiptOrderUploaderError()
         parsed = _parsed_lines(
             snapshot.extraction.lines if snapshot.extraction is not None else (),
             tax_rates=_tax_rates(self._settings, context.tenant_id),
+            line_names=snapshot.line_names,
         )
-        if snapshot.document is None or snapshot.state != STATE_NEEDS_REVIEW:
+        if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             return DraftReceiptPurchaseOrderResult(None, None, False, _report(parsed, {}, blocked=False))
         po_number = snapshot.document.sha256
         existing = self._orders.find_purchase_order_by_number(
@@ -132,6 +147,8 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
         )
         if existing is not None:
+            if not commit:
+                return DraftReceiptPurchaseOrderResult(existing.id, existing.po_number, False, report)
             if not blocked:
                 self._orders.append_draft_lines(
                     tenant_id=context.tenant_id,
@@ -149,6 +166,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                     ),
                 )
             self._attach_source_pdf(context=context, purchase_order_id=existing.id, document=snapshot.document)
+            self._imports.note_order_opened(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             if invoice_date is not None:
                 self._orders.record_invoice_date(
                     tenant_id=context.tenant_id,
@@ -157,7 +175,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 )
             return DraftReceiptPurchaseOrderResult(existing.id, existing.po_number, False, report)
         order_lines = _order_lines(parsed, matched)
-        if blocked or not order_lines:
+        if not commit or blocked or not order_lines:
             return DraftReceiptPurchaseOrderResult(None, po_number, False, report)
         invoice = None
         if snapshot.extraction is not None and snapshot.extraction.invoice_numbers:
@@ -174,6 +192,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             ),
         )
         self._attach_source_pdf(context=context, purchase_order_id=created.id, document=snapshot.document)
+        self._imports.note_order_opened(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
         return DraftReceiptPurchaseOrderResult(created.id, created.po_number, True, report)
 
     def _attach_source_pdf(
@@ -221,6 +240,7 @@ def _parsed_lines(
     lines: tuple[object, ...],
     *,
     tax_rates: tuple[Decimal, ...] = (),
+    line_names: Mapping[str, str] | None = None,
 ) -> tuple[MerchandiseLine, ...]:
     rows: list[tuple[int, int, str]] = []
     for line in lines:
@@ -229,7 +249,15 @@ def _parsed_lines(
         raw_text = getattr(line, "raw_text", None)
         if isinstance(page_number, int) and isinstance(line_index, int) and isinstance(raw_text, str):
             rows.append((page_number, line_index, raw_text))
-    return parse_merchandise(tuple(rows), tax_rates=tax_rates)
+    parsed = parse_merchandise(tuple(rows), tax_rates=tax_rates)
+    if not line_names:
+        return parsed
+    return tuple(replace(line, description=line_names.get(line_key(line), line.description)) for line in parsed)
+
+
+def line_key(line: MerchandiseLine) -> str:
+    """Stable id of a parsed row inside one document."""
+    return f"{line.page_number}:{line.line_index}"
 
 
 def _match(

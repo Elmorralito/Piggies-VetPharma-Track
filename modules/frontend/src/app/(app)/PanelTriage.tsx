@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
 import { insightLinkAllowed } from "@/lib/modules";
-import type { ConsumptionTracking, TrackingRow } from "@/lib/types";
+import type { ConsumptionTracking, TrackedMetric, TrackingRow } from "@/lib/types";
 
 type Summary = {
   above: number;
@@ -16,18 +16,38 @@ type Summary = {
   rows: number;
 };
 
-function alertHref(row: TrackingRow): string {
-  const item = `item_id=${row.item_id}&site_id=${row.site_id}`;
-  if (row.ordered?.status === "above" || row.ordered?.status === "below") {
-    return `/procurement?tab=orders&${item}&status=open`;
+type MetricKey = "ordered" | "received" | "consumed";
+
+const METRICS: MetricKey[] = ["ordered", "received", "consumed"];
+
+const TONE = { above: "text-block", below: "text-warn" } as const;
+
+const link = "underline underline-offset-2 text-teal hover:text-teal-deep";
+
+function flagged(metric: TrackedMetric): metric is TrackedMetric & { status: "above" | "below" } {
+  return metric.status === "above" || metric.status === "below";
+}
+
+function balanceHref(row: TrackingRow): string {
+  const period = row.period_complete ? "previous" : "current";
+  return `/insights/balance?item_id=${row.item_id}&site_id=${row.site_id}&period=${period}`;
+}
+
+/** Procurement view that explains an order or receipt alert; consumption alerts have none. */
+function ordersHref(row: TrackingRow): string | null {
+  const place = `item_id=${row.item_id}&site_id=${row.site_id}`;
+  if (flagged(row.ordered)) return `/procurement?tab=orders&${place}&status=open`;
+  if (row.received.status === "below") {
+    return `/procurement?tab=orders&${place}&status=CONFIRMED,PARTIALLY_RECEIVED`;
   }
-  if (row.received?.status === "above") return `/ledger?${item}&movement_type=receipt`;
-  if (row.received?.status === "below") return `/procurement?tab=orders&${item}&status=CONFIRMED,PARTIALLY_RECEIVED`;
-  return `/ledger?${item}&movement_type=consumption`;
+  return null;
 }
 
 export function PanelTriage() {
-  const copy = useMessages().insights;
+  const t = useMessages();
+  const copy = t.insights;
+  const tt = t.tracking;
+  const { locale } = useLocale();
   const { auth, settings } = useSelectedBin();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [rows, setRows] = useState<TrackingRow[]>([]);
@@ -53,38 +73,76 @@ export function PanelTriage() {
     };
   }, []);
 
-  const line = copy.panelSummary
-    .replace("{above}", String(summary?.above ?? "…"))
-    .replace("{below}", String(summary?.below ?? "…"))
-    .replace("{stockOuts}", String(summary?.stock_outs ?? "…"));
+  const tag = locale === "es_LATAM" ? "es-CO" : "en-US";
+  const qty = (value: string | null) =>
+    value == null ? "—" : new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(Number(value));
+  const count = (template: string, n: number | undefined) => template.replace("{n}", n == null ? "…" : qty(String(n)));
+  const metricLabel: Record<MetricKey, string> = {
+    ordered: tt.colOrdered,
+    received: tt.colReceived,
+    consumed: tt.colConsumed,
+  };
 
   return (
     <section className="space-y-3" aria-labelledby="home-balance-heading">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="home-balance-heading" className="text-lg font-semibold text-ink">
-          {copy.panelAlerts}
-        </h2>
-        <Link href="/insights/balance" className="underline text-sm text-teal">
-          {copy.openBalance}
+      <h3 id="home-balance-heading" className="text-lg font-semibold text-ink">
+        {copy.panelAlerts}
+      </h3>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+        <Link href="/insights/balance?alerts=1" className={link}>
+          {count(copy.panelAboveNow, summary?.above)}
         </Link>
-      </div>
-      <p className="text-sm text-ink-muted text-pretty">{line}</p>
+        <Link href="/insights/balance?alerts=1&period=previous" className={link}>
+          {count(copy.panelBelowLast, summary?.below)}
+        </Link>
+        <Link href="/insights/stock" className={link}>
+          {count(copy.panelStockOuts, summary?.stock_outs)}
+        </Link>
+      </p>
       {rows.length === 0 ? (
         <p className="vp-panel text-sm text-ink-muted">{copy.panelQuiet}</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {rows.map((row) => {
-            const href = alertHref(row);
+            const orders = ordersHref(row);
             return (
-              <li key={`${row.item_id}-${row.site_id}`} className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
-                <span>
-                  {row.item_code} · {row.site_code}
-                </span>
-                {insightLinkAllowed(href, auth, settings) ? (
-                  <Link href={href} className="underline text-teal">
-                    {copy.openItem}
+              <li key={`${row.item_id}-${row.site_id}`} className="space-y-1.5 py-3 text-sm">
+                <div className="min-w-0 space-y-1">
+                  <p>
+                    <span className="font-semibold text-ink">{row.item_code}</span>{" "}
+                    <span className="text-ink-muted">
+                      {row.item_name} · {row.site_name}
+                    </span>
+                  </p>
+                  <ul className="space-y-0.5">
+                    {METRICS.map((key) => {
+                      const metric = row[key];
+                      if (!flagged(metric)) return null;
+                      return (
+                        <li key={key} className="text-ink-muted">
+                          <span className={`font-medium ${TONE[metric.status]}`}>
+                            {metricLabel[key]} · {metric.status === "above" ? tt.statusAbove : tt.statusBelow}
+                          </span>{" "}
+                          {copy.panelExpected
+                            .replace("{current}", qty(metric.current))
+                            .replace("{lower}", qty(metric.lower))
+                            .replace("{upper}", qty(metric.upper))
+                            .replaceAll("{uom}", row.quantity_uom)}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+                <div className="flex gap-4">
+                  <Link href={balanceHref(row)} className={link}>
+                    {copy.panelViewBalance}
                   </Link>
-                ) : null}
+                  {orders && insightLinkAllowed(orders, auth, settings) ? (
+                    <Link href={orders} className={link}>
+                      {copy.openOrders}
+                    </Link>
+                  ) : null}
+                </div>
               </li>
             );
           })}

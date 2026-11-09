@@ -105,6 +105,10 @@ export const help_en: HelpContent = {
               kind: "p",
               text: "If your account uses email/password (including Cognito password invite on LAN hosts), you can also set a new local password: enter the current password and a new one (at least 8 characters). Accounts linked with Google or GitHub show a notice instead — password changes stay with that provider (`PASSWORD_CHANGE_NOT_ALLOWED`). Organization admins and inventory managers also see `Manage role grants` from `Your access`.",
             },
+            {
+              kind: "p",
+              text: "When your role includes `API access tokens`, `My account` also lists your personal API tokens. Create one with a name and a lifetime of 1–365 days (90 by default). Copy the secret immediately; it is shown once and is not stored. A token can do whatever your roles allow at the moment of each request, and it stops if those roles change, if your membership is deactivated, or when it expires or is revoked. Send it as `Authorization: Bearer vpt_…`.",
+            },
           ],
         },
         {
@@ -303,7 +307,7 @@ export const help_en: HelpContent = {
     insights: {
       title: "Insights",
       summary:
-        "Management view of spend, stock cover, waste, and expiry for the sites you can see. The full balance report lives at Insights → Balance.",
+        "Management view of spend, stock cover, waste, and expiry for the sites you can see, in the Dashboard tabs. The full balance report is the Balance tab.",
       audience: "Directors and anyone with the insights.view permission. Money also needs insights.cost.view.",
       sections: [
         {
@@ -312,7 +316,7 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Overview, Purchasing, Stock, Waste, and Expiry share one filter bar. Filters stay in the address, so a view can be bookmarked. Saved views in this browser remember a name for the current address. Balance is the ordered, received, and consumed report that used to live on the Dashboard.",
+              text: "The Dashboard opens on Overview: what needs attention, the key figures, and your working stock. Purchasing, Stock, Waste, and Expiry share one filter bar. Filters stay in the address, so a view can be bookmarked. Saved views in this browser remember a name for the current address. Balance is the ordered, received, and consumed report.",
             },
           ],
         },
@@ -324,7 +328,7 @@ export const help_en: HelpContent = {
     dashboard: {
       title: "Dashboard",
       summary:
-        "Your home page: on-hand stock at the working location, and the alerts that need attention. The full balance report is under Insights.",
+        "Your home page: the alerts that need attention, the key figures, and on-hand stock at the working location. The tabs above lead to purchasing, stock, waste, expiry, and the full balance report.",
       audience: "Everyone sees working stock. The balance report is for inventory managers, approvers, and organization administrators.",
       sections: [
         {
@@ -335,7 +339,8 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "**Working stock** (right-hand panel): what is on hand at your working location right now, calculated from the ledger.",
-                "**Alerts** (main area): products outside their moving-average band. The full ordered, received, and consumed report is `Insights` → `Balance`.",
+                "**Needs attention** (main area): products outside their moving-average band, with the quantity and the expected range. The full ordered, received, and consumed report is the `Balance` tab.",
+                "**Key figures** (below the alerts): received, consumed, excess, at-risk, out-of-stock, and waste, with the products most over- and under-stocked. People with the insights.view permission see these and the tabs.",
               ],
             },
           ],
@@ -349,7 +354,7 @@ export const help_en: HelpContent = {
               items: [
                 "Working stock appears only after you choose a working location in the header.",
                 "The balance report requires the `inventory_manager` or `approver` role at a site, or `tenant_admin`. Without it you see: `Balance report requires an inventory manager or approver role at a site.`",
-                "Numbers appear once goods have been received through Procurement and consumed through Consume.",
+                "Numbers appear once goods have been received through Procurement. When Consume is turned off, the consumed figure is that receipt.",
               ],
             },
           ],
@@ -387,7 +392,7 @@ export const help_en: HelpContent = {
               rows: [
                 { name: "Product", required: true, text: "The catalog item." },
                 { name: "Site", required: true, text: "The farm." },
-                { name: "Purchase orders", required: true, text: "Quantity ordered on purchase orders for the period." },
+                { name: "Purchase orders", required: true, text: "Quantity ordered in the period of the supplier invoice date. An order with no invoice date uses the day it was approved." },
                 { name: "Received", required: true, text: "Quantity received, split into `Suppliers` (PO receipts) and `Transfers in` (from other sites)." },
                 { name: "Consumed", required: true, text: "Quantity consumed in the period." },
                 { name: "Avg · Band (under each figure)", required: true, text: "Not a separate column: under each quantity, the moving average of earlier periods and the allowed band around it." },
@@ -1209,7 +1214,7 @@ export const help_en: HelpContent = {
                 "`Confirm` (drafts only) makes the lines receivable. A confirmed PO cannot be confirmed again.",
                 "`Cancel line` (drafts only) cancels one line.",
                 "`Cancel PO` is offered for draft or confirmed orders where nothing has been received yet.",
-                "`Receive arrival →` jumps to the Receive tab for confirmed orders.",
+                "The order-sheet icon opens the order detail. The arrival icon jumps to the Receive tab for confirmed orders, and it is hidden when Receiving at site is turned off.",
                 "Each line shows `L<n> · item · received/ordered unit · line status`.",
               ],
             },
@@ -1375,7 +1380,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "You need `inventory_manager` or `receipts.intake`.",
-                "The supplier must be registered in the Catalog. The `Keep PDF` button stays disabled until at least one supplier exists.",
+                "The supplier must be registered in the Catalog. The `Load receipt` button stays disabled until at least one supplier exists.",
                 "The site and barn must be active.",
               ],
             },
@@ -1398,8 +1403,9 @@ export const help_en: HelpContent = {
               kind: "steps",
               items: [
                 "Fill the four fields.",
-                "Click `Keep PDF`. The button shows `Saving…`.",
+                "Click `Load receipt`. The button shows `Saving…`.",
                 "The `Stored evidence` and `Original PDF` panels appear. While the state is `extracting` the screen refreshes itself every couple of seconds (`Reading the PDF. Stock is not updated.`).",
+                "When the state is needs review, the person who stored the PDF checks the evidence and clicks `Load purchase order`. That opens one unconfirmed order, pending review under Procurement → Orders. Finishing the read does not create the order, and stock does not change.",
               ],
             },
           ],
@@ -1418,7 +1424,9 @@ export const help_en: HelpContent = {
                 "`Extracted lines`: raw text lines, prefixed with their page (`p1`, `p2`…).",
                 "`Totals`: amounts found, with their labels.",
                 "`Original PDF`: an in-page preview of the stored file.",
-                "`Cancel import`: available while the import is uploaded, needs review, failed, pending approval, or approved for apply.",
+                "`Load purchase order`: only for the person who stored the receipt, while the state is needs review and extraction is not blocked. The order stays pending review.",
+                "`Cancel import`: while the import is uploaded, needs review, failed, or pending approval and the order is still unconfirmed. Cancelling withdraws that draft order and deletes the stored PDF, so the same file can be uploaded again.",
+                "`Change supplier`: while the receipt is in review or pending approval and the order is not yet approved. The draft order moves to the supplier you choose, and lines already on it are cleared.",
               ],
             },
           ],
@@ -1432,12 +1440,13 @@ export const help_en: HelpContent = {
               rows: [
                 { status: "uploaded", text: "PDF stored; extraction is queued." },
                 { status: "extracting", text: "A worker is reading the PDF." },
-                { status: "needs_review", text: "Extraction finished; someone must review the result." },
-                { status: "pending_approval", text: "Reviewed and waiting for approval. Not reachable from this screen yet." },
-                { status: "approved_for_apply", text: "Approved; ready to be applied. Not reachable from this screen yet." },
+                { status: "needs_review", text: "Extraction finished. The person who stored the receipt can load the purchase order; it stays pending review." },
+                { status: "pending_approval", text: "The purchase order was loaded and is waiting for approval under Procurement → Orders. The PDF stays here." },
+                { status: "approved_for_apply", text: "The purchase order was approved. The receipt stays as evidence." },
                 { status: "finalized", text: "Closed. Final. Not reachable from this screen yet." },
                 { status: "failed", text: "Extraction failed. On this screen you can cancel it; retrying is not offered here." },
-                { status: "cancelled", text: "Cancelled. Final." },
+                { status: "cancelled", text: "Removed by the person who stored it. The PDF and the import records are deleted." },
+                { status: "cancelled_by_approver", text: "The approver cancelled the purchase order. The receipt and its PDF stay, with this status." },
               ],
             },
           ],
@@ -1450,8 +1459,11 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Nothing here changes stock, lots, or the ledger.",
-                "The original file is kept as uploaded; the same document cannot be stored twice.",
-                "If attaching the PDF fails, the empty draft is cancelled automatically.",
+                "The purchase order opens only when the person who stored the receipt clicks `Load purchase order`. It stays unconfirmed.",
+                "The original file is kept as uploaded; the same document cannot be stored twice while that import exists.",
+                "Cancelling an import withdraws an order that is still unconfirmed and deletes the PDF. A confirmed order stays, and so does its receipt. The system keeps a record of who cancelled it and which file it was.",
+                "When an approver cancels the purchase order, the receipt stays listed as cancelled by the approver and the PDF is kept.",
+                "If attaching the PDF fails, the empty draft is deleted automatically.",
               ],
             },
           ],
@@ -2188,7 +2200,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "`Management & preferences` tiles: `User management`, `Manage UoM catalog`, default language, session idle timeout, and `Balance window`.",
-                "`User management` opens users, access requests, and role grants. When access requests are waiting, that tile (and the `User management` tile on the console) shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
+                "`User management` opens users, access requests, role grants, and API access tokens. When access requests are waiting, that tile (and the `User management` tile on the console) shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
                 "Your own role grants live under `My account → Your access`, not on this console.",
               ],
             },
@@ -2205,7 +2217,19 @@ export const help_en: HelpContent = {
                 "`Manage users` creates and updates people in this organization.",
                 "`Access requests` approves or rejects join requests with a site role.",
                 "`Manage role grants` assigns site roles or organization admin.",
+                "`API access tokens` lists every personal token in the organization so you can revoke one. People create their own tokens from `My account` when a role includes that permission.",
               ],
+            },
+          ],
+        },
+        {
+          id: "api-tokens",
+          access: MODULE_ACCESS.adminConsole,
+          title: "API access tokens",
+          blocks: [
+            {
+              kind: "p",
+              text: "Open `Admin console → User management → API access tokens`. The table lists every personal token in the organization: owner, name, prefix, created, expires, last used, and status. `Revoke` refuses the next request that presents that token. You cannot create a token for someone else from here.",
             },
           ],
         },

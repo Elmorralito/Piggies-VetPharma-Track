@@ -35,6 +35,7 @@ from piggies_vetpharma_track.application.ports.insights import (
 )
 from piggies_vetpharma_track.application.use_cases.insights_access import InsightsAccessResolver
 from piggies_vetpharma_track.application.use_cases.insights_support import (
+    NOTE_CONSUMPTION_FOLLOWS_RECEIPTS,
     NOTE_ORDERS_SITE_GRAIN,
     NOTE_ORDERS_STAGE,
     NOTE_UNCOSTED,
@@ -238,9 +239,17 @@ class WasteHandler(_Reads):
         query = self._query
         current = _over(query.waste_cost, ctx, tenant_id, ctx.range, group_by=ctx.group_by, bucket=ctx.bucket)
         previous = _over(query.waste_cost, ctx, tenant_id, ctx.previous, group_by="none")
-        consumed = _over(query.consumed_cost, ctx, tenant_id, ctx.range, group_by="none")
+        consumed = _over(
+            query.received_spend if not ctx.access.consume_module_enabled else query.consumed_cost,
+            ctx,
+            tenant_id,
+            ctx.range,
+            group_by="none",
+        )
         waste_money = sum_money((row.currency, row.amount) for row in current.rows)
         notes = (NOTE_UNCOSTED,) if count_uncosted((row.currency, row.movements) for row in current.rows) else ()
+        if not ctx.access.consume_module_enabled:
+            notes = (*notes, NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
         groups = _waste_groups(current.rows, visible=visible)
         return WasteReport(
             meta=ctx.meta(*notes),
@@ -364,15 +373,29 @@ def _status_totals(rows: tuple[CoverRow, ...], *, visible: bool) -> tuple[Status
 
 
 def _flows(query: InsightsQuery, ctx: ReadContext) -> tuple[FlowRow, ...]:
-    """Supplier receipts against consumption per item and site. Quantities only, so no cost is needed."""
+    """Supplier receipts against consumption per item and site. Quantities only, so no cost is needed.
+
+    When consume is off, nothing will be posted as used, so each receipt quantity is the consumed quantity.
+    """
     received: dict[tuple[UUID, UUID], Decimal] = defaultdict(Decimal)
     consumed: dict[tuple[UUID, UUID], Decimal] = defaultdict(Decimal)
     places: dict[tuple[UUID, UUID], Place] = {}
-    for movement, into in ((MOVEMENT_TYPE_RECEIPT, received), (MOVEMENT_TYPE_CONSUMPTION, consumed)):
+    movements = (
+        (MOVEMENT_TYPE_RECEIPT,)
+        if not ctx.access.consume_module_enabled
+        else (
+            MOVEMENT_TYPE_RECEIPT,
+            MOVEMENT_TYPE_CONSUMPTION,
+        )
+    )
+    for movement in movements:
+        into = received if movement == MOVEMENT_TYPE_RECEIPT else consumed
         for row in _over(query.movement_quantities, ctx, ctx.tenant_id, ctx.range, movement_type=movement):
             key = (row.place.item_id, row.place.site_id)
             into[key] += row.quantity
             places.setdefault(key, row.place)
+    if not ctx.access.consume_module_enabled:
+        consumed = dict(received)
     flows = [
         FlowRow(
             place=place,
@@ -403,7 +426,7 @@ class StockHandler(_Reads):
             for money in row.excess_value or ()
         )
         return StockResult(
-            meta=ctx.meta(),
+            meta=ctx.meta(*(() if ctx.access.consume_module_enabled else (NOTE_CONSUMPTION_FOLLOWS_RECEIPTS,))),
             inventory_value=shown(sum_money((row.currency, row.value) for row in positions), visible=visible),
             groups=_stock_groups(positions, ctx.group_by, visible=visible),
             statuses=_status_totals(cover, visible=visible),
@@ -965,16 +988,23 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
                 series=series_points(series[movement_type]) if series is not None else None,
             )
 
+        consumed_type = MOVEMENT_TYPE_RECEIPT if not ctx.access.consume_module_enabled else MOVEMENT_TYPE_CONSUMPTION
+        consumed_money = money(consumed_type)
+        uncosted = count_uncosted((total.currency, total.movements) for total in of(consumed_type))
+        notes: tuple[str, ...] = ()
+        if uncosted:
+            notes = (*notes, NOTE_UNCOSTED)
+        if not ctx.access.consume_module_enabled:
+            notes = (*notes, NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
         waste_money = money(MOVEMENT_TYPE_WASTE)
         excess_rows = [row for row in cover if row.status == COVER_EXCESS]
         excess_value = sum_money(
             (found.currency, found.amount) for row in excess_rows for found in row.excess_value or ()
         )
-        uncosted = count_uncosted((total.currency, total.movements) for total in of(MOVEMENT_TYPE_CONSUMPTION))
         return OverviewResult(
-            meta=ctx.meta(*((NOTE_UNCOSTED,) if uncosted else ())),
+            meta=ctx.meta(*notes),
             received=spend(MOVEMENT_TYPE_RECEIPT),
-            consumed=spend(MOVEMENT_TYPE_CONSUMPTION),
+            consumed=spend(consumed_type),
             excess=ExcessKpi(
                 places=len(excess_rows),
                 at_risk_places=sum(1 for row in cover if row.status == COVER_AT_RISK),
@@ -984,7 +1014,7 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
             waste=WasteKpi(
                 movements=sum(total.movements for total in of(MOVEMENT_TYPE_WASTE)),
                 money=money_deltas(waste_money, money(MOVEMENT_TYPE_WASTE, 1)) if visible else None,
-                rates=_waste_rates(ctx, waste_money, money(MOVEMENT_TYPE_CONSUMPTION)) if visible else None,
+                rates=_waste_rates(ctx, waste_money, consumed_money) if visible else None,
             ),
             expiring=self._expiring(ctx),
             top_overbought=tuple(mask_cover(row, visible=visible) for row in _top_excess(excess_rows)),

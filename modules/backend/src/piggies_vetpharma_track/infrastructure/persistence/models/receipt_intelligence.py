@@ -131,6 +131,11 @@ class ReceiptImport(TimestampMixin, Base):
     source_bundle_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    line_names: Mapped[dict[str, str]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+    )
 
 
 class ReceiptExtractionRun(TimestampMixin, Base):

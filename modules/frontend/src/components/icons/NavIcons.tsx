@@ -289,3 +289,26 @@ export function EyeIcon(props: IconProps) {
     props,
   );
 }
+
+export function OrderDetailIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M7 3.5h7l4 4V20.5H7Z" />
+      <path d="M14 3.5V8h4" />
+      <path d="M10 12.5h5" />
+      <path d="M10 16h4" />
+    </>,
+    props,
+  );
+}
+
+export function ReceiveArrivalIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M12 3.5v8" />
+      <path d="M8.25 8.25 12 12l3.75-3.75" />
+      <path d="M4.5 14.5h15V20h-15Z" />
+    </>,
+    props,
+  );
+}

@@ -226,7 +226,9 @@ export default function GrantsPage() {
             {catalog.map((item) => (
               <label key={item.code} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name={`perm-${item.code}`} />
-                <span>{item.label}</span>
+                <span>
+                  {item.code === "api_tokens.manage" ? t.admin.permissionApiTokens : item.label}
+                </span>
               </label>
             ))}
           </fieldset>

@@ -587,3 +587,25 @@ def test_the_summary_hides_drafts_without_replenishment_and_is_zero_for_an_empty
     )
     assert (empty.rows, empty.above, empty.below, empty.stock_outs) == (0, 0, 0, 0)
     assert empty.scope.empty is True
+
+
+def test_disabled_consume_reports_receipts_as_consumed() -> None:
+    item = _scope("FEED")
+    totals = [
+        *(_total(item, date(2026, month, 1), 0, received=10) for month in (6, 7, 8)),
+        _total(item, date(2026, 9, 1), 0, received=40),
+    ]
+    first = {item.key: date(2026, 6, 1)}
+    command = ListConsumptionTrackingCommand(as_of=AS_OF)
+    off = _handler(totals, first, consume_module_enabled=False).handle(
+        tenant_id=TENANT_ID, user_id=USER_ID, command=command
+    )
+    row = off.items[0]
+    assert row.consumed.evaluation.current == Decimal(40)
+    assert row.received.evaluation.current == Decimal(40)
+    assert "consumed" not in row.band.alerting
+    assert "consumption_follows_receipts" in off.notes
+
+    on = _handler(totals, first).handle(tenant_id=TENANT_ID, user_id=USER_ID, command=command)
+    assert on.items[0].consumed.evaluation.current == Decimal(0)
+    assert "consumption_follows_receipts" not in on.notes

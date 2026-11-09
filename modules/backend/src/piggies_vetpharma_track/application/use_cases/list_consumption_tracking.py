@@ -32,6 +32,7 @@ from piggies_vetpharma_track.application.use_cases.insights_access import (
     ScopeSummary,
 )
 from piggies_vetpharma_track.application.use_cases.insights_support import (
+    NOTE_CONSUMPTION_FOLLOWS_RECEIPTS,
     NOTE_ORDERS_SITE_GRAIN,
     NOTE_ORDERS_STAGE,
 )
@@ -52,7 +53,7 @@ from piggies_vetpharma_track.domain.consumption_tracking.band import compute_ban
 from piggies_vetpharma_track.domain.consumption_tracking.span import DisplaySpan, resolve_chart_span
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.insights import FactFilter, InsightsFilters, effective_filter
-from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION
+from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_RECEIPT
 
 _ZERO = Decimal(0)
 _BAND_KEYS = (
@@ -391,13 +392,24 @@ def _longest_lookback(access: InsightsAccess) -> int:
     return max(int(cast("int", value)) for value in access.settings.distinct_values("tracking_lookback_periods"))
 
 
-def _notes(facts: FactFilter, grain: str) -> tuple[str, ...]:
+def _notes(facts: FactFilter, grain: str, *, consume_enabled: bool) -> tuple[str, ...]:
     notes: list[str] = []
     if grain == GRAIN_BARN or facts.barn_ids is not None:
         notes.append(NOTE_ORDERS_SITE_GRAIN)
     if facts.stage_ids is not None and grain == GRAIN_SITE:
         notes.append(NOTE_ORDERS_STAGE)
+    if not consume_enabled:
+        notes.append(NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
     return tuple(notes)
+
+
+def _consumed_as_received(
+    totals: Sequence[TrackingPeriodTotal], *, consume_enabled: bool
+) -> tuple[TrackingPeriodTotal, ...]:
+    """Use is not recorded, so the received quantity is the consumed quantity."""
+    if consume_enabled:
+        return tuple(totals)
+    return tuple(replace(total, consumed=total.received) for total in totals)
 
 
 class _BandResolver:
@@ -406,6 +418,11 @@ class _BandResolver:
     def __init__(self, access: InsightsAccess) -> None:
         self._access = access
         self._cache: dict[tuple[UUID, str, UUID], BandRules] = {}
+
+    @property
+    def consume_module_enabled(self) -> bool:
+        """False when the organization does not record use, so consumption follows receipts."""
+        return self._access.consume_module_enabled
 
     @property
     def granularity(self) -> str:
@@ -438,7 +455,11 @@ class _BandResolver:
                 tolerance_mode=str(resolved["tracking_tolerance_mode"].value),
                 tolerance_value=Decimal(str(resolved["tracking_tolerance_value"].value)),
             ),
-            alerting=tuple(cast("Sequence[str]", alerting)) if alerting is not None else TRACKING_METRICS,
+            alerting=tuple(
+                metric
+                for metric in (tuple(cast("Sequence[str]", alerting)) if alerting is not None else TRACKING_METRICS)
+                if self._access.consume_module_enabled or metric != "consumed"
+            ),
             levels=tuple((key, value.level) for key, value in resolved.items()),
         )
         self._cache[subject] = rules
@@ -533,7 +554,7 @@ class ListConsumptionTrackingHandler:
             items=tuple(rows[: command.limit]),
             grain=command.grain,
             scope=access.summary,
-            notes=_notes(facts, command.grain),
+            notes=_notes(facts, command.grain, consume_enabled=access.consume_module_enabled),
             chart_unit=chart_unit,
             chart_from=chart_from,
             chart_to=chart_to,
@@ -592,7 +613,7 @@ class ListConsumptionTrackingHandler:
             window=window,
             grain=command.grain,
             scope=access.summary,
-            notes=_notes(facts, command.grain),
+            notes=_notes(facts, command.grain, consume_enabled=access.consume_module_enabled),
             rows=len(current),
             above=sum(any(status == TRACKING_STATUS_ABOVE for _, status in row.alerts()) for row in current),
             below=sum(any(status == TRACKING_STATUS_BELOW for _, status in row.alerts()) for row in previous),
@@ -638,7 +659,7 @@ class ListConsumptionTrackingHandler:
                 scope=facts,
                 start=end - timedelta(days=days - 1),
                 end=end,
-                movement_type=MOVEMENT_TYPE_CONSUMPTION,
+                movement_type=(MOVEMENT_TYPE_CONSUMPTION if access.consume_module_enabled else MOVEMENT_TYPE_RECEIPT),
             ):
                 wanted = settings.value(
                     "cover_trailing_days",
@@ -668,13 +689,16 @@ class ListConsumptionTrackingHandler:
         """
         granularity = bands.granularity
         since = _history_since(as_of, granularity, bands.longest_lookback, max(offsets))
-        totals = self._query.period_totals(
-            tenant_id=tenant_id,
-            granularity=granularity,
-            since=since,
-            until=as_of,
-            scope=facts,
-            grain=grain,
+        totals = _consumed_as_received(
+            self._query.period_totals(
+                tenant_id=tenant_id,
+                granularity=granularity,
+                since=since,
+                until=as_of,
+                scope=facts,
+                grain=grain,
+            ),
+            consume_enabled=bands.consume_module_enabled,
         )
         first_activity = self._query.first_activity_dates(tenant_id=tenant_id, scope=facts, grain=grain, as_of=as_of)
         grouped: dict[tuple[UUID, UUID], list[TrackingPeriodTotal]] = defaultdict(list)
@@ -716,13 +740,16 @@ class ListConsumptionTrackingHandler:
             datetime.min.time(),
             tzinfo=UTC,
         )
-        totals = self._query.period_totals(
-            tenant_id=tenant_id,
-            granularity=query_unit,
-            since=datetime.combine(first - timedelta(days=1), datetime.min.time(), tzinfo=UTC),
-            until=max(as_of, until),
-            scope=facts,
-            grain=command.grain,
+        totals = _consumed_as_received(
+            self._query.period_totals(
+                tenant_id=tenant_id,
+                granularity=query_unit,
+                since=datetime.combine(first - timedelta(days=1), datetime.min.time(), tzinfo=UTC),
+                until=max(as_of, until),
+                scope=facts,
+                grain=command.grain,
+            ),
+            consume_enabled=bands.consume_module_enabled,
         )
         by_scope, scopes = _index_chart_totals(rows, totals)
         with_orders = command.grain == GRAIN_SITE

@@ -121,6 +121,7 @@ export const HELP_ANCHORS = {
     "users",
     "access-requests",
     "grants",
+    "api-tokens",
     "custom-roles",
     "uom",
     "errors",
@@ -263,13 +264,6 @@ export type NavModule = {
 export const NAV_MODULES: readonly NavModule[] = [
   { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN, group: "daily" },
   {
-    href: "/insights",
-    labelKey: "insights",
-    helpSlug: "insights",
-    access: ACCESS.insights,
-    group: "daily",
-  },
-  {
     href: "/stock/consume",
     labelKey: "consume",
     helpSlug: "consume",
@@ -379,11 +373,17 @@ export const NAV_GROUP_LABEL: Record<NavGroup, keyof MessageCatalog["nav"]> = {
 /** Manual reading order. Admin help is also open to inventory managers, who can assign role grants. */
 export const HELP_ENTRIES: readonly HelpEntry[] = [
   { slug: "getting-started", href: null, access: OPEN },
-  ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").map((item) => ({
-    slug: item.helpSlug,
-    href: item.href,
-    access: item.helpSlug === "admin" ? MODULE_ACCESS.adminGrants : item.access,
-  })),
+  ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").flatMap((item): HelpEntry[] => {
+    const entry: HelpEntry = {
+      slug: item.helpSlug,
+      href: item.href,
+      access: item.helpSlug === "admin" ? MODULE_ACCESS.adminGrants : item.access,
+    };
+    // Insights lives inside the Dashboard tabs, so its manual page follows the Dashboard one.
+    return item.helpSlug === "dashboard"
+      ? [entry, { slug: "insights", href: "/insights/purchasing", access: MODULE_ACCESS.insights }]
+      : [entry];
+  }),
 ];
 
 export function helpEntry(slug: string): HelpEntry | undefined {

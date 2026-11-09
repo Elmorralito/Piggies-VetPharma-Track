@@ -544,10 +544,12 @@ class CancelPurchaseOrderHandler:
         repo: ProcurementRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        imports: ReceiptImportRepository | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
+        self._imports = imports
 
     def handle(self, *, context: AuthContext, command: CancelPurchaseOrderCommand) -> PurchaseOrderDetail:
         """function handle."""
@@ -568,6 +570,11 @@ class CancelPurchaseOrderHandler:
                 purchase_order_id=command.purchase_order_id,
                 cancelled_at=command.cancelled_at,
             )
+            if self._imports is not None and re.fullmatch(r"[a-f0-9]{64}", result.po_number):
+                self._imports.note_linked_order_cancelled(
+                    tenant_id=context.tenant_id,
+                    sha256=result.po_number,
+                )
             self._uow.commit()
         except Exception:
             self._uow.rollback()

@@ -42,14 +42,22 @@ _LABELED_INVOICE = re.compile(
     r"\bNo\.?\s*:?\s*([A-Za-z]{2,12})\s*(\d{4,})\b",
     re.IGNORECASE,
 )
+_PREFIXED_INVOICE = re.compile(
+    r"\bFactura(?:\s+Electr[oó]nica)?(?:\s+de\s+Venta)?\s+(?:No\.?\s*:?\s*)?"
+    r"([A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)\s*-\s*(\d{3,})\b",
+    re.IGNORECASE,
+)
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
 _AMOUNT_ONLY = re.compile(r"\d[\d.,]*")
 _FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
 _TOTAL_LINE = re.compile(
-    r"(valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|iva|retenci[oó]n|descuento|flete|cargo)",
+    r"\b(valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|iva|retenci[oó]n|descuento|flete|cargo)"
+    r"(?:es|s)?\b",
     re.IGNORECASE,
 )
-_AMOUNT = re.compile(r"\d[\d.,]*")
+_AMOUNT_LEAD = re.compile(r"^(?:\s|:|=|\(=\)|\$|COP\b|\d+(?:[.,]\d+)?\s*%)*", re.IGNORECASE)
+_AMOUNT_TOKEN = re.compile(r"\d[\d.,]*(?![\w-])")
+_MAX_UNGROUPED_DIGITS = 7
 _HEADER_TOKENS: tuple[tuple[str, str], ...] = (
     ("CÓDIGO", "CODIGO"),
     ("CODIGO", "CODIGO"),
@@ -333,17 +341,34 @@ def _lines_and_totals(
 
 
 def _total_component(page_number: int, line: str) -> TotalComponent | None:
+    """A whole-word label. The amount is the one printed right after it.
+
+    A printed rate (``IVA 19%``), a colon, ``$``, or ``COP`` may sit between the
+    label and the amount. Text that follows the label instead of an amount, such
+    as ``Responsable de IVA - Actividad 4645``, leaves the amount empty.
+    """
     match = _TOTAL_LINE.search(line)
     if match is None:
         return None
     label = re.sub(r"\s+", " ", match.group(1)).strip().lower()
-    amount = _AMOUNT.findall(line)
     return TotalComponent(
         page_number=page_number,
         label=label,
         scope=_scope(label),
-        amount_text=amount[-1] if amount else "",
+        amount_text=_amount_after(line[match.end() :]),
     )
+
+
+def _amount_after(tail: str) -> str:
+    lead = _AMOUNT_LEAD.match(tail)
+    rest = tail[lead.end() :] if lead else tail
+    token = _AMOUNT_TOKEN.match(rest)
+    if token is None:
+        return ""
+    text = token.group(0).rstrip(".,")
+    if text.isdigit() and len(text) > _MAX_UNGROUPED_DIGITS:
+        return ""
+    return text
 
 
 def _scope(label: str) -> str:
@@ -369,14 +394,15 @@ def _lines(text: str) -> tuple[str, ...]:
 
 
 def _invoice_ids(text: str) -> tuple[str, ...]:
-    """Invoice numbers that sit on a ``No`` label. Authorization ranges are not invoices."""
+    """Invoice numbers on a ``No`` label, or ``Factura … PREFIX-NUMBER``. Authorization ranges are not invoices."""
     if _RANGE_LINE.search(text):
         return ()
     found: list[str] = []
-    for match in _LABELED_INVOICE.finditer(text):
-        normalized = f"{match.group(1)}{match.group(2)}".upper()
-        if normalized not in found:
-            found.append(normalized)
+    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE):
+        for match in pattern.finditer(text):
+            normalized = f"{match.group(1)}{match.group(2)}".upper()
+            if normalized not in found:
+                found.append(normalized)
     return tuple(found)
 
 

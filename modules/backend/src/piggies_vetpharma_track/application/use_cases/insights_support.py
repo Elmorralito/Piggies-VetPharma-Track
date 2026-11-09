@@ -40,7 +40,7 @@ from piggies_vetpharma_track.domain.insights.kpi import (
     percent_change,
     pro_rata_value,
 )
-from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION
+from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_RECEIPT
 
 _ZERO = Decimal(0)
 
@@ -48,6 +48,7 @@ NOTE_ORDERS_SITE_GRAIN = "purchase_orders_are_site_grain"
 NOTE_ORDERS_STAGE = "purchase_order_stage_uses_site_stage"
 NOTE_UNCOSTED = "some_movements_have_no_lot_cost"
 NOTE_SCENARIO = "cover_scenario_not_saved"
+NOTE_CONSUMPTION_FOLLOWS_RECEIPTS = "consumption_follows_receipts"
 
 LEVEL_SCENARIO = "scenario"
 LEVEL_POLICY = "stock_policy"
@@ -299,7 +300,7 @@ def _demand_by_window(
             scope=ctx.scope,
             start=end - timedelta(days=window - 1),
             end=end,
-            movement_type=MOVEMENT_TYPE_CONSUMPTION,
+            movement_type=(MOVEMENT_TYPE_CONSUMPTION if ctx.access.consume_module_enabled else MOVEMENT_TYPE_RECEIPT),
         ):
             key = _grain(row.place, by_barn=by_barn)
             totals[key] += row.quantity

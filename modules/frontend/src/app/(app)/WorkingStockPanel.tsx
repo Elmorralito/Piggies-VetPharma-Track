@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import type { BinContents } from "@/lib/types";
 
@@ -24,6 +24,11 @@ type ItemLabel = { code: string; name: string };
 export function WorkingStockPanel({ showHeader = true }: Props) {
   const t = useMessages();
   const h = t.home;
+  const { locale } = useLocale();
+  const qty = useMemo(
+    () => new Intl.NumberFormat(locale === "es_LATAM" ? "es-CO" : "en-US", { maximumFractionDigits: 3 }),
+    [locale],
+  );
   const { selectedBinId } = useSelectedBin();
   const [contents, setContents] = useState<BinContents | null>(null);
   const [itemLabels, setItemLabels] = useState<Record<string, ItemLabel>>({});
@@ -167,7 +172,7 @@ export function WorkingStockPanel({ showHeader = true }: Props) {
                         <p className="truncate">{label?.name ?? h.itemFallback}</p>
                       </div>
                       <p className="shrink-0 tabular-nums code text-right">
-                        {line.quantity}
+                        {qty.format(Number(line.quantity))}
                         <span className="text-ink-muted font-sans text-xs ml-1">
                           {line.quantity_uom ?? ""}
                         </span>

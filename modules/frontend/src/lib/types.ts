@@ -108,6 +108,7 @@ export type ConsumptionTracking = {
   chart_to: string | null;
   items: TrackingRow[];
   limit: number;
+  notes?: string[];
 };
 
 export type LocationStageFields = {

@@ -74,9 +74,11 @@ function chartSearchParams(
 type Props = {
   /** When true, render as a dashboard section (no page-level hero title). */
   embedded?: boolean;
+  /** When true, the page already has a module title above this report. */
+  framed?: boolean;
 };
 
-export default function TrackingClient({ embedded = false }: Props) {
+export default function TrackingClient({ embedded = false, framed = false }: Props) {
   const t = useMessages();
   const tt = t.tracking;
   const tablePaginationLabels = t.tablePagination;
@@ -87,8 +89,8 @@ export default function TrackingClient({ embedded = false }: Props) {
   const filterItemId = searchParams.get("item_id") ?? "";
   const [data, setData] = useState<ConsumptionTracking | null>(null);
   const [catalog, setCatalog] = useState<InventoryItem[]>([]);
-  const [period, setPeriod] = useState<Period>("current");
-  const [siteId, setSiteId] = useState("");
+  const [period, setPeriod] = useState<Period>(searchParams.get("period") === "previous" ? "previous" : "current");
+  const [siteId, setSiteId] = useState(searchParams.get("site_id") ?? "");
   const [metricFilter, setMetricFilter] = useState<MetricFilter>("all");
   const [alertsOnly, setAlertsOnly] = useState(searchParams.get("alerts") === "1");
   const [windowPreset, setWindowPreset] = useState<WindowPreset>("");
@@ -219,7 +221,7 @@ export default function TrackingClient({ embedded = false }: Props) {
     );
   }
 
-  const TitleTag = embedded ? "h3" : "h2";
+  const TitleTag = embedded || framed ? "h3" : "h2";
   const selectClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
   const alertChips = (
     <div className="flex flex-wrap gap-2" aria-live="polite">
@@ -248,7 +250,7 @@ export default function TrackingClient({ embedded = false }: Props) {
             <TitleTag
               id={embedded ? "home-balance-heading" : undefined}
               className={
-                embedded
+                embedded || framed
                   ? "text-xl font-semibold tracking-tight text-ink"
                   : "text-3xl font-bold tracking-tight text-ink"
               }
@@ -285,6 +287,9 @@ export default function TrackingClient({ embedded = false }: Props) {
               </>
             ) : null}
           </p>
+        ) : null}
+        {data?.notes?.includes("consumption_follows_receipts") ? (
+          <p className="text-sm text-ink text-pretty">{tt.consumedFollowsReceipts}</p>
         ) : null}
         {filterItemId ? (
           <p className="text-sm text-ink-muted">

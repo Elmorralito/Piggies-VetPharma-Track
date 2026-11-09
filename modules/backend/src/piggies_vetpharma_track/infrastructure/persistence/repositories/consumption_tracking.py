@@ -8,7 +8,20 @@ from decimal import Decimal
 from typing import Any, TypeVarTuple
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Date, Select, and_, case, cast, exists, func, literal_column, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Date,
+    DateTime,
+    Select,
+    and_,
+    case,
+    cast,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+)
 from sqlalchemy.orm import InstrumentedAttribute, Session, aliased
 
 from piggies_vetpharma_track.application.ports.consumption_tracking import (
@@ -86,6 +99,21 @@ def _period_bucket(granularity: str, timestamp: InstrumentedAttribute[Any]) -> C
         raise ValueError(f"unknown tracking granularity: {granularity}")
     # Validated literal: a bound parameter would render differently in SELECT and GROUP BY.
     return cast(func.date_trunc(literal_column(f"'{granularity}'"), _site_local(timestamp)), Date)
+
+
+def _order_day() -> ColumnElement[Any]:
+    """Supplier invoice day. The approval day is used only when the order has no invoice date."""
+    approved = cast(_site_local(PurchaseOrder.confirmed_at), Date)
+    return func.coalesce(PurchaseOrder.invoice_date, approved)
+
+
+def _day_bucket(granularity: str, day: ColumnElement[Any]) -> ColumnElement[Any]:
+    if granularity not in TRACKING_GRANULARITIES and granularity != "day":
+        raise ValueError(f"unknown tracking granularity: {granularity}")
+    return cast(
+        func.date_trunc(literal_column(f"'{granularity}'"), cast(day, DateTime(timezone=False))),
+        Date,
+    )
 
 
 def _inbound_from_elsewhere(grain: str) -> ColumnElement[bool]:
@@ -306,7 +334,8 @@ class SqlAlchemyConsumptionTrackingQuery:
         if grain == GRAIN_BARN:
             return tuple(totals.values())
 
-        order_period = _period_bucket(granularity, PurchaseOrder.confirmed_at)
+        order_day = _order_day()
+        order_period = _day_bucket(granularity, order_day)
         orders = (
             self._orders_scoped(
                 select(
@@ -317,7 +346,7 @@ class SqlAlchemyConsumptionTrackingQuery:
                 tenant_id=tenant_id,
                 scope=scope,
             )
-            .where(PurchaseOrder.confirmed_at >= since, PurchaseOrder.confirmed_at <= until)
+            .where(order_day >= since.date(), order_day <= until.date())
             .group_by(*columns.values(), order_period)
         )
         for row in self._session.execute(orders).all():
@@ -364,7 +393,7 @@ class SqlAlchemyConsumptionTrackingQuery:
                     select(
                         PurchaseOrderLine.item_id,
                         Site.id,
-                        cast(func.min(_site_local(PurchaseOrder.confirmed_at)), Date),
+                        cast(func.min(_order_day()), Date),
                     ),
                     tenant_id=tenant_id,
                     scope=scope,

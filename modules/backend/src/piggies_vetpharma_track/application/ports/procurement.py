@@ -150,6 +150,7 @@ class PurchaseOrderSummary:
     invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    receipt_filename: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

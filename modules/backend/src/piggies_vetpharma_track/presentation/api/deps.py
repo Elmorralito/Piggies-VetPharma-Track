@@ -96,6 +96,9 @@ from piggies_vetpharma_track.application.use_cases.list_count_reliability import
 )
 from piggies_vetpharma_track.application.use_cases.list_inventory_items import ListInventoryItemsHandler
 from piggies_vetpharma_track.application.use_cases.list_user_activity import ListUserActivityHandler
+from piggies_vetpharma_track.application.use_cases.manage_api_access_tokens import (
+    ManageApiAccessTokensHandler,
+)
 from piggies_vetpharma_track.application.use_cases.manage_compliance import (
     CreateAnimalGroupHandler,
     IssueVfdHandler,
@@ -165,6 +168,7 @@ from piggies_vetpharma_track.application.use_cases.manage_purchase_requests impo
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentHandler,
     CancelReceiptImportHandler,
+    ChangeReceiptSupplierHandler,
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
     GetReceiptImportHandler,
@@ -224,6 +228,9 @@ from piggies_vetpharma_track.application.use_cases.reject_replenishment_request 
     RejectReplenishmentRequestHandler,
 )
 from piggies_vetpharma_track.application.use_cases.request_tenant_access import RequestTenantAccessHandler
+from piggies_vetpharma_track.application.use_cases.resolve_api_access_token import (
+    ResolveApiAccessTokenHandler,
+)
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import ResolveAuthContextHandler
 from piggies_vetpharma_track.application.use_cases.review_purchase_order_receipt import (
     ReviewPurchaseOrderReceiptHandler,
@@ -264,6 +271,9 @@ from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import J
 from piggies_vetpharma_track.infrastructure.cache.redis_session_store import build_session_store
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.persistence.repositories.api_access_token_repository import (
+    SqlAlchemyApiAccessTokenRepository,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogQuery,
 )
@@ -616,12 +626,41 @@ def get_resolve_auth_context_handler(
     return ResolveAuthContextHandler(tokens=tokens, sessions=sessions, memberships=memberships)
 
 
+def get_manage_api_access_tokens_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ManageApiAccessTokensHandler:
+    """Compose create, list, and revoke for personal API tokens."""
+    return ManageApiAccessTokensHandler(
+        tokens=SqlAlchemyApiAccessTokenRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
 def get_auth_context(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
     handler: Annotated[ResolveAuthContextHandler, Depends(get_resolve_auth_context_handler)],
+    factory: Annotated[sessionmaker[Session], Depends(get_session_factory)],
+    memberships: Annotated[SqlAlchemyMembershipStatusReader, Depends(get_membership_status_reader)],
 ) -> AuthContext:
-    """Validate Authorization: Bearer and inject tenant/user identity from JWT."""
+    """Validate Authorization: Bearer. ``vpt_`` tokens are personal API tokens; anything else is a session JWT."""
     token = credentials.credentials if credentials is not None else None
+    if token is not None and token.startswith("vpt_"):
+        session = factory()
+        try:
+            resolver = ResolveApiAccessTokenHandler(
+                tokens=SqlAlchemyApiAccessTokenRepository(session),
+                grants=SqlAlchemySiteRoleGrantRepository(session),
+                memberships=memberships,
+                bind_tenant=lambda tenant_id: set_tenant_rls_context(session, tenant_id),
+            )
+            context = resolver.handle(token)
+            session.commit()
+            return context
+        except Exception:
+            session.rollback()
+            raise
+        finally:
+            session.close()
     return handler.handle(token)
 
 
@@ -1524,6 +1563,7 @@ def get_cancel_purchase_order_handler(
         repo=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        imports=SqlAlchemyReceiptImportRepository(session),
     )
 
 
@@ -2115,6 +2155,17 @@ def get_cancel_receipt_import_handler(
 ) -> CancelReceiptImportHandler:
     """Compose import cancellation. Does not receive stock."""
     return CancelReceiptImportHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_change_receipt_supplier_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ChangeReceiptSupplierHandler:
+    """Compose a supplier correction on a receipt still in review. Does not receive stock."""
+    return ChangeReceiptSupplierHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),

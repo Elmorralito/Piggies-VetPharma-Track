@@ -57,6 +57,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     SupplierContact,
     SupplierIdentifierType,
 )
+from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import ReceiptDocumentBundle
 
 
 def _duplicate_supplier_code(exc: IntegrityError) -> bool:
@@ -208,7 +209,12 @@ def _po_detail(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = 
     )
 
 
-def _po_summary(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = None) -> PurchaseOrderSummary:
+def _po_summary(
+    po: PurchaseOrder,
+    authors: dict[UUID, tuple[str, str]] | None = None,
+    *,
+    receipt_filename: str | None = None,
+) -> PurchaseOrderSummary:
     line_views = tuple(
         PurchaseOrderLineReceiptView(
             qty_ordered=line.qty_ordered,
@@ -235,6 +241,7 @@ def _po_summary(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None =
         invoice_date=po.invoice_date,
         author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
         author_display_name=None if author is None else author[1],
+        receipt_filename=receipt_filename,
     )
 
 
@@ -466,6 +473,19 @@ class SqlAlchemyProcurementRepository:
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
         return _supplier_snapshot(row, include_profile=True, authors=authors)
 
+    def _receipt_filenames(self, tenant_id: UUID, po_numbers: list[str]) -> dict[str, str]:
+        """File name of the intake PDF whose SHA-256 is the order number."""
+        hashes = [number for number in po_numbers if len(number) == 64 and all(c in "0123456789abcdef" for c in number)]
+        if not hashes:
+            return {}
+        found = self._session.execute(
+            select(ReceiptDocumentBundle.sha256, ReceiptDocumentBundle.original_filename).where(
+                ReceiptDocumentBundle.tenant_id == tenant_id,
+                ReceiptDocumentBundle.sha256.in_(hashes),
+            )
+        ).all()
+        return {sha256: filename for sha256, filename in found}
+
     def list_purchase_orders(  # pylint: disable=too-many-locals
         self,
         *,
@@ -503,7 +523,8 @@ class SqlAlchemyProcurementRepository:
             tenant_id=tenant_id,
             user_ids=[row.created_by_user_id for row in page_rows],
         )
-        items = tuple(_po_summary(row, authors) for row in page_rows)
+        filenames = self._receipt_filenames(tenant_id, [row.po_number for row in page_rows])
+        items = tuple(_po_summary(row, authors, receipt_filename=filenames.get(row.po_number)) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]

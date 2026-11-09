@@ -43,7 +43,7 @@ class ScopeSummary:
 
 
 @dataclass(frozen=True, slots=True)
-class InsightsAccess:
+class InsightsAccess:  # pylint: disable=too-many-instance-attributes
     """The caller's resolved horizon, money visibility, settings, and tenant feature flags."""
 
     mode: str
@@ -53,6 +53,7 @@ class InsightsAccess:
     compliance_enabled: bool
     granularity: str = "month"
     replenishment_enabled: bool = False
+    consume_module_enabled: bool = True
 
     @property
     def summary(self) -> ScopeSummary:
@@ -163,6 +164,7 @@ class InsightsAccessResolver:
             compliance_enabled=policy.compliance_module_enabled,
             granularity=policy.tracking_granularity,
             replenishment_enabled=policy.replenishment_module_enabled,
+            consume_module_enabled=policy.consume_module_enabled,
         )
 
 

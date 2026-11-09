@@ -149,6 +149,112 @@
         "title": "AnimalGroupResponse",
         "type": "object"
       },
+      "ApiAccessTokenListResponse": {
+        "description": "Token list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiAccessTokenResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ApiAccessTokenListResponse",
+        "type": "object"
+      },
+      "ApiAccessTokenResponse": {
+        "description": "Token metadata. The secret is absent.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_display_name": {
+            "title": "Owner Display Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "token_prefix",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "status",
+          "owner_user_id",
+          "owner_email",
+          "owner_display_name"
+        ],
+        "title": "ApiAccessTokenResponse",
+        "type": "object"
+      },
       "AssignSiteRoleGrantRequest": {
         "description": "Admin assignment of a role at a farm/site.",
         "properties": {
@@ -1159,6 +1265,21 @@
           }
         },
         "title": "CancelStockTransferRequestBody",
+        "type": "object"
+      },
+      "ChangeReceiptSupplierRequestBody": {
+        "description": "Supplier that should own this receipt and its unconfirmed order.",
+        "properties": {
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id"
+        ],
+        "title": "ChangeReceiptSupplierRequestBody",
         "type": "object"
       },
       "ChartMetricBandResponse": {
@@ -2629,6 +2750,29 @@
         "title": "CreateAnimalGroupRequestBody",
         "type": "object"
       },
+      "CreateApiAccessTokenRequest": {
+        "description": "Name and lifetime. Days default to 90 and cannot pass 365.",
+        "properties": {
+          "expires_in_days": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateApiAccessTokenRequest",
+        "type": "object"
+      },
       "CreateBarnRequest": {
         "additionalProperties": false,
         "description": "POST /api/v1/locations/barns body.",
@@ -3665,6 +3809,106 @@
           "name"
         ],
         "title": "CreateUomUnitRequestBody",
+        "type": "object"
+      },
+      "CreatedApiAccessTokenResponse": {
+        "description": "Create response. ``secret`` is null when this body is a replay of an earlier create.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_display_name": {
+            "title": "Owner Display Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "token_prefix",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "status",
+          "owner_user_id",
+          "owner_email",
+          "owner_display_name"
+        ],
+        "title": "CreatedApiAccessTokenResponse",
         "type": "object"
       },
       "CustomCodeResponse": {
@@ -7161,6 +7405,49 @@
         "title": "ProductionStageResponse",
         "type": "object"
       },
+      "ProvisionReceiptCatalogRequestBody": {
+        "description": "Optional scope: one parsed row, optionally linked to an existing product.",
+        "properties": {
+          "item_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "line_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Index"
+          },
+          "reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Product Id"
+          }
+        },
+        "title": "ProvisionReceiptCatalogRequestBody",
+        "type": "object"
+      },
       "ProvisionReceiptCatalogResponse": {
         "description": "Supplier catalog rows created or reused from parsed receipt lines.",
         "properties": {
@@ -7578,6 +7865,17 @@
               }
             ],
             "title": "Purchase Request Id"
+          },
+          "receipt_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Filename"
           },
           "status": {
             "title": "Status",
@@ -8341,6 +8639,11 @@
       "ReceiptImportResponse": {
         "description": "Import draft, optional PDF metadata, and the latest extraction.",
         "properties": {
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
           "destination_barn_id": {
             "format": "uuid",
             "title": "Destination Barn Id",
@@ -8392,6 +8695,7 @@
           "destination_site_id",
           "destination_barn_id",
           "state",
+          "created_by_user_id",
           "document",
           "extraction"
         ],
@@ -13257,6 +13561,82 @@
         ]
       }
     },
+    "/api/v1/admin/api-tokens": {
+      "get": {
+        "description": "List every token in the organization. Organization admin only.",
+        "operationId": "list_tenant_tokens_api_v1_admin_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tenant Tokens",
+        "tags": [
+          "admin-api-access-tokens"
+        ]
+      }
+    },
+    "/api/v1/admin/api-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "Revoke any token in the organization. Does not create tokens for other people.",
+        "operationId": "revoke_tenant_token_api_v1_admin_api_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Tenant Token",
+        "tags": [
+          "admin-api-access-tokens"
+        ]
+      }
+    },
     "/api/v1/admin/production-stages": {
       "get": {
         "description": "Every stage, including inactive (tenant_admin only).",
@@ -14542,6 +14922,127 @@
         "summary": "Issue Token",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/authorization/api-tokens": {
+      "get": {
+        "description": "List the caller's tokens. Requires api_tokens.manage, or organization admin.",
+        "operationId": "list_own_tokens_api_v1_authorization_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Own Tokens",
+        "tags": [
+          "api-access-tokens"
+        ]
+      },
+      "post": {
+        "description": "Create a token. The secret is returned once and is not written to the idempotency record.",
+        "operationId": "create_token_api_v1_authorization_api_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiAccessTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Token",
+        "tags": [
+          "api-access-tokens"
+        ]
+      }
+    },
+    "/api/v1/authorization/api-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "Revoke one of the caller's tokens.",
+        "operationId": "revoke_own_token_api_v1_authorization_api_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Own Token",
+        "tags": [
+          "api-access-tokens"
         ]
       }
     },
@@ -20718,7 +21219,7 @@
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/catalog-lines": {
       "post": {
-        "description": "Create missing reference products and supplier items for unmatched parse rows.",
+        "description": "Create missing reference products and supplier items for unmatched parse rows.\n\nWith ``line_index`` only that row is registered; ``reference_product_id`` links it to an\nexisting product and ``item_name`` replaces the name read from the PDF. A draft order\nalready opened for the PDF gains the newly matched rows.",
         "operationId": "provision_receipt_catalog_api_v1_procurement_receipt_imports__receipt_import_id__catalog_lines_post",
         "parameters": [
           {
@@ -20732,6 +21233,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProvisionReceiptCatalogRequestBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -20923,8 +21441,55 @@
       }
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/purchase-order": {
+      "get": {
+        "description": "Return the parse report and any order already opened. Does not create one.",
+        "operationId": "preview_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDraftOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      },
       "post": {
-        "description": "Open one draft purchase order from parsed lines. Does not receive stock.",
+        "description": "Open one unconfirmed purchase order from parsed lines. Does not receive stock.",
         "operationId": "draft_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_post",
         "parameters": [
           {
@@ -20966,6 +21531,65 @@
           }
         ],
         "summary": "Draft Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/supplier": {
+      "post": {
+        "description": "Move a receipt still in review, and its unconfirmed order, to another supplier.",
+        "operationId": "change_receipt_supplier_api_v1_procurement_receipt_imports__receipt_import_id__supplier_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeReceiptSupplierRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Receipt Supplier",
         "tags": [
           "procurement"
         ]

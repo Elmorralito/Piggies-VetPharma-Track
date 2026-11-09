@@ -9,13 +9,14 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { NodeActions } from "@/components/NodeActions";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import type { Locale } from "@/i18n/locales";
+import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import {
-  localeNameRowsFromRecord,
-  overrideFromLocaleNameRows,
+  formatLocaleNameSummary,
+  joinLocaleNames,
+  splitLocaleNames,
   type LocaleNameRow,
 } from "@/lib/localeNameOverrides";
 import { uomDisplayName } from "@/lib/uomLabel";
@@ -63,6 +64,7 @@ export default function AdminUomPage() {
   const [editLocaleRows, setEditLocaleRows] = useState<LocaleNameRow[]>([]);
 
   const tenantDefaultLocale = settings.default_locale as Locale;
+  const defaultNameHelp = a.localeDefaultNameHelp.replace("{language}", LOCALE_LABELS[tenantDefaultLocale]);
 
   async function reload() {
     const data = await apiFetch<{ types: UomType[]; units: UomUnit[] }>("admin/uom", {
@@ -109,8 +111,7 @@ export default function AdminUomPage() {
         idempotencyKey: newIdempotencyKey(),
         body: {
           code: String(data.get("code")),
-          name: String(data.get("name")),
-          name_es: overrideFromLocaleNameRows(createTypeLocaleRows, "es_LATAM") || null,
+          ...joinLocaleNames(String(data.get("name")), createTypeLocaleRows, tenantDefaultLocale),
         },
       });
       form.reset();
@@ -141,8 +142,7 @@ export default function AdminUomPage() {
         body: {
           type_id: String(data.get("type_id")),
           code: String(data.get("code")),
-          name: String(data.get("name")),
-          name_es: overrideFromLocaleNameRows(createUnitLocaleRows, "es_LATAM") || null,
+          ...joinLocaleNames(String(data.get("name")), createUnitLocaleRows, tenantDefaultLocale),
         },
       });
       form.reset();
@@ -208,16 +208,18 @@ export default function AdminUomPage() {
 
   function startEditType(type: UomType) {
     setEditing({ kind: "type", id: type.id });
-    setEditName(type.name);
-    setEditLocaleRows(localeNameRowsFromRecord(type));
+    const split = splitLocaleNames(type, tenantDefaultLocale);
+    setEditName(split.primary);
+    setEditLocaleRows(split.rows);
     setError(null);
     setMessage(null);
   }
 
   function startEditUnit(unit: UomUnit) {
     setEditing({ kind: "unit", id: unit.id });
-    setEditName(unit.name);
-    setEditLocaleRows(localeNameRowsFromRecord(unit));
+    const split = splitLocaleNames(unit, tenantDefaultLocale);
+    setEditName(split.primary);
+    setEditLocaleRows(split.rows);
     setError(null);
     setMessage(null);
   }
@@ -241,10 +243,7 @@ export default function AdminUomPage() {
       await apiFetch(path, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body: {
-          name,
-          name_es: overrideFromLocaleNameRows(editLocaleRows, "es_LATAM") || null,
-        },
+        body: joinLocaleNames(name, editLocaleRows, tenantDefaultLocale),
       });
       setMessage(editing.kind === "type" ? a.uomTypeUpdated : a.uomUnitUpdated);
       cancelEdit();
@@ -296,7 +295,7 @@ export default function AdminUomPage() {
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={a.uomTypeNameDefault} description={a.uomTypeNameDefaultHelp}>
+          <FormField label={a.uomTypeNameDefault} description={defaultNameHelp}>
             <input
               name="name"
               required
@@ -351,7 +350,7 @@ export default function AdminUomPage() {
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
-          <FormField label={a.uomUnitNameDefault} description={a.uomUnitNameDefaultHelp}>
+          <FormField label={a.uomUnitNameDefault} description={defaultNameHelp}>
             <input
               name="name"
               required
@@ -399,9 +398,9 @@ export default function AdminUomPage() {
                     <p className="text-xs text-ink-muted break-words">
                       <span className="code">{type.code}</span>
                     </p>
-                    {type.name_es ? (
+                    {formatLocaleNameSummary(type, tenantDefaultLocale) ? (
                       <p className="text-xs text-ink-muted break-words">
-                        en: {type.name} · es: {type.name_es}
+                        {formatLocaleNameSummary(type, tenantDefaultLocale)}
                       </p>
                     ) : null}
                   </div>
@@ -421,7 +420,7 @@ export default function AdminUomPage() {
                 </div>
                 {rowEditing ? (
                   <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
-                    <FormField label={a.uomTypeNameDefault} description={a.uomTypeNameDefaultHelp}>
+                    <FormField label={a.uomTypeNameDefault} description={defaultNameHelp}>
                       <input
                         value={editName}
                         onChange={(event) => setEditName(event.target.value)}
@@ -478,9 +477,9 @@ export default function AdminUomPage() {
                       <span className="code">{unit.code}</span>
                       {` · ${unit.type_code}`}
                     </p>
-                    {unit.name_es ? (
+                    {formatLocaleNameSummary(unit, tenantDefaultLocale) ? (
                       <p className="text-xs text-ink-muted break-words">
-                        en: {unit.name} · es: {unit.name_es}
+                        {formatLocaleNameSummary(unit, tenantDefaultLocale)}
                       </p>
                     ) : null}
                   </div>
@@ -500,7 +499,7 @@ export default function AdminUomPage() {
                 </div>
                 {rowEditing ? (
                   <div className="grid sm:grid-cols-2 gap-3 border-t border-line/70 pt-3 min-w-0">
-                    <FormField label={a.uomUnitNameDefault} description={a.uomUnitNameDefaultHelp}>
+                    <FormField label={a.uomUnitNameDefault} description={defaultNameHelp}>
                       <input
                         value={editName}
                         onChange={(event) => setEditName(event.target.value)}

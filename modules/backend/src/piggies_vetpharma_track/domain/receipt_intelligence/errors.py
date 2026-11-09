@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+
 
 class ReceiptIntelligenceError(Exception):
     """Base class for receipt-import rule failures."""
@@ -96,6 +98,15 @@ class ReceiptSubmissionBlockedError(ReceiptIntelligenceError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class ReceiptOrderUploaderError(AuthorizationError):
+    """Only the user who stored the receipt may open its purchase order."""
+
+    error_code = "RECEIPT_ORDER_UPLOADER_ONLY"
+
+    def __init__(self) -> None:
+        super().__init__("Only the user who stored this receipt can load the purchase order")
 
 
 class ReceiptImportStateConflictError(ReceiptIntelligenceError):

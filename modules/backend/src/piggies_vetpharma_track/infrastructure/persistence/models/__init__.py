@@ -23,6 +23,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import 
     RationLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import (
+    ApiAccessToken,
     AppUser,
     ExternalIdentity,
     Role,
@@ -82,6 +83,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Ten
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 __all__ = [
+    "ApiAccessToken",
     "AnimalGroup",
     "ConfigurationOverride",
     "InsightsSavedView",

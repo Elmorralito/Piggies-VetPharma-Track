@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { CloseIcon, EyeIcon } from "@/components/icons/NavIcons";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -46,13 +47,14 @@ type ExtractionSummary = {
 
 type DocumentContent = { content_base64: string; mime_type: string };
 
-const CANCELLABLE = new Set(["uploaded", "needs_review", "failed", "pending_approval", "approved_for_apply"]);
+const CANCELLABLE = new Set(["uploaded", "needs_review", "pending_approval", "failed"]);
 
 type ReceiptImport = {
   id: string;
   supplier_id: string;
   destination_site_id: string;
   destination_barn_id: string;
+  created_by_user_id: string;
   state: string;
   document: ReceiptDocument | null;
   extraction: ExtractionSummary | null;
@@ -69,6 +71,7 @@ function receiptStateLabel(
     receiptStateFinalized: string;
     receiptStateFailed: string;
     receiptStateCancelled: string;
+    receiptStateCancelledByApprover: string;
   },
 ): string {
   switch (state) {
@@ -88,6 +91,8 @@ function receiptStateLabel(
       return labels.receiptStateFailed;
     case "cancelled":
       return labels.receiptStateCancelled;
+    case "cancelled_by_approver":
+      return labels.receiptStateCancelledByApprover;
     default:
       return state;
   }
@@ -100,6 +105,8 @@ type DraftLine = {
   included: boolean;
   reason: string;
 };
+
+type CatalogProduct = { id: string; code: string; name: string };
 
 type DraftOrder = {
   purchase_order_id: string | null;
@@ -123,7 +130,7 @@ function fileToBase64(file: File): Promise<string> {
 export function ReceiptIntakeClient() {
   const t = useMessages();
   const p = t.procurement;
-  const { sites, auth } = useSelectedBin();
+  const { sites, auth, settings } = useSelectedBin();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -135,10 +142,16 @@ export function ReceiptIntakeClient() {
   const [history, setHistory] = useState<ReceiptImport[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [draftOrder, setDraftOrder] = useState<DraftOrder | null>(null);
-  const draftedId = useRef<string | null>(null);
+  const draftSeq = useRef(0);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [changingSupplier, setChangingSupplier] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
+  const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [lineProduct, setLineProduct] = useState<Record<number, string>>({});
+  const [lineName, setLineName] = useState<Record<number, string>>({});
+  const [loadingOrder, setLoadingOrder] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const supplierById = useMemo(() => {
     const map: Record<string, Supplier> = {};
@@ -222,42 +235,116 @@ export function ReceiptIntakeClient() {
     setBarnId(item.destination_barn_id);
   }
 
-  async function refreshDraftOrder(importId: string) {
-    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order`, {
-      method: "POST",
-      idempotencyKey: newIdempotencyKey(),
-      body: {},
-    });
+  function applyDraft(seq: number, body: DraftOrder, announce: "preview" | "commit") {
+    if (draftSeq.current !== seq) return;
     setDraftOrder(body);
-    draftedId.current = importId;
+    if (announce === "preview") {
+      if (body.purchase_order_id) setNotice(p.receiptDraftExisting);
+      return;
+    }
     if (body.created) setNotice(p.receiptDraftCreated);
     else if (body.purchase_order_id) setNotice(p.receiptDraftExisting);
     else if (body.lines.length > 0) setNotice(p.receiptDraftNone);
-    return body;
+  }
+
+  async function loadDraftPreview(importId: string) {
+    const seq = ++draftSeq.current;
+    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order`);
+    applyDraft(seq, body, "preview");
+  }
+
+  function dismissStored() {
+    draftSeq.current += 1;
+    setResult(null);
+    setDraftOrder(null);
+    setLineProduct({});
+    setLineName({});
+  }
+
+  async function onFileChosen(next: File | null) {
+    setFile(next);
+    const openSha = result?.document?.sha256;
+    const storedName = result?.document?.original_filename;
+    if (!next || !openSha || !storedName) return;
+    const digest = await crypto.subtle.digest("SHA-256", await next.arrayBuffer());
+    const sha = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    if (sha !== openSha) {
+      dismissStored();
+      setNotice(null);
+      return;
+    }
+    setNotice(p.receiptIntakeSameFile.replace("{chosen}", next.name).replace("{stored}", storedName));
+  }
+
+  function cleanView() {
+    draftSeq.current += 1;
+    setResult(null);
+    setDraftOrder(null);
+    setLineProduct({});
+    setLineName({});
+    setFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function loadOrder() {
+    if (!result) return;
+    const seq = ++draftSeq.current;
+    setLoadingOrder(true);
+    setError(null);
+    try {
+      const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {},
+      });
+      applyDraft(seq, body, "commit");
+      if (body.purchase_order_id || body.created) {
+        cleanView();
+        loadHistory();
+      }
+    } catch (err) {
+      if (draftSeq.current === seq) setError(formatApiError(err));
+    } finally {
+      // The request is over whichever view is showing, so the flag always clears.
+      // cleanView() bumps draftSeq after a successful load, which used to leave it set.
+      setLoadingOrder(false);
+    }
   }
 
   function openSavedImport(item: ReceiptImport) {
     setError(null);
     setNotice(null);
-    draftedId.current = null;
+    draftSeq.current += 1;
     setDraftOrder(null);
+    setLineProduct({});
+    setLineName({});
     syncFormFromImport(item);
     setResult(item);
   }
 
-  async function provisionCatalog() {
+  async function provisionCatalog(lineIndex?: number) {
     if (!result) return;
     setProvisioning(true);
     setError(null);
+    const productId = lineIndex === undefined ? "" : (lineProduct[lineIndex] ?? "");
+    const typed = lineIndex === undefined ? "" : (lineName[lineIndex] ?? "").trim();
+    const parsedName = lineIndex === undefined ? "" : (draftOrder?.lines[lineIndex]?.description ?? "").trim();
     try {
       await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: {},
+        body:
+          lineIndex === undefined
+            ? {}
+            : {
+                line_index: lineIndex,
+                reference_product_id: productId || null,
+                item_name: typed && typed !== parsedName ? typed : null,
+              },
       });
       setNotice(p.receiptProvisionDone);
-      draftedId.current = null;
-      await refreshDraftOrder(result.id);
+      setLineName({});
+      await loadDraftPreview(result.id);
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -265,8 +352,20 @@ export function ReceiptIntakeClient() {
     }
   }
 
-  const hasUnmatchedLines =
-    draftOrder?.lines.some((line) => line.reason === "unmatched" && line.unit_cost) ?? false;
+  const canProvision = result?.state === "needs_review" || result?.state === "pending_approval";
+  const hasUnmatchedLines = draftOrder?.lines.some((line) => line.reason === "unmatched") ?? false;
+
+  useEffect(() => {
+    if (!hasUnmatchedLines || products.length) return;
+    apiFetch<{ items: CatalogProduct[] }>("products", { searchParams: { limit: "200" } })
+      .then((body) => setProducts(body.items))
+      .catch(() => setProducts([]));
+  }, [hasUnmatchedLines, products.length]);
+  const isReceiptUploader = !result?.created_by_user_id || result.created_by_user_id === auth.user_id;
+  const canLoadOrder =
+    result?.state === "needs_review" &&
+    isReceiptUploader &&
+    !result.extraction?.submission_blocked;
 
   function loadHistory() {
     apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", { searchParams: { limit: "50" } })
@@ -296,26 +395,39 @@ export function ReceiptIntakeClient() {
     if (!barns.some((barn) => barn.id === barnId)) setBarnId(barns[0]?.id ?? "");
   }, [barns, barnId]);
 
+  const unitPriceFormat = useMemo(
+    () =>
+      new Intl.NumberFormat(settings.default_locale === "es_LATAM" ? "es-CO" : "en-US", {
+        style: "currency",
+        currency: "COP",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }),
+    [settings.default_locale],
+  );
+  const previewId =
+    result?.state === "needs_review" || result?.state === "pending_approval" ? result.id : null;
+  const reviewUploaderId = result?.created_by_user_id ?? null;
+
   useEffect(() => {
-    if (!result || result.state !== "needs_review") return;
-    if (draftedId.current === result.id) return;
-    draftedId.current = result.id;
-    apiFetch<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
-      method: "POST",
-      idempotencyKey: newIdempotencyKey(),
-      body: {},
-    })
+    if (!previewId) return;
+    let cancelled = false;
+    const seq = ++draftSeq.current;
+    const existingNotice = p.receiptDraftExisting;
+    apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`)
       .then((body) => {
+        if (cancelled || draftSeq.current !== seq) return;
         setDraftOrder(body);
-        if (body.created) setNotice(p.receiptDraftCreated);
-        else if (body.purchase_order_id) setNotice(p.receiptDraftExisting);
-        else if (body.lines.length > 0) setNotice(p.receiptDraftNone);
+        if (body.purchase_order_id) setNotice(existingNotice);
       })
       .catch((err: unknown) => {
-        draftedId.current = null;
-        setError(formatApiError(err));
+        if (cancelled || draftSeq.current !== seq) return;
+        if (reviewUploaderId === auth.user_id) setError(formatApiError(err));
       });
-  }, [p.receiptDraftCreated, p.receiptDraftExisting, p.receiptDraftNone, result]);
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.user_id, p.receiptDraftExisting, previewId, reviewUploaderId]);
 
   const importId = result?.id ?? null;
   const importState = result?.state ?? null;
@@ -365,16 +477,37 @@ export function ReceiptIntakeClient() {
     };
   }, [importId, bundleId]);
 
+  async function onChangeSupplier() {
+    if (!result || supplierId === result.supplier_id) return;
+    setChangingSupplier(true);
+    setError(null);
+    try {
+      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: { supplier_id: supplierId },
+      });
+      setResult(body);
+      setNotice(p.receiptSupplierChanged);
+      await loadDraftPreview(body.id);
+      loadHistory();
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setChangingSupplier(false);
+    }
+  }
+
   async function onCancel() {
     if (!result) return;
     setCancelling(true);
     setError(null);
     try {
-      const cancelled = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/cancel`, {
+      await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/cancel`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
       });
-      setResult(cancelled);
+      cleanView();
       loadHistory();
     } catch (err) {
       setError(formatApiError(err));
@@ -421,8 +554,12 @@ export function ReceiptIntakeClient() {
       if (typeof existingId === "string" && existingId) {
         try {
           const existing = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${existingId}`);
+          syncFormFromImport(existing);
           setResult(existing);
-          setNotice(p.receiptIntakeDuplicateOpened);
+          setFile(null);
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          const storedName = existing.document?.original_filename ?? "";
+          setNotice(p.receiptIntakeDuplicateOpened.replace("{filename}", storedName));
           loadHistory();
         } catch (openErr) {
           setError(formatApiError(openErr));
@@ -508,11 +645,12 @@ export function ReceiptIntakeClient() {
         <div className="sm:col-span-2 lg:col-span-3">
           <FormField label={p.receiptIntakePdf} description={p.receiptIntakePdfHelp}>
             <input
+              ref={fileInputRef}
               required
               type="file"
               accept="application/pdf,.pdf"
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm file:mr-3 file:border-0 file:bg-teal-soft file:px-2.5 file:py-1 file:text-teal-deep"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              onChange={(event) => void onFileChosen(event.target.files?.[0] ?? null)}
             />
           </FormField>
         </div>
@@ -536,10 +674,35 @@ export function ReceiptIntakeClient() {
               {p.receiptIntakeState}: {receiptStateLabel(result.state, p)}
             </p>
             <p className="text-ink-muted">{p.receiptIntakeOpenSync}</p>
-            <p>
-              {p.receiptIntakeSupplier}:{" "}
-              <span className="text-ink">{supplierById[result.supplier_id]?.name ?? "—"}</span>
-            </p>
+            <div>
+              <p>{p.receiptIntakeSupplier}</p>
+              {result.state === "needs_review" || result.state === "pending_approval" ? (
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <select
+                    value={supplierId}
+                    disabled={changingSupplier || cancelling}
+                    onChange={(event) => setSupplierId(event.target.value)}
+                    className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
+                  >
+                    {suppliers.map((supplier) => (
+                      <option key={supplier.id} value={supplier.id}>
+                        {supplier.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={changingSupplier || cancelling || supplierId === result.supplier_id}
+                    className="min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                    onClick={() => void onChangeSupplier()}
+                  >
+                    {changingSupplier ? p.receiptChangeSupplierWorking : p.receiptChangeSupplier}
+                  </button>
+                </span>
+              ) : (
+                <span className="text-ink">{supplierById[result.supplier_id]?.name ?? "—"}</span>
+              )}
+            </div>
             <p>
               {p.receiptIntakeSite}:{" "}
               <span className="text-ink">{siteById[result.destination_site_id] ?? "—"}</span>
@@ -572,33 +735,96 @@ export function ReceiptIntakeClient() {
             {draftOrder?.lines.length ? (
               <div>
                 <p className="font-medium">{p.receiptDraftLines}</p>
-                {hasUnmatchedLines && result.state === "needs_review" ? (
-                  <button
-                    type="button"
-                    disabled={provisioning || busy}
-                    title={p.receiptProvisionCatalogHelp}
-                    className="mt-2 w-fit min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
-                    onClick={() => void provisionCatalog()}
-                  >
-                    {provisioning ? p.receiptIntakeWorking : p.receiptProvisionCatalog}
-                  </button>
+                {hasUnmatchedLines && canProvision ? (
+                  <div className="mt-2 space-y-1">
+                    <p className="text-xs text-ink-muted">{p.receiptProvisionCatalogHelp}</p>
+                    <button
+                      type="button"
+                      disabled={provisioning || busy}
+                      className="w-fit min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                      onClick={() => void provisionCatalog()}
+                    >
+                      {provisioning ? p.receiptIntakeWorking : p.receiptProvisionCatalog}
+                    </button>
+                  </div>
                 ) : null}
-                <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto border border-line p-2">
-                  {draftOrder.lines.map((line) => (
-                    <li key={`${line.description}-${line.quantity}`} className="text-xs">
-                      <span className="font-medium">{line.description}</span>
-                      {" · "}
-                      <span className="font-mono">{line.quantity}</span>
-                      {" · "}
-                      {line.reason === "included"
+                <ul className="mt-3 flex max-h-[28rem] flex-col gap-3 overflow-y-auto border border-line p-2">
+                  {draftOrder.lines.map((line, index) => {
+                    const editable = line.reason === "unmatched" && canProvision;
+                    const status =
+                      line.reason === "included"
                         ? p.receiptDraftIncluded
                         : line.reason === "no_price"
                           ? p.receiptDraftNoPrice
                           : line.reason === "submission_blocked"
                             ? p.receiptDraftBlocked
-                            : p.receiptDraftUnmatched}
-                    </li>
-                  ))}
+                            : p.receiptDraftUnmatched;
+                    return (
+                      <li
+                        key={`${index}-${line.description}-${line.quantity}`}
+                        className="space-y-2 border-b border-line pb-3 text-xs last:border-b-0 last:pb-0"
+                      >
+                        {editable ? (
+                          <input
+                            type="text"
+                            maxLength={255}
+                            aria-label={p.receiptLineName}
+                            placeholder={p.receiptLineName}
+                            className="vp-input min-h-9 w-full px-2 py-1 text-sm font-medium"
+                            value={lineName[index] ?? line.description}
+                            disabled={provisioning || busy}
+                            onChange={(event) =>
+                              setLineName((current) => ({ ...current, [index]: event.target.value }))
+                            }
+                          />
+                        ) : (
+                          <p className="text-sm font-medium">{line.description}</p>
+                        )}
+                        <p className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
+                          <span>
+                            <span className="font-mono text-ink">{line.quantity}</span> {p.receiptLineQuantityUnit}
+                          </span>
+                          {line.unit_cost ? (
+                            <span>
+                              <span className="font-mono text-ink">{unitPriceFormat.format(Number(line.unit_cost))}</span>{" "}
+                              {p.receiptLineUnitPrice}
+                            </span>
+                          ) : null}
+                          <span>{status}</span>
+                        </p>
+                        {editable ? (
+                          <>
+                            <label className="flex flex-col gap-1">
+                              <span className="text-ink-muted">{p.receiptLineProduct}</span>
+                              <select
+                                className="vp-input min-h-9 w-full px-2 py-1 text-xs"
+                                value={lineProduct[index] ?? ""}
+                                disabled={provisioning || busy}
+                                onChange={(event) =>
+                                  setLineProduct((current) => ({ ...current, [index]: event.target.value }))
+                                }
+                              >
+                                <option value="">{p.receiptLineProductNew}</option>
+                                {products.map((product) => (
+                                  <option key={product.id} value={product.id}>
+                                    {product.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <button
+                              type="button"
+                              disabled={provisioning || busy}
+                              className="min-h-9 w-full border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                              onClick={() => void provisionCatalog(index)}
+                            >
+                              {p.receiptLineCreateItem}
+                            </button>
+                          </>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ) : null}
@@ -628,16 +854,38 @@ export function ReceiptIntakeClient() {
                 </ul>
               </div>
             ) : null}
-            {CANCELLABLE.has(result.state) ? (
+            {canLoadOrder ? <p className="text-xs text-ink-muted">{p.receiptLoadOrderPurpose}</p> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {CANCELLABLE.has(result.state) ? (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={cancelling || loadingOrder}
+                  className="w-fit border border-line px-4 py-2 disabled:opacity-40"
+                >
+                  {cancelling ? p.receiptIntakeCancelling : p.receiptIntakeCancel}
+                </button>
+              ) : null}
+              {canLoadOrder ? (
+                <button
+                  type="button"
+                  disabled={loadingOrder || busy || provisioning || cancelling}
+                  title={p.receiptLoadOrderHelp}
+                  className="w-fit bg-teal px-4 py-2 text-sm font-medium text-surface-raised disabled:opacity-40"
+                  onClick={() => void loadOrder()}
+                >
+                  {loadingOrder ? p.receiptLoadOrderWorking : p.receiptLoadOrder}
+                </button>
+              ) : null}
               <button
                 type="button"
-                onClick={onCancel}
-                disabled={cancelling}
-                className="w-fit border border-line px-4 py-2 disabled:opacity-40"
+                onClick={cleanView}
+                disabled={loadingOrder || cancelling}
+                className="w-fit border border-line px-4 py-2 text-sm disabled:opacity-40"
               >
-                {cancelling ? p.receiptIntakeCancelling : p.receiptIntakeCancel}
+                {p.receiptIntakeClose}
               </button>
-            ) : null}
+            </div>
           </section>
           <section className="vp-panel space-y-2">
             <h3 className="font-medium text-sm">{p.receiptIntakePreview}</h3>
@@ -744,17 +992,23 @@ export function ReceiptIntakeClient() {
                           }
                           if (col.id === "actions") {
                             return (
-                              <td key={col.id} className="px-3 py-2 text-right">
+                              <td key={col.id} className="px-3 py-2">
                                 <button
                                   type="button"
-                                  className="inline-flex min-h-9 items-center underline text-teal underline-offset-2"
+                                  aria-label={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
+                                  title={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
+                                  className="ml-auto flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
                                   onClick={() => {
+                                    if (open) {
+                                      cleanView();
+                                      return;
+                                    }
                                     apiFetch<ReceiptImport>(`procurement/receipt-imports/${item.id}`)
                                       .then((body) => openSavedImport(body))
                                       .catch((err: unknown) => setError(formatApiError(err)));
                                   }}
                                 >
-                                  {p.receiptIntakeOpen}
+                                  {open ? <CloseIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                                 </button>
                               </td>
                             );

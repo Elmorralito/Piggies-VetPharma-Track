@@ -64,6 +64,12 @@ export default function UserManagementPage() {
       help: t.admin.openGrantsHelp,
       primary: false,
     },
+    {
+      href: "/admin/api-tokens",
+      label: t.admin.openApiTokens,
+      help: t.admin.openApiTokensHelp,
+      primary: false,
+    },
   ] as const;
 
   return (

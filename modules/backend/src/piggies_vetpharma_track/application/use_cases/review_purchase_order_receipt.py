@@ -91,7 +91,11 @@ class ReviewPurchaseOrderReceiptHandler:
                 supplier_id=snapshot.supplier_id,
             )
         )
-        parsed = _parsed_lines(extraction.lines, tax_rates=_tax_rates(self._settings, context.tenant_id))
+        parsed = _parsed_lines(
+            extraction.lines,
+            tax_rates=_tax_rates(self._settings, context.tenant_id),
+            line_names=snapshot.line_names,
+        )
         report = _report(parsed, _match(parsed, candidates), blocked=bool(extraction.submission_blocked))
         totals = tuple(
             ReceiptTotal(label=total.label, amount_text=total.amount_text)

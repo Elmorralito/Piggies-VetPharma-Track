@@ -339,6 +339,32 @@ class SqlAlchemyCatalogRepository:
             return None
         return _to_product(row)
 
+    def find_active_product_named_in(
+        self,
+        *,
+        tenant_id: UUID,
+        text: str,
+    ) -> ReferenceProductSnapshot | None:
+        """Longest active product name that appears inside ``text`` (case-insensitive)."""
+        haystack = text.strip().lower()
+        if not haystack:
+            return None
+        name = func.lower(func.btrim(ReferenceProduct.name))
+        row = self._session.scalar(
+            select(ReferenceProduct)
+            .where(
+                ReferenceProduct.tenant_id == tenant_id,
+                ReferenceProduct.is_active.is_(True),
+                func.length(name) >= 4,
+                func.strpos(haystack, name) > 0,
+            )
+            .order_by(func.length(name).desc(), ReferenceProduct.id)
+            .limit(1)
+        )
+        if row is None:
+            return None
+        return _to_product(row)
+
     def find_active_supplier_item_for_product(
         self,
         *,

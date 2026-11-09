@@ -50,6 +50,11 @@ from piggies_vetpharma_track.domain.feed_mill.errors import (
     RationNotFoundError,
 )
 from piggies_vetpharma_track.domain.identity.errors import (
+    ApiTokenExpiredError,
+    ApiTokenLimitError,
+    ApiTokenNotFoundError,
+    ApiTokenPermissionRevokedError,
+    ApiTokenRevokedError,
     AuthenticationError,
     AuthorizationError,
     CannotDeactivateLastAdminError,
@@ -252,6 +257,31 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     ) -> JSONResponse:
         _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenRevokedError)
+    async def handle_api_token_revoked(_request: Request, exc: ApiTokenRevokedError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenExpiredError)
+    async def handle_api_token_expired(_request: Request, exc: ApiTokenExpiredError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenPermissionRevokedError)
+    async def handle_api_token_permission(_request: Request, exc: ApiTokenPermissionRevokedError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenNotFoundError)
+    async def handle_api_token_not_found(_request: Request, exc: ApiTokenNotFoundError) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=404, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenLimitError)
+    async def handle_api_token_limit(_request: Request, exc: ApiTokenLimitError) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=409, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(InvalidTokenError)
     async def handle_invalid_token(_request: Request, exc: InvalidTokenError) -> JSONResponse:
