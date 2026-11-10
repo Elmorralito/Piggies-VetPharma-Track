@@ -21,13 +21,16 @@ from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.insights import (
     ALL_GROUP,
+    CatalogItemRow,
     Group,
     InsightsQuery,
     LedgerTotal,
     LotRow,
     MoneyRow,
+    MonthlyPurchaseRow,
     Place,
     PriceRow,
+    PurchaseLineFact,
     SpendResult,
     StockRow,
     VarianceRow,
@@ -35,6 +38,7 @@ from piggies_vetpharma_track.application.ports.insights import (
 )
 from piggies_vetpharma_track.application.use_cases.insights_access import InsightsAccessResolver
 from piggies_vetpharma_track.application.use_cases.insights_support import (
+    NOTE_COMPARISON_PO_LINE,
     NOTE_CONSUMPTION_FOLLOWS_RECEIPTS,
     NOTE_ORDERS_SITE_GRAIN,
     NOTE_ORDERS_STAGE,
@@ -513,9 +517,137 @@ class BestPrice:  # pylint: disable=too-many-instance-attributes
     potential_saving: Decimal
 
 
+_OVERBUY_SHARE = Decimal("0.5")
+_OPPORTUNITY_BUY_LESS = "buy_less"
+_OPPORTUNITY_RENEGOTIATE = "renegotiate"
+_OPPORTUNITY_USE_BEFORE_EXPIRY = "use_before_expiry"
+_OPPORTUNITY_REDUCE_WASTE = "reduce_waste"
+
+
+@dataclass(frozen=True, slots=True)
+class PurchaseComparison:  # pylint: disable=too-many-instance-attributes
+    """One purchase-order line against the consumption, waste, and stock of its lots."""
+
+    line_id: UUID
+    purchase_order_id: UUID
+    po_number: str
+    line_number: int
+    item_id: UUID
+    item_code: str
+    item_name: str
+    quantity_uom: str
+    site_id: UUID
+    site_code: str
+    supplier_code: str
+    supplier_name: str
+    ordered_qty: Decimal
+    received_qty: Decimal
+    consumed_qty: Decimal
+    wasted_qty: Decimal
+    on_hand_qty: Decimal
+    ordered_unit_cost: Decimal | None
+    received_unit_cost: Decimal | None
+    currency: str | None
+    overbuy: bool
+    over_cost: bool
+    opportunities: tuple[str, ...]
+    opportunity_value: tuple[Money, ...] | None
+    movements: int = 0
+    use_status: str | None = None
+
+
+def _use_status(fact: PurchaseLineFact) -> str:
+    """Whether the lots this line created were ever consumed: pending, none, partial, or consumed."""
+    if fact.received_to_date_qty <= 0:
+        return "pending"
+    if fact.consumed_to_date_qty <= 0:
+        return "none"
+    return "consumed" if fact.consumed_to_date_qty >= fact.received_to_date_qty else "partial"
+
+
+def _unit_cost(fact: PurchaseLineFact) -> Decimal:
+    return fact.received_unit_cost if fact.received_unit_cost is not None else fact.ordered_unit_cost
+
+
+def _purchase_comparisons(
+    facts: tuple[PurchaseLineFact, ...],
+    *,
+    visible: bool,
+    consume_recorded: bool,
+    limit: int,
+) -> tuple[tuple[PurchaseComparison, ...], int]:
+    """Flag leftover purchases and prices above the order, then sort flags first."""
+    rows: list[PurchaseComparison] = []
+    for fact in facts:
+        consumed = fact.received_qty if not consume_recorded else fact.consumed_qty
+        unit = _unit_cost(fact)
+        over_cost = (
+            fact.received_unit_cost is not None
+            and fact.received_qty > 0
+            and fact.received_unit_cost > fact.ordered_unit_cost
+        )
+        overbuy = consume_recorded and fact.received_qty > 0 and fact.on_hand_qty > fact.received_qty * _OVERBUY_SHARE
+        opportunities: list[str] = []
+        stake = _ZERO
+        if overbuy:
+            opportunities.append(_OPPORTUNITY_BUY_LESS)
+            stake += fact.on_hand_qty * unit
+        if over_cost and fact.received_unit_cost is not None:
+            opportunities.append(_OPPORTUNITY_RENEGOTIATE)
+            stake += (fact.received_unit_cost - fact.ordered_unit_cost) * fact.received_qty
+        if fact.expiring_qty > 0:
+            opportunities.append(_OPPORTUNITY_USE_BEFORE_EXPIRY)
+            stake += fact.expiring_qty * unit
+        if fact.wasted_qty > 0:
+            opportunities.append(_OPPORTUNITY_REDUCE_WASTE)
+            stake += fact.wasted_qty * unit
+        money = shown(sum_money(((fact.currency, stake),)), visible=visible) if stake > 0 else None
+        rows.append(
+            PurchaseComparison(
+                line_id=fact.line_id,
+                purchase_order_id=fact.purchase_order_id,
+                po_number=fact.po_number,
+                line_number=fact.line_number,
+                item_id=fact.item_id,
+                item_code=fact.item_code,
+                item_name=fact.item_name,
+                quantity_uom=fact.quantity_uom,
+                site_id=fact.site_id,
+                site_code=fact.site_code,
+                supplier_code=fact.supplier_code,
+                supplier_name=fact.supplier_name,
+                ordered_qty=fact.ordered_qty,
+                received_qty=fact.received_qty,
+                consumed_qty=consumed,
+                wasted_qty=fact.wasted_qty,
+                on_hand_qty=fact.on_hand_qty,
+                ordered_unit_cost=fact.ordered_unit_cost if visible else None,
+                received_unit_cost=fact.received_unit_cost if visible else None,
+                currency=fact.currency if visible else None,
+                overbuy=overbuy,
+                over_cost=over_cost,
+                opportunities=tuple(opportunities),
+                opportunity_value=money,
+                movements=fact.receipt_movements
+                + (fact.consumption_movements if consume_recorded else 0)
+                + fact.waste_movements,
+                use_status=_use_status(fact) if consume_recorded else None,
+            )
+        )
+    rows.sort(
+        key=lambda row: (
+            not (row.overbuy or row.over_cost),
+            -max((money.amount for money in row.opportunity_value or ()), default=_ZERO),
+            row.po_number,
+            row.line_number,
+        )
+    )
+    return tuple(rows[:limit]), len(rows)
+
+
 @dataclass(frozen=True, slots=True)
 class PurchasingResult:  # pylint: disable=too-many-instance-attributes
-    """Committed and received spend, price variance, price trend, and best price."""
+    """Committed and received spend, price variance, and purchase-versus-use lines."""
 
     meta: ReadMeta
     committed: SpendBlock
@@ -524,6 +656,8 @@ class PurchasingResult:  # pylint: disable=too-many-instance-attributes
     ppv: tuple[PpvGroup, ...]
     prices: tuple[PriceSeries, ...]
     best_prices: tuple[BestPrice, ...]
+    comparisons: tuple[PurchaseComparison, ...]
+    comparison_total: int
 
 
 def _spend_quantity(rows: list[MoneyRow]) -> Decimal | None:
@@ -673,11 +807,21 @@ class PurchasingHandler(_Reads):
         prices, bests = _price_views(
             _over(query.price_trend, ctx, tenant_id, now, bucket=ctx.bucket or "month"), limit=limit
         )
-        notes = []
+        notes = [NOTE_COMPARISON_PO_LINE]
+        if not ctx.access.consume_module_enabled:
+            notes.append(NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
         if ctx.scope.barn_ids is not None:
             notes.append(NOTE_ORDERS_SITE_GRAIN)
         if ctx.scope.stage_ids is not None:
             notes.append(NOTE_ORDERS_STAGE)
+        comparisons, comparison_total = _purchase_comparisons(
+            query.purchase_line_facts(
+                tenant_id=tenant_id, scope=ctx.scope, start=now.start, end=now.end, as_of=ctx.as_of
+            ),
+            visible=True,
+            consume_recorded=ctx.access.consume_module_enabled,
+            limit=limit,
+        )
         return PurchasingResult(
             meta=ctx.meta(*notes),
             committed=_block(committed, committed_before, limit=limit),
@@ -688,6 +832,172 @@ class PurchasingHandler(_Reads):
             ),
             prices=prices,
             best_prices=bests,
+            comparisons=comparisons,
+            comparison_total=comparison_total,
+        )
+
+
+# ---------------------------------------------------------------------- purchasing by month
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyQuantity:
+    """A quantity kept in the unit recorded on the purchase line."""
+
+    uom: str
+    quantity: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyCell:
+    """What one product bought in one calendar month."""
+
+    lines: int
+    quantity: Decimal
+    money: tuple[Money, ...]
+    quantities: tuple[MonthlyQuantity, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyProduct:
+    """One registered product with a cell for every month of the report."""
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    quantity_uom: str
+    cells: tuple[MonthlyCell, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyPurchasingResult:
+    """Purchases per product and calendar month, so a month can be read against the one before."""
+
+    meta: ReadMeta
+    months: tuple[date, ...]
+    products: tuple[MonthlyProduct, ...]
+
+
+_MONTHLY_PRODUCT_CAP = 2000
+
+
+def _month_starts(start: date, end: date) -> tuple[date, ...]:
+    months: list[date] = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        months.append(date(year, month, 1))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return tuple(months)
+
+
+def _uom_key(value: str) -> str:
+    return value.strip().casefold()
+
+
+def _monthly_products(
+    rows: tuple[MonthlyPurchaseRow, ...],
+    catalog: tuple[CatalogItemRow, ...],
+    months: tuple[date, ...],
+) -> tuple[MonthlyProduct, ...]:
+    """One row per product. Lines and money combine; each recorded unit keeps its own quantity."""
+    position = {month: index for index, month in enumerate(months)}
+    catalog_by_id = {item.item_id: item for item in catalog}
+    bought: dict[UUID, list[MonthlyPurchaseRow]] = defaultdict(list)
+    for row in rows:
+        if row.month_start in position:
+            bought[row.item_id].append(row)
+    products: list[MonthlyProduct] = []
+    for item_id, members in bought.items():
+        spellings: dict[str, str] = {}
+        for row in members:
+            spellings.setdefault(_uom_key(row.quantity_uom), row.quantity_uom.strip())
+        registered = catalog_by_id.get(item_id)
+        if registered is not None and _uom_key(registered.base_uom) in spellings:
+            spellings[_uom_key(registered.base_uom)] = registered.base_uom
+        if len(spellings) == 1:
+            display_uom = next(iter(spellings.values()))
+        elif registered is not None:
+            display_uom = registered.base_uom
+        else:
+            display_uom = next(iter(spellings.values()))
+        cells: list[MonthlyCell] = []
+        for month in months:
+            in_month = [row for row in members if row.month_start == month]
+            by_uom: dict[str, Decimal] = defaultdict(Decimal)
+            for row in in_month:
+                by_uom[_uom_key(row.quantity_uom)] += row.quantity
+            quantities = tuple(
+                MonthlyQuantity(uom=spellings[key], quantity=by_uom[key]) for key in sorted(by_uom) if by_uom[key] != 0
+            )
+            cells.append(
+                MonthlyCell(
+                    lines=sum(row.lines for row in in_month),
+                    quantity=by_uom.get(_uom_key(display_uom), _ZERO),
+                    money=sum_money((row.currency, row.amount) for row in in_month),
+                    quantities=quantities,
+                )
+            )
+        head = members[0]
+        products.append(
+            MonthlyProduct(
+                item_id=item_id,
+                item_code=head.item_code,
+                item_name=head.item_name,
+                item_class=head.item_class,
+                quantity_uom=display_uom,
+                cells=tuple(cells),
+            )
+        )
+    empty = tuple(MonthlyCell(lines=0, quantity=_ZERO, money=()) for _ in months)
+    for item in catalog:
+        if item.item_id not in bought:
+            products.append(
+                MonthlyProduct(
+                    item_id=item.item_id,
+                    item_code=item.item_code,
+                    item_name=item.item_name,
+                    item_class=item.item_class,
+                    quantity_uom=item.base_uom,
+                    cells=empty,
+                )
+            )
+
+    def spent(product: MonthlyProduct) -> Decimal:
+        return max(
+            (money.amount for cell in product.cells for money in cell.money),
+            default=_ZERO,
+        )
+
+    products.sort(key=lambda product: (-spent(product), product.item_code))
+    return tuple(products[:_MONTHLY_PRODUCT_CAP])
+
+
+class PurchasingMonthlyHandler(_Reads):
+    """``GET /v1/insights/purchasing/monthly``. Cost-only, like the rest of purchasing."""
+
+    def handle(self, *, tenant_id: UUID, user_id: UUID, command: InsightsReadCommand) -> MonthlyPurchasingResult:
+        """Lines, quantity, and money per registered product for each calendar month in the range."""
+        ctx = self._context(tenant_id=tenant_id, user_id=user_id, command=command, allowed_groups=PURCHASING_GROUPS)
+        if not ctx.access.can_see_cost:
+            raise InsightsCostForbiddenError(
+                message="Purchasing insights show money, which this role cannot see",
+                details={"permission": "insights.cost.view"},
+            )
+        months = _month_starts(ctx.range.start, ctx.range.end)
+        rows = self._query.monthly_purchases(
+            tenant_id=tenant_id, scope=ctx.scope, start=ctx.range.start, end=ctx.range.end
+        )
+        catalog = self._query.catalog_items(tenant_id=tenant_id, scope=ctx.scope)
+        notes: list[str] = []
+        if ctx.scope.barn_ids is not None:
+            notes.append(NOTE_ORDERS_SITE_GRAIN)
+        if ctx.scope.stage_ids is not None:
+            notes.append(NOTE_ORDERS_STAGE)
+        return MonthlyPurchasingResult(
+            meta=ctx.meta(*notes),
+            months=months,
+            products=_monthly_products(rows, catalog, months),
         )
 
 
@@ -933,6 +1243,8 @@ class OverviewResult:  # pylint: disable=too-many-instance-attributes
     top_overbought: tuple[CoverRow, ...]
     top_at_risk: tuple[CoverRow, ...]
     top_waste: tuple[WasteGroup, ...]
+    comparisons: tuple[PurchaseComparison, ...]
+    comparison_total: int
 
 
 _TOP = 5
@@ -996,6 +1308,15 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
             notes = (*notes, NOTE_UNCOSTED)
         if not ctx.access.consume_module_enabled:
             notes = (*notes, NOTE_CONSUMPTION_FOLLOWS_RECEIPTS)
+        notes = (*notes, NOTE_COMPARISON_PO_LINE)
+        comparisons, comparison_total = _purchase_comparisons(
+            query.purchase_line_facts(
+                tenant_id=tenant_id, scope=ctx.scope, start=now.start, end=now.end, as_of=ctx.as_of
+            ),
+            visible=visible,
+            consume_recorded=ctx.access.consume_module_enabled,
+            limit=_limit(command),
+        )
         waste_money = money(MOVEMENT_TYPE_WASTE)
         excess_rows = [row for row in cover if row.status == COVER_EXCESS]
         excess_value = sum_money(
@@ -1023,6 +1344,8 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
                 for row in [found for found in cover if found.status in (COVER_STOCK_OUT, COVER_AT_RISK)][:_TOP]
             ),
             top_waste=_waste_groups(waste_by_item.rows, visible=visible)[:_TOP],
+            comparisons=comparisons,
+            comparison_total=comparison_total,
         )
 
     def _expiring(self, ctx: ReadContext) -> ExpiringKpi | None:

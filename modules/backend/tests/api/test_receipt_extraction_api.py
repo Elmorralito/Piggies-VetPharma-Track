@@ -281,7 +281,7 @@ def test_one_receipt_line_becomes_a_supplier_item_of_an_existing_product(
         )
     preview_path = f"/api/v1/procurement/receipt-imports/{import_id}/purchase-order"
     line = api_client.get(preview_path, headers=manager).json()["lines"][0]
-    assert line["description"] == "Circumvent Pcv M Iny Fco X 100 Ml 50 Dos"
+    assert line["description"] == "CIRCUMVENT PCV M INY FCO X 100 ML 50 DOS"
     assert line["reason"] == "unmatched"
     assert Decimal(str(line["unit_cost"])) == Decimal("223364.67")
 
@@ -300,7 +300,7 @@ def test_one_receipt_line_becomes_a_supplier_item_of_an_existing_product(
     assert registered.status_code == 200, registered.text
     assert registered.json()["products_reused"] == 1
     assert registered.json()["items_created"] == 1
-    assert _supplier_items(db_engine, ids) == [("Circumvent Pcv M Iny Fco X 100 Ml 50 Dos", product_id)]
+    assert _supplier_items(db_engine, ids) == [("CIRCUMVENT PCV M INY FCO X 100 ML 50 DOS", product_id)]
     assert api_client.get(preview_path, headers=manager).json()["lines"][0]["reason"] == "included"
 
     opened = api_client.post(preview_path, headers=with_fresh_idempotency(manager))
@@ -330,10 +330,10 @@ def test_reviewer_corrects_a_line_name_and_the_supplier_item_uses_it(
     )
     assert registered.status_code == 200, registered.text
     assert registered.json()["items_created"] == 1
-    assert [name for name, _product in _supplier_items(db_engine, ids)] == ["Circumvent PCV M 100 ml"]
+    assert [name for name, _product in _supplier_items(db_engine, ids)] == ["CIRCUMVENT PCV M 100 ML"]
 
     line = api_client.get(f"{base}/purchase-order", headers=manager).json()["lines"][0]
-    assert line["description"] == "Circumvent PCV M 100 ml"
+    assert line["description"] == "CIRCUMVENT PCV M 100 ML"
     assert line["reason"] == "included"
     opened = api_client.post(f"{base}/purchase-order", headers=with_fresh_idempotency(manager))
     assert opened.status_code == 200, opened.text
@@ -357,7 +357,7 @@ def test_a_line_with_no_price_registers_a_supplier_item_without_a_currency(
     )
     assert preview.status_code == 200, preview.text
     line = preview.json()["lines"][0]
-    assert line["description"] == "Cateter Ejemplo"
+    assert line["description"] == "CATETER EJEMPLO"
     assert line["unit_cost"] is None
     assert line["reason"] == "unmatched"
 
@@ -371,7 +371,7 @@ def test_a_line_with_no_price_registers_a_supplier_item_without_a_currency(
     assert registered.json()["items_created"] == 1
     with db_engine.connect() as conn:
         stored = conn.execute(
-            text("SELECT unit_price, currency FROM inventory_item WHERE name = 'Cateter Ejemplo'")
+            text("SELECT unit_price, currency FROM inventory_item WHERE name = 'CATETER EJEMPLO'")
         ).one()
     assert stored.unit_price is None
     assert stored.currency is None

@@ -43,14 +43,17 @@ from sqlalchemy.orm import Session, aliased
 
 from piggies_vetpharma_track.application.ports.insights import (
     ALL_GROUP,
+    CatalogItemRow,
     ExpiryRollup,
     Group,
     LedgerTotal,
     LotRow,
     MoneyRow,
+    MonthlyPurchaseRow,
     Place,
     PolicyRow,
     PriceRow,
+    PurchaseLineFact,
     QuantityRow,
     SeriesRow,
     SpendResult,
@@ -1203,6 +1206,95 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             )
         return SpendResult(rows=rows, series=series)
 
+    def monthly_purchases(
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+    ) -> tuple[MonthlyPurchaseRow, ...]:
+        """Confirmed, non-cancelled purchase-order lines per product, calendar month, and currency."""
+        # The purchase date is the supplier invoice day; the approval day stands in only when none was recorded.
+        day = func.coalesce(PurchaseOrder.invoice_date, _local_date(PurchaseOrder.confirmed_at))
+        month = cast(func.date_trunc(literal_column("'month'"), day), Date)
+        stmt = (
+            self._join_orders(
+                select(
+                    InventoryItem.id.label("item_id"),
+                    InventoryItem.code.label("item_code"),
+                    InventoryItem.name.label("item_name"),
+                    InventoryItem.item_class.label("item_class"),
+                    PurchaseOrderLine.qty_uom.label("quantity_uom"),
+                    month.label("month_start"),
+                    PurchaseOrderLine.currency.label("currency"),
+                    func.count().label("lines"),
+                    func.coalesce(func.sum(PurchaseOrderLine.qty_ordered), 0).label("quantity"),
+                    func.coalesce(func.sum(PurchaseOrderLine.qty_ordered * PurchaseOrderLine.unit_cost), 0).label(
+                        "amount"
+                    ),
+                ),
+                tenant_id=tenant_id,
+                scope=scope,
+                receipts=False,
+            )
+            .where(
+                PurchaseOrder.confirmed_at.is_not(None),
+                PurchaseOrder.cancelled_at.is_(None),
+                PurchaseOrderLine.cancelled_at.is_(None),
+                day >= start,
+                day <= end,
+            )
+            .group_by(
+                InventoryItem.id,
+                InventoryItem.code,
+                InventoryItem.name,
+                InventoryItem.item_class,
+                PurchaseOrderLine.qty_uom,
+                month,
+                PurchaseOrderLine.currency,
+            )
+        )
+        return tuple(
+            MonthlyPurchaseRow(
+                item_id=row.item_id,
+                item_code=row.item_code,
+                item_name=row.item_name,
+                item_class=row.item_class,
+                quantity_uom=row.quantity_uom,
+                month_start=row.month_start,
+                currency=row.currency,
+                lines=int(row.lines),
+                quantity=_dec(row.quantity),
+                amount=_dec(row.amount),
+            )
+            for row in self._session.execute(stmt).all()
+        )
+
+    def catalog_items(self, *, tenant_id: UUID, scope: FactFilter) -> tuple[CatalogItemRow, ...]:
+        """Every active registered product that the item filters of ``scope`` allow."""
+        stmt = select(
+            InventoryItem.id,
+            InventoryItem.code,
+            InventoryItem.name,
+            InventoryItem.item_class,
+            InventoryItem.base_uom,
+        ).where(
+            InventoryItem.tenant_id == tenant_id,
+            InventoryItem.is_active.is_(True),
+            InventoryItem.deleted_at.is_(None),
+        )
+        if scope.item_ids is not None:
+            stmt = stmt.where(InventoryItem.id.in_(scope.item_ids))
+        if scope.item_classes is not None:
+            stmt = stmt.where(InventoryItem.item_class.in_(scope.item_classes))
+        if scope.reference_product_ids is not None:
+            stmt = stmt.where(InventoryItem.reference_product_id.in_(scope.reference_product_ids))
+        return tuple(
+            CatalogItemRow(item_id=row[0], item_code=row[1], item_name=row[2], item_class=row[3], base_uom=row[4])
+            for row in self._session.execute(stmt.order_by(InventoryItem.code)).all()
+        )
+
     def price_variance(  # pylint: disable=too-many-arguments
         self,
         *,
@@ -1315,3 +1407,277 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         for price in rows.values():
             grouped[(price.item_code, price.supplier.code, price.currency)].append(price)
         return tuple(point for key in sorted(grouped) for point in sorted(grouped[key], key=lambda p: p.bucket_start))
+
+    def purchase_line_facts(  # pylint: disable=too-many-arguments,too-many-locals
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+        as_of: datetime,
+    ) -> tuple[PurchaseLineFact, ...]:
+        """Purchase-order lines confirmed, received, or used in the window, with lot-level use.
+
+        Consumption and waste are legs on lots this line created. On-hand is the signed
+        sum of those lots up to ``as_of``. Expiring quantity is the part of that balance
+        whose lot date is already past or within 30 days.
+        """
+        low, high = _utc_bounds(start, end)
+        horizon = as_of.date() + timedelta(days=30)
+
+        def in_window(stamp: Any) -> ColumnElement[bool]:
+            return and_(stamp >= low, stamp < high, _local_date(stamp) >= start, _local_date(stamp) <= end)
+
+        touched = or_(
+            and_(PurchaseOrder.confirmed_at.is_not(None), in_window(PurchaseOrder.confirmed_at)),
+            exists(
+                select(PurchaseOrderLineReceipt.id).where(
+                    PurchaseOrderLineReceipt.tenant_id == PurchaseOrderLine.tenant_id,
+                    PurchaseOrderLineReceipt.purchase_order_line_id == PurchaseOrderLine.id,
+                    in_window(PurchaseOrderLineReceipt.received_at),
+                )
+            ),
+            exists(
+                select(InputTransaction.id)
+                .join(
+                    InventoryLot,
+                    and_(
+                        InventoryLot.tenant_id == InputTransaction.tenant_id,
+                        InventoryLot.id == InputTransaction.lot_id,
+                    ),
+                )
+                .where(
+                    InventoryLot.tenant_id == PurchaseOrderLine.tenant_id,
+                    InventoryLot.purchase_order_line_id == PurchaseOrderLine.id,
+                    InputTransaction.movement_type.in_((MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_WASTE)),
+                    not_reversed(tenant_id),
+                    in_window(InputTransaction.occurred_at),
+                )
+            ),
+        )
+        lines = self._join_orders(
+            select(
+                PurchaseOrderLine.id.label("line_id"),
+                PurchaseOrder.id.label("purchase_order_id"),
+                PurchaseOrder.po_number.label("po_number"),
+                PurchaseOrderLine.line_number.label("line_number"),
+                InventoryItem.id.label("item_id"),
+                InventoryItem.code.label("item_code"),
+                InventoryItem.name.label("item_name"),
+                PurchaseOrderLine.qty_uom.label("quantity_uom"),
+                Site.id.label("site_id"),
+                Site.code.label("site_code"),
+                Supplier.code.label("supplier_code"),
+                Supplier.name.label("supplier_name"),
+                PurchaseOrderLine.qty_ordered.label("ordered_qty"),
+                PurchaseOrderLine.unit_cost.label("ordered_unit_cost"),
+                PurchaseOrderLine.currency.label("currency"),
+            ),
+            tenant_id=tenant_id,
+            scope=scope,
+            receipts=False,
+        ).where(
+            PurchaseOrder.cancelled_at.is_(None),
+            PurchaseOrderLine.cancelled_at.is_(None),
+            touched,
+        )
+        found = list(self._session.execute(lines).all())
+        if not found:
+            return ()
+        ids = [row.line_id for row in found]
+        received = {
+            row.line_id: row
+            for row in self._session.execute(
+                select(
+                    PurchaseOrderLineReceipt.purchase_order_line_id.label("line_id"),
+                    func.sum(PurchaseOrderLineReceipt.quantity).label("qty"),
+                    (
+                        func.sum(PurchaseOrderLineReceipt.quantity * PurchaseOrderLineReceipt.unit_cost)
+                        / func.nullif(func.sum(PurchaseOrderLineReceipt.quantity), 0)
+                    ).label("unit_cost"),
+                )
+                .where(
+                    PurchaseOrderLineReceipt.tenant_id == tenant_id,
+                    PurchaseOrderLineReceipt.purchase_order_line_id.in_(ids),
+                    PurchaseOrderLineReceipt.received_at >= low,
+                    PurchaseOrderLineReceipt.received_at < high,
+                )
+                .group_by(PurchaseOrderLineReceipt.purchase_order_line_id)
+            ).all()
+        }
+        used = {
+            row.line_id: row
+            for row in self._session.execute(
+                select(
+                    InventoryLot.purchase_order_line_id.label("line_id"),
+                    func.sum(
+                        case(
+                            (
+                                InputTransaction.movement_type == MOVEMENT_TYPE_CONSUMPTION,
+                                func.abs(InputTransaction.quantity),
+                            ),
+                            else_=0,
+                        )
+                    ).label("consumed"),
+                    func.sum(
+                        case(
+                            (
+                                InputTransaction.movement_type == MOVEMENT_TYPE_WASTE,
+                                func.abs(InputTransaction.quantity),
+                            ),
+                            else_=0,
+                        )
+                    ).label("wasted"),
+                )
+                .join(
+                    InventoryLot,
+                    and_(
+                        InventoryLot.tenant_id == InputTransaction.tenant_id,
+                        InventoryLot.id == InputTransaction.lot_id,
+                    ),
+                )
+                .where(
+                    InputTransaction.tenant_id == tenant_id,
+                    InventoryLot.purchase_order_line_id.in_(ids),
+                    InputTransaction.movement_type.in_((MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_WASTE)),
+                    not_reversed(tenant_id),
+                    InputTransaction.occurred_at >= low,
+                    InputTransaction.occurred_at < high,
+                )
+                .group_by(InventoryLot.purchase_order_line_id)
+            ).all()
+        }
+        held = {
+            row.line_id: row
+            for row in self._session.execute(
+                select(
+                    InventoryLot.purchase_order_line_id.label("line_id"),
+                    func.sum(InputTransaction.quantity).label("on_hand"),
+                    func.sum(
+                        case(
+                            (
+                                and_(
+                                    InventoryLot.expiry_date.is_not(None),
+                                    InventoryLot.expiry_date <= horizon,
+                                ),
+                                InputTransaction.quantity,
+                            ),
+                            else_=0,
+                        )
+                    ).label("expiring"),
+                )
+                .join(
+                    InventoryLot,
+                    and_(
+                        InventoryLot.tenant_id == InputTransaction.tenant_id,
+                        InventoryLot.id == InputTransaction.lot_id,
+                    ),
+                )
+                .where(
+                    InputTransaction.tenant_id == tenant_id,
+                    InventoryLot.purchase_order_line_id.in_(ids),
+                    InputTransaction.occurred_at <= as_of,
+                )
+                .group_by(InventoryLot.purchase_order_line_id)
+            ).all()
+        }
+        legs = {
+            row.line_id: row
+            for row in self._session.execute(
+                select(
+                    InventoryLot.purchase_order_line_id.label("line_id"),
+                    func.sum(
+                        case(
+                            (InputTransaction.movement_type == MOVEMENT_TYPE_RECEIPT, InputTransaction.quantity),
+                            else_=0,
+                        )
+                    ).label("received_to_date"),
+                    func.sum(
+                        case(
+                            (
+                                InputTransaction.movement_type == MOVEMENT_TYPE_CONSUMPTION,
+                                func.abs(InputTransaction.quantity),
+                            ),
+                            else_=0,
+                        )
+                    ).label("consumed_to_date"),
+                    *(
+                        func.count(
+                            case(
+                                (
+                                    and_(
+                                        InputTransaction.movement_type == kind,
+                                        InputTransaction.occurred_at >= low,
+                                        InputTransaction.occurred_at < high,
+                                    ),
+                                    1,
+                                )
+                            )
+                        ).label(label)
+                        for kind, label in (
+                            (MOVEMENT_TYPE_RECEIPT, "receipt_moves"),
+                            (MOVEMENT_TYPE_CONSUMPTION, "consumption_moves"),
+                            (MOVEMENT_TYPE_WASTE, "waste_moves"),
+                        )
+                    ),
+                )
+                .join(
+                    InventoryLot,
+                    and_(
+                        InventoryLot.tenant_id == InputTransaction.tenant_id,
+                        InventoryLot.id == InputTransaction.lot_id,
+                    ),
+                )
+                .where(
+                    InputTransaction.tenant_id == tenant_id,
+                    InventoryLot.purchase_order_line_id.in_(ids),
+                    InputTransaction.movement_type.in_(
+                        (MOVEMENT_TYPE_RECEIPT, MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_WASTE)
+                    ),
+                    not_reversed(tenant_id),
+                    InputTransaction.occurred_at <= as_of,
+                )
+                .group_by(InventoryLot.purchase_order_line_id)
+            ).all()
+        }
+        facts: list[PurchaseLineFact] = []
+        for row in found:
+            receipt = received.get(row.line_id)
+            leg = legs.get(row.line_id)
+            use = used.get(row.line_id)
+            stock = held.get(row.line_id)
+            facts.append(
+                PurchaseLineFact(
+                    line_id=row.line_id,
+                    purchase_order_id=row.purchase_order_id,
+                    po_number=row.po_number,
+                    line_number=row.line_number,
+                    item_id=row.item_id,
+                    item_code=row.item_code,
+                    item_name=row.item_name,
+                    quantity_uom=row.quantity_uom,
+                    site_id=row.site_id,
+                    site_code=row.site_code,
+                    supplier_code=row.supplier_code,
+                    supplier_name=row.supplier_name,
+                    ordered_qty=_dec(row.ordered_qty),
+                    ordered_unit_cost=_dec(row.ordered_unit_cost),
+                    currency=row.currency,
+                    received_qty=_dec(receipt.qty) if receipt is not None else _ZERO,
+                    received_unit_cost=(
+                        _dec(receipt.unit_cost) if receipt is not None and receipt.unit_cost is not None else None
+                    ),
+                    consumed_qty=_dec(use.consumed) if use is not None else _ZERO,
+                    wasted_qty=_dec(use.wasted) if use is not None else _ZERO,
+                    on_hand_qty=_dec(stock.on_hand) if stock is not None else _ZERO,
+                    expiring_qty=_dec(stock.expiring) if stock is not None else _ZERO,
+                    receipt_movements=int(leg.receipt_moves) if leg is not None else 0,
+                    consumption_movements=int(leg.consumption_moves) if leg is not None else 0,
+                    waste_movements=int(leg.waste_moves) if leg is not None else 0,
+                    received_to_date_qty=_dec(leg.received_to_date) if leg is not None else _ZERO,
+                    consumed_to_date_qty=_dec(leg.consumed_to_date) if leg is not None else _ZERO,
+                )
+            )
+        facts.sort(key=lambda fact: (fact.po_number, fact.line_number))
+        return tuple(facts)

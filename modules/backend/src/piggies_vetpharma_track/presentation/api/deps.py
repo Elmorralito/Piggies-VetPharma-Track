@@ -73,6 +73,7 @@ from piggies_vetpharma_track.application.use_cases.insights_reads import (
     ExpiryHandler,
     OverviewHandler,
     PurchasingHandler,
+    PurchasingMonthlyHandler,
     StockHandler,
     WasteHandler,
 )
@@ -339,6 +340,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.production_
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_attachment import (
     SqlAlchemyPurchaseOrderAttachmentRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_auto_receiver import (
+    SqlAlchemyPurchaseOrderAutoReceiver,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
@@ -1541,6 +1545,8 @@ def get_confirm_purchase_order_handler(
         authorizer=_authorizer(session),
         uow=_http_uow(session),
         imports=SqlAlchemyReceiptImportRepository(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+        auto_receiver=SqlAlchemyPurchaseOrderAutoReceiver(session),
     )
 
 
@@ -1824,6 +1830,13 @@ def get_insights_purchasing_handler(
 ) -> PurchasingHandler:
     """Compose the purchasing read."""
     return PurchasingHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
+def get_insights_purchasing_monthly_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> PurchasingMonthlyHandler:
+    """Compose the month-by-month purchasing read."""
+    return PurchasingMonthlyHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
 
 
 def get_insights_expiry_handler(

@@ -13,6 +13,7 @@ from piggies_vetpharma_track.application.use_cases.extract_receipt_document impo
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     SupplierItemCandidate,
     match_supplier_item,
+    names_describe_same_product,
     parse_invoice_date,
     parse_merchandise,
 )
@@ -199,3 +200,33 @@ def test_invoice_date_reads_an_expedition_column_header() -> None:
     colanta, _ = _lines("Medicamentos_1_-_Colanta.pdf")
     assert parse_invoice_date(tuple(line.raw_text for line in colanta.lines)) == date(2026, 9, 5)
     assert parse_invoice_date(("Fecha Expedición: 2026-09-05",)) == date(2026, 9, 5)
+
+
+def test_pack_wording_and_typos_do_not_make_a_new_product() -> None:
+    assert names_describe_same_product("Curagan Nl To Asl X 375 Ml", "CURAGAN NL X 375 ML")
+    assert names_describe_same_product("Nuflor Iny Fco X 100 Ml", "NUFLOR INY X 100ML")
+    assert names_describe_same_product("FORERIS x 250 ML", "FORCERIS X 250 ML (166DS)")
+
+
+def test_different_variants_stay_separate_products() -> None:
+    assert not names_describe_same_product("Virkon Lsp Blla X 5 Lt (farm Fluids)", "VIRKON LSP X 20L")
+    assert not names_describe_same_product("LAPIZ MARCADOR RAIDEX ROJO", "LAPIZ MARCADOR RAIDEX VERDE")
+    assert not names_describe_same_product(
+        "Aguja Sutura Curva Grande Pte X 12 Und", "Aguja Sutura Curva Mediana Pte X 12 Und"
+    )
+    assert not names_describe_same_product(
+        "Cateter Esponja Nulipara X Und Generico", "Cateter Esponja Postcervical (generico)"
+    )
+    assert not names_describe_same_product("Flumeg Iny Fco X 100 Ml", "FLUNIXINA INY")
+    assert not names_describe_same_product("Porcilis Glasser Iny Fco X 50 Ml", "Porcilis Coliclos Iny Fco X 50 Ml")
+    assert not names_describe_same_product("Porcilis", "Porcilis Glasser Iny Fco X 50 Ml")
+
+
+def test_a_near_duplicate_binds_to_the_existing_item_only_when_it_is_unambiguous() -> None:
+    curagan = SupplierItemCandidate(item_id=uuid4(), name="CURAGAN NL X 375 ML", base_uom="ea")
+    other = SupplierItemCandidate(item_id=uuid4(), name="NUFLOR INY X 100ML", base_uom="ml")
+    assert match_supplier_item("Curagan Nl To Asl X 375 Ml", [curagan, other]) is curagan
+    asl = SupplierItemCandidate(item_id=uuid4(), name="Curagan Nl Asl X 375 Ml", base_uom="ea")
+    tube = SupplierItemCandidate(item_id=uuid4(), name="Curagan Nl To X 375 Ml", base_uom="ea")
+    assert match_supplier_item("Curagan Nl X 375 Ml", [asl, tube]) is None
+    assert match_supplier_item("Flumeg Iny Fco X 100 Ml", [curagan, other]) is None

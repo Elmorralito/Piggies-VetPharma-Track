@@ -64,7 +64,11 @@ cmd_up() {
     build_flag=(--build)
   fi
   log "INFO" "Starting local stack (${COMPOSE_FILE})..."
-  compose up -d "${build_flag[@]}"
+  if ((${#build_flag[@]} > 0)); then
+    compose up -d "${build_flag[@]}"
+  else
+    compose up -d
+  fi
   cmd_wait
   log "INFO" "API:      http://127.0.0.1:8000"
   log "INFO" "Frontend: http://127.0.0.1:3000"

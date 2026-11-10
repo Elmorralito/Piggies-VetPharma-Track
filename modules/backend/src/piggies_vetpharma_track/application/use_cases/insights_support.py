@@ -49,6 +49,7 @@ NOTE_ORDERS_STAGE = "purchase_order_stage_uses_site_stage"
 NOTE_UNCOSTED = "some_movements_have_no_lot_cost"
 NOTE_SCENARIO = "cover_scenario_not_saved"
 NOTE_CONSUMPTION_FOLLOWS_RECEIPTS = "consumption_follows_receipts"
+NOTE_COMPARISON_PO_LINE = "purchase_line_comparison"
 
 LEVEL_SCENARIO = "scenario"
 LEVEL_POLICY = "stock_policy"

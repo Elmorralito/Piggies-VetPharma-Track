@@ -11,7 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class _Out(BaseModel):
@@ -274,6 +274,77 @@ class BestPriceResponse(_Out):
     potential_saving: Decimal
 
 
+class PurchaseComparisonResponse(_Out):
+    """One purchase-order line against later use of the lots it created."""
+
+    line_id: UUID
+    purchase_order_id: UUID
+    po_number: str
+    line_number: int
+    item_id: UUID
+    item_code: str
+    item_name: str
+    quantity_uom: str
+    site_id: UUID
+    site_code: str
+    supplier_code: str
+    supplier_name: str
+    ordered_qty: Decimal
+    received_qty: Decimal
+    consumed_qty: Decimal
+    wasted_qty: Decimal
+    on_hand_qty: Decimal
+    ordered_unit_cost: Decimal | None = None
+    received_unit_cost: Decimal | None = None
+    currency: str | None = None
+    overbuy: bool
+    over_cost: bool
+    opportunities: list[str]
+    opportunity_value: list[MoneyResponse] | None = None
+    movements: int = 0
+    use_status: str | None = None
+
+
+class MonthlyQuantityResponse(_Out):
+    """A quantity kept in the unit recorded on the purchase line."""
+
+    uom: str
+    quantity: Decimal
+
+
+class MonthlyCellResponse(_Out):
+    """What one product bought in one calendar month.
+
+    ``quantity`` is the amount in the product's ``quantity_uom``. ``quantities``
+    lists every unit bought that month, so a product bought both by the package
+    and by its catalog unit stays one row.
+    """
+
+    lines: int
+    quantity: Decimal
+    money: list[MoneyResponse]
+    quantities: list[MonthlyQuantityResponse] = Field(default_factory=list)
+
+
+class MonthlyProductResponse(_Out):
+    """One registered product with a cell for every month of the report."""
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    quantity_uom: str
+    cells: list[MonthlyCellResponse]
+
+
+class MonthlyPurchasingResponse(_Out):
+    """``GET /v1/insights/purchasing/monthly``."""
+
+    meta: MetaResponse
+    months: list[date]
+    products: list[MonthlyProductResponse]
+
+
 class PurchasingInsightsResponse(_Out):
     """``GET /v1/insights/purchasing``."""
 
@@ -284,6 +355,8 @@ class PurchasingInsightsResponse(_Out):
     ppv: list[PpvGroupResponse]
     prices: list[PriceSeriesResponse]
     best_prices: list[BestPriceResponse]
+    comparisons: list[PurchaseComparisonResponse]
+    comparison_total: int
 
 
 # ----------------------------------------------------------------------------- expiry
@@ -378,3 +451,5 @@ class OverviewInsightsResponse(_Out):
     top_overbought: list[CoverRowResponse]
     top_at_risk: list[CoverRowResponse]
     top_waste: list[WasteGroupResponse]
+    comparisons: list[PurchaseComparisonResponse]
+    comparison_total: int

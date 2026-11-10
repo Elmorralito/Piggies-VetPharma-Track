@@ -250,9 +250,10 @@ def _parsed_lines(
         if isinstance(page_number, int) and isinstance(line_index, int) and isinstance(raw_text, str):
             rows.append((page_number, line_index, raw_text))
     parsed = parse_merchandise(tuple(rows), tax_rates=tax_rates)
-    if not line_names:
-        return parsed
-    return tuple(replace(line, description=line_names.get(line_key(line), line.description)) for line in parsed)
+    names = line_names or {}
+    return tuple(
+        replace(line, description=names.get(line_key(line), line.description).strip().upper()) for line in parsed
+    )
 
 
 def line_key(line: MerchandiseLine) -> str:

@@ -76,6 +76,99 @@ def test_permissions_gate_every_read_and_money_is_absent_not_zero_without_cost_v
     assert (status, body["error"]["error_code"]) == (403, "INSIGHTS_COST_FORBIDDEN")
 
 
+def test_purchase_comparisons_list_every_line_and_hide_money_without_cost_view(
+    auth_client: TestClient, db_engine: Engine
+) -> None:
+    world = build_world(db_engine, slug="insights-compare")
+    status, hidden = _get(auth_client, world, "viewer", "overview", limit=500)
+    assert status == 200
+    assert hidden["comparison_total"] == 4
+    assert len(hidden["comparisons"]) == 4
+    assert "purchase_line_comparison" in hidden["meta"]["notes"]
+    assert all("ordered_unit_cost" not in row and "opportunity_value" not in row for row in hidden["comparisons"])
+    med = next(row for row in hidden["comparisons"] if row["item_code"] == "MED" and row["supplier_code"] == "SUP1")
+    assert med["overbuy"] is True
+    assert med["over_cost"] is True
+    assert D(med["consumed_qty"]) == D(40)
+
+    status, shown = _get(auth_client, world, "director-all", "purchasing", limit=500)
+    assert status == 200
+    priced = next(row for row in shown["comparisons"] if row["item_code"] == "MED" and row["supplier_code"] == "SUP1")
+    assert D(priced["ordered_unit_cost"]) == D(10)
+    assert D(priced["received_unit_cost"]) == D(11)
+    assert "renegotiate" in priced["opportunities"]
+    assert "buy_less" in priced["opportunities"]
+    assert _money(priced["opportunity_value"])["USD"] > 0
+
+
+def test_purchase_comparisons_count_movements_and_flag_whether_each_line_was_consumed(
+    auth_client: TestClient, db_engine: Engine
+) -> None:
+    world = build_world(db_engine, slug="insights-use-status")
+    status, shown = _get(auth_client, world, "director-all", "purchasing", limit=500)
+    assert status == 200
+    assert "consumption_follows_receipts" not in shown["meta"]["notes"]
+    allowed = {"consumed", "partial", "none", "pending"}
+    assert all(row["use_status"] in allowed and row["movements"] >= 0 for row in shown["comparisons"])
+    med = next(row for row in shown["comparisons"] if row["item_code"] == "MED" and row["supplier_code"] == "SUP1")
+    assert med["movements"] > 0
+    assert med["use_status"] in {"consumed", "partial"}
+    assert D(med["consumed_qty"]) > 0
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tenant SET consume_module_enabled = false WHERE id = :tenant_id"),
+            {"tenant_id": world.tenant_id},
+        )
+    status, off = _get(auth_client, world, "director-all", "purchasing", limit=500)
+    assert status == 200
+    assert "consumption_follows_receipts" in off["meta"]["notes"]
+    assert all("use_status" not in row for row in off["comparisons"])
+
+
+def test_monthly_purchases_zero_fill_every_month_and_agree_with_committed_spend(
+    auth_client: TestClient, db_engine: Engine
+) -> None:
+    world = build_world(db_engine, slug="insights-monthly")
+    window = {"from": "2026-04-15", "to": "2026-06-30"}
+    status, body = _get(auth_client, world, "viewer", "purchasing/monthly", **window)
+    assert (status, body["error"]["error_code"]) == (403, "INSIGHTS_COST_FORBIDDEN")
+
+    status, monthly = _get(auth_client, world, "director-all", "purchasing/monthly", **window)
+    assert status == 200
+    assert monthly["months"] == ["2026-04-01", "2026-05-01", "2026-06-01"]
+    assert monthly["products"]
+    assert all(len(row["cells"]) == 3 for row in monthly["products"])
+    assert all(cell["lines"] >= 0 and "quantity" in cell for row in monthly["products"] for cell in row["cells"])
+
+    status, committed = _get(auth_client, world, "director-all", "purchasing", **window)
+    assert status == 200
+    expected = _money(
+        [{"currency": row["currency"], "amount": row["amount"]} for row in committed["committed"]["total"]]
+    )
+    spent: dict[str, Decimal] = {}
+    for row in monthly["products"]:
+        for cell in row["cells"]:
+            for money in cell["money"]:
+                spent[money["currency"]] = spent.get(money["currency"], D(0)) + D(money["amount"])
+    assert {code: amount for code, amount in spent.items() if amount} == {
+        code: amount for code, amount in expected.items() if amount
+    }
+
+    # The month follows the order's purchase (invoice) date, not the day it was confirmed.
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE purchase_order SET invoice_date = DATE '2026-05-20' WHERE tenant_id = :tenant_id"),
+            {"tenant_id": world.tenant_id},
+        )
+    status, moved = _get(auth_client, world, "director-all", "purchasing/monthly", **window)
+    assert status == 200
+    lines_by_month = [sum(row["cells"][index]["lines"] for row in moved["products"]) for index in range(3)]
+    assert lines_by_month[0] == 0
+    assert lines_by_month[1] > 0
+    assert lines_by_month[2] == 0
+
+
 def test_scope_decides_what_each_user_reads_and_tenants_never_leak(auth_client: TestClient, db_engine: Engine) -> None:
     world = build_world(db_engine, slug="insights-scope")
     everyone = {"USD": D(1550), "COP": D(2_200_000)}

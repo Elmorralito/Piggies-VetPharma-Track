@@ -201,6 +201,12 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("0"),
     )
+    # Dashboard tabs besides Summary. Summary stays available.
+    dashboard_purchasing_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    dashboard_monthly_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    dashboard_stock_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    dashboard_waste_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    dashboard_balance_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")

@@ -11,11 +11,8 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
-import type {
-  TenantSettings,
-  TrackingGranularity,
-  TrackingToleranceMode,
-} from "@/lib/types";
+import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
+import type { TenantSettings } from "@/lib/types";
 
 type ModuleFlag =
   | "allow_access_requests"
@@ -71,12 +68,6 @@ type ModuleEntry =
       manageHref?: "/admin/access-requests";
     }
   | {
-      id: "balance_window";
-      kind: "balance";
-      labelKey: "trackingTitle";
-      helpKey: "trackingHelp";
-    }
-  | {
       id: "inventory_counts";
       kind: "counts";
       labelKey: "countsPolicyTitle";
@@ -87,6 +78,12 @@ type ModuleEntry =
       kind: "procurement";
       labelKey: "procurementModuleToggle";
       helpKey: "procurementModuleToggleHelp";
+    }
+  | {
+      id: "dashboard_tabs";
+      kind: "dashboard";
+      labelKey: "dashboardTabsToggle";
+      helpKey: "dashboardTabsToggleHelp";
     };
 
 /** Keep toggle order aligned with NAV_MODULES (skip items with no org flag). */
@@ -167,14 +164,13 @@ const MODULE_ENTRIES: readonly ModuleEntry[] = [
     labelKey: "countsPolicyTitle",
     helpKey: "countsPolicyHelp",
   },
+  {
+    id: "dashboard_tabs",
+    kind: "dashboard",
+    labelKey: "dashboardTabsToggle",
+    helpKey: "dashboardTabsToggleHelp",
+  },
 ];
-
-const BALANCE_ENTRY = {
-  id: "balance_window",
-  kind: "balance",
-  labelKey: "trackingTitle",
-  helpKey: "trackingHelp",
-} as const satisfies Extract<ModuleEntry, { kind: "balance" }>;
 
 function TileSection({
   title,
@@ -214,16 +210,6 @@ export default function AdminConsolePage() {
   const [busy, setBusy] = useState(false);
   const [pendingAccessRequests, setPendingAccessRequests] = useState(0);
   const [configModuleId, setConfigModuleId] = useState<ModuleEntry["id"] | null>(null);
-  const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
-    settings.tracking_granularity,
-  );
-  const [trackingLookback, setTrackingLookback] = useState(
-    String(settings.tracking_lookback_periods),
-  );
-  const [trackingMode, setTrackingMode] = useState<TrackingToleranceMode>(
-    settings.tracking_tolerance_mode,
-  );
-  const [trackingValue, setTrackingValue] = useState(settings.tracking_tolerance_value);
   const [countVariance, setCountVariance] = useState(settings.count_variance_tolerance);
   const [countApproverThreshold, setCountApproverThreshold] = useState(
     settings.count_approver_threshold ?? "",
@@ -239,10 +225,6 @@ export default function AdminConsolePage() {
   );
 
   useEffect(() => {
-    setTrackingGranularity(settings.tracking_granularity);
-    setTrackingLookback(String(settings.tracking_lookback_periods));
-    setTrackingMode(settings.tracking_tolerance_mode);
-    setTrackingValue(settings.tracking_tolerance_value);
     setCountVariance(settings.count_variance_tolerance);
     setCountApproverThreshold(settings.count_approver_threshold ?? "");
     setCountStaleDays(String(settings.count_stale_days));
@@ -251,10 +233,6 @@ export default function AdminConsolePage() {
     setRetentionRate(settings.receipt_retention_rate_percent ?? "0");
     setOtherDeductionRate(settings.receipt_other_deduction_rate_percent ?? "0");
   }, [
-    settings.tracking_granularity,
-    settings.tracking_lookback_periods,
-    settings.tracking_tolerance_mode,
-    settings.tracking_tolerance_value,
     settings.count_variance_tolerance,
     settings.count_approver_threshold,
     settings.count_stale_days,
@@ -294,7 +272,7 @@ export default function AdminConsolePage() {
     );
   }
 
-  async function patchSetting(flag: ModuleFlag, enabled: boolean, label: string) {
+  async function patchSetting(flag: ModuleFlag | DashboardTabFlag, enabled: boolean, label: string) {
     if (!enabled) {
       const ok = window.confirm(
         t.admin.moduleDisableConfirm.replace("{label}", label),
@@ -357,35 +335,6 @@ export default function AdminConsolePage() {
     }
   }
 
-  async function saveTrackingWindow(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const next = await apiFetch<TenantSettings>("tenant/settings", {
-        method: "PATCH",
-        idempotencyKey: newIdempotencyKey(),
-        body: {
-          tracking_granularity: trackingGranularity,
-          tracking_lookback_periods: Number(trackingLookback) || 3,
-          tracking_tolerance_mode: trackingMode,
-          tracking_tolerance_value: trackingValue.trim() || "0",
-        },
-      });
-      await refreshSettings();
-      setTrackingGranularity(next.tracking_granularity);
-      setTrackingLookback(String(next.tracking_lookback_periods));
-      setTrackingMode(next.tracking_tolerance_mode);
-      setTrackingValue(next.tracking_tolerance_value);
-      setMessage(t.admin.settingsSaved);
-    } catch (err) {
-      setError(formatApiError(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function saveCountPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -422,10 +371,7 @@ export default function AdminConsolePage() {
     return settings[flag];
   }
 
-  const activeModule =
-    (configModuleId === BALANCE_ENTRY.id
-      ? BALANCE_ENTRY
-      : MODULE_ENTRIES.find((entry) => entry.id === configModuleId)) ?? null;
+  const activeModule = MODULE_ENTRIES.find((entry) => entry.id === configModuleId) ?? null;
 
   const manageLinks = [
     {
@@ -551,14 +497,6 @@ export default function AdminConsolePage() {
             />
             <span className="text-ink-muted mt-1 block">{t.admin.sessionIdleHelp}</span>
           </label>
-          <button
-            type="button"
-            className="vp-tile vp-tile-link text-sm h-full text-left w-full"
-            onClick={() => setConfigModuleId(BALANCE_ENTRY.id)}
-          >
-            <span className="font-medium">{t.admin.trackingTitle}</span>
-            <span className="text-ink-muted mt-1 block">{t.admin.trackingHelp}</span>
-          </button>
         </div>
       </TileSection>
 
@@ -570,24 +508,33 @@ export default function AdminConsolePage() {
               settings.procurement_orders_enabled !== false,
               settings.procurement_receive_enabled !== false,
             ].filter(Boolean).length;
+            const dashboardOn = DASHBOARD_TAB_FLAGS.filter((tab) => settings[tab.flag] !== false).length;
             const status =
               item.kind === "procurement"
                 ? procurementOn === 3
                   ? t.admin.moduleOn
                   : procurementOn === 0
                     ? t.admin.moduleOff
-                    : t.admin.modulePartial
-                : item.kind === "toggle"
-                  ? isToggleEnabled(item.flag)
+                    : t.admin.moduleConfigured
+                : item.kind === "dashboard"
+                  ? dashboardOn === DASHBOARD_TAB_FLAGS.length
                     ? t.admin.moduleOn
-                    : t.admin.moduleOff
-                  : t.admin.moduleConfigured;
+                    : dashboardOn === 0
+                      ? t.admin.moduleOff
+                      : t.admin.moduleConfigured
+                  : item.kind === "toggle"
+                    ? isToggleEnabled(item.flag)
+                      ? t.admin.moduleOn
+                      : t.admin.moduleOff
+                    : t.admin.moduleConfigured;
             const statusOn =
               item.kind === "procurement"
                 ? procurementOn > 0
-                : item.kind === "toggle"
-                  ? isToggleEnabled(item.flag)
-                  : true;
+                : item.kind === "dashboard"
+                  ? dashboardOn > 0
+                  : item.kind === "toggle"
+                    ? isToggleEnabled(item.flag)
+                    : true;
             return (
               <button
                 key={item.id}
@@ -757,72 +704,46 @@ export default function AdminConsolePage() {
           </div>
         ) : null}
 
-        {activeModule?.kind === "balance" ? (
-          <form onSubmit={saveTrackingWindow} className="space-y-4">
-            <p className="text-sm text-ink-muted leading-relaxed">{t.admin.trackingHelp}</p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-1">
-                <span className="font-medium">{t.admin.trackingGranularityLabel}</span>
-                <select
-                  className="w-full border border-line px-2.5 py-2"
-                  value={trackingGranularity}
-                  disabled={busy}
-                  onChange={(e) => setTrackingGranularity(e.target.value as TrackingGranularity)}
-                >
-                  <option value="month">{t.admin.trackingMonth}</option>
-                  <option value="week">{t.admin.trackingWeek}</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium">{t.admin.trackingLookbackLabel}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="24"
-                  step="1"
-                  className="w-full border border-line px-2.5 py-2"
-                  value={trackingLookback}
-                  disabled={busy}
-                  onChange={(e) => setTrackingLookback(e.target.value)}
-                />
-                <span className="text-xs text-ink-muted">{t.admin.trackingLookbackHelp}</span>
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium">{t.admin.trackingToleranceModeLabel}</span>
-                <select
-                  className="w-full border border-line px-2.5 py-2"
-                  value={trackingMode}
-                  disabled={busy}
-                  onChange={(e) => setTrackingMode(e.target.value as TrackingToleranceMode)}
-                >
-                  <option value="percent">{t.admin.trackingModePercent}</option>
-                  <option value="stddev">{t.admin.trackingModeStddev}</option>
-                </select>
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium">{t.admin.trackingToleranceValueLabel}</span>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  className="w-full border border-line px-2.5 py-2"
-                  value={trackingValue}
-                  disabled={busy}
-                  onChange={(e) => setTrackingValue(e.target.value)}
-                />
-                <span className="text-xs text-ink-muted">{t.admin.trackingToleranceValueHelp}</span>
-              </label>
+        {activeModule?.kind === "dashboard" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted leading-relaxed">{t.admin.dashboardTabsToggleHelp}</p>
+            <div className="divide-y divide-line/70 border border-line/80">
+              <div className="flex items-center justify-between gap-4 px-3 py-3">
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{t.insights.overview}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ink-muted">
+                    {t.admin.dashboardSummaryFixed}
+                  </span>
+                </span>
+                <input type="checkbox" className="h-4 w-4 shrink-0 accent-teal" checked disabled />
+              </div>
+              {DASHBOARD_TAB_FLAGS.map((tab) => {
+                const labels: Record<DashboardTabFlag, string> = {
+                  dashboard_purchasing_enabled: t.insights.purchasing,
+                  dashboard_monthly_enabled: t.insights.monthly,
+                  dashboard_stock_enabled: t.insights.stock,
+                  dashboard_waste_enabled: t.insights.waste,
+                  dashboard_balance_enabled: t.insights.balance,
+                };
+                const label = labels[tab.flag];
+                return (
+                  <label
+                    key={tab.flag}
+                    className="flex cursor-pointer items-center justify-between gap-4 px-3 py-3 transition-colors hover:bg-teal-soft/40"
+                  >
+                    <span className="text-sm font-medium">{label}</span>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 shrink-0 accent-teal"
+                      checked={settings[tab.flag] !== false}
+                      disabled={busy}
+                      onChange={(event) => void patchSetting(tab.flag, event.target.checked, label)}
+                    />
+                  </label>
+                );
+              })}
             </div>
-            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-              <button
-                type="submit"
-                disabled={busy}
-                className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
-              >
-                {t.admin.trackingSave}
-              </button>
-            </div>
-          </form>
+          </div>
         ) : null}
 
         {activeModule?.kind === "counts" ? (

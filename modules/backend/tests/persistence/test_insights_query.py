@@ -115,6 +115,40 @@ def test_stock_nets_every_leg_values_at_lot_cost_and_can_be_read_as_of_a_day(
     assert lots["LOT-B1"].expiry_date is None
 
 
+def test_purchase_lines_contrast_receipts_with_use_of_the_same_lots(
+    query: SqlAlchemyInsightsQuery, world: World
+) -> None:
+    rows = {
+        (row.item_code, row.supplier_code, row.site_code): row
+        for row in query.purchase_line_facts(tenant_id=world.tenant_id, scope=EVERYTHING, as_of=AS_OF, **JUNE)
+    }
+    # May receipt and the cancelled order are outside the June window.
+    assert set(rows) == {
+        ("MED", "SUP1", "SITE-A"),
+        ("MED", "SUP2", "SITE-A"),
+        ("FEED", "SUP3", "SITE-A"),
+        ("FEED", "SUP3", "SITE-B"),
+    }
+    med = rows[("MED", "SUP1", "SITE-A")]
+    assert (med.ordered_qty, med.received_qty, med.consumed_qty, med.wasted_qty, med.on_hand_qty) == (
+        D(100),
+        D(100),
+        D(40),
+        D(5),
+        D(55),
+    )
+    assert med.ordered_unit_cost == D(10)
+    assert med.received_unit_cost == D(11)
+    assert med.expiring_qty == D(55)  # LOT-A1 expires 15 July, inside 30 days of 30 June
+    assert (
+        rows[("MED", "SUP2", "SITE-A")].received_qty,
+        rows[("MED", "SUP2", "SITE-A")].consumed_qty,
+        rows[("MED", "SUP2", "SITE-A")].on_hand_qty,
+    ) == (D(50), D(0), D(50))
+    feed_b = rows[("FEED", "SUP3", "SITE-B")]
+    assert (feed_b.received_qty, feed_b.consumed_qty, feed_b.on_hand_qty) == (D(1000), D(900), D(100))
+
+
 def test_site_class_and_supplier_filters_apply_to_orders_and_legs(query: SqlAlchemyInsightsQuery, world: World) -> None:
     def received(scope: FactFilter) -> dict[str, Decimal]:
         return _by_currency(query.received_spend(tenant_id=world.tenant_id, scope=scope, group_by="none", **JUNE))

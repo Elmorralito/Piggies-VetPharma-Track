@@ -6,12 +6,25 @@ import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
+import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
+
+import { DashboardReport } from "./DashboardReport";
+import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
+import type { ChartArchive } from "./balance/TrackingClient";
+import { defaultDashboardConfig, liveDashboardConfig, readDashboardConfig } from "./dashboardConfig";
 
 const VIEWS_KEY = "vp.insights.savedViews";
 
-const ANALYSIS_PATHS = ["/insights/purchasing", "/insights/stock", "/insights/waste", "/insights/expiry"];
+const ANALYSIS_PATHS = [
+  "/insights/purchasing",
+  "/insights/monthly",
+  "/insights/stock",
+  "/insights/waste",
+  "/insights/expiry",
+];
 
 type SavedView = { name: string; href: string };
 
@@ -27,6 +40,135 @@ const FILTER_KEYS = ["site_id", "item_class", "group_by", "from", "to"] as const
 const fieldClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
 const ghostButton =
   "border border-line min-h-10 px-3.5 py-2 text-sm font-medium text-ink disabled:opacity-50 disabled:cursor-not-allowed";
+
+function PrinterIcon() {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="size-5"
+      aria-hidden
+    >
+      <path d="M6 9V3.75h12V9" />
+      <path d="M6 18H4.5A1.5 1.5 0 0 1 3 16.5v-5A1.5 1.5 0 0 1 4.5 10h15A1.5 1.5 0 0 1 21 11.5v5a1.5 1.5 0 0 1-1.5 1.5H18" />
+      <path d="M6 14.25h12V20.25H6z" />
+    </svg>
+  );
+}
+
+type CutCopy = {
+  cutLabel: string;
+  cutCustom: string;
+  cutOpen: string;
+  cutClosed: string;
+  cutPartial: string;
+  cutRangeLabel: string;
+  cutLegend: string;
+  from: string;
+  to: string;
+};
+
+function monthLabel(key: string, tag: string): string {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(tag, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Month cut, From, To, and the closed or open status of every month the dates touch. */
+function CutFields({
+  initialFrom,
+  initialTo,
+  copy,
+  tag,
+  onPick,
+}: {
+  initialFrom: string;
+  initialTo: string;
+  copy: CutCopy;
+  tag: string;
+  onPick: (from: string, to: string) => void;
+}) {
+  const [from, setFrom] = useState(initialFrom);
+  const [to, setTo] = useState(initialTo);
+  const [today, setToday] = useState<Date | null>(null);
+  useEffect(() => {
+    setToday(new Date());
+  }, []);
+  const cuts = today ? monthCuts(today) : [];
+  const months = today && from && to ? monthsInRange(from, to, today) : [];
+  return (
+    <>
+      <label className="col-span-2 min-w-0 space-y-1 sm:w-52">
+        <span className="block font-medium">{copy.cutLabel}</span>
+        <select
+          value={today ? cutOfRange(from, to, today) : ""}
+          disabled={!today}
+          onChange={(event) => {
+            const cut = cuts.find((row) => row.key === event.target.value);
+            if (!cut) return;
+            setFrom(cut.from);
+            setTo(cut.to);
+            onPick(cut.from, cut.to);
+          }}
+          className={fieldClass}
+        >
+          <option value="">{copy.cutCustom}</option>
+          {cuts.map((cut) => (
+            <option key={cut.key} value={cut.key}>
+              {monthLabel(cut.key, tag)} · {cut.open ? copy.cutOpen : copy.cutClosed}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="min-w-0 space-y-1 sm:w-36">
+        <span className="block font-medium">{copy.from}</span>
+        <input
+          type="date"
+          name="from"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          className={fieldClass}
+        />
+      </label>
+      <label className="min-w-0 space-y-1 sm:w-36">
+        <span className="block font-medium">{copy.to}</span>
+        <input
+          type="date"
+          name="to"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          className={fieldClass}
+        />
+      </label>
+      {months.length > 0 ? (
+        <div className="col-span-2 basis-full space-y-1.5" aria-label={copy.cutRangeLabel}>
+          <ul className="flex flex-wrap gap-1.5">
+            {months.map((month) => (
+              <li
+                key={month.key}
+                className={`inline-flex items-center gap-1 border px-2 py-0.5 text-xs ${
+                  month.closed ? "border-line text-ink-muted" : "border-teal bg-teal-soft/60 text-teal-deep font-medium"
+                }`}
+              >
+                {monthLabel(month.key, tag)} · {month.closed ? copy.cutClosed : copy.cutOpen}
+                {month.partial ? ` · ${copy.cutPartial}` : ""}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-ink-muted">{copy.cutLegend}</p>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 function tabClass(active: boolean): string {
   return `inline-flex shrink-0 items-center min-h-11 px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
@@ -56,11 +198,16 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const { sites, auth, settings } = useSelectedBin();
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
   const analysis = ANALYSIS_PATHS.includes(pathname);
+  const cutBar = analysis || (pathname === "/" && canAnalyse);
+  const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
   const [views, setViews] = useState<SavedView[]>([]);
   const [name, setName] = useState("");
   const [saved, setSaved] = useState(false);
+  const [pdfArchive, setPdfArchive] = useState<ChartArchive | undefined>(undefined);
+  const [printedAt, setPrintedAt] = useState("");
+  const { locale } = useLocale();
   const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -74,27 +221,62 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     if (nav && active) nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
   }, [pathname]);
 
-  const links = [
-    ["/", copy.overview],
-    ["/insights/purchasing", copy.purchasing],
-    ["/insights/stock", copy.stock],
-    ["/insights/waste", copy.waste],
-    ["/insights/expiry", copy.expiry],
-    ["/insights/balance", copy.balance],
-  ] as const;
+  // Reports behind a switched-off module are left out of the navigation.
+  const links = (
+    [
+      ["/", copy.overview],
+      ["/insights/purchasing", copy.purchasing],
+      ["/insights/monthly", copy.monthly],
+      ["/insights/stock", copy.stock],
+      ["/insights/waste", copy.waste],
+      ["/insights/expiry", copy.expiry],
+      ["/insights/balance", copy.balance],
+    ] as const
+  ).filter(
+    ([href]) =>
+      dashboardTabEnabled(href, settings) &&
+      (href !== "/insights/expiry" || settings.compliance_module_enabled),
+  );
 
+  const tabHidden =
+    !dashboardTabEnabled(pathname, settings) ||
+    (pathname.startsWith("/insights/expiry") && !settings.compliance_module_enabled);
+  useEffect(() => {
+    if (tabHidden) router.replace("/");
+  }, [tabHidden, router]);
+
+  const kindOf = (path: string): InsightsKind | "monthly" | null => {
+    for (const kind of ["purchasing", "monthly", "stock", "waste", "expiry"] as const) {
+      if (path.startsWith(`/insights/${kind}`)) return kind;
+    }
+    return path === "/" ? "overview" : null;
+  };
+  const groupLabel: Record<string, string> = {
+    site: copy.groupSite,
+    barn: copy.groupBarn,
+    stage: copy.groupStage,
+    item: copy.groupItem,
+    supplier: copy.groupSupplier,
+  };
+  const activeKind = kindOf(pathname);
+  const groupChoices = activeKind ? GROUP_BY_BY_KIND[activeKind] : [];
+  const groupValue = searchParams.get("group_by") ?? "";
   const filtered = FILTER_KEYS.some((key) => searchParams.get(key));
 
-  function apply(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  function applyFilters(form: HTMLFormElement, overrides: Partial<Record<(typeof FILTER_KEYS)[number], string>> = {}) {
+    const data = new FormData(form);
     const next = new URLSearchParams();
     for (const key of FILTER_KEYS) {
-      const value = String(data.get(key) ?? "");
+      const value = overrides[key] ?? String(data.get(key) ?? "");
       if (value) next.set(key, value);
     }
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    applyFilters(event.currentTarget);
   }
 
   function saveView() {
@@ -109,26 +291,70 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
 
   const activeView = views.find((view) => view.href === currentHref)?.href ?? "";
 
+  function savePdf() {
+    setPrintedAt(
+      new Intl.DateTimeFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
+        dateStyle: "long",
+        timeStyle: "short",
+      }).format(new Date()),
+    );
+    setPdfArchive(
+      liveDashboardConfig() ?? readDashboardConfig(auth?.user_id) ?? defaultDashboardConfig(settings),
+    );
+  }
+
   return (
     <div className="space-y-5">
-      <header className="vp-page-header max-w-3xl space-y-1.5">
-        <ModuleTitle
-          title={t.home.title}
-          helpSlug={pathname === "/" ? "dashboard" : "insights"}
-          headingClassName="text-3xl font-semibold text-ink tracking-tight"
-        />
-        <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">{t.home.subtitle}</p>
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="vp-page-header max-w-3xl space-y-1.5">
+          <ModuleTitle
+            title={t.home.title}
+            helpSlug={pathname === "/" ? "dashboard" : "insights"}
+            headingClassName="text-3xl font-semibold text-ink tracking-tight"
+          />
+          <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">{t.home.subtitle}</p>
+        </div>
+        <div className="vp-print-only vp-print-brand">
+          {/* eslint-disable-next-line @next/next/no-img-element -- locale brand lockup, printed as-is */}
+          <img
+            src={locale === "es_LATAM" ? "/brand/lockup-horizontal-es.png" : "/brand/lockup-horizontal-en.png"}
+            alt={`${t.brandEyebrow} ${t.brand}`}
+            width={220}
+            height={51}
+          />
+          <p>{printedAt}</p>
+        </div>
+        <button
+          type="button"
+          className="vp-print-hide inline-flex size-10 shrink-0 items-center justify-center border border-line text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={pdfArchive !== undefined}
+          aria-busy={pdfArchive !== undefined}
+          aria-label={pdfArchive !== undefined ? copy.savingPdf : copy.savePdf}
+          title={pdfArchive !== undefined ? copy.savingPdf : copy.savePdf}
+          onClick={savePdf}
+        >
+          <PrinterIcon />
+        </button>
       </header>
+      {pdfArchive !== undefined ? (
+        <DashboardReport archive={pdfArchive} onDone={() => setPdfArchive(undefined)} />
+      ) : null}
 
       {canAnalyse ? (
         <nav
           ref={navRef}
           aria-label={t.home.title}
-          className="relative flex overflow-x-auto pr-8 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_var(--color-line)] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:[mask-image:none]"
+          className="vp-print-hide relative flex overflow-x-auto pr-8 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_var(--color-line)] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:[mask-image:none]"
         >
           {links.map(([href, label]) => {
             const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
-            const carry = query && href !== "/" ? `?${query}` : "";
+            const carryParams = new URLSearchParams(searchParams.toString());
+            const target = kindOf(href);
+            if (!target || !GROUP_BY_BY_KIND[target].includes(carryParams.get("group_by") ?? "")) {
+              carryParams.delete("group_by");
+            }
+            const carryQuery = carryParams.toString();
+            const carry = carryQuery && href !== "/" ? `?${carryQuery}` : "";
             return (
               <Link
                 key={href}
@@ -143,12 +369,13 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         </nav>
       ) : null}
 
-      {!analysis ? null : (
+      {!cutBar ? null : (
         <form
           key={`${query}-${sites.length}`}
+          ref={formRef}
           onSubmit={apply}
           aria-label={copy.filters}
-          className="text-sm grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4 border-b border-line/70 pb-4"
+          className="vp-print-hide text-sm grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4 border-b border-line/70 pb-4"
         >
           <label className="col-span-2 space-y-1 sm:w-52">
             <span className="block font-medium">{copy.site}</span>
@@ -172,25 +399,32 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               ))}
             </select>
           </label>
-          <label className="col-span-2 space-y-1 sm:w-40">
-            <span className="block font-medium">{copy.groupBy}</span>
-            <select name="group_by" defaultValue={searchParams.get("group_by") ?? ""} className={fieldClass}>
-              <option value="">{copy.groupNone}</option>
-              <option value="site">{copy.groupSite}</option>
-              <option value="barn">{copy.groupBarn}</option>
-              <option value="stage">{copy.groupStage}</option>
-              <option value="item">{copy.groupItem}</option>
-              <option value="supplier">{copy.groupSupplier}</option>
-            </select>
-          </label>
-          <label className="min-w-0 space-y-1 sm:w-36">
-            <span className="block font-medium">{copy.from}</span>
-            <input type="date" name="from" defaultValue={searchParams.get("from") ?? ""} className={fieldClass} />
-          </label>
-          <label className="min-w-0 space-y-1 sm:w-36">
-            <span className="block font-medium">{copy.to}</span>
-            <input type="date" name="to" defaultValue={searchParams.get("to") ?? ""} className={fieldClass} />
-          </label>
+          {groupChoices.length > 0 ? (
+            <label className="col-span-2 space-y-1 sm:w-40">
+              <span className="block font-medium">{copy.groupBy}</span>
+              <select
+                name="group_by"
+                defaultValue={groupChoices.includes(groupValue) ? groupValue : ""}
+                className={fieldClass}
+              >
+                <option value="">{copy.groupNone}</option>
+                {groupChoices.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {groupLabel[choice]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <CutFields
+            initialFrom={searchParams.get("from") ?? ""}
+            initialTo={searchParams.get("to") ?? ""}
+            copy={copy}
+            tag={locale === "es_LATAM" ? "es-CO" : "en-US"}
+            onPick={(from, to) => {
+              if (formRef.current) applyFilters(formRef.current, { from, to });
+            }}
+          />
           <div className="col-span-2 flex items-center gap-2">
             <button type="submit" className="min-h-10 px-4 py-2 text-sm">
               {copy.apply}
@@ -208,7 +442,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             event.preventDefault();
             saveView();
           }}
-          className="text-sm grid grid-cols-[1fr_auto] items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4"
+          className="vp-print-hide text-sm grid grid-cols-[1fr_auto] items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4"
         >
           <label className="col-span-2 space-y-1 sm:min-w-64">
             <span className="block font-medium">{copy.savedViews}</span>
@@ -248,7 +482,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         </form>
       )}
 
-      {children}
+      <div className={canAnalyse ? "vp-print-live contents" : "contents"}>{children}</div>
     </div>
   );
 }

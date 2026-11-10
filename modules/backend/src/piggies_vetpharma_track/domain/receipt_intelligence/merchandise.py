@@ -26,6 +26,8 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+from rapidfuzz import fuzz
+
 _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
 _CREATION = re.compile(r"(\d{4})-(\d{2})-(\d{2})\s*Fecha y hora de creaci[oó]n", re.IGNORECASE)
@@ -212,13 +214,98 @@ def match_supplier_item(
         return None
     hits = [item for item in candidates if _names_align(folded, _fold(item.name))]
     if not hits:
-        return None
+        return _match_similar(description, candidates)
     if len(hits) == 1:
         return hits[0]
     ranked = sorted(hits, key=lambda item: len(_fold(item.name)), reverse=True)
     if len(_fold(ranked[0].name)) > len(_fold(ranked[1].name)):
         return ranked[0]
     return None
+
+
+_TOKEN_TYPO_MIN = 85
+_TYPO_TOKEN_MIN_LENGTH = 5
+_MAX_EXTRA_WORDS = 3
+_MIN_SHARED_WORDS = 2
+_MIN_SIZED_SHARED_WORDS = 1
+_UNIT_ALIASES = {"LT": "L", "LTS": "L", "LITRO": "L", "LITROS": "L", "UN": "UND", "UNID": "UND"}
+_UNIT_TOKENS = frozenset({"ML", "L", "KG", "G", "GR", "MG", "CC"})
+_FILLER_TOKENS = frozenset({"X", "DE", "DEL", "LA", "EL", "Y", "CON", "PARA"})
+_PARENTHETICAL = re.compile(r"\([^)]*\)")
+_DIGIT_EDGE = re.compile(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)")
+
+
+@dataclass(frozen=True, slots=True)
+class _NameShape:
+    words: tuple[str, ...]
+    numbers: frozenset[str]
+    units: frozenset[str]
+
+
+def _shape(value: str) -> _NameShape:
+    """Brand words, size numbers and units of a product name, without pack wording in brackets."""
+    text = _fold(_DIGIT_EDGE.sub(" ", _PARENTHETICAL.sub(" ", value)))
+    words: list[str] = []
+    numbers: set[str] = set()
+    units: set[str] = set()
+    for token in text.split():
+        token = _UNIT_ALIASES.get(token, token)
+        if token in _FILLER_TOKENS:
+            continue
+        if token.isdigit():
+            numbers.add(token.lstrip("0") or "0")
+        elif token in _UNIT_TOKENS:
+            units.add(token)
+        else:
+            words.append(token)
+    return _NameShape(tuple(words), frozenset(numbers), frozenset(units))
+
+
+def _same_word(left: str, right: str) -> bool:
+    """Equal words, or a near-identical long word (a one-letter typo such as FORERIS/FORCERIS)."""
+    if left == right:
+        return True
+    if min(len(left), len(right)) < _TYPO_TOKEN_MIN_LENGTH:
+        return False
+    return fuzz.ratio(left, right) >= _TOKEN_TYPO_MIN
+
+
+def names_describe_same_product(left: str, right: str) -> bool:
+    """True when two product names differ only by pack wording or a small typo.
+
+    Sizes and units must agree. Each name's brand words must be found in the other, so a
+    different variant (a colour, a size word, another brand) is never treated as the same.
+    """
+    one, two = _shape(left), _shape(right)
+    if not one.words or not two.words or one.numbers != two.numbers:
+        return False
+    if one.units and two.units and one.units != two.units:
+        return False
+    if not _same_word(one.words[0], two.words[0]):
+        return False
+    pending = list(two.words)
+    leftover_one: list[str] = []
+    shared = 0
+    for word in one.words:
+        found = next((other for other in pending if _same_word(word, other)), None)
+        if found is None:
+            leftover_one.append(word)
+        else:
+            pending.remove(found)
+            shared += 1
+    needed = _MIN_SHARED_WORDS if not one.numbers else _MIN_SIZED_SHARED_WORDS
+    if shared < min(needed, len(one.words), len(two.words)) or (leftover_one and pending):
+        return False
+    return len(leftover_one) + len(pending) <= _MAX_EXTRA_WORDS
+
+
+def _match_similar(
+    description: str,
+    candidates: tuple[SupplierItemCandidate, ...] | list[SupplierItemCandidate],
+) -> SupplierItemCandidate | None:
+    """Fuzzy fallback when no item name contains the description. Needs exactly one near match."""
+    hits = [item for item in candidates if names_describe_same_product(description, item.name)]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _tabular_row(

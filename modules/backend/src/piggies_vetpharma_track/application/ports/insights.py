@@ -63,6 +63,33 @@ class SpendResult:
 
 
 @dataclass(frozen=True, slots=True)
+class CatalogItemRow:
+    """A registered product, whether or not it was ever bought."""
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    base_uom: str
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlyPurchaseRow:
+    """Confirmed purchase-order lines of one product in one calendar month and currency."""
+
+    item_id: UUID
+    item_code: str
+    item_name: str
+    item_class: str
+    quantity_uom: str
+    month_start: date
+    currency: str | None
+    lines: int
+    quantity: Decimal
+    amount: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class WasteRow:
     """Waste for one group, split by the recorded reason."""
 
@@ -188,6 +215,43 @@ class ExpiryRollup:
 
 
 @dataclass(frozen=True, slots=True)
+class PurchaseLineFact:
+    """One purchase-order line that was confirmed, received, or used in the window.
+
+    Consumption and waste are ledger legs on lots that this line created, so the
+    quantities are the use of this purchase, not a separate item total.
+    ``received_unit_cost`` is the quantity-weighted cost of receipts in the window.
+    """
+
+    line_id: UUID
+    purchase_order_id: UUID
+    po_number: str
+    line_number: int
+    item_id: UUID
+    item_code: str
+    item_name: str
+    quantity_uom: str
+    site_id: UUID
+    site_code: str
+    supplier_code: str
+    supplier_name: str
+    ordered_qty: Decimal
+    ordered_unit_cost: Decimal
+    currency: str
+    received_qty: Decimal
+    received_unit_cost: Decimal | None
+    consumed_qty: Decimal
+    wasted_qty: Decimal
+    on_hand_qty: Decimal
+    expiring_qty: Decimal
+    receipt_movements: int = 0
+    consumption_movements: int = 0
+    waste_movements: int = 0
+    received_to_date_qty: Decimal = Decimal(0)
+    consumed_to_date_qty: Decimal = Decimal(0)
+
+
+@dataclass(frozen=True, slots=True)
 class LotRow:
     """A lot that still has stock, with its expiry and value."""
 
@@ -250,6 +314,19 @@ class InsightsQuery(Protocol):  # pylint: disable=too-many-public-methods
         bucket: str | None = None,
     ) -> SpendResult:
         """Confirmed, non-cancelled purchase-order lines by confirmation date. Site grain only."""
+
+    def monthly_purchases(
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+    ) -> tuple[MonthlyPurchaseRow, ...]:
+        """Confirmed, non-cancelled purchase-order lines per product, calendar month, and currency."""
+
+    def catalog_items(self, *, tenant_id: UUID, scope: FactFilter) -> tuple[CatalogItemRow, ...]:
+        """Every active registered product that the item filters of ``scope`` allow."""
 
     def ledger_totals(
         self,
@@ -337,3 +414,14 @@ class InsightsQuery(Protocol):  # pylint: disable=too-many-public-methods
         as_of: datetime,
     ) -> tuple[LotRow, ...]:
         """Lots with stock remaining, valued at their receipt cost."""
+
+    def purchase_line_facts(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+        as_of: datetime,
+    ) -> tuple[PurchaseLineFact, ...]:
+        """Every in-scope purchase-order line that touches the window, with use of its lots."""

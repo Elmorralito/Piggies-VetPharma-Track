@@ -16,6 +16,7 @@ from piggies_vetpharma_track.application.use_cases.insights_reads import (
     ExpiryHandler,
     OverviewHandler,
     PurchasingHandler,
+    PurchasingMonthlyHandler,
     StockHandler,
     WasteHandler,
 )
@@ -27,11 +28,13 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_insights_expiry_handler,
     get_insights_overview_handler,
     get_insights_purchasing_handler,
+    get_insights_purchasing_monthly_handler,
     get_insights_stock_handler,
     get_insights_waste_handler,
 )
 from piggies_vetpharma_track.presentation.api.schemas.insights import (
     ExpiryInsightsResponse,
+    MonthlyPurchasingResponse,
     OverviewInsightsResponse,
     PurchasingInsightsResponse,
     StockInsightsResponse,
@@ -155,6 +158,20 @@ def purchasing(
     except ValueError as exc:
         raise _invalid(exc) from exc
     return PurchasingInsightsResponse.model_validate(result)
+
+
+@router.get("/purchasing/monthly", response_model=MonthlyPurchasingResponse, response_model_exclude_none=True)
+def purchasing_monthly(
+    context: Context,
+    command: Command,
+    handler: Annotated[PurchasingMonthlyHandler, Depends(get_insights_purchasing_monthly_handler)],
+) -> MonthlyPurchasingResponse:
+    """Purchases per registered product and calendar month: lines, quantity, and money (cost-only)."""
+    try:
+        result = handler.handle(tenant_id=context.tenant_id, user_id=context.user_id, command=command)
+    except ValueError as exc:
+        raise _invalid(exc) from exc
+    return MonthlyPurchasingResponse.model_validate(result)
 
 
 @router.get("/expiry", response_model=ExpiryInsightsResponse, response_model_exclude_none=True)

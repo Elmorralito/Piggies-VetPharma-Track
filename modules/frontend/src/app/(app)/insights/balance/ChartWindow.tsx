@@ -3,25 +3,14 @@
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import type { ChartUnit } from "@/lib/types";
 
-export type WindowPreset =
-  | ""
-  | "1-day"
-  | "3-day"
-  | "6-day"
-  | "1-week"
-  | "3-week"
-  | "6-week"
-  | "1-month"
-  | "3-month"
-  | "6-month"
-  | "range";
+export type WindowPreset = "" | "day" | "week" | "month" | "range";
 
 export type WindowUnit = ChartUnit;
-export type SpanCount = "1" | "3" | "6";
+export type SpanCount = "1" | "3" | "6" | "12";
+export type MonthSpan = "" | SpanCount;
 type WindowMode = "alert" | WindowUnit | "range";
 
 const UNITS: WindowUnit[] = ["day", "week", "month"];
-const COUNTS: SpanCount[] = ["1", "3", "6"];
 const UNIT_RANK: Record<WindowUnit, number> = { day: 0, week: 1, month: 2 };
 const APPROX_DAYS: Record<WindowUnit, number> = { day: 1, week: 7, month: 31 };
 const MAX_BUCKETS = 120;
@@ -32,29 +21,17 @@ const UNIT_LABEL: Record<WindowUnit, keyof MessageCatalog["tracking"]> = {
   month: "windowMonths",
 };
 
-const SPAN_LABEL: Record<`${SpanCount}-${WindowUnit}`, keyof MessageCatalog["tracking"]> = {
-  "1-day": "window1Day",
-  "3-day": "window3Days",
-  "6-day": "window6Days",
-  "1-week": "window1Week",
-  "3-week": "window3Weeks",
-  "6-week": "window6Weeks",
-  "1-month": "window1Month",
-  "3-month": "window3Months",
-  "6-month": "window6Months",
+const MONTH_COUNT_LABEL: Record<SpanCount, keyof MessageCatalog["tracking"]> = {
+  "1": "window1Month",
+  "3": "window3Months",
+  "6": "window6Months",
+  "12": "window12Months",
 };
 
 function modeOf(preset: WindowPreset): WindowMode {
   if (preset === "" || preset === "range") return preset === "" ? "alert" : "range";
-  const unit = preset.split("-")[1];
-  if (unit === "day" || unit === "week" || unit === "month") return unit;
+  if (preset === "day" || preset === "week" || preset === "month") return preset;
   return "alert";
-}
-
-function countOf(preset: WindowPreset): SpanCount {
-  const leading = preset.slice(0, 1);
-  if (preset !== "range" && (leading === "1" || leading === "3" || leading === "6")) return leading;
-  return "3";
 }
 
 export function allowedBuckets(args: {
@@ -75,13 +52,18 @@ type Props = {
   rangeFrom: string;
   rangeTo: string;
   bucket: ChartUnit | "";
+  /** Empty shows every month on record. A count shows that many months through today. */
+  monthCount: MonthSpan;
   copy: MessageCatalog["tracking"];
-  length: SpanCount;
-  onLength: (length: SpanCount) => void;
+  /** Inclusive history start, so bucket choices stay inside the chart limit. */
+  spanFrom?: string;
   onPreset: (preset: WindowPreset) => void;
   onBucket: (bucket: ChartUnit | "") => void;
+  onMonthCount: (count: MonthSpan) => void;
   onRangeFrom: (value: string) => void;
   onRangeTo: (value: string) => void;
+  /** Keeps a second copy of these radios from sharing the live group. */
+  nameSuffix?: string;
 };
 
 /** Chart span: alert window, 1/3/6 unit, or date range — plus an optional finer bucket. */
@@ -90,22 +72,31 @@ export function ChartWindow({
   rangeFrom,
   rangeTo,
   bucket,
+  monthCount,
   copy,
-  length,
-  onLength,
+  spanFrom = "",
   onPreset,
   onBucket,
+  onMonthCount,
   onRangeFrom,
   onRangeTo,
+  nameSuffix = "",
 }: Props) {
   const mode = modeOf(preset);
-  const count = mode === "day" || mode === "week" || mode === "month" ? countOf(preset) : length;
   const charting =
     preset !== "" && (preset !== "range" || (rangeFrom !== "" && rangeTo !== "" && rangeFrom <= rangeTo));
+  const historyDays =
+    spanFrom && /^\d{4}-\d{2}-\d{2}$/.test(spanFrom)
+      ? Math.max(
+          0,
+          Math.round((Date.now() - Date.parse(`${spanFrom}T00:00:00Z`)) / 86_400_000),
+        )
+      : undefined;
 
+  const monthSpanDays = mode === "month" && monthCount ? Number(monthCount) * APPROX_DAYS.month : historyDays;
   const bucketOptions: WindowUnit[] =
     mode === "day" || mode === "week" || mode === "month"
-      ? allowedBuckets({ windowUnit: mode, count })
+      ? allowedBuckets({ windowUnit: mode, spanDays: monthSpanDays })
       : mode === "range" && rangeFrom && rangeTo && rangeFrom <= rangeTo
         ? allowedBuckets({
             windowUnit: "month",
@@ -137,18 +128,10 @@ export function ChartWindow({
       onBucket(bucket || "day");
       return;
     }
-    onPreset(`${length}-${next}`);
-    const nextBuckets = allowedBuckets({ windowUnit: next, count: length });
+    onPreset(next);
+    const nextSpan = next === "month" && monthCount ? Number(monthCount) * APPROX_DAYS.month : historyDays;
+    const nextBuckets = allowedBuckets({ windowUnit: next, spanDays: nextSpan });
     onBucket(bucket && nextBuckets.includes(bucket) ? bucket : next);
-  }
-
-  function chooseLength(span: SpanCount) {
-    onLength(span);
-    if (mode === "day" || mode === "week" || mode === "month") {
-      onPreset(`${span}-${mode}`);
-      const nextBuckets = allowedBuckets({ windowUnit: mode, count: span });
-      if (bucket && !nextBuckets.includes(bucket)) onBucket(mode);
-    }
   }
 
   return (
@@ -158,7 +141,8 @@ export function ChartWindow({
           <legend className="block font-medium">{copy.windowLabel}</legend>
           <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
             <WindowChoice
-              name="chart-window-mode"
+              name={`chart-window-mode${nameSuffix}`}
+              value="alert"
               checked={mode === "alert"}
               label={copy.windowAlert}
               description={copy.windowTenant}
@@ -167,14 +151,16 @@ export function ChartWindow({
             {UNITS.map((unit) => (
               <WindowChoice
                 key={unit}
-                name="chart-window-mode"
+                name={`chart-window-mode${nameSuffix}`}
+                value={unit}
                 checked={mode === unit}
                 label={copy[UNIT_LABEL[unit]]}
                 onChoose={() => chooseMode(unit)}
               />
             ))}
             <WindowChoice
-              name="chart-window-mode"
+              name={`chart-window-mode${nameSuffix}`}
+              value="range"
               checked={mode === "range"}
               label={copy.windowDates}
               description={copy.windowRange}
@@ -183,24 +169,30 @@ export function ChartWindow({
           </div>
         </fieldset>
 
-        {mode !== "alert" && mode !== "range" ? (
+        {mode === "month" ? (
           <fieldset className="space-y-1">
-            <legend className="block font-medium text-ink-muted">{copy.windowLast}</legend>
-            <div className="flex gap-px rounded-[2px] bg-line p-px">
-              {COUNTS.map((span) => {
-                const key = `${span}-${mode}` as keyof typeof SPAN_LABEL;
-                return (
-                  <WindowChoice
-                    key={span}
-                    name="chart-window-count"
-                    checked={count === span}
-                    label={span}
-                    description={copy[SPAN_LABEL[key]]}
-                    numeric
-                    onChoose={() => chooseLength(span)}
-                  />
-                );
-              })}
+            <legend className="block font-medium">{copy.windowLast}</legend>
+            <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
+              <WindowChoice
+                name={`chart-month-count${nameSuffix}`}
+                value="all"
+                checked={monthCount === ""}
+                label={copy.windowAll}
+                description={copy.windowAllMonths}
+                onChoose={() => onMonthCount("")}
+              />
+              {(["1", "3", "6", "12"] as const).map((count) => (
+                <WindowChoice
+                  key={count}
+                  name={`chart-month-count${nameSuffix}`}
+                  value={count}
+                  numeric
+                  checked={monthCount === count}
+                  label={count}
+                  description={copy[MONTH_COUNT_LABEL[count]]}
+                  onChoose={() => onMonthCount(count)}
+                />
+              ))}
             </div>
           </fieldset>
         ) : null}
@@ -212,6 +204,7 @@ export function ChartWindow({
               <input
                 type="date"
                 className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                data-report-from=""
                 value={rangeFrom}
                 max={rangeTo || undefined}
                 onChange={(event) => onRangeFrom(event.target.value)}
@@ -222,6 +215,7 @@ export function ChartWindow({
               <input
                 type="date"
                 className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                data-report-to=""
                 value={rangeTo}
                 min={rangeFrom || undefined}
                 onChange={(event) => onRangeTo(event.target.value)}
@@ -237,7 +231,8 @@ export function ChartWindow({
               {bucketOptions.map((unit) => (
                 <WindowChoice
                   key={unit}
-                  name="chart-window-bucket"
+                  name={`chart-window-bucket${nameSuffix}`}
+                  value={unit}
                   checked={effectiveBucket === unit}
                   label={copy[UNIT_LABEL[unit]]}
                   onChoose={() => onBucket(unit)}
@@ -258,6 +253,7 @@ function WindowChoice({
   label,
   description,
   numeric = false,
+  value,
   onChoose,
 }: {
   name: string;
@@ -265,6 +261,7 @@ function WindowChoice({
   label: string;
   description?: string;
   numeric?: boolean;
+  value?: string;
   onChoose: () => void;
 }) {
   return (
@@ -281,6 +278,7 @@ function WindowChoice({
         type="radio"
         name={name}
         className="sr-only"
+        value={value}
         checked={checked}
         aria-label={description ?? label}
         onChange={onChoose}

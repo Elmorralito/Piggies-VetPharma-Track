@@ -20,7 +20,7 @@ class ReceiptValuation:
 
 
 @dataclass(frozen=True, slots=True)
-class ReceivePurchaseOrderLineRequest:
+class ReceivePurchaseOrderLineRequest:  # pylint: disable=too-many-instance-attributes
     """Facts required to receive one PO line into a bin as a new lot."""
 
     purchase_order_line_id: UUID
@@ -30,6 +30,8 @@ class ReceivePurchaseOrderLineRequest:
     received_at: datetime
     expiry_date: date | None = None
     actor_user_id: UUID | None = None
+    # Off only for the automatic receipt, where no one is present to type an expiry date.
+    enforce_medical_expiry: bool = True
 
 
 @dataclass(frozen=True, slots=True)

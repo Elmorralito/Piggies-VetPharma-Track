@@ -51,23 +51,21 @@ export function PanelTriage() {
   const { auth, settings } = useSelectedBin();
   const [summary, setSummary] = useState<Summary | null>(null);
   const [rows, setRows] = useState<TrackingRow[]>([]);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let live = true;
-    apiFetch<Summary>("consumption-tracking/summary")
-      .then((found) => {
-        if (live) setSummary(found);
-      })
-      .catch(() => {
-        if (live) setSummary(null);
-      });
-    apiFetch<ConsumptionTracking>("consumption-tracking", { searchParams: { alerts_only: "true", limit: "8" } })
-      .then((found) => {
-        if (live) setRows(found.items);
-      })
-      .catch(() => {
-        if (live) setRows([]);
-      });
+    Promise.all([
+      apiFetch<Summary>("consumption-tracking/summary").catch(() => null),
+      apiFetch<ConsumptionTracking>("consumption-tracking", { searchParams: { alerts_only: "true", limit: "8" } }).catch(
+        () => null,
+      ),
+    ]).then(([foundSummary, foundRows]) => {
+      if (!live) return;
+      setSummary(foundSummary);
+      setRows(foundRows?.items ?? []);
+      setReady(true);
+    });
     return () => {
       live = false;
     };
@@ -84,7 +82,11 @@ export function PanelTriage() {
   };
 
   return (
-    <section className="space-y-3" aria-labelledby="home-balance-heading">
+    <section
+      className="space-y-3"
+      aria-labelledby="home-balance-heading"
+      data-report-pending={ready ? undefined : "true"}
+    >
       <h3 id="home-balance-heading" className="text-lg font-semibold text-ink">
         {copy.panelAlerts}
       </h3>

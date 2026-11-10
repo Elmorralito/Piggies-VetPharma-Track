@@ -37,6 +37,11 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     receipt_iva_rate_percent: Decimal = Decimal("19")
     receipt_retention_rate_percent: Decimal = Decimal("0")
     receipt_other_deduction_rate_percent: Decimal = Decimal("0")
+    dashboard_purchasing_enabled: bool = True
+    dashboard_monthly_enabled: bool = True
+    dashboard_stock_enabled: bool = True
+    dashboard_waste_enabled: bool = True
+    dashboard_balance_enabled: bool = True
 
 
 class TenantSettingsRepository(Protocol):
@@ -74,5 +79,10 @@ class TenantSettingsRepository(Protocol):
         receipt_iva_rate_percent: Decimal | None = None,
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,
+        dashboard_purchasing_enabled: bool | None = None,
+        dashboard_monthly_enabled: bool | None = None,
+        dashboard_stock_enabled: bool | None = None,
+        dashboard_waste_enabled: bool | None = None,
+        dashboard_balance_enabled: bool | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

@@ -44,6 +44,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     MerchandiseLine,
     SupplierItemCandidate,
+    names_describe_same_product,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogRepository,
@@ -171,7 +172,7 @@ class ProvisionReceiptCatalogHandler:
             raise ReceiptImportStateConflictError(
                 message="Choose the receipt line to link to the product",
             )
-        reviewed_name = (item_name or "").strip()
+        reviewed_name = (item_name or "").strip().upper()
         if reviewed_name and line_index is None:
             raise ReceiptImportStateConflictError(
                 message="Choose the receipt line to rename",
@@ -207,7 +208,7 @@ class ProvisionReceiptCatalogHandler:
             for index, line in enumerate(parsed):
                 if index in matched or (line_index is not None and index != line_index):
                     continue
-                name = line.description.strip()
+                name = line.description.strip().upper()
                 if not name:
                     continue
                 product: ReferenceProductSnapshot | None
@@ -217,12 +218,16 @@ class ProvisionReceiptCatalogHandler:
                         product_id=reference_product_id,
                     )
                 else:
-                    product = self._catalog.find_active_product_by_exact_name(
-                        tenant_id=context.tenant_id,
-                        name=name,
-                    ) or self._catalog.find_active_product_named_in(
-                        tenant_id=context.tenant_id,
-                        text=name,
+                    product = (
+                        self._catalog.find_active_product_by_exact_name(
+                            tenant_id=context.tenant_id,
+                            name=name,
+                        )
+                        or self._catalog.find_active_product_named_in(
+                            tenant_id=context.tenant_id,
+                            text=name,
+                        )
+                        or self._find_similar_product(tenant_id=context.tenant_id, name=name)
                     )
                 if product is None:
                     product = self._create_product(
@@ -306,6 +311,17 @@ class ProvisionReceiptCatalogHandler:
                 for line in _order_lines(parsed, _match(parsed, candidates))
             ),
         )
+
+    def _find_similar_product(self, *, tenant_id: UUID, name: str) -> ReferenceProductSnapshot | None:
+        """The one active product that differs from ``name`` only by pack wording or a small typo."""
+        hits = [
+            product_id
+            for product_id, product_name in self._catalog.list_active_product_names(tenant_id=tenant_id)
+            if names_describe_same_product(name, product_name)
+        ]
+        if len(hits) != 1:
+            return None
+        return self._catalog.get_product(tenant_id=tenant_id, product_id=hits[0])
 
     def _create_product(self, *, tenant_id: UUID, name: str, index: int) -> ReferenceProductSnapshot:
         for _attempt in range(4):
