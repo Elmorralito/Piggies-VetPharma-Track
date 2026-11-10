@@ -14,6 +14,7 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(jwt[_-]?secret[_-]?key\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(password\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(authorization:\s*bearer\s+)(\S+)", re.IGNORECASE),
+    re.compile(r"(\bvpt_)[A-Za-z0-9_-]{16,}"),
     re.compile(r"(client[_-]?secret\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(code_verifier\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(id_token\s*[=:]\s*)(\S+)", re.IGNORECASE),

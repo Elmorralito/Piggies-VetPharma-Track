@@ -62,6 +62,11 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import Supplier
 
 
+def _product_name(value: str) -> str:
+    """Product and item names are stored upper case, so the same product reads the same everywhere."""
+    return value.strip().upper()
+
+
 def _optional_text(value: str | None) -> str | None:
     if value is None:
         return None
@@ -318,6 +323,16 @@ class SqlAlchemyCatalogRepository:
             next_cursor = encode_cursor({"code": last.code, "id": str(last.id)})
         return PageResult(items=items, next_cursor=next_cursor)
 
+    def list_active_product_names(self, *, tenant_id: UUID) -> list[tuple[UUID, str]]:
+        """Id and name of every active reference product, for near-duplicate checks."""
+        rows = self._session.execute(
+            select(ReferenceProduct.id, ReferenceProduct.name).where(
+                ReferenceProduct.tenant_id == tenant_id,
+                ReferenceProduct.is_active.is_(True),
+            )
+        )
+        return [(row[0], row[1]) for row in rows]
+
     def find_active_product_by_exact_name(
         self,
         *,
@@ -334,6 +349,32 @@ class SqlAlchemyCatalogRepository:
                 ReferenceProduct.is_active.is_(True),
                 func.lower(func.btrim(ReferenceProduct.name)) == normalized.lower(),
             )
+        )
+        if row is None:
+            return None
+        return _to_product(row)
+
+    def find_active_product_named_in(
+        self,
+        *,
+        tenant_id: UUID,
+        text: str,
+    ) -> ReferenceProductSnapshot | None:
+        """Longest active product name that appears inside ``text`` (case-insensitive)."""
+        haystack = text.strip().lower()
+        if not haystack:
+            return None
+        name = func.lower(func.btrim(ReferenceProduct.name))
+        row = self._session.scalar(
+            select(ReferenceProduct)
+            .where(
+                ReferenceProduct.tenant_id == tenant_id,
+                ReferenceProduct.is_active.is_(True),
+                func.length(name) >= 4,
+                func.strpos(haystack, name) > 0,
+            )
+            .order_by(func.length(name).desc(), ReferenceProduct.id)
+            .limit(1)
         )
         if row is None:
             return None
@@ -394,7 +435,7 @@ class SqlAlchemyCatalogRepository:
             tenant_id=tenant_id,
             id=uuid.uuid4(),
             code=request.code.strip(),
-            name=request.name.strip(),
+            name=_product_name(request.name),
             item_class=item_class,
             base_uom=request.base_uom.strip(),
             is_active=True,
@@ -433,7 +474,7 @@ class SqlAlchemyCatalogRepository:
             raise ReferenceProductNotFoundError()
 
         if request.name is not None:
-            row.name = request.name.strip()
+            row.name = _product_name(request.name)
 
         if request.clear_presentation:
             row.presentation = None
@@ -612,7 +653,7 @@ class SqlAlchemyCatalogRepository:
         item_code = (request.code or "").strip()
         if not item_code:
             item_code = secrets.token_hex(4)
-        item_name = (request.name or "").strip() or product.name
+        item_name = _product_name(request.name or "") or product.name
         item = InventoryItem(
             tenant_id=tenant_id,
             id=item_id,

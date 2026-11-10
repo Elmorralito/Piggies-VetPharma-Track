@@ -8,6 +8,7 @@ export const ACCESS_REQUEST_ROLE_CODES = [
   "procurement_requests",
   "procurement_orders",
   "procurement_receive",
+  "director",
 ] as const;
 
 export type AccessRequestRoleCode = (typeof ACCESS_REQUEST_ROLE_CODES)[number];
@@ -28,6 +29,8 @@ export function siteRoleLabel(t: MessageCatalog["admin"], code: string): string 
       return t.rolePurchaseOrders;
     case "procurement_receive":
       return t.roleReceiveAtSite;
+    case "director":
+      return t.roleDirector;
     default:
       return code;
   }

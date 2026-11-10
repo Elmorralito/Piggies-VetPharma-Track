@@ -84,7 +84,7 @@ const NAV_ICONS: Record<string, NavIcon> = {
 };
 
 function navHrefMatches(href: string, pathname: string): boolean {
-  if (href === "/") return pathname === "/";
+  if (href === "/") return pathname === "/" || pathname.startsWith("/insights/");
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -479,7 +479,7 @@ export function WorkbenchShell({
 
   return (
     <div
-      className="min-h-screen lg:grid lg:grid-cols-[var(--nav-w)_1fr]"
+      className="vp-shell min-h-screen lg:grid lg:grid-cols-[var(--nav-w)_1fr]"
       style={
         {
           "--nav-w": navCollapsed ? NAV_COLLAPSED_COLS : NAV_EXPANDED_COLS,
@@ -776,7 +776,7 @@ export function WorkbenchShell({
 
       <div className="flex flex-col min-w-0 min-h-screen">
         <header
-          className="sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]"
+          className="vp-shell-top sticky top-0 z-10 border-b border-ink/30 bg-ink text-surface-raised shadow-[0_8px_24px_-16px_rgba(0,0,0,0.45)]"
           onKeyDown={onHeaderKeyDown}
         >
                     <div className="px-4 sm:px-8 lg:px-10 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0 vp-topbar">

@@ -48,6 +48,31 @@ function bandOf(pointBand: ChartMetricBand | undefined, fallback?: {
   };
 }
 
+function periodContains(start: string, day: string, granularity: ChartUnit, nextStart: string | null): boolean {
+  if (granularity === "day") return start === day;
+  if (nextStart) return day >= start && day < nextStart;
+  return day >= start;
+}
+
+function datesInPeriod(start: string, index: number, axis: string[], days: readonly string[], granularity: ChartUnit): string[] {
+  const next = axis[index + 1] ?? null;
+  return [...new Set(days.filter((day) => periodContains(start, day, granularity, next)))].sort();
+}
+
+function axisTick(
+  start: string,
+  index: number,
+  axis: string[],
+  days: readonly string[],
+  granularity: ChartUnit,
+  locale: string,
+): string {
+  const dates = datesInPeriod(start, index, axis, days, granularity);
+  if (dates.length === 0) return periodLabel(start, granularity, locale);
+  if (dates.length === 1) return dates[0];
+  return `${dates[0]} +${dates.length - 1}`;
+}
+
 function periodLabel(iso: string, granularity: ChartUnit, locale: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   const date = new Date(Date.UTC(year, (month || 1) - 1, day || 1));
@@ -118,6 +143,8 @@ function areaPath(
   return segments.length > 0 ? segments.join(" ") : null;
 }
 
+export type UnitPrice = { currency: string; perUnit: number };
+
 type Props = {
   row: TrackingRow;
   metrics: readonly MetricKey[];
@@ -125,10 +152,23 @@ type Props = {
   lookback: number;
   labels: Record<MetricKey, string>;
   copy: MessageCatalog["tracking"];
+  /** Committed spend divided by ordered quantity for this product. */
+  unitPrice?: UnitPrice | null;
+  /** Supplier invoice dates for this product at this site. */
+  purchaseDays?: readonly string[];
 };
 
 /** Ledger strip: ordered, received, and consumed quantities across the window. */
-export function BalanceChart({ row, metrics, granularity, lookback, labels, copy }: Props) {
+export function BalanceChart({
+  row,
+  metrics,
+  granularity,
+  lookback,
+  labels,
+  copy,
+  unitPrice = null,
+  purchaseDays = [],
+}: Props) {
   const { locale } = useLocale();
   const [hover, setHover] = useState<number | null>(null);
 
@@ -167,7 +207,23 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
     PAD.l + (axis.length <= 1 ? innerW / 2 : (index / (axis.length - 1)) * innerW);
   const yAt = (value: number) => PAD.t + innerH - (value / maxValue) * innerH;
 
-  const active = hover == null ? Math.max(axis.length - 1, 0) : Math.min(hover, axis.length - 1);
+  const peak = (() => {
+    let best = Math.max(axis.length - 1, 0);
+    let bestDelta = Number.NEGATIVE_INFINITY;
+    const ordered = series.find((item) => item.key === "ordered");
+    const consumed = series.find((item) => item.key === "consumed");
+    for (let index = 0; index < axis.length; index += 1) {
+      const orderedQty = ordered?.values[index] ?? 0;
+      const consumedQty = consumed?.values[index] ?? 0;
+      const delta = ordered ? orderedQty - consumedQty : series[0]?.values[index] ?? 0;
+      if (delta > bestDelta) {
+        bestDelta = delta;
+        best = index;
+      }
+    }
+    return best;
+  })();
+  const active = hover == null ? peak : Math.min(hover, Math.max(axis.length - 1, 0));
   const ticks = [0, 0.5, 1].map((fraction) => maxValue * fraction);
   const zonePath = zone ? areaPath(zone.lowers, zone.uppers, xAt, yAt) : null;
 
@@ -194,6 +250,42 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
     value: item.values[active] ?? 0,
   }));
 
+  const valueAt = (key: MetricKey, index: number): number | null => {
+    const item = series.find((entry) => entry.key === key);
+    return item ? item.values[index] ?? 0 : null;
+  };
+  const orderedNow = valueAt("ordered", active);
+  const consumedNow = valueAt("consumed", active);
+  const unitIncrease = (() => {
+    if (orderedNow != null && consumedNow != null) return orderedNow - consumedNow;
+    const shown = series[0];
+    if (!shown) return 0;
+    const previous = active > 0 ? shown.values[active - 1] : 0;
+    return shown.values[active] - previous;
+  })();
+  const moneyIncrease =
+    unitPrice && unitIncrease > 0 ? unitIncrease * unitPrice.perUnit : null;
+  const moneyLabel =
+    moneyIncrease == null
+      ? null
+      : new Intl.NumberFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
+          style: "currency",
+          currency: unitPrice!.currency,
+          maximumFractionDigits: 0,
+        })
+          .format(moneyIncrease)
+          .replaceAll(" ", "\u00a0");
+  const increaseLabel =
+    unitIncrease > 0.0001
+      ? copy.chartIncrease.replace("{qty}", formatQty(unitIncrease)).replace("{uom}", row.quantity_uom)
+      : null;
+  const yOrdered = orderedNow == null ? null : yAt(orderedNow);
+  const yConsumed = consumedNow == null ? null : yAt(consumedNow);
+  const bracketTop = yOrdered != null && yConsumed != null ? Math.min(yOrdered, yConsumed) : null;
+  const bracketBottom = yOrdered != null && yConsumed != null ? Math.max(yOrdered, yConsumed) : null;
+  const labelX = W - PAD.r;
+  const labelY = PAD.t + 14;
+
   return (
     <figure className="vp-panel space-y-3">
       <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
@@ -202,16 +294,21 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
           {copy.chartCaption
             .replace("{product}", `${row.item_code} · ${row.item_name}`)
             .replace("{site}", row.site_code)}
+          {purchaseDays.length > 0
+            ? ` · ${copy.chartPurchaseDate.replace("{date}", [...new Set(purchaseDays)].sort().join(", "))}`
+            : ""}
         </span>
       </figcaption>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="w-full h-auto"
         role="img"
-        aria-label={copy.chartAria
+        aria-label={`${copy.chartAria
           .replace("{product}", row.item_code)
           .replace("{site}", row.site_code)
-          .replace("{count}", String(axis.length))}
+          .replace("{count}", String(axis.length))}${
+          increaseLabel ? `. ${increaseLabel}${moneyLabel ? `, ${copy.chartMoneyIncrease.replace("{money}", moneyLabel)}` : ""}` : ""
+        }`}
         onMouseMove={(event) => setHover(nearestIndex(event.clientX, event.currentTarget))}
         onMouseLeave={() => setHover(null)}
       >
@@ -239,7 +336,7 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
         {zonePath ? (
           <path d={zonePath} fill={SERIES[zone!.key].stroke} fillOpacity="0.14" stroke="none" />
         ) : null}
-        {axis.length > 0 ? (
+        {axis.length > 0 && bracketTop == null ? (
           <line
             x1={xAt(active)}
             x2={xAt(active)}
@@ -249,6 +346,46 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
             strokeOpacity="0.35"
             strokeDasharray="3 3"
           />
+        ) : null}
+        {increaseLabel ? (
+          <g>
+            {bracketTop != null && bracketBottom != null ? (
+              <>
+                <line
+                  x1={xAt(active)}
+                  x2={xAt(active)}
+                  y1={bracketTop}
+                  y2={bracketBottom}
+                  stroke="var(--warn)"
+                  strokeWidth="2"
+                />
+                <line x1={xAt(active) - 5} x2={xAt(active) + 5} y1={bracketTop} y2={bracketTop} stroke="var(--warn)" strokeWidth="2" />
+                <line x1={xAt(active) - 5} x2={xAt(active) + 5} y1={bracketBottom} y2={bracketBottom} stroke="var(--warn)" strokeWidth="2" />
+              </>
+            ) : null}
+            <text
+              x={labelX}
+              y={labelY}
+              textAnchor="end"
+              fill="var(--warn)"
+              fontSize="13"
+              fontWeight="600"
+            >
+              {increaseLabel}
+            </text>
+            {moneyLabel ? (
+              <text
+                x={labelX}
+                y={labelY + 16}
+                textAnchor="end"
+                fill="var(--ink)"
+                fontSize="13"
+                fontWeight="600"
+              >
+                {copy.chartMoneyIncrease.replace("{money}", moneyLabel)}
+              </text>
+            ) : null}
+          </g>
         ) : null}
         {series.map((item) => {
           const path = item.values
@@ -307,14 +444,15 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
           return (
             <text
               key={start}
-              x={xAt(index)}
+              x={index === 0 ? xAt(index) : index === axis.length - 1 ? Math.min(xAt(index), W - PAD.r) : xAt(index)}
               y={H - 10}
-              textAnchor="middle"
+              textAnchor={index === 0 ? "start" : index === axis.length - 1 ? "end" : "middle"}
               fill={index === axis.length - 1 ? "var(--ink)" : "var(--ink-muted)"}
               fontSize="11"
               fontWeight={index === axis.length - 1 ? 600 : 400}
             >
-              {periodLabel(start, granularity, locale)}
+              <title>{datesInPeriod(start, index, axis, purchaseDays, granularity).join(", ")}</title>
+              {axisTick(start, index, axis, purchaseDays, granularity, locale)}
             </text>
           );
         })}
@@ -354,7 +492,7 @@ export function BalanceChart({ row, metrics, granularity, lookback, labels, copy
           </span>
         </span>
         <span className="ml-auto tabular-nums text-ink-muted">
-          {periodLabel(axis[active] ?? row.period_start, granularity, locale)}
+          {axisTick(axis[active] ?? row.period_start, active, axis, purchaseDays, granularity, locale)}
           {active === axis.length - 1 ? ` · ${copy.chartCurrent}` : ""}
           {activeBands
             .map((item) => {

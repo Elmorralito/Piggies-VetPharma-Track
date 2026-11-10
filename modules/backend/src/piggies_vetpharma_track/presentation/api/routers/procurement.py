@@ -299,6 +299,7 @@ def list_purchase_orders(
                 invoice_date=item.invoice_date,
                 author_email=item.author_email,
                 author_display_name=item.author_display_name,
+                receipt_filename=item.receipt_filename,
             )
             for item in result.items
         ],

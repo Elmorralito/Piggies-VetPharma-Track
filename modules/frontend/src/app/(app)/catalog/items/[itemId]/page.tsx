@@ -146,7 +146,7 @@ export default function CatalogItemDetailPage() {
 
           <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm border-t border-line pt-3">
             <Link
-              href={`/?item_id=${encodeURIComponent(item.id)}`}
+              href={`/insights/balance?item_id=${encodeURIComponent(item.id)}`}
               className="underline text-teal"
             >
               {tt.viewItem}

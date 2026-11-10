@@ -103,12 +103,12 @@ const SHOTS = {
     en: {
       alt: "Receipt intake form for supplier, site, barn, and a supplier PDF",
       caption:
-        "Receipt intake keeps the supplier PDF. Choose the supplier, site, and barn, then `Keep PDF`. This screen does not add stock.",
+        "Receipt intake keeps the supplier PDF. Choose the supplier, site, and barn, then `Load receipt`. This screen does not add stock.",
     },
     es: {
       alt: "Formulario de ingreso de comprobante: proveedor, sitio, galpón y PDF",
       caption:
-        "El ingreso de comprobante guarda el PDF del proveedor. Elige proveedor, sitio y galpón, y luego `Conservar PDF`. Esta pantalla no suma stock.",
+        "El ingreso de comprobante guarda el PDF del proveedor. Elige proveedor, sitio y galpón, y luego `Cargar comprobante`. Esta pantalla no suma stock.",
     },
   },
   transfers: {

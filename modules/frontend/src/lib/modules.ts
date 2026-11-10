@@ -64,6 +64,7 @@ export const HELP_ANCHORS = {
     "faq",
   ],
   dashboard: ["overview", "before", "working-stock", "balance", "filters", "chart", "statuses", "faq"],
+  insights: ["overview"],
   locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
   suppliers: ["overview", "before", "register", "list", "rules", "errors", "faq"],
   catalog: [
@@ -120,6 +121,7 @@ export const HELP_ANCHORS = {
     "users",
     "access-requests",
     "grants",
+    "api-tokens",
     "custom-roles",
     "uom",
     "errors",
@@ -215,12 +217,35 @@ export const MODULE_ACCESS = {
     permissions: ["feed_mill.manage"],
     moduleFlag: "feed_mill_module_enabled",
   },
+  insights: {
+    roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
+    permissions: ["insights.view"],
+  },
   adminConsole: { roles: [ROLE_TENANT_ADMIN] },
   adminGrants: {
     roles: [ROLE_TENANT_ADMIN, "inventory_manager"],
     permissions: ["grants.assign"],
   },
 } as const satisfies Record<string, ModuleAccess>;
+
+/** Whether an Insights deep link should be a link. Forbidden modules stay text. */
+export function insightLinkAllowed(href: string, auth: AuthContext, settings: TenantSettings): boolean {
+  const access = href.startsWith("/procurement")
+    ? MODULE_ACCESS.procurement
+    : href.startsWith("/ledger")
+      ? MODULE_ACCESS.ledger
+      : href.startsWith("/transfers")
+        ? MODULE_ACCESS.transfers
+        : href.startsWith("/stock/consume")
+          ? MODULE_ACCESS.consume
+          : href.startsWith("/catalog")
+            ? MODULE_ACCESS.catalog
+            : href.startsWith("/replenishment")
+              ? MODULE_ACCESS.replenishment
+              : null;
+  if (!access) return true;
+  return moduleAccessDecision(access, auth, settings) === "allowed";
+}
 
 const ACCESS = MODULE_ACCESS;
 
@@ -348,11 +373,17 @@ export const NAV_GROUP_LABEL: Record<NavGroup, keyof MessageCatalog["nav"]> = {
 /** Manual reading order. Admin help is also open to inventory managers, who can assign role grants. */
 export const HELP_ENTRIES: readonly HelpEntry[] = [
   { slug: "getting-started", href: null, access: OPEN },
-  ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").map((item) => ({
-    slug: item.helpSlug,
-    href: item.href,
-    access: item.helpSlug === "admin" ? MODULE_ACCESS.adminGrants : item.access,
-  })),
+  ...NAV_MODULES.filter((item) => item.helpSlug !== "getting-started").flatMap((item): HelpEntry[] => {
+    const entry: HelpEntry = {
+      slug: item.helpSlug,
+      href: item.href,
+      access: item.helpSlug === "admin" ? MODULE_ACCESS.adminGrants : item.access,
+    };
+    // Insights lives inside the Dashboard tabs, so its manual page follows the Dashboard one.
+    return item.helpSlug === "dashboard"
+      ? [entry, { slug: "insights", href: "/insights/purchasing", access: MODULE_ACCESS.insights }]
+      : [entry];
+  }),
 ];
 
 export function helpEntry(slug: string): HelpEntry | undefined {

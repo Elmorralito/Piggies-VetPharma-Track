@@ -127,6 +127,7 @@ class ReceiptImportResponse(BaseModel):
     destination_site_id: UUID
     destination_barn_id: UUID
     state: str
+    created_by_user_id: UUID
     document: ReceiptDocumentResponse | None
     extraction: ExtractionSummaryResponse | None
 
@@ -164,6 +165,20 @@ class PurchaseOrderReceiptReviewResponse(BaseModel):
     receipt_import_id: UUID | None
     lines: list[ReceiptDraftLineResponse]
     totals: list[ReceiptTotalResponse]
+
+
+class ChangeReceiptSupplierRequestBody(BaseModel):
+    """Supplier that should own this receipt and its unconfirmed order."""
+
+    supplier_id: UUID
+
+
+class ProvisionReceiptCatalogRequestBody(BaseModel):
+    """Optional scope: one parsed row, optionally linked to an existing product."""
+
+    line_index: int | None = Field(default=None, ge=0)
+    reference_product_id: UUID | None = None
+    item_name: str | None = Field(default=None, max_length=255)
 
 
 class ProvisionReceiptCatalogResponse(BaseModel):

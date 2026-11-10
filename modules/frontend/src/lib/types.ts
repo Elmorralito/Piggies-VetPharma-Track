@@ -46,6 +46,11 @@ export type TenantSettings = {
   receipt_iva_rate_percent?: string;
   receipt_retention_rate_percent?: string;
   receipt_other_deduction_rate_percent?: string;
+  dashboard_purchasing_enabled?: boolean;
+  dashboard_monthly_enabled?: boolean;
+  dashboard_stock_enabled?: boolean;
+  dashboard_waste_enabled?: boolean;
+  dashboard_balance_enabled?: boolean;
 };
 
 export type TrackingGranularity = "week" | "month";
@@ -108,6 +113,7 @@ export type ConsumptionTracking = {
   chart_to: string | null;
   items: TrackingRow[];
   limit: number;
+  notes?: string[];
 };
 
 export type LocationStageFields = {

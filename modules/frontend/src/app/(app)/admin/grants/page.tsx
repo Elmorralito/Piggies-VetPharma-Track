@@ -134,6 +134,8 @@ export default function GrantsPage() {
         return t.admin.rolePurchaseOrders;
       case "procurement_receive":
         return t.admin.roleReceiveAtSite;
+      case "director":
+        return t.admin.roleDirector;
       default:
         return code;
     }
@@ -224,7 +226,9 @@ export default function GrantsPage() {
             {catalog.map((item) => (
               <label key={item.code} className="flex items-center gap-2 text-sm">
                 <input type="checkbox" name={`perm-${item.code}`} />
-                <span>{item.label}</span>
+                <span>
+                  {item.code === "api_tokens.manage" ? t.admin.permissionApiTokens : item.label}
+                </span>
               </label>
             ))}
           </fieldset>
@@ -265,6 +269,7 @@ export default function GrantsPage() {
                   { code: "procurement_requests", name: "Purchase requests", is_system: true, permissions: [] },
                   { code: "procurement_orders", name: "Purchase orders", is_system: true, permissions: [] },
                   { code: "procurement_receive", name: "Receive at site", is_system: true, permissions: [] },
+                  { code: "director", name: "Director", is_system: true, permissions: [] },
                 ]
             )
               .filter((role) => role.code !== ROLE_TENANT_ADMIN || isAdmin || codes.has("inventory_manager"))

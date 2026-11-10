@@ -140,6 +140,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       procurement_requests_enabled: body.procurement_requests_enabled !== false,
       procurement_orders_enabled: body.procurement_orders_enabled !== false,
       procurement_receive_enabled: body.procurement_receive_enabled !== false,
+      dashboard_purchasing_enabled: body.dashboard_purchasing_enabled !== false,
+      dashboard_monthly_enabled: body.dashboard_monthly_enabled !== false,
+      dashboard_stock_enabled: body.dashboard_stock_enabled !== false,
+      dashboard_waste_enabled: body.dashboard_waste_enabled !== false,
+      dashboard_balance_enabled: body.dashboard_balance_enabled !== false,
       session_idle_timeout_minutes: body.session_idle_timeout_minutes ?? 15,
     };
   }

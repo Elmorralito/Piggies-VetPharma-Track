@@ -37,6 +37,12 @@ from piggies_vetpharma_track.presentation.api.routers.admin_uom import (
 from piggies_vetpharma_track.presentation.api.routers.admin_users import (
     router as admin_users_router,
 )
+from piggies_vetpharma_track.presentation.api.routers.api_access_tokens import (
+    admin_router as admin_api_tokens_router,
+)
+from piggies_vetpharma_track.presentation.api.routers.api_access_tokens import (
+    router as api_tokens_router,
+)
 from piggies_vetpharma_track.presentation.api.routers.auth import router as auth_router
 from piggies_vetpharma_track.presentation.api.routers.authorization import (
     router as authorization_router,
@@ -50,6 +56,8 @@ from piggies_vetpharma_track.presentation.api.routers.counts import router as co
 from piggies_vetpharma_track.presentation.api.routers.custom_codes import router as custom_codes_router
 from piggies_vetpharma_track.presentation.api.routers.feed_mill import router as feed_mill_router
 from piggies_vetpharma_track.presentation.api.routers.health import router as health_router
+from piggies_vetpharma_track.presentation.api.routers.insights import router as insights_router
+from piggies_vetpharma_track.presentation.api.routers.insights_admin import router as insights_admin_router
 from piggies_vetpharma_track.presentation.api.routers.ledger import router as ledger_router
 from piggies_vetpharma_track.presentation.api.routers.locations import router as locations_router
 from piggies_vetpharma_track.presentation.api.routers.procurement import (
@@ -117,6 +125,8 @@ def create_app(
     api.include_router(auth_router)
     api.include_router(tenant_access_requests_auth_router)
     api.include_router(authorization_router)
+    api.include_router(api_tokens_router)
+    api.include_router(admin_api_tokens_router)
     api.include_router(admin_users_router)
     api.include_router(admin_access_requests_router)
     api.include_router(admin_uom_router)
@@ -134,6 +144,8 @@ def create_app(
     api.include_router(transfers_router)
     api.include_router(counts_router)
     api.include_router(consumption_tracking_router)
+    api.include_router(insights_router)
+    api.include_router(insights_admin_router)
     api.include_router(replenishment_router)
     api.include_router(procurement_router)
     api.include_router(receipt_imports_router)

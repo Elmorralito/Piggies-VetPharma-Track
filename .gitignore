@@ -238,6 +238,9 @@ modules/frontend/playwright-report/
 .tmp/
 .tmp/*
 
+# Linked git worktrees (never commit the checkout)
+.worktrees/
+
 # Dev env lock files
 # package-lock.json is tracked: Frontend Quality runs `npm ci`.
 node_modules/

@@ -105,6 +105,10 @@ export const help_en: HelpContent = {
               kind: "p",
               text: "If your account uses email/password (including Cognito password invite on LAN hosts), you can also set a new local password: enter the current password and a new one (at least 8 characters). Accounts linked with Google or GitHub show a notice instead — password changes stay with that provider (`PASSWORD_CHANGE_NOT_ALLOWED`). Organization admins and inventory managers also see `Manage role grants` from `Your access`.",
             },
+            {
+              kind: "p",
+              text: "When your role includes `API access tokens`, `My account` also lists your personal API tokens. Create one with a name and a lifetime of 1–365 days (90 by default). Copy the secret immediately; it is shown once and is not stored. A token can do whatever your roles allow at the moment of each request, and it stops if those roles change, if your membership is deactivated, or when it expires or is revoked. Send it as `Authorization: Bearer vpt_…`.",
+            },
           ],
         },
         {
@@ -300,10 +304,31 @@ export const help_en: HelpContent = {
       terms: ["tenant", "tenant-slug", "access-request", "working-location", "role-grant", "permission", "ledger", "global-search", "module-flag", "idempotency-key", "uuid"],
     },
 
+    insights: {
+      title: "Insights",
+      summary:
+        "Management view of spend, stock cover, waste, and expiry for the sites you can see, in the Dashboard tabs. The full balance report is the Balance tab.",
+      audience: "Directors and anyone with the insights.view permission. Money also needs insights.cost.view.",
+      sections: [
+        {
+          id: "overview",
+          title: "What Insights shows",
+          blocks: [
+            {
+              kind: "p",
+              text: "The Dashboard opens on Overview: what needs attention, the key figures, and your working stock. Purchasing, Stock, Waste, and Expiry share one filter bar. Filters stay in the address, so a view can be bookmarked. Saved views in this browser remember a name for the current address. Balance is the ordered, received, and consumed report.",
+            },
+          ],
+        },
+      ],
+      related: ["dashboard"],
+      terms: [],
+    },
+
     dashboard: {
       title: "Dashboard",
       summary:
-        "Your home page: on-hand stock at the working location, and the balance report comparing ordered, received, and consumed quantities against their moving average.",
+        "Your home page: the alerts that need attention, the key figures, and on-hand stock at the working location. The tabs above lead to purchasing, stock, waste, expiry, and the full balance report.",
       audience: "Everyone sees working stock. The balance report is for inventory managers, approvers, and organization administrators.",
       sections: [
         {
@@ -314,7 +339,11 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "**Working stock** (right-hand panel): what is on hand at your working location right now, calculated from the ledger.",
-                "**Balance report** (main area): for each product and site, how much was ordered, received, and consumed in the current or last complete period, and whether that is unusually high or low compared with earlier periods.",
+                "**Needs attention** (main area): products outside their moving-average band, with the quantity and the expected range. The full ordered, received, and consumed report is the `Balance` tab.",
+                "**Key figures** (below the alerts): received, consumed, excess, at-risk, out-of-stock, and waste, with the products most over- and under-stocked. People with the insights.view permission see these and the tabs.",
+                "The printer icon (`Save/print PDF`) opens your browser's print dialog with the whole dashboard laid out as one report in the language selected in the sidebar (choose `Landscape` in the print dialog for the wide layout; the report adapts to the orientation you pick): a title block, then numbered sections — overview, purchasing, stock, waste, expiry, balance. Controls are replaced by a line listing the filters and windows in force (the balance window, chart window, period, site, and product you have set), tables list every row, and each page carries a footer with the page number. Choose `Save as PDF` as the destination to keep a file, or pick a printer.",
+                "On `Purchasing`, the table `Purchases month by month, by product` has `CSV` and `Excel` download buttons. They export the filtered rows (search, hide-empty, and the Money / Quantity / Purchases measure you have selected) as a spreadsheet file — numbers only, so Excel can total and chart them.",
+                "An organization administrator chooses which dashboard tabs appear under Admin → Modules → `Dashboard tabs`. `Summary` stays on. `Expiry` follows the Compliance module. Turning a tab off removes it from the bar and from the printed report.",
               ],
             },
           ],
@@ -328,7 +357,7 @@ export const help_en: HelpContent = {
               items: [
                 "Working stock appears only after you choose a working location in the header.",
                 "The balance report requires the `inventory_manager` or `approver` role at a site, or `tenant_admin`. Without it you see: `Balance report requires an inventory manager or approver role at a site.`",
-                "Numbers appear once goods have been received through Procurement and consumed through Consume.",
+                "Numbers appear once goods have been received through Procurement. When Consume is turned off, the consumed figure is that receipt.",
               ],
             },
           ],
@@ -366,7 +395,8 @@ export const help_en: HelpContent = {
               rows: [
                 { name: "Product", required: true, text: "The catalog item." },
                 { name: "Site", required: true, text: "The farm." },
-                { name: "Purchase orders", required: true, text: "Quantity ordered on purchase orders for the period." },
+                { name: "Purchase orders", required: true, text: "Quantity ordered in the period of the supplier invoice date. An order with no invoice date uses the day it was approved." },
+                { name: "Purchases chart", required: true, text: "Columns are the amount ordered on each invoice date inside the selected window. The solid line is the trend of those amounts. The shaded band is the organization's balance window applied to earlier invoice amounts." },
                 { name: "Received", required: true, text: "Quantity received, split into `Suppliers` (PO receipts) and `Transfers in` (from other sites)." },
                 { name: "Consumed", required: true, text: "Quantity consumed in the period." },
                 { name: "Avg · Band (under each figure)", required: true, text: "Not a separate column: under each quantity, the moving average of earlier periods and the allowed band around it." },
@@ -398,7 +428,7 @@ export const help_en: HelpContent = {
               kind: "steps",
               items: [
                 "Click a row in the table to chart that product at that site (`Select a row to chart that product.`).",
-                "Use `Window` to choose how much history the chart shows: the alert window, the last 1/3/6 days, weeks, or months, or `Dates` to pick a range with `From` and `To`.",
+                "Use `Window` to choose the purchase chart: `Alert` for the saved balance window, `Days` or `Weeks` from the earliest purchase through today, `Months` with `Last` set to all history or the last 1, 3, 6, or 12 months, or `Dates` with `From` and `To`. `By` groups the columns into days, weeks, or months.",
                 "Use `By` to change the bucket size (day, week, month) where available.",
                 "The shaded area is the ± tolerance band around the rolling average of earlier buckets.",
               ],
@@ -406,7 +436,7 @@ export const help_en: HelpContent = {
             {
               kind: "note",
               tone: "note",
-              text: "The chart window changes only the picture. Alerts always use the organization's configured balance window. Organization administrators see a `Configure window` link that opens those settings.",
+              text: "`Save my dashboard` stores the header window, the chart window, and the filters for the signed-in user on this browser. The table alerts keep using the organization's balance window.",
             },
           ],
         },
@@ -1188,7 +1218,7 @@ export const help_en: HelpContent = {
                 "`Confirm` (drafts only) makes the lines receivable. A confirmed PO cannot be confirmed again.",
                 "`Cancel line` (drafts only) cancels one line.",
                 "`Cancel PO` is offered for draft or confirmed orders where nothing has been received yet.",
-                "`Receive arrival →` jumps to the Receive tab for confirmed orders.",
+                "The order-sheet icon opens the order detail. The arrival icon jumps to the Receive tab for confirmed orders, and it is hidden when Receiving at site is turned off. In that case confirming an order receives every line at its site automatically, with the ordered quantity and cost, into the barn chosen in receipt intake (or the site's first default bin) and without an expiry date.",
                 "Each line shows `L<n> · item · received/ordered unit · line status`.",
               ],
             },
@@ -1354,7 +1384,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "You need `inventory_manager` or `receipts.intake`.",
-                "The supplier must be registered in the Catalog. The `Keep PDF` button stays disabled until at least one supplier exists.",
+                "The supplier must be registered in the Catalog. The `Load receipt` button stays disabled until at least one supplier exists.",
                 "The site and barn must be active.",
               ],
             },
@@ -1377,8 +1407,9 @@ export const help_en: HelpContent = {
               kind: "steps",
               items: [
                 "Fill the four fields.",
-                "Click `Keep PDF`. The button shows `Saving…`.",
+                "Click `Load receipt`. The button shows `Saving…`.",
                 "The `Stored evidence` and `Original PDF` panels appear. While the state is `extracting` the screen refreshes itself every couple of seconds (`Reading the PDF. Stock is not updated.`).",
+                "When the state is needs review, the person who stored the PDF checks the evidence and clicks `Load purchase order`. That opens one unconfirmed order, pending review under Procurement → Orders. Finishing the read does not create the order, and stock does not change.",
               ],
             },
           ],
@@ -1397,7 +1428,9 @@ export const help_en: HelpContent = {
                 "`Extracted lines`: raw text lines, prefixed with their page (`p1`, `p2`…).",
                 "`Totals`: amounts found, with their labels.",
                 "`Original PDF`: an in-page preview of the stored file.",
-                "`Cancel import`: available while the import is uploaded, needs review, failed, pending approval, or approved for apply.",
+                "`Load purchase order`: only for the person who stored the receipt, while the state is needs review and extraction is not blocked. The order stays pending review.",
+                "`Cancel import`: while the import is uploaded, needs review, failed, or pending approval and the order is still unconfirmed. Cancelling withdraws that draft order and deletes the stored PDF, so the same file can be uploaded again.",
+                "`Change supplier`: while the receipt is in review or pending approval and the order is not yet approved. The draft order moves to the supplier you choose, and lines already on it are cleared.",
               ],
             },
           ],
@@ -1411,12 +1444,13 @@ export const help_en: HelpContent = {
               rows: [
                 { status: "uploaded", text: "PDF stored; extraction is queued." },
                 { status: "extracting", text: "A worker is reading the PDF." },
-                { status: "needs_review", text: "Extraction finished; someone must review the result." },
-                { status: "pending_approval", text: "Reviewed and waiting for approval. Not reachable from this screen yet." },
-                { status: "approved_for_apply", text: "Approved; ready to be applied. Not reachable from this screen yet." },
+                { status: "needs_review", text: "Extraction finished. The person who stored the receipt can load the purchase order; it stays pending review." },
+                { status: "pending_approval", text: "The purchase order was loaded and is waiting for approval under Procurement → Orders. The PDF stays here." },
+                { status: "approved_for_apply", text: "The purchase order was approved. The receipt stays as evidence." },
                 { status: "finalized", text: "Closed. Final. Not reachable from this screen yet." },
                 { status: "failed", text: "Extraction failed. On this screen you can cancel it; retrying is not offered here." },
-                { status: "cancelled", text: "Cancelled. Final." },
+                { status: "cancelled", text: "Removed by the person who stored it. The PDF and the import records are deleted." },
+                { status: "cancelled_by_approver", text: "The approver cancelled the purchase order. The receipt and its PDF stay, with this status." },
               ],
             },
           ],
@@ -1429,8 +1463,11 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Nothing here changes stock, lots, or the ledger.",
-                "The original file is kept as uploaded; the same document cannot be stored twice.",
-                "If attaching the PDF fails, the empty draft is cancelled automatically.",
+                "The purchase order opens only when the person who stored the receipt clicks `Load purchase order`. It stays unconfirmed.",
+                "The original file is kept as uploaded; the same document cannot be stored twice while that import exists.",
+                "Cancelling an import withdraws an order that is still unconfirmed and deletes the PDF. A confirmed order stays, and so does its receipt. The system keeps a record of who cancelled it and which file it was.",
+                "When an approver cancels the purchase order, the receipt stays listed as cancelled by the approver and the PDF is kept.",
+                "If attaching the PDF fails, the empty draft is deleted automatically.",
               ],
             },
           ],
@@ -2166,8 +2203,8 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "`Management & preferences` tiles: `User management`, `Manage UoM catalog`, default language, session idle timeout, and `Balance window`.",
-                "`User management` opens users, access requests, and role grants. When access requests are waiting, that tile (and the `User management` tile on the console) shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
+                "`Management & preferences` tiles: `User management`, `Manage UoM catalog`, default language, and session idle timeout. The balance window is on the Balance report.",
+                "`User management` opens users, access requests, role grants, and API access tokens. When access requests are waiting, that tile (and the `User management` tile on the console) shows a count (up to `99+`). The same count appears on `Admin console` in the sidebar.",
                 "Your own role grants live under `My account → Your access`, not on this console.",
               ],
             },
@@ -2184,7 +2221,19 @@ export const help_en: HelpContent = {
                 "`Manage users` creates and updates people in this organization.",
                 "`Access requests` approves or rejects join requests with a site role.",
                 "`Manage role grants` assigns site roles or organization admin.",
+                "`API access tokens` lists every personal token in the organization so you can revoke one. People create their own tokens from `My account` when a role includes that permission.",
               ],
+            },
+          ],
+        },
+        {
+          id: "api-tokens",
+          access: MODULE_ACCESS.adminConsole,
+          title: "API access tokens",
+          blocks: [
+            {
+              kind: "p",
+              text: "Open `Admin console → User management → API access tokens`. The table lists every personal token in the organization: owner, name, prefix, created, expires, last used, and status. `Revoke` refuses the next request that presents that token. You cannot create a token for someone else from here.",
             },
           ],
         },
@@ -2203,20 +2252,20 @@ export const help_en: HelpContent = {
                 { name: "Consume by FEFO", required: false, text: "On by default. On: lots are picked automatically (earliest expiry, then oldest receipt; lots with no expiry last). Off: every consume line must pick its lot." },
                 { name: "Procurement", required: false, text: "Requests, purchase orders, and receiving at the site each have their own switch under the Procurement tile. Off hides that part and rejects its API calls. Procurement stays in the nav while at least one part is on. Historical requests and orders are kept." },
                 { name: "Consume / Transfers / Ledger corrections / Replenishment / Compliance / Feed mill", required: false, text: "On by default. Off hides the module from every user and rejects its API calls. Historical data is kept. Consume by FEFO stays a separate control and only changes how lots are picked." },
-                { name: "Balance window", required: false, text: "Dashboard alert periods, moving window, band rule, and width. Open from its tile under `Management & preferences`." },
+                { name: "Balance window", required: false, text: "Alert period, moving window, band rule, and width. Set them in the Balance report header. `Save my dashboard` keeps that setup for the signed-in user on this browser. The table alerts keep the organization's window." },
                 { name: "Inventory counts", required: false, text: "Variance tolerance, distinct-approver threshold, and stale-days policy for count APIs. Open from its `Modules` tile." },
               ],
             },
-            { kind: "p", text: "Click a module tile to open its configuration. Toggle changes save immediately (`Settings saved.`); balance window and count policy use their Save buttons." },
+            { kind: "p", text: "Click a module tile to open its configuration. Toggle changes save immediately (`Settings saved.`). Count policy uses its Save button. Each person saves their own dashboard from the Balance report." },
             { kind: "note", tone: "warn", text: "Switching a module off also hides its guide in this manual." },
           ],
         },
         {
           id: "balance-window",
-          access: MODULE_ACCESS.adminConsole,
+          access: MODULE_ACCESS.insights,
           title: "Balance window",
           blocks: [
-            { kind: "p", text: "Open `Admin console → Management & preferences → Balance window`. Controls when Dashboard balance alerts fire: a period's ordered, received, or consumed quantity outside the band around the moving average of earlier periods." },
+            { kind: "p", text: "Open the Balance report. The window controls sit in the header under the summary. They set the band drawn on your chart. The table alerts keep the organization's window." },
             {
               kind: "fields",
               rows: [
@@ -2226,7 +2275,7 @@ export const help_en: HelpContent = {
                 { name: "Band width", required: true, text: "e.g. 25 = ±25%, or 2 = ±2σ, depending on the rule." },
               ],
             },
-            { kind: "p", text: "Click `Save balance window`." },
+            { kind: "p", text: "Click `Save my dashboard`. The window, the chart, and the filters are restored for you on this browser." },
           ],
         },
         {
@@ -2454,7 +2503,7 @@ export const help_en: HelpContent = {
     "mill-lot-code": { term: "Mill lot code", definition: "Unique identifier of a mill batch.", modules: ["feed-mill"] },
     "balance-report": { term: "Balance report", definition: "Dashboard table and chart of ordered, received, and consumed quantities against their moving average.", modules: ["dashboard"] },
     "moving-average-band": { term: "Moving-average band", definition: "Allowed range around the average of earlier periods; outside it raises an alert.", modules: ["dashboard", "admin"] },
-    "balance-window": { term: "Balance window", definition: "Organization setting for alert periods, window length, band rule, and width.", modules: ["admin", "dashboard"] },
+    "balance-window": { term: "Balance window", definition: "Organization setting for alert periods, window length, band rule, and width. Saved from the Balance report header.", modules: ["admin", "dashboard"] },
     "inventory-count": { term: "Inventory count", definition: "Physical count compared with ledger stock; variances above tolerance need an approver. Handled server-side; no workbench screen yet.", modules: ["getting-started"] },
     "idempotency-key": { term: "Submit key (idempotency)", definition: "Hidden key sent with each save so retries never write twice. Reusing it with different data returns `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
     "module-flag": { term: "Module switch", definition: "Organization setting that turns an optional module on or off for everyone.", modules: ["admin", "getting-started"] },

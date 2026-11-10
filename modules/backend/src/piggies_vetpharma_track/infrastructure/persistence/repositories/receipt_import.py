@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -33,10 +33,12 @@ from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     DuplicateReceiptDocumentError,
     ReceiptDestinationMismatchError,
     ReceiptImportNotFoundError,
+    ReceiptImportStateConflictError,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_APPROVED_FOR_APPLY,
     STATE_CANCELLED,
+    STATE_CANCELLED_BY_APPROVER,
     STATE_EXTRACTING,
     STATE_FAILED,
     STATE_NEEDS_REVIEW,
@@ -46,7 +48,11 @@ from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Site
-from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder, Supplier
+from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+    PurchaseOrder,
+    PurchaseOrderLine,
+    Supplier,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
     ReceiptDocumentBundle,
     ReceiptExtractionRun,
@@ -57,6 +63,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
     ReceiptTableSegment,
     ReceiptTotalComponent,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
 def _duplicate_details(
@@ -132,8 +139,10 @@ def _snapshot(
         destination_site_id=row.destination_site_id,
         destination_barn_id=row.destination_barn_id,
         state=row.state,
+        created_by_user_id=row.created_by_user_id,
         document=None if document is None else _stored(document),
         extraction=extraction,
+        line_names=dict(row.line_names or {}),
     )
 
 
@@ -281,20 +290,23 @@ class SqlAlchemyReceiptImportRepository:
         """Newest imports. Document metadata only; lines load on get."""
         rows = self._session.scalars(
             select(ReceiptImport)
-            .where(ReceiptImport.tenant_id == tenant_id)
+            .where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.source_bundle_id.is_not(None),
+            )
             .order_by(ReceiptImport.created_at.desc())
             .limit(limit)
         ).all()
         snapshots: list[ReceiptImportSnapshot] = []
         advanced = False
-        confirmed = self._confirmed_po_numbers(
+        orders = self._linked_orders(
             tenant_id=tenant_id,
             po_numbers={document.sha256 for row in rows if (document := self._bundle(tenant_id, row)) is not None},
         )
         for row in rows:
             document = self._bundle(tenant_id, row)
-            if document is not None and document.sha256 in confirmed:
-                advanced = self._advance_to_approved(row) or advanced
+            if document is not None and document.sha256 in orders:
+                advanced = self._follow_order(row, orders[document.sha256]) or advanced
             snapshots.append(_snapshot(row, document, None))
         if advanced:
             self._session.commit()
@@ -305,18 +317,64 @@ class SqlAlchemyReceiptImportRepository:
             return None
         return self._session.get(ReceiptDocumentBundle, (tenant_id, row.source_bundle_id))
 
-    def _confirmed_po_numbers(self, *, tenant_id: UUID, po_numbers: set[str]) -> set[str]:
+    def _linked_orders(self, *, tenant_id: UUID, po_numbers: set[str]) -> dict[str, str]:
+        """Order status per PDF hash: ``open``, ``confirmed``, or ``cancelled``."""
         if not po_numbers:
-            return set()
-        found = self._session.scalars(
-            select(PurchaseOrder.po_number).where(
+            return {}
+        found = self._session.execute(
+            select(PurchaseOrder.po_number, PurchaseOrder.confirmed_at, PurchaseOrder.cancelled_at).where(
                 PurchaseOrder.tenant_id == tenant_id,
                 PurchaseOrder.po_number.in_(po_numbers),
-                PurchaseOrder.confirmed_at.is_not(None),
-                PurchaseOrder.cancelled_at.is_(None),
             )
         ).all()
-        return set(found)
+        return {
+            number: "cancelled" if cancelled_at is not None else "confirmed" if confirmed_at is not None else "open"
+            for number, confirmed_at, cancelled_at in found
+        }
+
+    def _follow_order(self, row: ReceiptImport, order_status: str) -> bool:
+        """Bring an import opened before the order hooks existed in line with its order."""
+        if order_status == "confirmed":
+            return self._advance_to_approved(row)
+        if order_status == "open" and row.state == STATE_NEEDS_REVIEW:
+            row.state = STATE_PENDING_APPROVAL
+        elif order_status == "cancelled" and row.state in {
+            STATE_NEEDS_REVIEW,
+            STATE_PENDING_APPROVAL,
+            STATE_APPROVED_FOR_APPLY,
+        }:
+            row.state = STATE_CANCELLED_BY_APPROVER
+        else:
+            return False
+        self._session.flush()
+        return True
+
+    def set_line_name(self, *, tenant_id: UUID, receipt_import_id: UUID, key: str, name: str) -> None:
+        """Store the reviewed name for one parsed row. The extraction evidence stays as read."""
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+        )
+        if row is None:
+            raise ReceiptImportNotFoundError()
+        row.line_names = {**(row.line_names or {}), key: name}
+        self._session.flush()
+
+    def note_order_opened(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Move ``needs_review`` to ``pending_approval`` after the draft order is opened."""
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+        )
+        if row is None or row.state != STATE_NEEDS_REVIEW:
+            return
+        assert_transition(row.state, STATE_PENDING_APPROVAL)
+        row.state = STATE_PENDING_APPROVAL
+        self._session.flush()
 
     def note_linked_order_confirmed(self, *, tenant_id: UUID, sha256: str) -> None:
         """Walk needs_review → pending_approval → approved_for_apply for this PDF."""
@@ -331,6 +389,23 @@ class SqlAlchemyReceiptImportRepository:
         )
         if row is not None:
             self._advance_to_approved(row)
+
+    def note_linked_order_cancelled(self, *, tenant_id: UUID, sha256: str) -> None:
+        """Mark the import cancelled by the approver. The PDF stays as evidence."""
+        import_id = self.find_import_id_by_document_sha256(tenant_id=tenant_id, sha256=sha256)
+        if import_id is None:
+            return
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == import_id,
+            )
+        )
+        if row is None or row.state == STATE_CANCELLED_BY_APPROVER:
+            return
+        assert_transition(row.state, STATE_CANCELLED_BY_APPROVER)
+        row.state = STATE_CANCELLED_BY_APPROVER
+        self._session.flush()
 
     def _advance_to_approved(self, row: ReceiptImport) -> bool:
         steps = {
@@ -416,8 +491,18 @@ class SqlAlchemyReceiptImportRepository:
             .limit(1)
         )
 
-    def cancel(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
-        """Move an import to ``cancelled`` when the state machine allows it."""
+    def cancel(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        cancelled_by_user_id: UUID | None = None,
+    ) -> None:
+        """Remove an import the state machine allows to cancel, with its PDF and extraction rows.
+
+        An unconfirmed order for this PDF is cancelled in the same step, and its lines with it.
+        A confirmed order, or one already cancelled, keeps the receipt. The outbox records who cancelled.
+        """
         row = self._session.scalar(
             select(ReceiptImport).where(
                 ReceiptImport.tenant_id == tenant_id,
@@ -426,9 +511,158 @@ class SqlAlchemyReceiptImportRepository:
         )
         if row is None:
             raise ReceiptImportNotFoundError()
-        assert_transition(row.state, STATE_CANCELLED)
-        row.state = STATE_CANCELLED
+        if row.state != STATE_CANCELLED:
+            assert_transition(row.state, STATE_CANCELLED)
+        bundle = self._bundle(tenant_id, row)
+        if bundle is not None:
+            self._release_unconfirmed_order(tenant_id, bundle.sha256, state=row.state)
+        emit_outbox(
+            self._session,
+            tenant_id=tenant_id,
+            event_type="receipt_import.cancelled",
+            aggregate_type="receipt_import",
+            aggregate_id=row.id,
+            payload={
+                "state": row.state,
+                "cancelled_by_user_id": None if cancelled_by_user_id is None else str(cancelled_by_user_id),
+                "created_by_user_id": str(row.created_by_user_id),
+                "original_filename": None if bundle is None else bundle.original_filename,
+                "sha256": None if bundle is None else bundle.sha256,
+            },
+        )
+        self._purge_import(tenant_id, row)
+
+    def set_supplier(self, *, tenant_id: UUID, receipt_import_id: UUID, supplier_id: UUID) -> ReceiptImportSnapshot:
+        """Move a reviewed receipt and its unconfirmed order onto another active supplier."""
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+        )
+        if row is None:
+            raise ReceiptImportNotFoundError()
+        if row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
+            raise ReceiptImportStateConflictError(
+                "The supplier can be changed while the receipt is in review or pending approval",
+                details={"state": row.state},
+            )
+        self.require_active_destination(
+            tenant_id=tenant_id,
+            supplier_id=supplier_id,
+            destination_site_id=row.destination_site_id,
+            destination_barn_id=row.destination_barn_id,
+        )
+        if row.supplier_id != supplier_id:
+            bundle = self._bundle(tenant_id, row)
+            if bundle is not None:
+                self._move_unconfirmed_order(tenant_id, bundle.sha256, supplier_id, state=row.state)
+            row.supplier_id = supplier_id
+            self._session.flush()
+        return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
+
+    def _order_for_sha(self, tenant_id: UUID, sha256: str) -> PurchaseOrder | None:
+        return self._session.scalar(
+            select(PurchaseOrder).where(
+                PurchaseOrder.tenant_id == tenant_id,
+                PurchaseOrder.po_number == sha256,
+            )
+        )
+
+    def _release_unconfirmed_order(self, tenant_id: UUID, sha256: str, *, state: str) -> None:
+        """Cancel the draft order opened from this PDF. A confirmed order stops the removal."""
+        po = self._order_for_sha(tenant_id, sha256)
+        if po is None:
+            return
+        if po.confirmed_at is not None or po.cancelled_at is not None:
+            raise ReceiptImportStateConflictError(
+                "Receipt import already has a purchase order",
+                details={"state": state, "purchase_order_id": str(po.id)},
+            )
+        self._cancel_draft_lines(tenant_id, po)
+
+    def _move_unconfirmed_order(self, tenant_id: UUID, sha256: str, supplier_id: UUID, *, state: str) -> None:
+        """Retarget the draft order. Its current lines stay with the previous supplier, so they close."""
+        po = self._order_for_sha(tenant_id, sha256)
+        if po is None:
+            return
+        if po.confirmed_at is not None or po.cancelled_at is not None:
+            raise ReceiptImportStateConflictError(
+                "The purchase order is already approved",
+                details={"state": state, "purchase_order_id": str(po.id)},
+            )
+        po.supplier_id = supplier_id
+        now = datetime.now(UTC)
+        for line in self._session.scalars(
+            select(PurchaseOrderLine).where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.purchase_order_id == po.id,
+                PurchaseOrderLine.cancelled_at.is_(None),
+            )
+        ):
+            line.cancelled_at = now
         self._session.flush()
+
+    def _cancel_draft_lines(self, tenant_id: UUID, po: PurchaseOrder) -> None:
+        now = datetime.now(UTC)
+        po.cancelled_at = now
+        for line in self._session.scalars(
+            select(PurchaseOrderLine).where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.purchase_order_id == po.id,
+                PurchaseOrderLine.cancelled_at.is_(None),
+            )
+        ):
+            line.cancelled_at = now
+        self._session.flush()
+
+    def _purge_import(self, tenant_id: UUID, row: ReceiptImport) -> None:
+        """Delete extraction evidence, the import, and its PDF when nothing else points at the file."""
+        run_ids = list(
+            self._session.scalars(
+                select(ReceiptExtractionRun.id).where(
+                    ReceiptExtractionRun.tenant_id == tenant_id,
+                    ReceiptExtractionRun.receipt_import_id == row.id,
+                )
+            )
+        )
+        if run_ids:
+            for model in (
+                ReceiptImportLineFragment,
+                ReceiptInvoiceSegment,
+                ReceiptTableSegment,
+                ReceiptTotalComponent,
+                ReceiptPageArtifact,
+            ):
+                self._session.execute(
+                    delete(model).where(
+                        model.tenant_id == tenant_id,
+                        model.extraction_run_id.in_(run_ids),
+                    )
+                )
+            self._session.execute(
+                delete(ReceiptExtractionRun).where(
+                    ReceiptExtractionRun.tenant_id == tenant_id,
+                    ReceiptExtractionRun.receipt_import_id == row.id,
+                )
+            )
+        bundle_id = row.source_bundle_id
+        self._session.delete(row)
+        self._session.flush()
+        if bundle_id is None:
+            return
+        still_used = self._session.scalar(
+            select(ReceiptImport.id).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.source_bundle_id == bundle_id,
+            )
+        )
+        if still_used is not None:
+            return
+        bundle = self._session.get(ReceiptDocumentBundle, (tenant_id, bundle_id))
+        if bundle is not None:
+            self._session.delete(bundle)
+            self._session.flush()
 
     def queue_extraction(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         """Transition the import to ``extracting`` and insert one pending run."""

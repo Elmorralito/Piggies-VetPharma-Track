@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+import { browserLoopbackOrigin } from "@/lib/origin-match";
 import { safePostLoginPath } from "@/lib/safe-path";
 
 const SESSION_COOKIE = process.env.SESSION_COOKIE_NAME?.trim() || "vp_session";
@@ -34,7 +35,7 @@ function redirectOrigin(request: NextRequest): string {
   if (url.hostname === "0.0.0.0" || url.hostname === "[::]" || url.hostname === "::") {
     url.hostname = "127.0.0.1";
   }
-  const listenOrigin = url.origin;
+  const listenOrigin = browserLoopbackOrigin(url.origin, request.headers.get("host")) ?? url.origin;
 
   const configured = process.env.PUBLIC_APP_ORIGIN?.trim().replace(/\/$/, "");
   if (configured) {

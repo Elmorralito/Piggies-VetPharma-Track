@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -213,18 +213,19 @@ class AttachReceiptDocumentHandler:
             self._cancel_empty_draft(
                 tenant_id=context.tenant_id,
                 receipt_import_id=command.receipt_import_id,
+                user_id=context.user_id,
             )
             raise
         return result
 
-    def _cancel_empty_draft(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
-        """Drop an uploaded import that never received a PDF so a failed attach cannot linger."""
+    def _cancel_empty_draft(self, *, tenant_id: UUID, receipt_import_id: UUID, user_id: UUID) -> None:
+        """Delete an uploaded import that never received a PDF so a failed attach cannot linger."""
         try:
             self._uow.rebind_tenant_rls(tenant_id)
             current = self._repo.get(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
             if current.state != STATE_UPLOADED or current.document is not None:
                 return
-            self._repo.cancel(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+            self._repo.cancel(tenant_id=tenant_id, receipt_import_id=receipt_import_id, cancelled_by_user_id=user_id)
             self._uow.commit_durable()
             self._uow.rebind_tenant_rls(tenant_id)
         except Exception:
@@ -235,7 +236,7 @@ _REQUEUE_STATES = frozenset({STATE_NEEDS_REVIEW, STATE_FAILED, STATE_UPLOADED})
 
 
 class CancelReceiptImportHandler:
-    """Stop an import before it is finalized. Does not post stock."""
+    """Remove an import before it is finalized, including its PDF. Does not post stock."""
 
     def __init__(
         self,
@@ -249,7 +250,7 @@ class CancelReceiptImportHandler:
         self._uow = uow
 
     def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
-        """Move the import to ``cancelled`` when the state machine allows it."""
+        """Delete the import and its file when the state machine allows cancellation."""
         try:
             current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             self._authorizer.assert_ledger_write(
@@ -257,12 +258,50 @@ class CancelReceiptImportHandler:
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
                 RECEIPTS_INTAKE,
             )
-            if current.state != STATE_CANCELLED:
-                try:
-                    self._repo.cancel(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
-                except IllegalImportTransitionError as exc:
-                    raise ReceiptImportStateConflictError(details={"state": current.state}) from exc
-            result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            try:
+                self._repo.cancel(
+                    tenant_id=context.tenant_id,
+                    receipt_import_id=receipt_import_id,
+                    cancelled_by_user_id=context.user_id,
+                )
+            except IllegalImportTransitionError as exc:
+                raise ReceiptImportStateConflictError(details={"state": current.state}) from exc
+            result = replace(current, state=STATE_CANCELLED, document=None, extraction=None)
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
+class ChangeReceiptSupplierHandler:
+    """Correct the supplier on a receipt that is still in review or waiting for approval."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID, supplier_id: UUID) -> ReceiptImportSnapshot:
+        """Update the receipt and its unconfirmed order. Does not post stock."""
+        try:
+            current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_INTAKE,
+            )
+            result = self._repo.set_supplier(
+                tenant_id=context.tenant_id,
+                receipt_import_id=receipt_import_id,
+                supplier_id=supplier_id,
+            )
             self._uow.commit()
         except Exception:
             self._uow.rollback()

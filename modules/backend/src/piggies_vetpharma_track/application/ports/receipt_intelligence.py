@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Protocol
 from uuid import UUID
 
@@ -134,7 +135,7 @@ class LeaseResult:
 
 
 @dataclass(frozen=True, slots=True)
-class ReceiptImportSnapshot:
+class ReceiptImportSnapshot:  # pylint: disable=too-many-instance-attributes
     """Read model for one import, its PDF metadata, and the latest extraction."""
 
     id: UUID
@@ -142,8 +143,10 @@ class ReceiptImportSnapshot:
     destination_site_id: UUID
     destination_barn_id: UUID
     state: str
+    created_by_user_id: UUID
     document: StoredDocument | None
     extraction: ExtractionSummary | None = None
+    line_names: Mapping[str, str] = field(default_factory=dict)
 
 
 class DocumentStore(Protocol):
@@ -209,11 +212,37 @@ class ReceiptImportRepository(Protocol):
     ) -> tuple[tuple[UUID, str, str], ...]:
         """Active items for one supplier: id, name, base unit."""
 
-    def cancel(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
-        """Move the import to ``cancelled`` when that transition is legal."""
+    def cancel(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        cancelled_by_user_id: UUID | None = None,
+    ) -> None:
+        """Delete the import, its stored PDF, and its extraction rows when cancellation is legal.
+
+        An unconfirmed order opened from the PDF is withdrawn with it. A confirmed or
+        already cancelled order blocks removal. Records who cancelled it.
+        """
+
+    def set_supplier(self, *, tenant_id: UUID, receipt_import_id: UUID, supplier_id: UUID) -> ReceiptImportSnapshot:
+        """Point a review or pending receipt, and its unconfirmed order, at another supplier.
+
+        Lines already on that draft order are cancelled: they belong to the previous supplier.
+        A confirmed order blocks the change.
+        """
+
+    def set_line_name(self, *, tenant_id: UUID, receipt_import_id: UUID, key: str, name: str) -> None:
+        """Keep the reviewed product name for the parsed row ``key`` (``page:line``)."""
+
+    def note_order_opened(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Move a reviewed import to ``pending_approval`` once its draft order exists."""
 
     def note_linked_order_confirmed(self, *, tenant_id: UUID, sha256: str) -> None:
         """Advance the import behind a confirmed receipt order to ``approved_for_apply``."""
+
+    def note_linked_order_cancelled(self, *, tenant_id: UUID, sha256: str) -> None:
+        """Keep the import and its PDF, marked cancelled by the approver."""
 
     def find_import_id_by_document_sha256(
         self,

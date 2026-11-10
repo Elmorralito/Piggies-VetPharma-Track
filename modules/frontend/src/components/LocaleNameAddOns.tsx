@@ -5,7 +5,7 @@ import { PlusIcon } from "@/components/icons/NavIcons";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import {
-  OVERRIDE_LOCALES,
+  addonLocales,
   availableLocalesForRow,
   newLocaleNameRow,
   type LocaleNameRow,
@@ -16,7 +16,7 @@ type Props = {
   onChange: (next: LocaleNameRow[]) => void;
   blockId: string;
   locked?: boolean;
-  tenantDefaultLocale?: Locale;
+  tenantDefaultLocale: Locale;
   className?: string;
 };
 
@@ -30,12 +30,7 @@ export function LocaleNameAddOns({
 }: Props) {
   const t = useMessages();
   const a = t.admin;
-  const canAdd = rows.length < OVERRIDE_LOCALES.length;
-
-  function valueHelp(loc: Locale | ""): string {
-    if (!loc) return a.localeNameHelp;
-    return tenantDefaultLocale === loc ? a.localeNameHelpTenantDefault : a.localeNameHelp;
-  }
+  const canAdd = rows.length < addonLocales(tenantDefaultLocale).length;
 
   function updateRow(key: string, patch: Partial<Pick<LocaleNameRow, "locale" | "value">>) {
     onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -64,7 +59,7 @@ export function LocaleNameAddOns({
       {rows.length > 0 ? (
         <ul className="space-y-3 min-w-0" aria-label={a.localeNameAdd}>
           {rows.map((row) => {
-            const localeOptions = availableLocalesForRow(rows, row.key);
+            const localeOptions = availableLocalesForRow(rows, row.key, tenantDefaultLocale);
             const selectId = `${blockId}-${row.key}-locale`;
             const valueId = `${blockId}-${row.key}-value`;
             const removeLabel = row.locale
@@ -100,7 +95,7 @@ export function LocaleNameAddOns({
                 </FormField>
                 <FormField
                   label={a.localeNameValue}
-                  description={valueHelp(row.locale)}
+                  description={a.localeNameHelp}
                   controlId={valueId}
                 >
                   <input

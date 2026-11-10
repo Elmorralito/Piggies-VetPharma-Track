@@ -29,6 +29,9 @@
   --warn-soft: #f3e8c8;
   --ok: #2a6b45;
   --ok-soft: #d5e8dc;
+  /* Purchase columns against the trend: cool leaf under it, ember over it. */
+  --chart-fresh: #1e8a56;
+  --chart-hot: #d24b2c;
   --line: #a8b5a6;
   --line-strong: #8a9987;
   --focus: #1a5f58;
@@ -88,9 +91,11 @@ body {
   letter-spacing: 0.005em;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 :focus-visible {
@@ -1493,5 +1498,305 @@ main button.underline:active:not(:disabled) {
 
   .tenant-request {
     transition: none;
+  }
+}
+
+/* —— Dashboard print ——
+   The tab on screen prints as a report: a title block, the settings it was made with, then the content.
+   The other tabs are mounted in .vp-print-root (off-canvas on screen, appended in print), one per page. */
+.vp-print-root {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  width: 277mm;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.vp-print-only {
+  display: none;
+}
+
+.vp-print-heading {
+  margin: 0;
+  padding-bottom: 0.4rem;
+  border-bottom: 2px solid var(--teal);
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--teal-deep);
+}
+
+.vp-print-config {
+  display: none;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  margin: 0;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--teal);
+  background: color-mix(in srgb, var(--teal-soft) 40%, var(--surface-raised));
+  font-size: 0.8125rem;
+}
+
+.vp-print-config > div {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
+.vp-print-config dt {
+  font-weight: 600;
+  color: var(--teal-deep);
+}
+
+.vp-print-config dt::after {
+  content: ":";
+}
+
+.vp-print-config dd {
+  margin: 0;
+}
+
+.vp-print-brand p {
+  margin: 0;
+}
+
+/* The paper and its orientation come from the print dialog, so pages are never turned sideways;
+   the report lays itself out for whichever orientation was chosen. */
+@page {
+  margin: 11mm 11mm 14mm;
+}
+
+@page {
+  @bottom-left {
+    content: var(--vp-print-footer, "");
+    font-size: 8.5pt;
+    color: #55625a;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-size: 8.5pt;
+    color: #55625a;
+  }
+}
+
+.vp-print-number {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-right: 0.6rem;
+  padding: 0 0.35em;
+  background: var(--teal);
+  color: var(--surface-raised);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-print-contents {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-muted);
+}
+
+@media print {
+  html:has(body.vp-printing),
+  body.vp-printing {
+    background: #f7f9f5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Shell: the nav rail, the top bar, and the mobile menu buttons stay on screen. */
+  body.vp-printing .vp-shell {
+    display: block !important;
+    min-height: 0 !important;
+  }
+
+  body.vp-printing .vp-shell > button,
+  body.vp-printing .vp-nav-rail,
+  body.vp-printing .vp-shell-top,
+  body.vp-printing .vp-print-hide,
+  body.vp-printing .vp-print-live,
+  body.vp-printing [data-report-skip],
+  body.vp-printing a[href^="/help"] {
+    display: none !important;
+  }
+
+  body.vp-printing .vp-shell > div {
+    min-height: 0 !important;
+  }
+
+  /* The content channel becomes the page itself: no card, no spare padding below the last block. */
+  body.vp-printing .vp-main {
+    padding: 0;
+  }
+
+  body.vp-printing .vp-main-channel {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  body.vp-printing .vp-page {
+    font-size: 0.875rem;
+    line-height: 1.4;
+  }
+
+  body.vp-printing .vp-main-channel .vp-page h2,
+  body.vp-printing .vp-main .vp-page h2 {
+    font-size: 1.75rem;
+  }
+
+  body.vp-printing .vp-page .text-3xl {
+    font-size: 1.75rem;
+    line-height: 1.15;
+  }
+
+  body.vp-printing .vp-page .text-2xl {
+    font-size: 1.4rem;
+  }
+
+  body.vp-printing .vp-page .text-ink-muted {
+    font-size: 0.8125rem;
+  }
+
+  body.vp-printing .vp-print-only {
+    display: block;
+  }
+
+  body.vp-printing .vp-print-config {
+    display: flex;
+  }
+
+  /* Title block: logo and print time sit beside the title instead of the screen controls. */
+  body.vp-printing .vp-print-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.35rem;
+    text-align: right;
+    font-size: 0.8125rem;
+    color: var(--ink-muted);
+  }
+
+  body.vp-printing .vp-print-brand img {
+    width: 11rem;
+    height: auto;
+  }
+
+  body.vp-printing .vp-page > .space-y-5 > header:first-child {
+    padding-bottom: 0.8rem;
+    border-bottom: 2px solid var(--teal);
+  }
+
+  body.vp-printing .vp-print-root {
+    position: static;
+    width: auto;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  body.vp-printing *,
+  body.vp-printing *::before,
+  body.vp-printing *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .vp-print-root button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+  }
+
+  /* Each extra tab opens its own page, with a banner so it reads as a section of the report. */
+  .vp-print-root .vp-print-break {
+    break-before: page;
+  }
+
+  .vp-print-root .vp-print-heading {
+    padding: 0.4rem 0.75rem;
+    border-bottom: 0;
+    border-left: 4px solid var(--teal);
+    background: var(--teal-soft);
+  }
+
+  /* Pagination: let big blocks flow across pages; keep small things whole. */
+  body.vp-printing h2,
+  body.vp-printing h3,
+  body.vp-printing h4,
+  body.vp-printing figcaption,
+  body.vp-printing .vp-print-heading {
+    break-after: avoid;
+  }
+
+  body.vp-printing p,
+  body.vp-printing li {
+    orphans: 3;
+    widows: 3;
+  }
+
+  body.vp-printing thead {
+    display: table-header-group;
+  }
+
+  body.vp-printing tr,
+  body.vp-printing svg,
+  body.vp-printing li,
+  body.vp-printing .vp-print-config,
+  body.vp-printing .vp-print-heading {
+    break-inside: avoid;
+  }
+
+  body.vp-printing table {
+    border-collapse: collapse;
+  }
+
+  body.vp-printing tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--surface-sunken) 55%, transparent);
+  }
+
+  body.vp-printing td,
+  body.vp-printing th {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Upright pages in portrait: tighter type, and tables shrink to the page instead of scrolling. */
+@media print and (orientation: portrait) {
+  body.vp-printing .vp-page {
+    font-size: 0.8rem;
+  }
+
+  body.vp-printing .vp-page .text-3xl,
+  body.vp-printing .vp-main-channel .vp-page h2,
+  body.vp-printing .vp-main .vp-page h2 {
+    font-size: 1.5rem;
+  }
+
+  body.vp-printing .vp-page [class*="overflow-x-"] {
+    overflow: visible;
+  }
+
+  body.vp-printing .vp-page table {
+    width: 100%;
+    table-layout: auto;
+    font-size: 0.72rem;
+  }
+
+  body.vp-printing .vp-page td,
+  body.vp-printing .vp-page th {
+    padding: 0.35rem 0.4rem !important;
+  }
+
+  body.vp-printing .vp-print-brand img {
+    width: 9rem;
   }
 }

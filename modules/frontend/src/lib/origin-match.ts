@@ -34,3 +34,25 @@ export function isLoopbackOrigin(origin: string): boolean {
     return false;
   }
 }
+
+/**
+ * Keep the loopback host the browser used when it matches the listen port.
+ * Inside Docker the listen address is 0.0.0.0, which redirects would otherwise
+ * rewrite to 127.0.0.1 and leave a localhost tab on a different cookie jar.
+ * Any non-loopback Host is ignored.
+ */
+export function browserLoopbackOrigin(listenOrigin: string, hostHeader: string | null): string | null {
+  if (!hostHeader || hostHeader.length > 255 || /[\s/@\\]/.test(hostHeader)) return null;
+  try {
+    const listen = new URL(listenOrigin);
+    const browser = new URL(`${listen.protocol}//${hostHeader}`);
+    if (browser.username || browser.password || browser.pathname !== "/" || browser.search || browser.hash) {
+      return null;
+    }
+    if (!isLoopbackHostname(browser.hostname)) return null;
+    if (effectivePort(browser) !== effectivePort(listen)) return null;
+    return browser.origin;
+  } catch {
+    return null;
+  }
+}

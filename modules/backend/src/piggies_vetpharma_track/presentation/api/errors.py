@@ -50,6 +50,11 @@ from piggies_vetpharma_track.domain.feed_mill.errors import (
     RationNotFoundError,
 )
 from piggies_vetpharma_track.domain.identity.errors import (
+    ApiTokenExpiredError,
+    ApiTokenLimitError,
+    ApiTokenNotFoundError,
+    ApiTokenPermissionRevokedError,
+    ApiTokenRevokedError,
     AuthenticationError,
     AuthorizationError,
     CannotDeactivateLastAdminError,
@@ -68,6 +73,7 @@ from piggies_vetpharma_track.domain.identity.errors import (
     TokenExpiredError,
     UserNotFoundError,
 )
+from piggies_vetpharma_track.domain.insights.errors import InsightsConfigError, InsightsInvalidQueryError
 from piggies_vetpharma_track.domain.ledger.errors import (
     LedgerAlreadyCorrectedError,
     LedgerDomainError,
@@ -251,6 +257,31 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     ) -> JSONResponse:
         _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
         return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenRevokedError)
+    async def handle_api_token_revoked(_request: Request, exc: ApiTokenRevokedError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenExpiredError)
+    async def handle_api_token_expired(_request: Request, exc: ApiTokenExpiredError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenPermissionRevokedError)
+    async def handle_api_token_permission(_request: Request, exc: ApiTokenPermissionRevokedError) -> JSONResponse:
+        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenNotFoundError)
+    async def handle_api_token_not_found(_request: Request, exc: ApiTokenNotFoundError) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=404, error_code=exc.error_code, message=exc.message)
+
+    @app.exception_handler(ApiTokenLimitError)
+    async def handle_api_token_limit(_request: Request, exc: ApiTokenLimitError) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=409, error_code=exc.error_code, message=exc.message)
 
     @app.exception_handler(InvalidTokenError)
     async def handle_invalid_token(_request: Request, exc: InvalidTokenError) -> JSONResponse:
@@ -452,6 +483,18 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
+        )
+
+    @app.exception_handler(InsightsInvalidQueryError)
+    async def handle_insights_invalid_query(_request: Request, exc: InsightsInvalidQueryError) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message, details=exc.details)
+
+    @app.exception_handler(InsightsConfigError)
+    async def handle_insights_config(_request: Request, exc: InsightsConfigError) -> JSONResponse:
+        _log_api_error(status_code=exc.http_status, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=exc.http_status, error_code=exc.error_code, message=exc.message, details=exc.details
         )
 
     @app.exception_handler(AuthorizationError)

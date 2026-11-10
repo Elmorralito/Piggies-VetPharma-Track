@@ -13,7 +13,9 @@ from piggies_vetpharma_track.application.ports.tenant_settings_repository import
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
+from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin, has_tenant_admin
+from piggies_vetpharma_track.domain.identity.permissions import INSIGHTS_VIEW
+from piggies_vetpharma_track.domain.insights import BALANCE_READ_ROLES, holds_permission
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,10 +64,58 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     receipt_iva_rate_percent: Decimal | None = None
     receipt_retention_rate_percent: Decimal | None = None
     receipt_other_deduction_rate_percent: Decimal | None = None
+    dashboard_purchasing_enabled: bool | None = None
+    dashboard_monthly_enabled: bool | None = None
+    dashboard_stock_enabled: bool | None = None
+    dashboard_waste_enabled: bool | None = None
+    dashboard_balance_enabled: bool | None = None
+
+
+def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
+    """True when the patch changes the balance window and nothing else."""
+    tracking = (
+        command.tracking_granularity,
+        command.tracking_lookback_periods,
+        command.tracking_tolerance_mode,
+        command.tracking_tolerance_value,
+    )
+    others = (
+        command.allow_access_requests,
+        command.pen_bin_hierarchy_enabled,
+        command.compliance_module_enabled,
+        command.replenishment_module_enabled,
+        command.transfers_module_enabled,
+        command.ledger_module_enabled,
+        command.feed_mill_module_enabled,
+        command.consume_module_enabled,
+        command.procurement_requests_enabled,
+        command.procurement_orders_enabled,
+        command.procurement_receive_enabled,
+        command.fefo_consume_enabled,
+        command.count_variance_tolerance,
+        command.count_approver_threshold,
+        command.count_stale_days,
+        command.default_locale,
+        command.session_idle_timeout_minutes,
+        command.receipt_iva_rate_percent,
+        command.receipt_retention_rate_percent,
+        command.receipt_other_deduction_rate_percent,
+        command.dashboard_purchasing_enabled,
+        command.dashboard_monthly_enabled,
+        command.dashboard_stock_enabled,
+        command.dashboard_waste_enabled,
+        command.dashboard_balance_enabled,
+    )
+    others_unchanged = all(value is None for value in others) and not command.clear_count_approver_threshold
+    return any(value is not None for value in tracking) and others_unchanged
 
 
 class UpdateTenantSettingsHandler:
-    """Persist tenant feature toggles for a tenant_admin."""
+    """Persist tenant feature toggles.
+
+    A balance-window-only patch is allowed for anyone who can read the balance
+    report. Every other field stays limited to a tenant administrator.
+    """
 
     def __init__(
         self,
@@ -86,7 +136,15 @@ class UpdateTenantSettingsHandler:
             tenant_id=context.tenant_id,
             user_id=context.user_id,
         )
-        assert_is_tenant_admin(live)
+        if _tracking_fields_only(command):
+            stored = self._grants.stored_permissions(tenant_id=context.tenant_id)
+            report_reader = holds_permission(live, INSIGHTS_VIEW, stored=stored) or any(
+                grant.role_code in BALANCE_READ_ROLES for grant in live
+            )
+            if not report_reader and not has_tenant_admin(live):
+                assert_is_tenant_admin(live)
+        else:
+            assert_is_tenant_admin(live)
         try:
             result = self._settings.update(
                 tenant_id=context.tenant_id,
@@ -115,6 +173,11 @@ class UpdateTenantSettingsHandler:
                 receipt_iva_rate_percent=command.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=command.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=command.receipt_other_deduction_rate_percent,
+                dashboard_purchasing_enabled=command.dashboard_purchasing_enabled,
+                dashboard_monthly_enabled=command.dashboard_monthly_enabled,
+                dashboard_stock_enabled=command.dashboard_stock_enabled,
+                dashboard_waste_enabled=command.dashboard_waste_enabled,
+                dashboard_balance_enabled=command.dashboard_balance_enabled,
             )
             self._uow.commit()
         except Exception:

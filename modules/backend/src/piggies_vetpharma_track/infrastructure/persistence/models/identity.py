@@ -280,3 +280,35 @@ class UserRole(Base):
         overlaps="role_assignments,user,site",
     )
     site: Mapped[Site] = relationship(overlaps="role_assignments,user,role,user_assignments")
+
+
+class ApiAccessToken(Base):
+    """Personal API token. Only the hash of the secret is stored."""
+
+    __tablename__ = "api_access_token"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "revoked_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+        ),
+        UniqueConstraint("token_hash", name="uq_api_access_token_hash"),
+        Index("ix_api_access_token_tenant_user", "tenant_id", "user_id"),
+        CheckConstraint("char_length(btrim(name)) > 0", name="api_access_token_name_nonempty"),
+        CheckConstraint("expires_at > created_at", name="api_access_token_expires_after_create"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    token_prefix: Mapped[str] = mapped_column(String(16), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

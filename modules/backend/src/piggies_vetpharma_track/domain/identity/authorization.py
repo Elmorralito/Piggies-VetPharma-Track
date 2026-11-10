@@ -12,7 +12,7 @@ from uuid import UUID
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
+from piggies_vetpharma_track.domain.identity.permissions import API_TOKENS_MANAGE, permissions_for_role
 from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
@@ -38,6 +38,21 @@ def has_role_at_site(
 def has_tenant_admin(grants: Iterable[SiteRoleGrant]) -> bool:
     """Return True when ``grants`` include tenant_admin (tenant-wide capability)."""
     return any(grant.role_code == ROLE_TENANT_ADMIN for grant in grants)
+
+
+def has_api_token_permission(
+    grants: Iterable[SiteRoleGrant],
+    stored: Mapping[str, frozenset[str]] | None = None,
+) -> bool:
+    """True when the caller may create and revoke their own API access tokens.
+
+    Organization admin always may. Anyone else needs ``api_tokens.manage`` on a
+    live grant. The check uses current grants, not the token that was issued.
+    """
+    grant_list = tuple(grants)
+    if has_tenant_admin(grant_list):
+        return True
+    return any(API_TOKENS_MANAGE in permissions_for_role(grant.role_code, stored) for grant in grant_list)
 
 
 def assert_is_tenant_admin(grants: Iterable[SiteRoleGrant]) -> None:

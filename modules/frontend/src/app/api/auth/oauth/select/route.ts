@@ -40,9 +40,8 @@ export async function POST(request: NextRequest) {
         body: { selection_token: choice.selectionToken, tenant_slug: body.tenant_slug },
       },
     );
-    const response = applyAuthResponseHeaders(
-      NextResponse.json({ next: safePostLoginPath(choice.nextPath) }),
-    );
+    const next = safePostLoginPath(choice.nextPath);
+    const response = applyAuthResponseHeaders(NextResponse.json({ next }));
     setSessionCookie(response, token.access_token, token.expires_in);
     clearTenantChoiceCookie(response);
     return response;

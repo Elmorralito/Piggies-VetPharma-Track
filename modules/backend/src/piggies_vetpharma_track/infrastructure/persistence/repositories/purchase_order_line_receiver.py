@@ -89,10 +89,11 @@ class SqlAlchemyPurchaseOrderLineReceiver:
                 },
             )
 
-        require_medical_lot_expiry(
-            item_class=line.inventory_item.item_class,
-            expiry_date=request.expiry_date,
-        )
+        if request.enforce_medical_expiry:
+            require_medical_lot_expiry(
+                item_class=line.inventory_item.item_class,
+                expiry_date=request.expiry_date,
+            )
         assert_signed_quantity_for_movement(
             movement_type=MOVEMENT_TYPE_RECEIPT,
             quantity=request.valuation.quantity,

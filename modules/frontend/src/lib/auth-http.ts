@@ -15,6 +15,14 @@ export const LOGIN_FIELD_LIMITS = {
   bodyBytes: 8_192,
 } as const;
 
+/** Dead sessions. Callers must clear the browser cookie so /login can render. */
+export const SESSION_END_CODES = new Set([
+  "TOKEN_EXPIRED",
+  "SESSION_IDLE_TIMEOUT",
+  "MEMBERSHIP_INACTIVE",
+  "INVALID_TOKEN",
+]);
+
 const MIN_SESSION_SECONDS = 60;
 const MAX_SESSION_SECONDS = 60 * 60 * 24 * 7; // 7d
 

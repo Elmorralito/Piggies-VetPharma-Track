@@ -23,11 +23,18 @@ from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import 
     RationLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import (
+    ApiAccessToken,
     AppUser,
     ExternalIdentity,
     Role,
     TenantAccessRequest,
     UserRole,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
+    ConfigurationOverride,
+    InsightsSavedView,
+    InsightsScopeRule,
+    InsightsUserScope,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
@@ -76,7 +83,12 @@ from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Ten
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 
 __all__ = [
+    "ApiAccessToken",
     "AnimalGroup",
+    "ConfigurationOverride",
+    "InsightsSavedView",
+    "InsightsScopeRule",
+    "InsightsUserScope",
     "EntityCustomCode",
     "AppUser",
     "Barn",

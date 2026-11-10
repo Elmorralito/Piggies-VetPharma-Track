@@ -60,6 +60,11 @@ class TenantSettingsResponse(BaseModel):
     receipt_iva_rate_percent: Decimal
     receipt_retention_rate_percent: Decimal
     receipt_other_deduction_rate_percent: Decimal
+    dashboard_purchasing_enabled: bool
+    dashboard_monthly_enabled: bool
+    dashboard_stock_enabled: bool
+    dashboard_waste_enabled: bool
+    dashboard_balance_enabled: bool
 
 
 class UpdateTenantSettingsRequest(BaseModel):
@@ -94,6 +99,11 @@ class UpdateTenantSettingsRequest(BaseModel):
     receipt_iva_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_retention_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    dashboard_purchasing_enabled: bool | None = None
+    dashboard_monthly_enabled: bool | None = None
+    dashboard_stock_enabled: bool | None = None
+    dashboard_waste_enabled: bool | None = None
+    dashboard_balance_enabled: bool | None = None
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
@@ -123,6 +133,11 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.receipt_iva_rate_percent,
             self.receipt_retention_rate_percent,
             self.receipt_other_deduction_rate_percent,
+            self.dashboard_purchasing_enabled,
+            self.dashboard_monthly_enabled,
+            self.dashboard_stock_enabled,
+            self.dashboard_waste_enabled,
+            self.dashboard_balance_enabled,
         )
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
@@ -156,6 +171,11 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         receipt_iva_rate_percent=settings.receipt_iva_rate_percent,
         receipt_retention_rate_percent=settings.receipt_retention_rate_percent,
         receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
+        dashboard_purchasing_enabled=settings.dashboard_purchasing_enabled,
+        dashboard_monthly_enabled=settings.dashboard_monthly_enabled,
+        dashboard_stock_enabled=settings.dashboard_stock_enabled,
+        dashboard_waste_enabled=settings.dashboard_waste_enabled,
+        dashboard_balance_enabled=settings.dashboard_balance_enabled,
     )
 
 
@@ -176,7 +196,11 @@ def update_tenant_settings(
     handler: Annotated[UpdateTenantSettingsHandler, Depends(get_update_tenant_settings_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> TenantSettingsResponse | JSONResponse:
-    """Update feature toggles (tenant_admin only). Soft flags only — no data deletion."""
+    """Update feature toggles. Soft flags only — no data deletion.
+
+    A patch that changes only the balance window is allowed for anyone who can
+    read the balance report. Every other field requires a tenant administrator.
+    """
 
     def execute() -> tuple[int, TenantSettingsResponse]:
         settings = handler.handle(
@@ -207,6 +231,11 @@ def update_tenant_settings(
                 receipt_iva_rate_percent=body.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=body.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=body.receipt_other_deduction_rate_percent,
+                dashboard_purchasing_enabled=body.dashboard_purchasing_enabled,
+                dashboard_monthly_enabled=body.dashboard_monthly_enabled,
+                dashboard_stock_enabled=body.dashboard_stock_enabled,
+                dashboard_waste_enabled=body.dashboard_waste_enabled,
+                dashboard_balance_enabled=body.dashboard_balance_enabled,
             ),
         )
         return status.HTTP_200_OK, _to_response(settings)

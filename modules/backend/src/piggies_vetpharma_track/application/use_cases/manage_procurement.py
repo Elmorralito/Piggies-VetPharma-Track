@@ -22,7 +22,9 @@ from piggies_vetpharma_track.application.ports.procurement import (
     SupplierSnapshot,
     UpdateSupplierRequest,
 )
+from piggies_vetpharma_track.application.ports.purchase_order_auto_receiver import PurchaseOrderAutoReceiver
 from piggies_vetpharma_track.application.ports.receipt_intelligence import ReceiptImportRepository
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
@@ -440,14 +442,18 @@ class ConfirmPurchaseOrderHandler:
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
         imports: ReceiptImportRepository | None = None,
+        settings: TenantSettingsRepository | None = None,
+        auto_receiver: PurchaseOrderAutoReceiver | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
         self._imports = imports
+        self._settings = settings
+        self._auto_receiver = auto_receiver
 
     def handle(self, *, context: AuthContext, command: ConfirmPurchaseOrderCommand) -> PurchaseOrderDetail:
-        """function handle."""
+        """Confirm the order. With site receiving off, the confirmation also receives every line at the site."""
         existing = self._repo.get_purchase_order(
             tenant_id=context.tenant_id,
             purchase_order_id=command.purchase_order_id,
@@ -470,11 +476,27 @@ class ConfirmPurchaseOrderHandler:
                     tenant_id=context.tenant_id,
                     sha256=result.po_number,
                 )
+            if self._auto_receiver is not None and self._receives_automatically(context):
+                self._auto_receiver.receive_all(
+                    tenant_id=context.tenant_id,
+                    purchase_order_id=command.purchase_order_id,
+                    received_at=command.confirmed_at,
+                    actor_user_id=context.user_id,
+                )
+                result = self._repo.get_purchase_order(
+                    tenant_id=context.tenant_id,
+                    purchase_order_id=command.purchase_order_id,
+                )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
         return result
+
+    def _receives_automatically(self, context: AuthContext) -> bool:
+        if self._settings is None:
+            return False
+        return not self._settings.get(tenant_id=context.tenant_id).procurement_receive_enabled
 
 
 @dataclass(frozen=True, slots=True)
@@ -544,10 +566,12 @@ class CancelPurchaseOrderHandler:
         repo: ProcurementRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        imports: ReceiptImportRepository | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
+        self._imports = imports
 
     def handle(self, *, context: AuthContext, command: CancelPurchaseOrderCommand) -> PurchaseOrderDetail:
         """function handle."""
@@ -568,6 +592,11 @@ class CancelPurchaseOrderHandler:
                 purchase_order_id=command.purchase_order_id,
                 cancelled_at=command.cancelled_at,
             )
+            if self._imports is not None and re.fullmatch(r"[a-f0-9]{64}", result.po_number):
+                self._imports.note_linked_order_cancelled(
+                    tenant_id=context.tenant_id,
+                    sha256=result.po_number,
+                )
             self._uow.commit()
         except Exception:
             self._uow.rollback()

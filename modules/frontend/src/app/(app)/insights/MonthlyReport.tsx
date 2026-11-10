@@ -1,0 +1,466 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+
+import { useSelectedBin } from "@/components/AppProviders";
+import { ErrorPanel } from "@/components/ErrorPanel";
+import {
+  TablePagination,
+  TablePrefsControl,
+  TableSortHeader,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { apiFetch } from "@/lib/api";
+import { ApiClientError } from "@/lib/errors";
+import { buildMonthlyPurchasesSheet } from "@/lib/monthlyPurchasesSheet";
+import { mergeMonthlyProducts, type MonthlyProduct } from "@/lib/monthlyProducts";
+import { downloadCsv, downloadExcel } from "@/lib/tabularDownload";
+
+import { isPrintingDashboard, subscribePrintingDashboard } from "./dashboardConfig";
+
+type Body = { meta: { start: string; end: string }; months: string[]; products: MonthlyProduct[] };
+
+type Metric = "money" | "quantity" | "lines";
+
+/** One month's figure for a product: money is a total per currency, the others are a single number. */
+type Figure = Map<string, number>;
+
+const NO_CURRENCY = "";
+const cell = "px-2.5 sm:px-3 py-2.5";
+const numCell = `${cell} text-right tabular-nums align-top`;
+
+function tagOf(locale: string): string {
+  return locale === "es_LATAM" ? "es-CO" : "en-US";
+}
+
+function localIso(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function defaultRange(): { from: string; to: string } {
+  const today = new Date();
+  return { from: localIso(new Date(today.getFullYear(), today.getMonth() - 5, 1)), to: localIso(today) };
+}
+
+function figureOf(cellValue: MonthlyProduct["cells"][number], metric: Metric): Figure {
+  if (metric === "lines") return new Map([[NO_CURRENCY, cellValue.lines]]);
+  if (metric === "quantity") {
+    const parts = (cellValue.quantities ?? []).filter((part) => Number(part.quantity));
+    if (parts.length === 0) return new Map();
+    if (parts.length === 1) return new Map([[NO_CURRENCY, Number(parts[0].quantity) || 0]]);
+    return new Map(parts.map((part) => [part.uom, Number(part.quantity) || 0]));
+  }
+  return new Map((cellValue.money ?? []).map((row) => [row.currency, Number(row.amount) || 0]));
+}
+
+function addFigure(total: Figure, figure: Figure) {
+  for (const [key, value] of figure) total.set(key, (total.get(key) ?? 0) + value);
+}
+
+type Change = { kind: "new" | "up" | "down" | "flat"; pct: number | null };
+
+function changeOf(current: number, previous: number): Change {
+  if (Math.abs(current - previous) < 1e-9) return { kind: "flat", pct: null };
+  if (previous <= 1e-9) return { kind: "new", pct: null };
+  const pct = ((current - previous) / previous) * 100;
+  return { kind: pct > 0 ? "up" : "down", pct };
+}
+
+function monthLabel(iso: string, locale: string): string {
+  const [year, month] = iso.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString(tagOf(locale), {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function isOpenMonth(iso: string): boolean {
+  const [year, month] = iso.split("-").map(Number);
+  const end = localIso(new Date(year, month, 0));
+  return end >= localIso(new Date());
+}
+
+export function MonthlyReport() {
+  const copy = useMessages().insights;
+  const { locale } = useLocale();
+  const search = useSearchParams();
+  const [body, setBody] = useState<Body | null>(null);
+  const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
+  const [metric, setMetric] = useState<Metric>("money");
+  const [needle, setNeedle] = useState("");
+  const [hideEmpty, setHideEmpty] = useState(false);
+
+  const site = search.get("site_id") ?? "";
+  const itemClass = search.get("item_class") ?? "";
+  const from = search.get("from") ?? "";
+  const to = search.get("to") ?? "";
+
+  useEffect(() => {
+    let live = true;
+    setBody(null);
+    setError(null);
+    const range = from && to ? { from, to } : defaultRange();
+    const params: Record<string, string> = { ...range };
+    if (site) params.site_id = site;
+    if (itemClass) params.item_class = itemClass;
+    apiFetch<Body>("insights/purchasing/monthly", { searchParams: params })
+      .then((found) => {
+        if (live) setBody(found);
+      })
+      .catch((err: unknown) => {
+        if (!live) return;
+        if (err instanceof ApiClientError && err.errorCode === "INSIGHTS_RANGE_TOO_LARGE") {
+          setError({ title: copy.rangeTitle, guidance: copy.rangeTooLarge });
+        } else if (err instanceof ApiClientError && err.status === 403) {
+          setError({ title: copy.forbiddenTitle, guidance: copy.forbidden });
+        } else {
+          setError({ title: copy.loadFailedTitle, guidance: err instanceof Error ? err.message : copy.empty });
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [site, itemClass, from, to, copy]);
+
+  const complete = useSyncExternalStore(subscribePrintingDashboard, isPrintingDashboard, () => false);
+  const { auth } = useSelectedBin();
+  const messages = useMessages();
+  const months = useMemo(() => body?.months ?? [], [body]);
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "product", label: copy.product },
+      ...months.map((month) => ({ id: `m:${month}`, label: monthLabel(month, locale) })),
+      { id: "total", label: copy.monthlyTotal },
+    ],
+    [copy, locale, months],
+  );
+  const prefs = useTablePrefs("insights.monthlyPurchases", columns, { userId: auth?.user_id });
+
+  const products = useMemo(() => mergeMonthlyProducts(body?.products ?? []), [body]);
+  const filtered = useMemo(() => {
+    const term = needle.trim().toLowerCase();
+    return products
+      .map((product) => ({
+        product,
+        figures: product.cells.map((value) => figureOf(value, metric)),
+        bought: product.cells.some((value) => value.lines > 0),
+      }))
+      .filter(
+        (row) =>
+          (!hideEmpty || row.bought) &&
+          (!term || `${row.product.item_code} ${row.product.item_name}`.toLowerCase().includes(term)),
+      );
+  }, [products, metric, needle, hideEmpty]);
+
+  const sortRows = prefs.sortRows;
+  const rows = useMemo(() => {
+    const worth = (figure: Figure) => [...figure.values()].reduce((all, value) => all + value, 0);
+    return sortRows(filtered, (row, columnId) => {
+      if (columnId === "product") return row.product.item_code;
+      if (columnId === "total") return row.figures.reduce((all, figure) => all + worth(figure), 0);
+      const index = months.indexOf(columnId.slice(2));
+      return index >= 0 ? worth(row.figures[index]) : 0;
+    });
+  }, [filtered, months, sortRows]);
+  const paging = usePagedList(rows, prefs.pageSize);
+
+  const totals = useMemo(() => {
+    if (!body) return [];
+    return body.months.map((_, index) => {
+      const total: Figure = new Map();
+      for (const row of rows) addFigure(total, row.figures[index]);
+      return total;
+    });
+  }, [body, rows]);
+
+  if (error) return <ErrorPanel title={error.title} guidance={error.guidance} />;
+  if (!body) {
+    return (
+      <p className="text-sm text-ink-muted" role="status" data-report-pending="true">
+        {copy.loading}
+      </p>
+    );
+  }
+
+  const tag = tagOf(locale);
+  const format = (key: string, value: number): string => {
+    if (metric === "money") {
+      return new Intl.NumberFormat(tag, { style: "currency", currency: key, maximumFractionDigits: 0 })
+        .format(value)
+        .replaceAll(" ", "\u00a0");
+    }
+    return new Intl.NumberFormat(tag, { maximumFractionDigits: metric === "lines" ? 0 : 2 }).format(value);
+  };
+
+  const renderChange = (current: number, previous: number | undefined) => {
+    if (previous === undefined) return null;
+    const change = changeOf(current, previous);
+    if (change.kind === "flat") return null;
+    if (change.kind === "new") {
+      return <span className="block text-xs font-medium text-warn">▲ {copy.monthlyNew}</span>;
+    }
+    const pct = new Intl.NumberFormat(tag, { maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(change.pct ?? 0);
+    return (
+      <span className={`block text-xs font-medium ${change.kind === "up" ? "text-warn" : "text-teal-deep"}`}>
+        {change.kind === "up" ? "▲" : "▼"} {pct}%
+      </span>
+    );
+  };
+
+  const renderFigure = (figure: Figure, before: Figure | undefined, uom: string | null) => {
+    const keys = [...new Set([...figure.keys(), ...(before ? before.keys() : [])])].sort();
+    if (keys.length === 0) return <span className="text-ink-muted">—</span>;
+    return keys.map((key) => {
+      const value = figure.get(key) ?? 0;
+      return (
+        <span key={key || "n"} className="block">
+          {value === 0 ? <span className="text-ink-muted">—</span> : format(key, value)}
+          {value !== 0 && metric === "quantity" && (key || uom) ? (
+            <span className="text-ink-muted"> {key || uom}</span>
+          ) : null}
+          {renderChange(value, before ? (before.get(key) ?? 0) : undefined)}
+        </span>
+      );
+    });
+  };
+
+  const metrics: [Metric, string][] = [
+    ["money", copy.monthlyMoney],
+    ["quantity", copy.monthlyQuantity],
+    ["lines", copy.monthlyLines],
+  ];
+
+  const downloadSheet = () =>
+    buildMonthlyPurchasesSheet({
+      metric,
+      months,
+      monthLabels: months.map((month) => monthLabel(month, locale)),
+      rows: rows.map(({ product, figures }) => ({
+        item_code: product.item_code,
+        item_name: product.item_name,
+        quantity_uom: product.quantity_uom,
+        figures,
+      })),
+      copy: {
+        code: copy.monthlyCode,
+        product: copy.product,
+        uom: copy.monthlyUom,
+        total: copy.monthlyTotal,
+        allProducts: copy.monthlyAllProducts,
+        title: copy.monthlyTitle,
+      },
+    });
+
+  const fileStem = () => {
+    const day = localIso(new Date());
+    const metricSlug = metric === "money" ? "money" : metric === "quantity" ? "qty" : "lines";
+    const prefix = locale === "es_LATAM" ? "compras-mes-a-mes" : "purchases-monthly";
+    return `${prefix}-${metricSlug}-${day}`;
+  };
+
+  return (
+    <section className="space-y-3 min-w-0">
+      <div className="space-y-1">
+        <h3 className="text-lg font-semibold tracking-tight text-ink">{copy.monthlyTitle}</h3>
+        <p className="text-sm text-ink-muted">{copy.monthlyNote}</p>
+      </div>
+
+      <div className="vp-print-hide flex flex-wrap items-end gap-x-4 gap-y-3 text-sm">
+        <div role="group" aria-label={copy.monthlyShow} className="flex border border-line">
+          {metrics.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={metric === value}
+              onClick={() => setMetric(value)}
+              className={`min-h-10 px-3.5 py-2 text-sm ${
+                metric === value ? "bg-teal-soft text-teal-deep font-semibold" : "text-ink hover:bg-teal-soft/50"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="space-y-1 sm:w-64">
+          <span className="block font-medium">{copy.monthlySearch}</span>
+          <input
+            type="search"
+            value={needle}
+            onChange={(event) => setNeedle(event.target.value)}
+            className="vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm"
+          />
+        </label>
+        <label className="flex min-h-10 items-center gap-2">
+          <input type="checkbox" checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} />
+          <span>{copy.monthlyHideEmpty}</span>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink-muted" role="status">
+          {copy.monthlyCount.replace("{n}", String(rows.length)).replace("{total}", String(products.length))}
+        </p>
+        <div className="vp-print-hide flex flex-wrap items-center gap-2">
+          {rows.length > 0 ? (
+            <div
+              role="group"
+              aria-label={copy.monthlyDownload}
+              title={copy.monthlyDownloadHelp}
+              className="flex items-stretch border border-line"
+            >
+              <span className="flex min-h-10 items-center px-3 text-sm font-medium text-ink-muted border-r border-line">
+                {copy.monthlyDownload}
+              </span>
+              <button
+                type="button"
+                className="min-h-10 px-3.5 py-2 text-sm text-ink hover:bg-teal-soft/50"
+                onClick={() => downloadCsv(downloadSheet(), `${fileStem()}.csv`)}
+              >
+                {copy.monthlyDownloadCsv}
+              </button>
+              <button
+                type="button"
+                className="min-h-10 border-l border-line px-3.5 py-2 text-sm text-ink hover:bg-teal-soft/50"
+                onClick={() => downloadExcel(downloadSheet(), `${fileStem()}.xls`)}
+              >
+                {copy.monthlyDownloadExcel}
+              </button>
+            </div>
+          ) : null}
+          <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink-muted py-2" role="status">
+          {copy.monthlyEmpty}
+        </p>
+      ) : (
+        <div className="overflow-x-auto border border-line/70 rounded-sm">
+          <table className="w-full text-sm">
+            <thead className="bg-surface-sunken text-left">
+              <tr>
+                {prefs.visibleColumns.map((col) => {
+                  const month = col.id.startsWith("m:") ? col.id.slice(2) : null;
+                  return (
+                    <th
+                      key={col.id}
+                      scope="col"
+                      className={`${cell} font-medium ${col.id === "product" ? "" : "text-right whitespace-nowrap"}`}
+                    >
+                      <TableSortHeader
+                        label={col.label}
+                        columnId={col.id}
+                        sort={prefs.sort}
+                        sortable={col.sortable !== false}
+                        onCycle={prefs.cycleSort}
+                      />
+                      {month ? (
+                        <span className="block text-xs font-normal text-ink-muted">
+                          {isOpenMonth(month) ? copy.cutOpen : copy.cutClosed}
+                        </span>
+                      ) : null}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {(complete ? rows : paging.pageRows).map(({ product, figures }) => {
+                const sum: Figure = new Map();
+                for (const figure of figures) addFigure(sum, figure);
+                return (
+                  <tr key={product.item_id} className="align-top">
+                    {prefs.visibleColumns.map((col) => {
+                      if (col.id === "product") {
+                        return (
+                          <td key={col.id} className={cell}>
+                            <Link
+                              href={`/catalog/items/${product.item_id}`}
+                              className="underline underline-offset-2 text-teal hover:text-teal-deep"
+                            >
+                              {product.item_code}
+                            </Link>
+                            <span className="block text-xs text-ink-muted break-words">{product.item_name}</span>
+                          </td>
+                        );
+                      }
+                      if (col.id === "total") {
+                        return (
+                          <td key={col.id} className={`${numCell} font-medium`}>
+                            {renderFigure(sum, undefined, product.quantity_uom)}
+                          </td>
+                        );
+                      }
+                      const index = months.indexOf(col.id.slice(2));
+                      if (index < 0) return null;
+                      return (
+                        <td key={col.id} className={numCell}>
+                          {renderFigure(figures[index], index > 0 ? figures[index - 1] : undefined, product.quantity_uom)}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+            {metric === "quantity" ? null : (
+              <tfoot className="bg-surface-sunken">
+                <tr className="align-top font-medium">
+                  {prefs.visibleColumns.map((col) => {
+                    if (col.id === "product") {
+                      return (
+                        <th key={col.id} scope="row" className={`${cell} text-left`}>
+                          {copy.monthlyAllProducts}
+                        </th>
+                      );
+                    }
+                    if (col.id === "total") {
+                      return (
+                        <td key={col.id} className={numCell}>
+                          {renderFigure(
+                            totals.reduce((all, figure) => {
+                              addFigure(all, figure);
+                              return all;
+                            }, new Map() as Figure),
+                            undefined,
+                            null,
+                          )}
+                        </td>
+                      );
+                    }
+                    const index = months.indexOf(col.id.slice(2));
+                    if (index < 0) return null;
+                    return (
+                      <td key={col.id} className={numCell}>
+                        {renderFigure(totals[index], index > 0 ? totals[index - 1] : undefined, null)}
+                      </td>
+                    );
+                  })}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      )}
+      {rows.length > 0 && !complete ? (
+        <div className="vp-print-hide">
+          <TablePagination
+            labels={messages.tablePagination}
+            pageIndex={paging.pageIndex}
+            pageCount={paging.pageCount}
+            total={paging.total}
+            pageSize={paging.pageSize}
+            onPageChange={paging.setPageIndex}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+}

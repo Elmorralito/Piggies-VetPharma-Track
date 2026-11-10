@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import re
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.catalog_query import CreateInventoryItemRequest
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
-from piggies_vetpharma_track.application.ports.procurement import ProcurementRepository
+from piggies_vetpharma_track.application.ports.procurement import ProcurementRepository, PurchaseOrderLineInput
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     ReceiptImportRepository,
     ReceiptImportSnapshot,
@@ -26,8 +26,10 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 )
 from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
     _match,
+    _order_lines,
     _parsed_lines,
     _tax_rates,
+    line_key,
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
@@ -35,8 +37,15 @@ from piggies_vetpharma_track.domain.catalog.errors import DuplicateReferenceProd
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import CATALOG_MANAGE, PROCUREMENT_ORDERS
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
-from piggies_vetpharma_track.domain.receipt_intelligence.import_state import STATE_NEEDS_REVIEW
-from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import SupplierItemCandidate
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
+    STATE_NEEDS_REVIEW,
+    STATE_PENDING_APPROVAL,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
+    MerchandiseLine,
+    SupplierItemCandidate,
+    names_describe_same_product,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogRepository,
 )
@@ -84,10 +93,24 @@ class ProvisionReceiptCatalogHandler:
         *,
         context: AuthContext,
         receipt_import_id: UUID,
+        line_index: int | None = None,
+        reference_product_id: UUID | None = None,
+        item_name: str | None = None,
     ) -> ProvisionReceiptCatalogResult:
-        """Register missing products and supplier items for one receipt import."""
+        """Register missing products and supplier items for one receipt import.
+
+        ``line_index`` limits the work to one parsed row. ``reference_product_id`` links that
+        row to an existing product instead of looking one up by name. ``item_name`` replaces
+        the name read from the PDF for that row, and stays with the import.
+        """
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
-        return self._provision(context=context, snapshot=snapshot)
+        return self._provision(
+            context=context,
+            snapshot=snapshot,
+            line_index=line_index,
+            reference_product_id=reference_product_id,
+            item_name=item_name,
+        )
 
     def handle_for_purchase_order(
         self,
@@ -108,11 +131,14 @@ class ProvisionReceiptCatalogHandler:
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=import_id)
         return self._provision(context=context, snapshot=snapshot)
 
-    def _provision(  # pylint: disable=too-many-locals
+    def _provision(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
         self,
         *,
         context: AuthContext,
         snapshot: ReceiptImportSnapshot,
+        line_index: int | None = None,
+        reference_product_id: UUID | None = None,
+        item_name: str | None = None,
     ) -> ProvisionReceiptCatalogResult:
         site_id = snapshot.destination_site_id
         supplier_id = snapshot.supplier_id
@@ -122,7 +148,7 @@ class ProvisionReceiptCatalogHandler:
             PROCUREMENT_ORDERS,
         )
         self._authorizer.assert_any_site_ledger_write(context, CATALOG_MANAGE)
-        if snapshot.document is None or snapshot.state != STATE_NEEDS_REVIEW:
+        if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             raise ReceiptImportStateConflictError(
                 message="Catalog registration requires a reviewed receipt with a stored PDF",
                 details={"state": snapshot.state},
@@ -135,7 +161,33 @@ class ProvisionReceiptCatalogHandler:
         parsed = _parsed_lines(
             extraction.lines if extraction is not None else (),
             tax_rates=_tax_rates(self._settings, context.tenant_id),
+            line_names=snapshot.line_names,
         )
+        if line_index is not None and not 0 <= line_index < len(parsed):
+            raise ReceiptImportStateConflictError(
+                message="That receipt line does not exist",
+                details={"line_index": line_index},
+            )
+        if reference_product_id is not None and line_index is None:
+            raise ReceiptImportStateConflictError(
+                message="Choose the receipt line to link to the product",
+            )
+        reviewed_name = (item_name or "").strip().upper()
+        if reviewed_name and line_index is None:
+            raise ReceiptImportStateConflictError(
+                message="Choose the receipt line to rename",
+            )
+        if reviewed_name and line_index is not None:
+            self._imports.set_line_name(
+                tenant_id=context.tenant_id,
+                receipt_import_id=snapshot.id,
+                key=line_key(parsed[line_index]),
+                name=reviewed_name,
+            )
+            parsed = tuple(
+                replace(line, description=reviewed_name) if index == line_index else line
+                for index, line in enumerate(parsed)
+            )
         candidates = tuple(
             SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
             for item_id, name, base_uom in self._imports.list_active_supplier_items(
@@ -154,15 +206,29 @@ class ProvisionReceiptCatalogHandler:
 
         try:
             for index, line in enumerate(parsed):
-                if index in matched or line.unit_cost is None:
+                if index in matched or (line_index is not None and index != line_index):
                     continue
-                name = line.description.strip()
+                name = line.description.strip().upper()
                 if not name:
                     continue
-                product = self._catalog.find_active_product_by_exact_name(
-                    tenant_id=context.tenant_id,
-                    name=name,
-                )
+                product: ReferenceProductSnapshot | None
+                if reference_product_id is not None:
+                    product = self._catalog.get_product(
+                        tenant_id=context.tenant_id,
+                        product_id=reference_product_id,
+                    )
+                else:
+                    product = (
+                        self._catalog.find_active_product_by_exact_name(
+                            tenant_id=context.tenant_id,
+                            name=name,
+                        )
+                        or self._catalog.find_active_product_named_in(
+                            tenant_id=context.tenant_id,
+                            text=name,
+                        )
+                        or self._find_similar_product(tenant_id=context.tenant_id, name=name)
+                    )
                 if product is None:
                     product = self._create_product(
                         tenant_id=context.tenant_id,
@@ -185,7 +251,7 @@ class ProvisionReceiptCatalogHandler:
                             name=name,
                             supplier_id=supplier_id,
                             unit_price=line.unit_cost,
-                            currency=_RECEIPT_CURRENCY,
+                            currency=_RECEIPT_CURRENCY if line.unit_cost is not None else None,
                             created_by_user_id=context.user_id,
                         ),
                     )
@@ -193,6 +259,8 @@ class ProvisionReceiptCatalogHandler:
                 else:
                     items_reused += 1
                 lines_registered += 1
+            if lines_registered:
+                self._extend_open_order(context=context, snapshot=snapshot, parsed=parsed)
             self._uow.commit()
         except Exception:
             self._uow.rollback()
@@ -204,6 +272,56 @@ class ProvisionReceiptCatalogHandler:
             items_reused=items_reused,
             lines_registered=lines_registered,
         )
+
+    def _extend_open_order(
+        self,
+        *,
+        context: AuthContext,
+        snapshot: ReceiptImportSnapshot,
+        parsed: tuple[MerchandiseLine, ...],
+    ) -> None:
+        """Add newly matched, priced rows to the draft order already opened for this PDF."""
+        if snapshot.document is None:
+            return
+        order = self._orders.find_purchase_order_by_number(
+            tenant_id=context.tenant_id,
+            po_number=snapshot.document.sha256,
+        )
+        if order is None:
+            return
+        candidates = tuple(
+            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
+            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+                tenant_id=context.tenant_id,
+                supplier_id=snapshot.supplier_id,
+            )
+        )
+        self._orders.append_draft_lines(
+            tenant_id=context.tenant_id,
+            purchase_order_id=order.id,
+            lines=tuple(
+                PurchaseOrderLineInput(
+                    item_id=line.item_id,
+                    line_number=line.line_number,
+                    qty_ordered=line.qty_ordered,
+                    qty_uom=line.qty_uom,
+                    unit_cost=line.unit_cost,
+                    currency=line.currency,
+                )
+                for line in _order_lines(parsed, _match(parsed, candidates))
+            ),
+        )
+
+    def _find_similar_product(self, *, tenant_id: UUID, name: str) -> ReferenceProductSnapshot | None:
+        """The one active product that differs from ``name`` only by pack wording or a small typo."""
+        hits = [
+            product_id
+            for product_id, product_name in self._catalog.list_active_product_names(tenant_id=tenant_id)
+            if names_describe_same_product(name, product_name)
+        ]
+        if len(hits) != 1:
+            return None
+        return self._catalog.get_product(tenant_id=tenant_id, product_id=hits[0])
 
     def _create_product(self, *, tenant_id: UUID, name: str, index: int) -> ReferenceProductSnapshot:
         for _attempt in range(4):

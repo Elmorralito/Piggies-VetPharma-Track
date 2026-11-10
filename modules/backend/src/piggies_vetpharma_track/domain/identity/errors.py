@@ -63,6 +63,33 @@ class InvalidTokenError(AuthenticationError):
         super().__init__(message)
 
 
+class ApiTokenRevokedError(AuthenticationError):
+    """A personal API token was revoked and can no longer authenticate."""
+
+    error_code = "API_TOKEN_REVOKED"
+
+    def __init__(self, message: str = "API access token has been revoked") -> None:
+        super().__init__(message)
+
+
+class ApiTokenExpiredError(AuthenticationError):
+    """A personal API token is past its expiry."""
+
+    error_code = "API_TOKEN_EXPIRED"
+
+    def __init__(self, message: str = "API access token has expired") -> None:
+        super().__init__(message)
+
+
+class ApiTokenPermissionRevokedError(AuthenticationError):
+    """The token's owner no longer holds the permission the token depends on."""
+
+    error_code = "API_TOKEN_PERMISSION_REVOKED"
+
+    def __init__(self, message: str = "API access token permission was removed") -> None:
+        super().__init__(message)
+
+
 class TokenExpiredError(AuthenticationError):
     """Token signature is valid but the expiry window has passed."""
 
@@ -135,6 +162,26 @@ class LocationScopeError(Exception):
     ) -> None:
         self.message = message
         self.details = details or {}
+        super().__init__(message)
+
+
+class ApiTokenNotFoundError(Exception):
+    """The API token does not exist in this tenant, or it belongs to someone else."""
+
+    error_code: str = "API_TOKEN_NOT_FOUND"
+
+    def __init__(self, message: str = "API access token not found") -> None:
+        self.message = message
+        super().__init__(message)
+
+
+class ApiTokenLimitError(Exception):
+    """The user already holds the maximum number of live API tokens."""
+
+    error_code: str = "API_TOKEN_LIMIT"
+
+    def __init__(self, message: str = "Active API token limit reached") -> None:
+        self.message = message
         super().__init__(message)
 
 

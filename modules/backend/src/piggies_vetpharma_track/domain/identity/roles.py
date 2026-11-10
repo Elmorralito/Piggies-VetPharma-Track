@@ -20,6 +20,11 @@ ROLE_PROCUREMENT_REQUESTS = "procurement_requests"
 ROLE_PROCUREMENT_ORDERS = "procurement_orders"
 ROLE_PROCUREMENT_RECEIVE = "procurement_receive"
 
+# Director / management actor: read-only Insights (balance, purchasing, stock, waste).
+# Assigned at a site like any other role; a tenant admin can additionally widen the
+# user's Insights scope to the whole tenant or narrow it with scope rules.
+ROLE_DIRECTOR = "director"
+
 # Tenant administrator: tenant-wide console + ACL management.
 # Stored as a user_role row (site_id is an assignment anchor only); authorization
 # treats any tenant_admin grant as tenant-wide, not site-scoped.
@@ -34,6 +39,7 @@ SITE_SCOPED_ROLE_CODES: frozenset[str] = frozenset(
         ROLE_PROCUREMENT_REQUESTS,
         ROLE_PROCUREMENT_ORDERS,
         ROLE_PROCUREMENT_RECEIVE,
+        ROLE_DIRECTOR,
     },
 )
 
@@ -51,4 +57,5 @@ ROLE_DISPLAY_NAMES: dict[str, str] = {
     ROLE_PROCUREMENT_REQUESTS: "Purchase requests",
     ROLE_PROCUREMENT_ORDERS: "Purchase orders",
     ROLE_PROCUREMENT_RECEIVE: "Receive at site",
+    ROLE_DIRECTOR: "Director",
 }

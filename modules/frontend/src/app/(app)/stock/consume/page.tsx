@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -88,6 +89,17 @@ export default function ConsumePage() {
   >([]);
   const [vfds, setVfds] = useState<VfdOption[]>([]);
   const [lines, setLines] = useState<ConsumeLine[]>([newLine()]);
+  const searchParams = useSearchParams();
+  const seededItem = useRef(false);
+  useEffect(() => {
+    const itemId = searchParams.get("item_id");
+    if (!itemId || seededItem.current) return;
+    seededItem.current = true;
+    setLines((prev) => {
+      if (prev.some((line) => line.item_id)) return prev;
+      return [{ ...newLine(), item_id: itemId }];
+    });
+  }, [searchParams]);
   const workingStage = useMemo(() => {
     const bin = binNodeForId(sites, selectedBinId);
     if (!bin?.production_stage_code) return null;

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
+import { ApiAccessTokens } from "@/components/ApiAccessTokens";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
@@ -117,6 +118,8 @@ export default function AccountPage() {
         return t.admin.rolePurchaseOrders;
       case "procurement_receive":
         return t.admin.roleReceiveAtSite;
+      case "director":
+        return t.admin.roleDirector;
       default:
         return code;
     }
@@ -223,6 +226,8 @@ export default function AccountPage() {
           </div>
         </div>
       </section>
+
+      <ApiAccessTokens scope="own" />
 
       <section className="vp-panel space-y-4 max-w-xl">
         <form onSubmit={(event) => void onSubmit(event)} className="grid gap-4">

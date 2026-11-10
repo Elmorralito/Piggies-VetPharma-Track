@@ -34,6 +34,11 @@
     "e2e",
     "playwright.config.ts",
     "src/lib/oauth-transaction.test.ts",
-    "src/lib/auth-http.origin.test.ts"
+    "src/lib/auth-http.origin.test.ts",
+    "src/lib/monthCuts.test.ts",
+    "src/lib/tabularDownload.test.ts",
+    "src/lib/monthlyPurchasesSheet.test.ts",
+    "src/lib/monthlyProducts.test.ts",
+    "src/lib/dashboardTabs.test.ts"
   ]
 }

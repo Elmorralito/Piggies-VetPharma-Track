@@ -56,6 +56,11 @@ class SqlAlchemyTenantSettingsRepository:
             receipt_iva_rate_percent=Decimal(str(row.receipt_iva_rate_percent)),
             receipt_retention_rate_percent=Decimal(str(row.receipt_retention_rate_percent)),
             receipt_other_deduction_rate_percent=Decimal(str(row.receipt_other_deduction_rate_percent)),
+            dashboard_purchasing_enabled=bool(row.dashboard_purchasing_enabled),
+            dashboard_monthly_enabled=bool(row.dashboard_monthly_enabled),
+            dashboard_stock_enabled=bool(row.dashboard_stock_enabled),
+            dashboard_waste_enabled=bool(row.dashboard_waste_enabled),
+            dashboard_balance_enabled=bool(row.dashboard_balance_enabled),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
@@ -91,6 +96,11 @@ class SqlAlchemyTenantSettingsRepository:
         receipt_iva_rate_percent: Decimal | None = None,
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,
+        dashboard_purchasing_enabled: bool | None = None,
+        dashboard_monthly_enabled: bool | None = None,
+        dashboard_stock_enabled: bool | None = None,
+        dashboard_waste_enabled: bool | None = None,
+        dashboard_balance_enabled: bool | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -144,5 +154,15 @@ class SqlAlchemyTenantSettingsRepository:
             row.receipt_retention_rate_percent = receipt_retention_rate_percent
         if receipt_other_deduction_rate_percent is not None:
             row.receipt_other_deduction_rate_percent = receipt_other_deduction_rate_percent
+        if dashboard_purchasing_enabled is not None:
+            row.dashboard_purchasing_enabled = dashboard_purchasing_enabled
+        if dashboard_monthly_enabled is not None:
+            row.dashboard_monthly_enabled = dashboard_monthly_enabled
+        if dashboard_stock_enabled is not None:
+            row.dashboard_stock_enabled = dashboard_stock_enabled
+        if dashboard_waste_enabled is not None:
+            row.dashboard_waste_enabled = dashboard_waste_enabled
+        if dashboard_balance_enabled is not None:
+            row.dashboard_balance_enabled = dashboard_balance_enabled
         self._session.flush()
         return self._to_settings(row)

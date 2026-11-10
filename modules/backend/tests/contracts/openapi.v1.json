@@ -149,6 +149,112 @@
         "title": "AnimalGroupResponse",
         "type": "object"
       },
+      "ApiAccessTokenListResponse": {
+        "description": "Token list.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiAccessTokenResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ApiAccessTokenListResponse",
+        "type": "object"
+      },
+      "ApiAccessTokenResponse": {
+        "description": "Token metadata. The secret is absent.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_display_name": {
+            "title": "Owner Display Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "token_prefix",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "status",
+          "owner_user_id",
+          "owner_email",
+          "owner_display_name"
+        ],
+        "title": "ApiAccessTokenResponse",
+        "type": "object"
+      },
       "AssignSiteRoleGrantRequest": {
         "description": "Admin assignment of a role at a farm/site.",
         "properties": {
@@ -431,6 +537,51 @@
         "title": "AuthContextResponse",
         "type": "object"
       },
+      "BandRulesResponse": {
+        "description": "The band this row was judged against, and the level that supplied each rule.",
+        "properties": {
+          "alerting_metrics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Alerting Metrics",
+            "type": "array"
+          },
+          "levels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Setting key \u2192 item, item_class, site, tenant, or system.",
+            "title": "Levels",
+            "type": "object"
+          },
+          "lookback_periods": {
+            "title": "Lookback Periods",
+            "type": "integer"
+          },
+          "tolerance_mode": {
+            "enum": [
+              "percent",
+              "stddev"
+            ],
+            "title": "Tolerance Mode",
+            "type": "string"
+          },
+          "tolerance_value": {
+            "title": "Tolerance Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lookback_periods",
+          "tolerance_mode",
+          "tolerance_value",
+          "alerting_metrics",
+          "levels"
+        ],
+        "title": "BandRulesResponse",
+        "type": "object"
+      },
       "BarnResponse": {
         "additionalProperties": false,
         "description": "Barn node with optional nested pens.",
@@ -568,6 +719,65 @@
           "is_active"
         ],
         "title": "BarnResponse",
+        "type": "object"
+      },
+      "BestPriceResponse": {
+        "description": "The cheapest supplier for an item over the range.",
+        "properties": {
+          "average_cost": {
+            "title": "Average Cost",
+            "type": "string"
+          },
+          "best_cost": {
+            "title": "Best Cost",
+            "type": "string"
+          },
+          "best_supplier": {
+            "$ref": "#/components/schemas/GroupResponse"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "potential_saving": {
+            "title": "Potential Saving",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "suppliers": {
+            "title": "Suppliers",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "quantity_uom",
+          "currency",
+          "best_supplier",
+          "best_cost",
+          "average_cost",
+          "suppliers",
+          "potential_saving"
+        ],
+        "title": "BestPriceResponse",
         "type": "object"
       },
       "BinContentLineResponse": {
@@ -1057,6 +1267,21 @@
         "title": "CancelStockTransferRequestBody",
         "type": "object"
       },
+      "ChangeReceiptSupplierRequestBody": {
+        "description": "Supplier that should own this receipt and its unconfirmed order.",
+        "properties": {
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id"
+        ],
+        "title": "ChangeReceiptSupplierRequestBody",
+        "type": "object"
+      },
       "ChartMetricBandResponse": {
         "description": "Rolling moving-average band for one metric in one chart bucket.",
         "properties": {
@@ -1098,7 +1323,7 @@
         "type": "object"
       },
       "ChartPointResponse": {
-        "description": "Ordered, received, and consumed quantity in one chart bucket.",
+        "description": "Ordered, received, and consumed quantity in one chart bucket. ``ordered`` is null at barn grain.",
         "properties": {
           "consumed": {
             "title": "Consumed",
@@ -1109,8 +1334,15 @@
             "default": {}
           },
           "ordered": {
-            "title": "Ordered",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered"
           },
           "ordered_band": {
             "$ref": "#/components/schemas/ChartMetricBandResponse",
@@ -1893,7 +2125,7 @@
         "type": "object"
       },
       "ConsumptionTrackingListResponse": {
-        "description": "Tracker rows plus the tenant window that produced them.\n\n``chart_unit`` is the bucket periodicity when a display window was requested.\nAlerts still use ``granularity`` and ``lookback_periods``.",
+        "description": "Tracker rows plus the tenant window that produced them.\n\n``chart_unit`` is the bucket periodicity when a display window was requested.\nAlerts use ``granularity`` and each row's ``band`` (the tenant window unless an override applies).",
         "properties": {
           "chart_from": {
             "anyOf": [
@@ -1935,6 +2167,15 @@
             ],
             "title": "Chart Unit"
           },
+          "grain": {
+            "default": "site",
+            "enum": [
+              "site",
+              "barn"
+            ],
+            "title": "Grain",
+            "type": "string"
+          },
           "granularity": {
             "enum": [
               "week",
@@ -1958,6 +2199,24 @@
             "title": "Lookback Periods",
             "type": "integer"
           },
+          "notes": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScopeSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tolerance_mode": {
             "enum": [
               "percent",
@@ -1980,6 +2239,108 @@
           "limit"
         ],
         "title": "ConsumptionTrackingListResponse",
+        "type": "object"
+      },
+      "ConsumptionTrackingSummaryResponse": {
+        "description": "The Panel's cards.\n\n``above`` counts rows over their band in the current period; ``below`` counts rows under it\nin the last complete period. ``insufficient_history`` counts current rows without a baseline.\n``stock_outs`` counts places with nothing on hand that were used in their trailing window.\n``replenishment_drafts`` is null when the replenishment module is off.",
+        "properties": {
+          "above": {
+            "title": "Above",
+            "type": "integer"
+          },
+          "below": {
+            "title": "Below",
+            "type": "integer"
+          },
+          "by_metric": {
+            "items": {
+              "$ref": "#/components/schemas/MetricAlertCountResponse"
+            },
+            "title": "By Metric",
+            "type": "array"
+          },
+          "grain": {
+            "enum": [
+              "site",
+              "barn"
+            ],
+            "title": "Grain",
+            "type": "string"
+          },
+          "granularity": {
+            "enum": [
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "insufficient_history": {
+            "title": "Insufficient History",
+            "type": "integer"
+          },
+          "lookback_periods": {
+            "title": "Lookback Periods",
+            "type": "integer"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "replenishment_drafts": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replenishment Drafts"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ScopeSummaryResponse"
+          },
+          "stock_outs": {
+            "title": "Stock Outs",
+            "type": "integer"
+          },
+          "tolerance_mode": {
+            "enum": [
+              "percent",
+              "stddev"
+            ],
+            "title": "Tolerance Mode",
+            "type": "string"
+          },
+          "tolerance_value": {
+            "title": "Tolerance Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "granularity",
+          "lookback_periods",
+          "tolerance_mode",
+          "tolerance_value",
+          "grain",
+          "scope",
+          "notes",
+          "rows",
+          "above",
+          "below",
+          "insufficient_history",
+          "by_metric",
+          "stock_outs"
+        ],
+        "title": "ConsumptionTrackingSummaryResponse",
         "type": "object"
       },
       "ConvertLinePricingBody": {
@@ -2252,6 +2613,113 @@
         "title": "CountLineResponse",
         "type": "object"
       },
+      "CoverRowResponse": {
+        "description": "Stock of one item at one place, against its days-of-cover thresholds.\n\n``*_level`` says where each rule came from: ``item``, ``item_class``, ``site``, ``tenant``,\n``system``, ``stock_policy`` (lead time plus safety stock), or ``scenario`` (this view only).",
+        "properties": {
+          "basis_level": {
+            "title": "Basis Level",
+            "type": "string"
+          },
+          "cover_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Days"
+          },
+          "daily_demand": {
+            "title": "Daily Demand",
+            "type": "string"
+          },
+          "demand_basis": {
+            "title": "Demand Basis",
+            "type": "string"
+          },
+          "excess_quantity": {
+            "title": "Excess Quantity",
+            "type": "string"
+          },
+          "excess_value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Value"
+          },
+          "max_days": {
+            "title": "Max Days",
+            "type": "string"
+          },
+          "max_level": {
+            "title": "Max Level",
+            "type": "string"
+          },
+          "min_days": {
+            "title": "Min Days",
+            "type": "string"
+          },
+          "min_level": {
+            "title": "Min Level",
+            "type": "string"
+          },
+          "on_hand": {
+            "title": "On Hand",
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceResponse"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "trailing_days": {
+            "title": "Trailing Days",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "place",
+          "on_hand",
+          "daily_demand",
+          "status",
+          "excess_quantity",
+          "trailing_days",
+          "min_days",
+          "max_days",
+          "min_level",
+          "max_level",
+          "demand_basis",
+          "basis_level"
+        ],
+        "title": "CoverRowResponse",
+        "type": "object"
+      },
       "CreateAnimalGroupRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/compliance/animal-groups body.",
@@ -2280,6 +2748,29 @@
           "name"
         ],
         "title": "CreateAnimalGroupRequestBody",
+        "type": "object"
+      },
+      "CreateApiAccessTokenRequest": {
+        "description": "Name and lifetime. Days default to 90 and cannot pass 365.",
+        "properties": {
+          "expires_in_days": {
+            "default": 90,
+            "maximum": 365.0,
+            "minimum": 1.0,
+            "title": "Expires In Days",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateApiAccessTokenRequest",
         "type": "object"
       },
       "CreateBarnRequest": {
@@ -3320,6 +3811,106 @@
         "title": "CreateUomUnitRequestBody",
         "type": "object"
       },
+      "CreatedApiAccessTokenResponse": {
+        "description": "Create response. ``secret`` is null when this body is a replay of an earlier create.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_display_name": {
+            "title": "Owner Display Name",
+            "type": "string"
+          },
+          "owner_email": {
+            "title": "Owner Email",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "token_prefix": {
+            "title": "Token Prefix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "token_prefix",
+          "created_at",
+          "expires_at",
+          "last_used_at",
+          "revoked_at",
+          "status",
+          "owner_user_id",
+          "owner_email",
+          "owner_display_name"
+        ],
+        "title": "CreatedApiAccessTokenResponse",
+        "type": "object"
+      },
       "CustomCodeResponse": {
         "description": "The stored custom code after a write.",
         "properties": {
@@ -3654,6 +4245,256 @@
         "title": "EvaluateReorderPoliciesResponse",
         "type": "object"
       },
+      "ExcessKpiResponse": {
+        "description": "Stock above the days-of-cover limit, with at-risk and stock-out counts.",
+        "properties": {
+          "at_risk_places": {
+            "title": "At Risk Places",
+            "type": "integer"
+          },
+          "places": {
+            "title": "Places",
+            "type": "integer"
+          },
+          "stock_out_places": {
+            "title": "Stock Out Places",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "places",
+          "at_risk_places",
+          "stock_out_places"
+        ],
+        "title": "ExcessKpiResponse",
+        "type": "object"
+      },
+      "ExpiredTotalResponse": {
+        "description": "Lots past expiry that still hold stock.",
+        "properties": {
+          "lots": {
+            "title": "Lots",
+            "type": "integer"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          }
+        },
+        "required": [
+          "lots"
+        ],
+        "title": "ExpiredTotalResponse",
+        "type": "object"
+      },
+      "ExpiringKpiResponse": {
+        "description": "Lots inside the first expiry boundary, plus expired stock still on hand.",
+        "properties": {
+          "expired_lots": {
+            "title": "Expired Lots",
+            "type": "integer"
+          },
+          "first_boundary_days": {
+            "title": "First Boundary Days",
+            "type": "integer"
+          },
+          "lots": {
+            "title": "Lots",
+            "type": "integer"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          }
+        },
+        "required": [
+          "first_boundary_days",
+          "lots",
+          "expired_lots"
+        ],
+        "title": "ExpiringKpiResponse",
+        "type": "object"
+      },
+      "ExpiringLotResponse": {
+        "description": "One lot inside its item's alert window, or already expired.",
+        "properties": {
+          "days_left": {
+            "title": "Days Left",
+            "type": "integer"
+          },
+          "expiry_date": {
+            "format": "date",
+            "title": "Expiry Date",
+            "type": "string"
+          },
+          "lot_code": {
+            "title": "Lot Code",
+            "type": "string"
+          },
+          "lot_id": {
+            "format": "uuid",
+            "title": "Lot Id",
+            "type": "string"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceResponse"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "up_to_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up To Days"
+          }
+        },
+        "required": [
+          "lot_id",
+          "lot_code",
+          "place",
+          "expiry_date",
+          "days_left",
+          "quantity",
+          "status"
+        ],
+        "title": "ExpiringLotResponse",
+        "type": "object"
+      },
+      "ExpiryBucketResponse": {
+        "description": "Lots expiring within ``up_to_days`` (and after the previous boundary).",
+        "properties": {
+          "lots": {
+            "title": "Lots",
+            "type": "integer"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "up_to_days": {
+            "title": "Up To Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "up_to_days",
+          "lots"
+        ],
+        "title": "ExpiryBucketResponse",
+        "type": "object"
+      },
+      "ExpiryInsightsResponse": {
+        "description": "``GET /v1/insights/expiry``.",
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiryBucketResponse"
+            },
+            "title": "Buckets",
+            "type": "array"
+          },
+          "expired": {
+            "$ref": "#/components/schemas/ExpiredTotalResponse"
+          },
+          "lot_count": {
+            "title": "Lot Count",
+            "type": "integer"
+          },
+          "lots": {
+            "items": {
+              "$ref": "#/components/schemas/ExpiringLotResponse"
+            },
+            "title": "Lots",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "no_expiry_lots": {
+            "title": "No Expiry Lots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "meta",
+          "buckets",
+          "expired",
+          "no_expiry_lots",
+          "lot_count",
+          "lots"
+        ],
+        "title": "ExpiryInsightsResponse",
+        "type": "object"
+      },
       "ExtractionSummaryResponse": {
         "description": "Latest extraction, including reviewable page and line evidence.",
         "properties": {
@@ -3818,6 +4659,40 @@
           "produced_at"
         ],
         "title": "FeedBatchResponse",
+        "type": "object"
+      },
+      "FlowRowResponse": {
+        "description": "Bought against used over the range for one item at one site.",
+        "properties": {
+          "consumed": {
+            "title": "Consumed",
+            "type": "string"
+          },
+          "place": {
+            "$ref": "#/components/schemas/PlaceResponse"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "received": {
+            "title": "Received",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "received",
+          "consumed"
+        ],
+        "title": "FlowRowResponse",
         "type": "object"
       },
       "GlobalSearchHitResponse": {
@@ -4032,6 +4907,30 @@
           "limit"
         ],
         "title": "GlobalSearchResponse",
+        "type": "object"
+      },
+      "GroupResponse": {
+        "description": "One bucket of the requested ``group_by``.",
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "code",
+          "name"
+        ],
+        "title": "GroupResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -4859,6 +5758,7 @@
         "title": "IssueVfdRequestBody",
         "type": "object"
       },
+      "JsonValue": {},
       "LedgerTransactionSearchHitResponse": {
         "additionalProperties": false,
         "description": "One ledger row candidate for correction picking.",
@@ -5293,6 +6193,287 @@
         "title": "MedicalProductAttributesResponse",
         "type": "object"
       },
+      "MetaResponse": {
+        "description": "Range, grouping, scope, and what was hidden. On every Insights response.",
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bucket"
+          },
+          "cost_visible": {
+            "title": "Cost Visible",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "group_by": {
+            "title": "Group By",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "previous_end": {
+            "format": "date",
+            "title": "Previous End",
+            "type": "string"
+          },
+          "previous_start": {
+            "format": "date",
+            "title": "Previous Start",
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ScopeSummaryResponse"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "as_of",
+          "start",
+          "end",
+          "previous_start",
+          "previous_end",
+          "group_by",
+          "cost_visible",
+          "scope",
+          "notes"
+        ],
+        "title": "MetaResponse",
+        "type": "object"
+      },
+      "MetricAlertCountResponse": {
+        "description": "Rows where one metric is above (current period) or below (last complete period) its band.",
+        "properties": {
+          "above": {
+            "title": "Above",
+            "type": "integer"
+          },
+          "below": {
+            "title": "Below",
+            "type": "integer"
+          },
+          "metric": {
+            "enum": [
+              "ordered",
+              "received",
+              "consumed"
+            ],
+            "title": "Metric",
+            "type": "string"
+          }
+        },
+        "required": [
+          "metric",
+          "above",
+          "below"
+        ],
+        "title": "MetricAlertCountResponse",
+        "type": "object"
+      },
+      "MoneyDeltaResponse": {
+        "description": "An amount against the previous equal range.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "previous": {
+            "title": "Previous",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount",
+          "previous"
+        ],
+        "title": "MoneyDeltaResponse",
+        "type": "object"
+      },
+      "MoneyResponse": {
+        "description": "An amount in one currency. Currencies are never added together.",
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "MoneyResponse",
+        "type": "object"
+      },
+      "MonthlyCellResponse": {
+        "description": "What one product bought in one calendar month.\n\n``quantity`` is the amount in the product's ``quantity_uom``. ``quantities``\nlists every unit bought that month, so a product bought both by the package\nand by its catalog unit stays one row.",
+        "properties": {
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "money": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyResponse"
+            },
+            "title": "Money",
+            "type": "array"
+          },
+          "quantities": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyQuantityResponse"
+            },
+            "title": "Quantities",
+            "type": "array"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lines",
+          "quantity",
+          "money"
+        ],
+        "title": "MonthlyCellResponse",
+        "type": "object"
+      },
+      "MonthlyProductResponse": {
+        "description": "One registered product with a cell for every month of the report.",
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyCellResponse"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "item_class",
+          "quantity_uom",
+          "cells"
+        ],
+        "title": "MonthlyProductResponse",
+        "type": "object"
+      },
+      "MonthlyPurchasingResponse": {
+        "description": "``GET /v1/insights/purchasing/monthly``.",
+        "properties": {
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "months": {
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyProductResponse"
+            },
+            "title": "Products",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meta",
+          "months",
+          "products"
+        ],
+        "title": "MonthlyPurchasingResponse",
+        "type": "object"
+      },
+      "MonthlyQuantityResponse": {
+        "description": "A quantity kept in the unit recorded on the purchase line.",
+        "properties": {
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "uom": {
+            "title": "Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uom",
+          "quantity"
+        ],
+        "title": "MonthlyQuantityResponse",
+        "type": "object"
+      },
       "MyProfileResponse": {
         "description": "Self-service profile after load or update.",
         "properties": {
@@ -5526,6 +6707,133 @@
           "bin_id"
         ],
         "title": "OpenInventoryCountRequestBody",
+        "type": "object"
+      },
+      "OverrideResponse": {
+        "description": "One stored value. ``version`` goes back as ``expected_version`` on the next change.",
+        "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "key",
+          "level",
+          "subject",
+          "value",
+          "version"
+        ],
+        "title": "OverrideResponse",
+        "type": "object"
+      },
+      "OverviewInsightsResponse": {
+        "description": "``GET /v1/insights/overview``.",
+        "properties": {
+          "comparison_total": {
+            "title": "Comparison Total",
+            "type": "integer"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseComparisonResponse"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "consumed": {
+            "$ref": "#/components/schemas/SpendKpiResponse"
+          },
+          "excess": {
+            "$ref": "#/components/schemas/ExcessKpiResponse"
+          },
+          "expiring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExpiringKpiResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "received": {
+            "$ref": "#/components/schemas/SpendKpiResponse"
+          },
+          "top_at_risk": {
+            "items": {
+              "$ref": "#/components/schemas/CoverRowResponse"
+            },
+            "title": "Top At Risk",
+            "type": "array"
+          },
+          "top_overbought": {
+            "items": {
+              "$ref": "#/components/schemas/CoverRowResponse"
+            },
+            "title": "Top Overbought",
+            "type": "array"
+          },
+          "top_waste": {
+            "items": {
+              "$ref": "#/components/schemas/WasteGroupResponse"
+            },
+            "title": "Top Waste",
+            "type": "array"
+          },
+          "waste": {
+            "$ref": "#/components/schemas/WasteKpiResponse"
+          }
+        },
+        "required": [
+          "meta",
+          "received",
+          "consumed",
+          "excess",
+          "waste",
+          "top_overbought",
+          "top_at_risk",
+          "top_waste",
+          "comparisons",
+          "comparison_total"
+        ],
+        "title": "OverviewInsightsResponse",
         "type": "object"
       },
       "PageArtifactResponse": {
@@ -5917,6 +7225,244 @@
         "title": "PermissionCatalogItem",
         "type": "object"
       },
+      "PlaceResponse": {
+        "description": "An item at a site and barn.",
+        "properties": {
+          "barn_code": {
+            "title": "Barn Code",
+            "type": "string"
+          },
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "barn_name": {
+            "title": "Barn Name",
+            "type": "string"
+          },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "stage_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Code"
+          },
+          "stage_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Id"
+          },
+          "stage_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Name"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "item_class",
+          "quantity_uom",
+          "site_id",
+          "site_code",
+          "site_name",
+          "barn_id",
+          "barn_code",
+          "barn_name"
+        ],
+        "title": "PlaceResponse",
+        "type": "object"
+      },
+      "PpvGroupResponse": {
+        "description": "Paid versus ordered for one group.",
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "flagged": {
+            "title": "Flagged",
+            "type": "boolean"
+          },
+          "group": {
+            "$ref": "#/components/schemas/GroupResponse"
+          },
+          "ordered_amount": {
+            "title": "Ordered Amount",
+            "type": "string"
+          },
+          "receipts": {
+            "title": "Receipts",
+            "type": "integer"
+          },
+          "received_amount": {
+            "title": "Received Amount",
+            "type": "string"
+          },
+          "variance": {
+            "title": "Variance",
+            "type": "string"
+          },
+          "variance_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variance Pct"
+          }
+        },
+        "required": [
+          "group",
+          "currency",
+          "variance",
+          "ordered_amount",
+          "received_amount",
+          "flagged",
+          "receipts"
+        ],
+        "title": "PpvGroupResponse",
+        "type": "object"
+      },
+      "PricePointResponse": {
+        "description": "Weighted average cost in one bucket.",
+        "properties": {
+          "average_cost": {
+            "title": "Average Cost",
+            "type": "string"
+          },
+          "bucket_start": {
+            "format": "date",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "average_cost",
+          "quantity"
+        ],
+        "title": "PricePointResponse",
+        "type": "object"
+      },
+      "PriceSeriesResponse": {
+        "description": "How one supplier's price for one item moved.",
+        "properties": {
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/PricePointResponse"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "supplier": {
+            "$ref": "#/components/schemas/GroupResponse"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "quantity_uom",
+          "supplier",
+          "currency",
+          "points"
+        ],
+        "title": "PriceSeriesResponse",
+        "type": "object"
+      },
       "ProductionStageListResponse": {
         "additionalProperties": false,
         "description": "GET production stages.",
@@ -5998,6 +7544,49 @@
         "title": "ProductionStageResponse",
         "type": "object"
       },
+      "ProvisionReceiptCatalogRequestBody": {
+        "description": "Optional scope: one parsed row, optionally linked to an existing product.",
+        "properties": {
+          "item_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
+          },
+          "line_index": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Index"
+          },
+          "reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Product Id"
+          }
+        },
+        "title": "ProvisionReceiptCatalogRequestBody",
+        "type": "object"
+      },
       "ProvisionReceiptCatalogResponse": {
         "description": "Supplier catalog rows created or reused from parsed receipt lines.",
         "properties": {
@@ -6030,6 +7619,185 @@
           "lines_registered"
         ],
         "title": "ProvisionReceiptCatalogResponse",
+        "type": "object"
+      },
+      "PurchaseComparisonResponse": {
+        "description": "One purchase-order line against later use of the lots it created.",
+        "properties": {
+          "consumed_qty": {
+            "title": "Consumed Qty",
+            "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "movements": {
+            "default": 0,
+            "title": "Movements",
+            "type": "integer"
+          },
+          "on_hand_qty": {
+            "title": "On Hand Qty",
+            "type": "string"
+          },
+          "opportunities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Opportunities",
+            "type": "array"
+          },
+          "opportunity_value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opportunity Value"
+          },
+          "ordered_qty": {
+            "title": "Ordered Qty",
+            "type": "string"
+          },
+          "ordered_unit_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Unit Cost"
+          },
+          "over_cost": {
+            "title": "Over Cost",
+            "type": "boolean"
+          },
+          "overbuy": {
+            "title": "Overbuy",
+            "type": "boolean"
+          },
+          "po_number": {
+            "title": "Po Number",
+            "type": "string"
+          },
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "quantity_uom": {
+            "title": "Quantity Uom",
+            "type": "string"
+          },
+          "received_qty": {
+            "title": "Received Qty",
+            "type": "string"
+          },
+          "received_unit_cost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Unit Cost"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "supplier_code": {
+            "title": "Supplier Code",
+            "type": "string"
+          },
+          "supplier_name": {
+            "title": "Supplier Name",
+            "type": "string"
+          },
+          "use_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Use Status"
+          },
+          "wasted_qty": {
+            "title": "Wasted Qty",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "purchase_order_id",
+          "po_number",
+          "line_number",
+          "item_id",
+          "item_code",
+          "item_name",
+          "quantity_uom",
+          "site_id",
+          "site_code",
+          "supplier_code",
+          "supplier_name",
+          "ordered_qty",
+          "received_qty",
+          "consumed_qty",
+          "wasted_qty",
+          "on_hand_qty",
+          "overbuy",
+          "over_cost",
+          "opportunities"
+        ],
+        "title": "PurchaseComparisonResponse",
         "type": "object"
       },
       "PurchaseOrderDetailResponse": {
@@ -6416,6 +8184,17 @@
             ],
             "title": "Purchase Request Id"
           },
+          "receipt_filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Filename"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -6758,6 +8537,69 @@
         "title": "PurchaseRequestResponse",
         "type": "object"
       },
+      "PurchasingInsightsResponse": {
+        "description": "``GET /v1/insights/purchasing``.",
+        "properties": {
+          "best_prices": {
+            "items": {
+              "$ref": "#/components/schemas/BestPriceResponse"
+            },
+            "title": "Best Prices",
+            "type": "array"
+          },
+          "committed": {
+            "$ref": "#/components/schemas/SpendBlockResponse"
+          },
+          "comparison_total": {
+            "title": "Comparison Total",
+            "type": "integer"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseComparisonResponse"
+            },
+            "title": "Comparisons",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "ppv": {
+            "items": {
+              "$ref": "#/components/schemas/PpvGroupResponse"
+            },
+            "title": "Ppv",
+            "type": "array"
+          },
+          "ppv_tolerance_pct": {
+            "title": "Ppv Tolerance Pct",
+            "type": "string"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/PriceSeriesResponse"
+            },
+            "title": "Prices",
+            "type": "array"
+          },
+          "received": {
+            "$ref": "#/components/schemas/SpendBlockResponse"
+          }
+        },
+        "required": [
+          "meta",
+          "committed",
+          "received",
+          "ppv_tolerance_pct",
+          "ppv",
+          "prices",
+          "best_prices",
+          "comparisons",
+          "comparison_total"
+        ],
+        "title": "PurchasingInsightsResponse",
+        "type": "object"
+      },
       "RationDetailResponse": {
         "additionalProperties": false,
         "description": "Feed mill ration with its ingredient lines.",
@@ -6889,6 +8731,50 @@
           "target_stage"
         ],
         "title": "RationSummaryResponse",
+        "type": "object"
+      },
+      "ReasonTotalResponse": {
+        "description": "Waste for one recorded reason.",
+        "properties": {
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason_code",
+          "movements"
+        ],
+        "title": "ReasonTotalResponse",
         "type": "object"
       },
       "ReceiptDocumentContentResponse": {
@@ -7084,6 +8970,11 @@
       "ReceiptImportResponse": {
         "description": "Import draft, optional PDF metadata, and the latest extraction.",
         "properties": {
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
           "destination_barn_id": {
             "format": "uuid",
             "title": "Destination Barn Id",
@@ -7135,6 +9026,7 @@
           "destination_site_id",
           "destination_barn_id",
           "state",
+          "created_by_user_id",
           "document",
           "extraction"
         ],
@@ -7445,6 +9337,37 @@
         "title": "ReferenceProductResponse",
         "type": "object"
       },
+      "ReplaceScopeRequest": {
+        "additionalProperties": false,
+        "description": "Set a user's mode and the complete list of their rules.",
+        "properties": {
+          "expected_version": {
+            "description": "0 when nothing is stored yet.",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "mode": {
+            "maxLength": 16,
+            "title": "Mode",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleBody"
+            },
+            "maxItems": 200,
+            "title": "Rules",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "expected_version"
+        ],
+        "title": "ReplaceScopeRequest",
+        "type": "object"
+      },
       "ReplenishmentRequestListResponse": {
         "additionalProperties": false,
         "description": "Cursor-paginated page of replenishment requests.",
@@ -7639,6 +9562,232 @@
         "title": "RoleDefinitionResponse",
         "type": "object"
       },
+      "RuleBody": {
+        "additionalProperties": false,
+        "description": "One narrowing rule.",
+        "properties": {
+          "dimension": {
+            "maxLength": 24,
+            "title": "Dimension",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 64,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dimension",
+          "value"
+        ],
+        "title": "RuleBody",
+        "type": "object"
+      },
+      "SaveOverrideRequest": {
+        "additionalProperties": false,
+        "description": "Set a value at the tenant level (``level=tenant``) or for one site, item class, or item.",
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to create; pass the current version to replace.",
+            "title": "Expected Version"
+          },
+          "key": {
+            "maxLength": 64,
+            "title": "Key",
+            "type": "string"
+          },
+          "level": {
+            "maxLength": 16,
+            "title": "Level",
+            "type": "string"
+          },
+          "subject": {
+            "default": "",
+            "description": "Site or item id, item-class code; empty for tenant.",
+            "maxLength": 64,
+            "title": "Subject",
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "required": [
+          "key",
+          "level",
+          "value"
+        ],
+        "title": "SaveOverrideRequest",
+        "type": "object"
+      },
+      "ScopeResponse": {
+        "description": "A user's stored horizon.",
+        "properties": {
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeRuleResponse"
+            },
+            "title": "Rules",
+            "type": "array"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "mode",
+          "version",
+          "rules"
+        ],
+        "title": "ScopeResponse",
+        "type": "object"
+      },
+      "ScopeRuleResponse": {
+        "description": "One active rule.",
+        "properties": {
+          "dimension": {
+            "title": "Dimension",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "dimension",
+          "value"
+        ],
+        "title": "ScopeRuleResponse",
+        "type": "object"
+      },
+      "ScopeSummaryResponse": {
+        "description": "What the caller is looking at. A null count means that dimension is not narrowed.",
+        "properties": {
+          "barns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barns"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "item_classes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Classes"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "mode": {
+            "title": "Mode",
+            "type": "string"
+          },
+          "sites": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sites"
+          },
+          "suppliers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suppliers"
+          }
+        },
+        "required": [
+          "mode",
+          "empty"
+        ],
+        "title": "ScopeSummaryResponse",
+        "type": "object"
+      },
+      "SeriesPointResponse": {
+        "description": "One time bucket.",
+        "properties": {
+          "bucket_start": {
+            "format": "date",
+            "title": "Bucket Start",
+            "type": "string"
+          },
+          "money": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyResponse"
+            },
+            "title": "Money",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket_start",
+          "money"
+        ],
+        "title": "SeriesPointResponse",
+        "type": "object"
+      },
       "SetCustomCodeRequest": {
         "additionalProperties": false,
         "description": "PUT body. A blank or null code clears the custom code.",
@@ -7657,6 +9806,125 @@
           }
         },
         "title": "SetCustomCodeRequest",
+        "type": "object"
+      },
+      "SettingResponse": {
+        "description": "A catalog setting: what it is, its limits, where it may be set, and what is stored.",
+        "properties": {
+          "choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Allowed values for choice and choice_set kinds.",
+            "title": "Choices"
+          },
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "maximum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maximum"
+          },
+          "minimum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum"
+          },
+          "override_levels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Override Levels",
+            "type": "array"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/OverrideResponse"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "tenant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverrideResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tenant_managed": {
+            "default": false,
+            "description": "The tenant-wide value is edited with PATCH /v1/tenant/settings, not here.",
+            "title": "Tenant Managed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "group",
+          "kind",
+          "description",
+          "default",
+          "override_levels",
+          "overrides"
+        ],
+        "title": "SettingResponse",
+        "type": "object"
+      },
+      "SettingsResponse": {
+        "description": "``GET /v1/insights/settings``.",
+        "properties": {
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingResponse"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "SettingsResponse",
         "type": "object"
       },
       "SiteAuthorizationResponse": {
@@ -7870,6 +10138,280 @@
           "site_id"
         ],
         "title": "SiteRoleGrantResponse",
+        "type": "object"
+      },
+      "SpendBlockResponse": {
+        "description": "A total against the previous range, the breakdown, and the series.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/SpendGroupResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPointResponse"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "total": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyDeltaResponse"
+            },
+            "title": "Total",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "movements",
+          "groups",
+          "series"
+        ],
+        "title": "SpendBlockResponse",
+        "type": "object"
+      },
+      "SpendGroupResponse": {
+        "description": "Money for one group.",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/GroupResponse"
+          },
+          "money": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyResponse"
+            },
+            "title": "Money",
+            "type": "array"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "group",
+          "movements",
+          "money"
+        ],
+        "title": "SpendGroupResponse",
+        "type": "object"
+      },
+      "SpendKpiResponse": {
+        "description": "A spend figure against the previous equal range, with its trend.",
+        "properties": {
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyDeltaResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeriesPointResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          }
+        },
+        "required": [
+          "movements"
+        ],
+        "title": "SpendKpiResponse",
+        "type": "object"
+      },
+      "StatusTotalResponse": {
+        "description": "How many places sit in one cover status, and what they hold.",
+        "properties": {
+          "excess_value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Value"
+          },
+          "places": {
+            "title": "Places",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "status",
+          "places"
+        ],
+        "title": "StatusTotalResponse",
+        "type": "object"
+      },
+      "StockGroupResponse": {
+        "description": "Inventory for one group.",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/GroupResponse"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "group",
+          "items"
+        ],
+        "title": "StockGroupResponse",
+        "type": "object"
+      },
+      "StockInsightsResponse": {
+        "description": "``GET /v1/insights/stock``.",
+        "properties": {
+          "excess_value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excess Value"
+          },
+          "flows": {
+            "items": {
+              "$ref": "#/components/schemas/FlowRowResponse"
+            },
+            "title": "Flows",
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/StockGroupResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "inventory_value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inventory Value"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "places": {
+            "title": "Places",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CoverRowResponse"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/StatusTotalResponse"
+            },
+            "title": "Statuses",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meta",
+          "groups",
+          "statuses",
+          "places",
+          "rows",
+          "flows"
+        ],
+        "title": "StockInsightsResponse",
         "type": "object"
       },
       "StockOnHandResponse": {
@@ -8845,6 +11387,26 @@
             "title": "Count Variance Tolerance",
             "type": "string"
           },
+          "dashboard_balance_enabled": {
+            "title": "Dashboard Balance Enabled",
+            "type": "boolean"
+          },
+          "dashboard_monthly_enabled": {
+            "title": "Dashboard Monthly Enabled",
+            "type": "boolean"
+          },
+          "dashboard_purchasing_enabled": {
+            "title": "Dashboard Purchasing Enabled",
+            "type": "boolean"
+          },
+          "dashboard_stock_enabled": {
+            "title": "Dashboard Stock Enabled",
+            "type": "boolean"
+          },
+          "dashboard_waste_enabled": {
+            "title": "Dashboard Waste Enabled",
+            "type": "boolean"
+          },
           "default_locale": {
             "enum": [
               "en_US",
@@ -8954,7 +11516,12 @@
           "session_idle_timeout_minutes",
           "receipt_iva_rate_percent",
           "receipt_retention_rate_percent",
-          "receipt_other_deduction_rate_percent"
+          "receipt_other_deduction_rate_percent",
+          "dashboard_purchasing_enabled",
+          "dashboard_monthly_enabled",
+          "dashboard_stock_enabled",
+          "dashboard_waste_enabled",
+          "dashboard_balance_enabled"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -9102,8 +11669,13 @@
         "type": "object"
       },
       "TrackedMetricResponse": {
-        "description": "Current-period quantity against its rolling band (band fields null without enough history).",
+        "description": "Current-period quantity against its rolling band (band fields null without enough history).\n\n``alerting`` is false when the metric is silenced for this row (``tracking_metrics_alerting``):\nits status is still computed and shown, but it never raises an alert.",
         "properties": {
+          "alerting": {
+            "default": true,
+            "title": "Alerting",
+            "type": "boolean"
+          },
           "baseline": {
             "anyOf": [
               {
@@ -9191,8 +11763,45 @@
         "type": "object"
       },
       "TrackingRowResponse": {
-        "description": "Ordered, received, and consumed evaluation for one item at one site.\n\n``ordered`` = lines on confirmed, non-cancelled POs bucketed by confirmation date at the destination site.\n``received`` = supplier receipts + transfers in from other sites; the breakdown covers the selected period.",
+        "description": "Ordered, received, and consumed evaluation for one item at one site, or one barn at barn grain.\n\n``ordered`` = lines on confirmed, non-cancelled POs bucketed by confirmation date at the destination\nsite; null at barn grain because a purchase order has no barn.\n``received`` = supplier receipts + transfers in from another site (another barn at barn grain);\nthe breakdown covers the selected period.",
         "properties": {
+          "band": {
+            "$ref": "#/components/schemas/BandRulesResponse"
+          },
+          "barn_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barn Code"
+          },
+          "barn_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barn Id"
+          },
+          "barn_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barn Name"
+          },
           "chart": {
             "default": [],
             "items": {
@@ -9208,6 +11817,10 @@
             "title": "Has Alert",
             "type": "boolean"
           },
+          "item_class": {
+            "title": "Item Class",
+            "type": "string"
+          },
           "item_code": {
             "title": "Item Code",
             "type": "string"
@@ -9222,7 +11835,14 @@
             "type": "string"
           },
           "ordered": {
-            "$ref": "#/components/schemas/TrackedMetricResponse"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackedMetricResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "period_complete": {
             "title": "Period Complete",
@@ -9271,6 +11891,7 @@
           "item_id",
           "item_code",
           "item_name",
+          "item_class",
           "quantity_uom",
           "site_id",
           "site_code",
@@ -9283,7 +11904,8 @@
           "consumed",
           "received",
           "received_from_suppliers",
-          "received_from_transfers"
+          "received_from_transfers",
+          "band"
         ],
         "title": "TrackingRowResponse",
         "type": "object"
@@ -10148,6 +12770,61 @@
             ],
             "title": "Count Variance Tolerance"
           },
+          "dashboard_balance_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Balance Enabled"
+          },
+          "dashboard_monthly_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Monthly Enabled"
+          },
+          "dashboard_purchasing_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Purchasing Enabled"
+          },
+          "dashboard_stock_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Stock Enabled"
+          },
+          "dashboard_waste_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Waste Enabled"
+          },
           "default_locale": {
             "anyOf": [
               {
@@ -10930,6 +13607,207 @@
         "title": "VfdResponse",
         "type": "object"
       },
+      "WasteGroupResponse": {
+        "description": "Waste for one group, split by reason.",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/GroupResponse"
+          },
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonTotalResponse"
+            },
+            "title": "Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "group",
+          "movements",
+          "reasons"
+        ],
+        "title": "WasteGroupResponse",
+        "type": "object"
+      },
+      "WasteInsightsResponse": {
+        "description": "``GET /v1/insights/waste``.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/WasteGroupResponse"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WasteRateResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rates"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SeriesPointResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyDeltaResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          }
+        },
+        "required": [
+          "meta",
+          "movements",
+          "groups"
+        ],
+        "title": "WasteInsightsResponse",
+        "type": "object"
+      },
+      "WasteKpiResponse": {
+        "description": "Waste against the previous range, and the rate against its target.",
+        "properties": {
+          "money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyDeltaResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money"
+          },
+          "movements": {
+            "title": "Movements",
+            "type": "integer"
+          },
+          "rates": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WasteRateResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rates"
+          }
+        },
+        "required": [
+          "movements"
+        ],
+        "title": "WasteKpiResponse",
+        "type": "object"
+      },
+      "WasteRateResponse": {
+        "description": "Waste as a share of use, against its target and where the target came from.",
+        "properties": {
+          "above_target": {
+            "title": "Above Target",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "rate_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Pct"
+          },
+          "target_level": {
+            "title": "Target Level",
+            "type": "string"
+          },
+          "target_pct": {
+            "title": "Target Pct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "target_pct",
+          "target_level",
+          "above_target"
+        ],
+        "title": "WasteRateResponse",
+        "type": "object"
+      },
       "WithdrawalClearanceResponse": {
         "description": "Live withdrawal clearance for an animal group and product (FR-8.3).",
         "properties": {
@@ -11091,6 +13969,82 @@
         "summary": "Decide Access Request",
         "tags": [
           "admin-access-requests"
+        ]
+      }
+    },
+    "/api/v1/admin/api-tokens": {
+      "get": {
+        "description": "List every token in the organization. Organization admin only.",
+        "operationId": "list_tenant_tokens_api_v1_admin_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tenant Tokens",
+        "tags": [
+          "admin-api-access-tokens"
+        ]
+      }
+    },
+    "/api/v1/admin/api-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "Revoke any token in the organization. Does not create tokens for other people.",
+        "operationId": "revoke_tenant_token_api_v1_admin_api_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Tenant Token",
+        "tags": [
+          "admin-api-access-tokens"
         ]
       }
     },
@@ -12382,6 +15336,127 @@
         ]
       }
     },
+    "/api/v1/authorization/api-tokens": {
+      "get": {
+        "description": "List the caller's tokens. Requires api_tokens.manage, or organization admin.",
+        "operationId": "list_own_tokens_api_v1_authorization_api_tokens_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Own Tokens",
+        "tags": [
+          "api-access-tokens"
+        ]
+      },
+      "post": {
+        "description": "Create a token. The secret is returned once and is not written to the idempotency record.",
+        "operationId": "create_token_api_v1_authorization_api_tokens_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApiAccessTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Token",
+        "tags": [
+          "api-access-tokens"
+        ]
+      }
+    },
+    "/api/v1/authorization/api-tokens/{token_id}/revoke": {
+      "post": {
+        "description": "Revoke one of the caller's tokens.",
+        "operationId": "revoke_own_token_api_v1_authorization_api_tokens__token_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiAccessTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Own Token",
+        "tags": [
+          "api-access-tokens"
+        ]
+      }
+    },
     "/api/v1/authorization/approval": {
       "post": {
         "description": "Gate cross-scope approval: requires live ``approver`` grant at the site.",
@@ -13104,7 +16179,7 @@
     },
     "/api/v1/consumption-tracking": {
       "get": {
-        "description": "Ordered (confirmed POs), received, and consumed quantities per item/site against the rolling band.\n\n``chart_count`` + ``chart_unit`` selects the last 1, 3, or 6 days, weeks, or months.\n``chart_bucket`` may be finer (e.g. weeks inside a 6-month window).\n``chart_from`` + ``chart_to`` selects an inclusive date range instead. Alerts keep the tenant window.",
+        "description": "Ordered (confirmed POs), received, and consumed quantities per item and site (or barn) against the band.\n\n``chart_count`` + ``chart_unit`` selects the last 1, 3, or 6 days, weeks, or months.\n``chart_bucket`` may be finer (e.g. weeks inside a 6-month window).\n``chart_from`` + ``chart_to`` selects an inclusive date range instead. Alerts keep each row's band.\nThe horizon is the caller's Insights scope; ``site_id`` outside it is refused.",
         "operationId": "list_consumption_tracking_api_v1_consumption_tracking_get",
         "parameters": [
           {
@@ -13140,6 +16215,23 @@
           },
           {
             "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barn Id"
+            }
+          },
+          {
+            "in": "query",
             "name": "item_id",
             "required": false,
             "schema": {
@@ -13153,6 +16245,22 @@
                 }
               ],
               "title": "Item Id"
+            }
+          },
+          {
+            "description": "Row grain. At barn grain purchase orders (site grain) are omitted.",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "default": "site",
+              "description": "Row grain. At barn grain purchase orders (site grain) are omitted.",
+              "enum": [
+                "site",
+                "barn"
+              ],
+              "title": "Grain",
+              "type": "string"
             }
           },
           {
@@ -13303,6 +16411,112 @@
           }
         ],
         "summary": "List Consumption Tracking",
+        "tags": [
+          "consumption-tracking"
+        ]
+      }
+    },
+    "/api/v1/consumption-tracking/summary": {
+      "get": {
+        "description": "Counts for the Panel cards: above band now, below band last period, no baseline, stock-outs, drafts.\n\nNo rows and no chart, so it stays small and fast. Fetch the alert rows with ``alerts_only=true``.",
+        "operationId": "summarize_consumption_tracking_api_v1_consumption_tracking_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barn Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Row grain. At barn grain purchase orders (site grain) are omitted.",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "default": "site",
+              "description": "Row grain. At barn grain purchase orders (site grain) are omitted.",
+              "enum": [
+                "site",
+                "barn"
+              ],
+              "title": "Grain",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsumptionTrackingSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Summarize Consumption Tracking",
         "tags": [
           "consumption-tracking"
         ]
@@ -14294,6 +17508,2279 @@
         "summary": "Get Ration",
         "tags": [
           "feed-mill"
+        ]
+      }
+    },
+    "/api/v1/insights/expiry": {
+      "get": {
+        "description": "Value expiring per bucket and expired stock still on hand. Needs the compliance module.",
+        "operationId": "expiry_api_v1_insights_expiry_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpiryInsightsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Expiry",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/overview": {
+      "get": {
+        "description": "Received spend, consumed cost, excess, waste, and expiring value, each against the previous range.",
+        "operationId": "overview_api_v1_insights_overview_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewInsightsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Overview",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/purchasing": {
+      "get": {
+        "description": "Committed and received spend, price variance, price trend, and the best supplier price (cost-only).",
+        "operationId": "purchasing_api_v1_insights_purchasing_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchasingInsightsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Purchasing",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/purchasing/monthly": {
+      "get": {
+        "description": "Purchases per registered product and calendar month: lines, quantity, and money (cost-only).",
+        "operationId": "purchasing_monthly_api_v1_insights_purchasing_monthly_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyPurchasingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Purchasing Monthly",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/scope/{user_id}": {
+      "get": {
+        "description": "A user's stored Insights horizon (mode, version, and rules).",
+        "operationId": "get_scope_api_v1_insights_scope__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Scope",
+        "tags": [
+          "insights-admin"
+        ]
+      },
+      "put": {
+        "description": "Set a user's mode and the complete rule list. Rules only apply in ``restricted`` mode.",
+        "operationId": "replace_scope_api_v1_insights_scope__user_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace Scope",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/settings": {
+      "get": {
+        "description": "Every configurable setting with its limits, where it may be set, and the values stored for this tenant.",
+        "operationId": "list_settings_api_v1_insights_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Settings",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/settings/overrides": {
+      "put": {
+        "description": "Create a value (omit ``expected_version``) or replace one at its current version.",
+        "operationId": "save_override_api_v1_insights_settings_overrides_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrideResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Override",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/settings/overrides/{override_id}": {
+      "delete": {
+        "description": "Remove a stored value so the next level up applies again. Returns the value that was removed.",
+        "operationId": "revoke_override_api_v1_insights_settings_overrides__override_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "override_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Override Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverrideResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Override",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/stock": {
+      "get": {
+        "description": "Inventory value, days of cover (at risk, excess, stock-out), and purchased versus consumed.",
+        "operationId": "stock_api_v1_insights_stock_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockInsightsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stock",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/waste": {
+      "get": {
+        "description": "Waste cost and rate by reason, product, site, barn, class, or supplier.",
+        "operationId": "waste_api_v1_insights_waste_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WasteInsightsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Waste",
+        "tags": [
+          "insights"
         ]
       }
     },
@@ -16482,7 +21969,7 @@
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/catalog-lines": {
       "post": {
-        "description": "Create missing reference products and supplier items for unmatched parse rows.",
+        "description": "Create missing reference products and supplier items for unmatched parse rows.\n\nWith ``line_index`` only that row is registered; ``reference_product_id`` links it to an\nexisting product and ``item_name`` replaces the name read from the PDF. A draft order\nalready opened for the PDF gains the newly matched rows.",
         "operationId": "provision_receipt_catalog_api_v1_procurement_receipt_imports__receipt_import_id__catalog_lines_post",
         "parameters": [
           {
@@ -16496,6 +21983,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ProvisionReceiptCatalogRequestBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -16687,8 +22191,55 @@
       }
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/purchase-order": {
+      "get": {
+        "description": "Return the parse report and any order already opened. Does not create one.",
+        "operationId": "preview_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDraftOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      },
       "post": {
-        "description": "Open one draft purchase order from parsed lines. Does not receive stock.",
+        "description": "Open one unconfirmed purchase order from parsed lines. Does not receive stock.",
         "operationId": "draft_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_post",
         "parameters": [
           {
@@ -16730,6 +22281,65 @@
           }
         ],
         "summary": "Draft Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/supplier": {
+      "post": {
+        "description": "Move a receipt still in review, and its unconfirmed order, to another supplier.",
+        "operationId": "change_receipt_supplier_api_v1_procurement_receipt_imports__receipt_import_id__supplier_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeReceiptSupplierRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Receipt Supplier",
         "tags": [
           "procurement"
         ]
@@ -18696,7 +24306,7 @@
         ]
       },
       "patch": {
-        "description": "Update feature toggles (tenant_admin only). Soft flags only \u2014 no data deletion.",
+        "description": "Update feature toggles. Soft flags only \u2014 no data deletion.\n\nA patch that changes only the balance window is allowed for anyone who can\nread the balance report. Every other field requires a tenant administrator.",
         "operationId": "update_tenant_settings_api_v1_tenant_settings_patch",
         "requestBody": {
           "content": {

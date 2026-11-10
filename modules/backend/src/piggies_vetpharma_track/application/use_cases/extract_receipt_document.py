@@ -25,7 +25,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.text_extract import (
     alphanumeric_count,
 )
 
-ENGINE_VERSION = "ri-extract-3"
+ENGINE_VERSION = "ri-extract-4"
 METHOD_OCR = "ocr"
 METHOD_MIXED = "mixed"
 

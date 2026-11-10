@@ -157,6 +157,41 @@ def test_thin_text_is_ocr_required_until_a_port_fills_it() -> None:
     assert filled.submission_blocked is False
 
 
+def test_prefixed_invoice_number_after_factura_is_read() -> None:
+    page = "\n".join(
+        (
+            "Factura Electrónica de Venta 520A-45090",
+            "Resolución DIAN No 18764088927230 consecutivo del 520A 1 al 50000",
+            "Valor total COP 897.340",
+            "520A-45090",
+        )
+    )
+    result = assemble((PageText(1, page),))
+    assert result.invoice_numbers == ("520A45090",)
+    assert result.submission_blocked is False
+
+
+def test_total_label_must_be_a_whole_word_with_its_own_amount() -> None:
+    page = "\n".join(
+        (
+            "FACTURA No BIO 19997",
+            "COOPERATIVA COLANTA",
+            "Responsable de IVA - Actividad Económica 4645 Comercio",
+            "normas relativas a la letra de cambio (Ley 1231 de 2008)",
+            "IVA 19% 0 Descuentos 0",
+            "IVA 5 % 0 Total Bruto Factura 897.340",
+            "IMPRESOR NIT: 980319193",
+            "Valor total COP 897.340",
+        )
+    )
+    result = assemble((PageText(1, page),))
+    found = [(total.label, total.amount_text) for total in result.totals]
+    assert found == [("iva", ""), ("iva", "0"), ("iva", "0"), ("valor total", "897.340")]
+    kept = {line.raw_text for line in result.line_fragments}
+    assert "COOPERATIVA COLANTA" in kept
+    assert "normas relativas a la letra de cambio (Ley 1231 de 2008)" in kept
+
+
 def test_missing_invoice_number_blocks() -> None:
     result = assemble((PageText(1, f"{_HEADER}\nWidget 2\nValor total 10"),))
     assert INVOICE_NUMBER_MISSING in result.blocking_codes
