@@ -19,6 +19,8 @@ workerOutbox:
     OUTBOX_RELAY_POLL_SECONDS: "2"
     COGNITO_USER_POOL_ID: "us-east-2_4Sn5f2nrL"
     SESSION_REQUIRE_REDIS: "true"
+    # Comma-separated tenant slugs that may receive AdminCreateUser on identity.user_created.
+    COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb-sas"
 backend:
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
