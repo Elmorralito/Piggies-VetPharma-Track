@@ -361,9 +361,9 @@ export default function LoginClient() {
                     disabled={startingProvider || busy}
                     aria-busy={startingProvider || undefined}
                     onClick={() =>
-                      void (showDirectPortal
-                        ? startDirectOAuth("google")
-                        : startCognitoAuthorize("Google"))
+                      void (providers.cognito
+                        ? startCognitoAuthorize("Google")
+                        : startDirectOAuth("google"))
                     }
                     className="login-social login-social--google"
                   >
@@ -377,9 +377,9 @@ export default function LoginClient() {
                     disabled={startingProvider || busy}
                     aria-busy={startingProvider || undefined}
                     onClick={() =>
-                      void (showDirectPortal
-                        ? startDirectOAuth("github")
-                        : startCognitoAuthorize("GitHub"))
+                      void (providers.cognito
+                        ? startCognitoAuthorize("GitHub")
+                        : startDirectOAuth("github"))
                     }
                     className="login-social login-social--github"
                   >
