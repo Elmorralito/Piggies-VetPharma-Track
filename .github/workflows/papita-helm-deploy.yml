@@ -2,7 +2,9 @@
 # Does not run automatically after docker-release / tags.
 #
 # Required secret: PAPITA_HUB_DISPATCH_TOKEN
-# Optional var: PAPITA_CLIENT_ID (default piggies-vetpharma-track)
+# Optional vars:
+#   PAPITA_CLIENT_ID (default piggies-vetpharma-track)
+#   PAPITA_HELM_IMAGE_TAG (default latest; override per-run via image_tag input)
 #
 # Logic lives in deploy/scripts/deploy-helm.sh (also runnable locally with gh).
 
@@ -17,9 +19,13 @@ on:
         required: false
         default: ""
       image_tag:
-        description: GHCR image tag (prefer 0.1.0; leading v is stripped)
+        description: >-
+          Optional GHCR tag override (leading v stripped). Leave empty to use
+          Environment/repo var PAPITA_HELM_IMAGE_TAG (default latest). Set for
+          rollback or a pinned release (e.g. 1.12.0).
         type: string
-        required: true
+        required: false
+        default: ""
       hub_event:
         description: Hub command
         type: choice
@@ -32,6 +38,7 @@ permissions:
 jobs:
   dispatch-hub:
     runs-on: ubuntu-latest
+    environment: papita-lab-helm
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -40,6 +47,7 @@ jobs:
         env:
           PAPITA_HUB_DISPATCH_TOKEN: ${{ secrets.PAPITA_HUB_DISPATCH_TOKEN }}
           PAPITA_CLIENT_ID: ${{ vars.PAPITA_CLIENT_ID }}
+          PAPITA_HELM_IMAGE_TAG: ${{ vars.PAPITA_HELM_IMAGE_TAG }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
           INPUT_REF: ${{ inputs.ref }}
@@ -47,7 +55,14 @@ jobs:
           INPUT_EVENT: ${{ inputs.hub_event }}
         run: |
           set -euo pipefail
-          args=(--image-tag "${INPUT_TAG}" --event "${INPUT_EVENT}")
+          # Per-run input wins; else Environment/repo var; else latest.
+          tag="${INPUT_TAG:-}"
+          if [[ -z "${tag}" ]]; then
+            tag="${PAPITA_HELM_IMAGE_TAG:-latest}"
+          fi
+          [[ -n "${tag}" ]] || tag=latest
+          echo "Resolved image_tag=${tag} (input='${INPUT_TAG:-}' var='${PAPITA_HELM_IMAGE_TAG:-}')"
+          args=(--image-tag "${tag}" --event "${INPUT_EVENT}")
           if [[ -n "${INPUT_REF}" ]]; then
             args+=(--ref "${INPUT_REF}")
           fi
