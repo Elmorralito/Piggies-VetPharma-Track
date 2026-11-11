@@ -14,7 +14,18 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from testcontainers.community.postgres import PostgresContainer
 
+from piggies_vetpharma_track.presentation.api.auth_rate_limit import (
+    reset_auth_rate_limits_for_tests,
+)
 from support.alembic_config import make_alembic_config, psycopg_url
+
+
+@pytest.fixture(autouse=True)
+def _clear_auth_rate_limits() -> Iterator[None]:
+    """Auth throttle buckets are process-global; clear them so suite order cannot 429 logins."""
+    reset_auth_rate_limits_for_tests()
+    yield
+    reset_auth_rate_limits_for_tests()
 
 
 @pytest.fixture(scope="session")
