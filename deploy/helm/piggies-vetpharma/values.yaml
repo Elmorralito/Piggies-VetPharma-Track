@@ -3,7 +3,8 @@ nameOverride: ""
 # -- Fully override resource name prefixes.
 fullnameOverride: piggies-vetpharma
 
-# Must match docker-metadata semver tags from docker-release.yml (v1.0.0 → 1.0.0).
+# Default app images track GHCR `latest` (updated by docker-release.yml on every git tag).
+# Pin a semver via --set / papita-helm-deploy image_tag when you need a fixed release.
 # Private GHCR packages need a docker-registry Secret (see README).
 # -- Pull secrets for private GHCR images (lab: `[{name: ghcr-pull}]`).
 imagePullSecrets: []
@@ -20,8 +21,10 @@ backend:
   image:
     # -- Backend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-backend
-    tag: "1.11.0"
-    pullPolicy: IfNotPresent
+    # -- Image tag. Default `latest` follows the newest docker-release; override to pin semver.
+    tag: "latest"
+    # -- Always re-resolve mutable tags (latest / floating major.minor).
+    pullPolicy: Always
   # -- Backend Deployment replicas.
   replicas: 1
   # -- Backend container / Service port.
@@ -45,8 +48,10 @@ frontend:
   image:
     # -- Frontend image repository (GHCR).
     repository: ghcr.io/elmorralito/piggies-vetpharma-track-frontend
-    tag: "1.11.0"
-    pullPolicy: IfNotPresent
+    # -- Image tag. Default `latest` follows the newest docker-release; override to pin semver.
+    tag: "latest"
+    # -- Always re-resolve mutable tags (latest / floating major.minor).
+    pullPolicy: Always
   # -- Frontend Deployment replicas.
   replicas: 1
   # -- Frontend container / Service port.

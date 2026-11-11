@@ -1,6 +1,6 @@
 # piggies-vetpharma Helm chart
 
-![Version: 0.2.2](https://img.shields.io/badge/Version-0.2.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.11.0](https://img.shields.io/badge/AppVersion-1.11.0-informational?style=flat-square)
+![Version: 0.2.2](https://img.shields.io/badge/Version-0.2.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: latest](https://img.shields.io/badge/AppVersion-latest-informational?style=flat-square)
 
 Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
 
@@ -12,15 +12,21 @@ Umbrella release for backend + frontend on Papita `k8s-ha`.
 - Platform: hub push integrator (`docs/HELM-INTEGRATOR.md` in papita-terraform-proxmox-lab)
 - DB: **misc-core** LXC `172.16.20.10` — create Secret `piggies-vetpharma-app` before upgrade
 
-## Image tags (required)
+## Image tags
 
-`docker-release.yml` publishes **semver without a leading `v`**:
+`values.yaml` defaults backend/frontend to GHCR **`latest`** (with `pullPolicy: Always`), so a new
+`docker-release` git tag is picked up on the next helm upgrade without editing the chart.
+
+`docker-release.yml` also publishes immutable semver tags:
 
 | Git tag  | GHCR tags                                               |
 | -------- | ------------------------------------------------------- |
 | `v1.0.0` | `1.0.0`, `1.0`, `latest`, and (after fix) also `v1.0.0` |
 
-Use **`image_tag=1.11.0`** in `papita-helm-deploy` (a leading `v` is stripped automatically).
+Deploy default comes from GitHub Actions variable **`PAPITA_HELM_IMAGE_TAG`**
+(Environment `papita-lab-helm`, also set at repo scope; value `latest`). On
+`papita-helm-deploy`, leave **image_tag** empty to use that var, or set it
+(e.g. `1.12.0`) for a rollback / pin (leading `v` is stripped).
 
 ## Private GHCR pull
 
@@ -46,8 +52,9 @@ Local validation (lint + kubeconform on both value sets): `pre-commit run helm-v
 Lab deploy (hub dispatch, no kubeconfig in this repo):
 
 ```bash
-./deploy/scripts/deploy-helm.sh --image-tag 1.11.0 --ref v1.11.0
-# or: Actions → papita-helm-deploy (workflow_dispatch)
+./deploy/scripts/deploy-helm.sh --ref main
+# pin: ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
+# or: Actions → papita-helm-deploy (empty image_tag → PAPITA_HELM_IMAGE_TAG)
 ```
 
 Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
@@ -76,16 +83,16 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | containerSecurityContext | object | `{}` | Container securityContext for backend, frontend and worker containers (empty = none). |
 | automountServiceAccountToken | string | `nil` | Force automountServiceAccountToken on app pods (true/false). null leaves the cluster default.    App pods never call the Kubernetes API, so pre-prod sets false. |
 | backend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-backend"` | Backend image repository (GHCR). |
-| backend.image.tag | string | `"1.11.0"` |  |
-| backend.image.pullPolicy | string | `"IfNotPresent"` |  |
+| backend.image.tag | string | `"latest"` | Image tag. Default `latest` follows the newest docker-release; override to pin semver. |
+| backend.image.pullPolicy | string | `"Always"` | Always re-resolve mutable tags (latest / floating major.minor). |
 | backend.replicas | int | `1` | Backend Deployment replicas. |
 | backend.port | int | `8000` | Backend container / Service port. |
 | backend.resources | object | `{}` | Backend container resource requests/limits. |
 | backend.existingSecret | string | `"piggies-vetpharma-app"` | Existing Secret with DATABASE_URL, JWT_*, optional GOOGLE_OAUTH_* / GITHUB_OAUTH_*,    and COGNITO_ISSUER_URL + COGNITO_APP_CLIENT_ID (lab terraform outputs).    Public cutover: set PUBLIC_DIRECT_AUTH=false in that Secret (or env below).    Invite IAM keys live in AWS SM `papita/cognito-invite` — not on this Deployment role. |
 | backend.env | object | `{}` | Extra backend environment variables (name → value).    Lab public example (non-secret):    COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"    COGNITO_APP_CLIENT_ID: "<terraform output cognito_client_id>"    COGNITO_OAUTH_REDIRECT_URIS: "https://host/api/auth/cognito/callback"    PUBLIC_DIRECT_AUTH: "false" |
 | frontend.image.repository | string | `"ghcr.io/elmorralito/piggies-vetpharma-track-frontend"` | Frontend image repository (GHCR). |
-| frontend.image.tag | string | `"1.11.0"` |  |
-| frontend.image.pullPolicy | string | `"IfNotPresent"` |  |
+| frontend.image.tag | string | `"latest"` | Image tag. Default `latest` follows the newest docker-release; override to pin semver. |
+| frontend.image.pullPolicy | string | `"Always"` | Always re-resolve mutable tags (latest / floating major.minor). |
 | frontend.replicas | int | `1` | Frontend Deployment replicas. |
 | frontend.port | int | `3000` | Frontend container / Service port. |
 | frontend.resources | object | `{}` | Frontend container resource requests/limits. |

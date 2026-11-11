@@ -17,6 +17,7 @@ spec:
     - deploy/helm/piggies-vetpharma/values.yaml
     - deploy/helm/piggies-vetpharma/values.lab.yaml
     - deploy/helm/piggies-vetpharma/values.public.yaml
+  # Optional pin: omit image_tag (or pass latest) to keep values.yaml defaults.
   # Hub strips unresolved {{ image_tag }} placeholders at lint time.
   set:
     backend.image.tag: "{{ image_tag }}"

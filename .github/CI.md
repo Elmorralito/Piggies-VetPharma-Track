@@ -113,8 +113,11 @@ git fetch origin main
 
 ```bash
 ./deploy/scripts/deploy-dev.sh up --build
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.11.0 --ref v1.11.0
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.11.0 --dry-run
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --ref main
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
+PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --dry-run
+# Actions: papita-helm-deploy uses Environment papita-lab-helm var PAPITA_HELM_IMAGE_TAG
+# (default latest). Pass workflow input image_tag only to override (rollback/pin).
 ```
 
 ## Toolchain pins

@@ -6,10 +6,11 @@
 # papita-helm-deploy.yml calls this script; you can also run it locally with gh auth.
 #
 # Usage:
-#   ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0
-#   ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --ref v1.0.0
-#   ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --event papita-helm-template
-#   ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --dry-run
+#   ./deploy/scripts/deploy-helm.sh
+#   ./deploy/scripts/deploy-helm.sh --image-tag latest
+#   ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
+#   ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --event papita-helm-template
+#   ./deploy/scripts/deploy-helm.sh --dry-run
 #
 # Env (CI sets these from workflow inputs / secrets):
 #   PAPITA_HUB_DISPATCH_TOKEN  required (or GH_TOKEN with dispatch rights to hub)
@@ -25,7 +26,7 @@ cd "${ROOT}"
 CLIENT_ID="${PAPITA_CLIENT_ID:-piggies-vetpharma-track}"
 HUB_REPO="${PAPITA_HUB_REPO:-Elmorralito/papita-terraform-proxmox-lab}"
 HUB_EVENT="papita-helm-upgrade"
-IMAGE_TAG=""
+IMAGE_TAG="latest"
 REF=""
 DRY_RUN=0
 
@@ -47,10 +48,11 @@ after repository_dispatch (see .papita/helm.yaml + docs/multi-repo-helm-deploy.m
 papita-helm-deploy.yml calls this script; you can also run it locally with gh auth.
 
 Usage:
-  ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0
-  ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --ref v1.0.0
-  ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --event papita-helm-template
-  ./deploy/scripts/deploy-helm.sh --image-tag 1.0.0 --dry-run
+  ./deploy/scripts/deploy-helm.sh
+  ./deploy/scripts/deploy-helm.sh --image-tag latest
+  ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
+  ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --event papita-helm-template
+  ./deploy/scripts/deploy-helm.sh --dry-run
 
 Env:
   PAPITA_HUB_DISPATCH_TOKEN  required unless --dry-run (or GH_TOKEN)
@@ -190,7 +192,8 @@ dispatch() {
 
 main() {
   parse_args "$@"
-  [[ -n "${IMAGE_TAG}" ]] || die "--image-tag is required (GHCR semver, e.g. 1.0.0)"
+  IMAGE_TAG="${IMAGE_TAG:-latest}"
+  [[ -n "${IMAGE_TAG}" ]] || die "image_tag is empty (pass --image-tag or rely on default latest)"
 
   local tag repo ref token=""
   tag="$(normalize_image_tag "${IMAGE_TAG}")"
