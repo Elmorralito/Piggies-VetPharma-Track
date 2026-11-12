@@ -151,6 +151,13 @@ def item_predicates(scope: FactFilter) -> list[ColumnElement[bool]]:
     return found
 
 
+def currency_predicate(column: Any, scope: FactFilter) -> list[ColumnElement[bool]]:
+    """Optional request filter: keep only rows priced in ``scope.currency``."""
+    if scope.currency is None:
+        return []
+    return [column == scope.currency]
+
+
 def lot_supplier_in(supplier_ids: tuple[UUID, ...]) -> ColumnElement[bool]:
     """A ledger leg whose lot was bought from one of ``supplier_ids`` (lot → PO line → PO)."""
     lot, line, order = aliased(InventoryLot), aliased(PurchaseOrderLine), aliased(PurchaseOrder)
@@ -520,6 +527,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
                 InputTransaction.occurred_at < high,
                 _local_date(InputTransaction.occurred_at) >= start,
                 _local_date(InputTransaction.occurred_at) <= end,
+                *currency_predicate(currency, scope),
             )
 
         group_columns = _group_columns(group_by, legs=True)
@@ -695,6 +703,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             InputTransaction.occurred_at >= low,
             InputTransaction.occurred_at < high,
             or_(*(and_(local >= start, local <= end) for start, end in windows)),
+            *currency_predicate(currency, scope),
         ).group_by(InputTransaction.movement_type, literal_column("priced_currency"))
 
     def ledger_totals(
@@ -778,6 +787,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             supplier=self._wants_supplier(scope),
             source=balance,
         )
+        stmt = stmt.where(*currency_predicate(lot_cost.c.currency, scope))
         stmt = stmt.group_by(*_place_columns(), lot_cost.c.currency).having(quantity != 0)
         return tuple(
             StockRow(place=_place(row), currency=row.currency, quantity=_dec(row.quantity), value=_dec(row.value))
@@ -815,6 +825,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             lot_details=True,
             source=balance,
         )
+        stmt = stmt.where(*currency_predicate(lot_cost.c.currency, scope))
         # One row per lot and bin with ids only, merged per place here: a wide GROUP BY sorts
         # every row, and carrying names on 20k rows costs more than looking them up once. The
         # connection runs it as plain Core, skipping ORM row loading (same transaction and RLS).
@@ -985,7 +996,8 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             source=balance,
         )
         per_place = (
-            per_place.group_by(
+            per_place.where(*currency_predicate(lot_cost.c.currency, scope))
+            .group_by(
                 InventoryLot.id,
                 InventoryLot.expiry_date,
                 InventoryItem.id,
@@ -1040,7 +1052,11 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             source=balance,
         )
         listed = (
-            listed.where(InventoryLot.expiry_date.is_not(None), InventoryLot.expiry_date <= horizon)
+            listed.where(
+                InventoryLot.expiry_date.is_not(None),
+                InventoryLot.expiry_date <= horizon,
+                *currency_predicate(listed_cost.c.currency, scope),
+            )
             .group_by(
                 InventoryLot.id,
                 InventoryLot.lot_code,
@@ -1137,7 +1153,8 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             stmt = stmt.where(Supplier.id.in_(scope.supplier_ids))
         if scope.stage_ids is not None:
             stmt = stmt.where(_stage(with_nodes=False).in_(scope.stage_ids))
-        return stmt
+        priced = PurchaseOrderLineReceipt.currency if receipts else PurchaseOrderLine.currency
+        return stmt.where(*currency_predicate(priced, scope))
 
     def committed_spend(  # pylint: disable=too-many-arguments,too-many-locals
         self,

@@ -164,3 +164,37 @@ def test_site_class_and_supplier_filters_apply_to_orders_and_legs(query: SqlAlch
     assert received(sup2) == {"USD": D(450)}
     committed = query.committed_spend(tenant_id=world.tenant_id, scope=sup2, group_by="none", **JUNE)
     assert _by_currency(committed) == {"USD": D(450)}
+
+
+def test_currency_filter_keeps_one_currency_across_legs_and_orders(
+    query: SqlAlchemyInsightsQuery, world: World
+) -> None:
+    usd = FactFilter(currency="USD")
+    cop = FactFilter(currency="COP")
+
+    assert _by_currency(query.received_spend(tenant_id=world.tenant_id, scope=usd, group_by="none", **JUNE)) == {
+        "USD": D(1550)
+    }
+    assert _by_currency(query.received_spend(tenant_id=world.tenant_id, scope=cop, group_by="none", **JUNE)) == {
+        "COP": D(2_200_000)
+    }
+    assert _by_currency(query.committed_spend(tenant_id=world.tenant_id, scope=usd, group_by="none", **JUNE)) == {
+        "USD": D(1450)
+    }
+    assert {row.currency for row in query.stock_on_hand(tenant_id=world.tenant_id, scope=usd, as_of=AS_OF)} == {"USD"}
+    assert {
+        row.currency for row in query.price_variance(tenant_id=world.tenant_id, scope=cop, group_by="none", **JUNE)
+    } == {"COP"}
+    assert {
+        row.currency for row in query.price_variance(tenant_id=world.tenant_id, scope=usd, group_by="none", **JUNE)
+    } == {"USD"}
+    rollups, lots = query.expiry_rollups(
+        tenant_id=world.tenant_id,
+        scope=usd,
+        as_of=AS_OF,
+        today=AS_OF.date(),
+        boundaries=(30, 60, 90),
+        limit=50,
+    )
+    assert {row.currency for row in rollups if row.currency is not None} <= {"USD"}
+    assert {lot.currency for lot in lots if lot.currency is not None} <= {"USD"}

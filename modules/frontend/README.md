@@ -38,6 +38,10 @@ Open [http://localhost:3000](http://localhost:3000). Sign in with `tenant_slug` 
 - State-changing proxy calls require a client-supplied or generated `Idempotency-Key` (one key per user submit).
 - Responses send CSP, `X-Content-Type-Options`, and related headers via `next.config.ts`.
 
+## Insights workbench
+
+Routes under `src/app/(app)/insights/` (overview, purchasing, stock, waste, expiry, balance, monthly) call `/api/v1/insights/*` through the BFF. Backend Phase 2 accepts shared filters including optional `currency`; wire that into the URL filter bar as Phase 3 UI completes. Design and help drafts: [`docs/ops-dashboard-strategy.md`](../../docs/ops-dashboard-strategy.md), [`docs/ops-dashboard-user-manual-draft.md`](../../docs/ops-dashboard-user-manual-draft.md).
+
 ## Product language
 
 See [`docs/context.md`](../../docs/context.md). Stock is ledger-derived; VFDs are never auto-picked; replenishment never auto-approves.

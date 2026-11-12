@@ -78,7 +78,7 @@ def check_bucket(bucket: str | None) -> str | None:
 
 
 @dataclass(frozen=True, slots=True)
-class InsightsFilters:
+class InsightsFilters:  # pylint: disable=too-many-instance-attributes
     """What the caller asked to see. Empty means that dimension is not narrowed."""
 
     site_ids: frozenset[UUID] = frozenset()
@@ -88,10 +88,11 @@ class InsightsFilters:
     reference_product_ids: frozenset[UUID] = frozenset()
     supplier_ids: frozenset[UUID] = frozenset()
     stage_ids: frozenset[UUID] = frozenset()
+    currency: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class FactFilter:
+class FactFilter:  # pylint: disable=too-many-instance-attributes
     """The effective, already-scoped filter a query adapter applies. ``None`` means unrestricted."""
 
     site_ids: tuple[UUID, ...] | None = None
@@ -101,6 +102,7 @@ class FactFilter:
     reference_product_ids: tuple[UUID, ...] | None = None
     supplier_ids: tuple[UUID, ...] | None = None
     stage_ids: tuple[UUID, ...] | None = None
+    currency: str | None = None
 
 
 def _meet[T](allowed: frozenset[T] | tuple[T, ...] | None, asked: frozenset[T]) -> tuple[T, ...] | None:
@@ -125,6 +127,7 @@ def effective_filter(scope: ResolvedScope, filters: InsightsFilters) -> FactFilt
             message="No access to Insights for this farm/site",
             details={"site_id": outside[0]},
         )
+    currency = filters.currency.strip().upper() if filters.currency and filters.currency.strip() else None
     effective = FactFilter(
         site_ids=_meet(scope.site_ids, filters.site_ids),
         barn_ids=_meet(scope.barn_ids, filters.barn_ids),
@@ -133,6 +136,7 @@ def effective_filter(scope: ResolvedScope, filters: InsightsFilters) -> FactFilt
         reference_product_ids=_meet(scope.reference_product_ids, filters.reference_product_ids),
         supplier_ids=_meet(scope.supplier_ids, filters.supplier_ids),
         stage_ids=_meet(scope.production_stage_ids, filters.stage_ids),
+        currency=currency,
     )
     narrowed = (
         effective.site_ids,

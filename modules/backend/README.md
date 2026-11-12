@@ -51,4 +51,16 @@ Install this package alone (editable from the workspace root is preferred):
 poetry install --with dev
 ```
 
+## Insights (Phase 2)
+
+Management reads under `/api/v1/insights/{overview,purchasing,stock,waste,expiry}` (plus `/purchasing/monthly`). Shared query parameters: `site_id`, `barn_id`, `stage_id`, `item_class`, `item_id`, `reference_product_id`, `supplier_id` (repeatable), `from` / `to`, `bucket`, `group_by`, and optional `currency`. Admin: `/api/v1/insights/settings`, `/settings/overrides`, `/scope/{user_id}`. Consumption tracking: `/api/v1/consumption-tracking` and `/summary`.
+
+Figures are derived at request time from ledger, PO, lot, and policy facts (no KPI tables). Money is omitted without `insights.cost.view` / when `insights_cost_enabled` is off, grouped by currency (never summed across), and filterable with `currency=`. OpenAPI contract: `tests/contracts/openapi.v1.json`. Design: [`docs/ops-dashboard-strategy.md`](../../docs/ops-dashboard-strategy.md). Latency: [`docs/slo.md`](../../docs/slo.md). Architecture surface: [`docs/architecture.md`](../../docs/architecture.md).
+
+Opt-in latency fixture (large):
+
+```bash
+INSIGHTS_BENCHMARK=1 poetry run pytest modules/backend/tests/persistence/test_insights_benchmark.py -s --no-cov
+```
+
 Product ontology: [`docs/context.md`](../../docs/context.md). Delivery: [`docs/strategy.md`](../../docs/strategy.md).

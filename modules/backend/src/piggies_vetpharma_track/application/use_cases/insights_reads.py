@@ -716,25 +716,24 @@ def _ppv_groups(rows: tuple[VarianceRow, ...], tolerance: Decimal, *, limit: int
 
 
 def _price_views(rows: tuple[PriceRow, ...], *, limit: int) -> tuple[tuple[PriceSeries, ...], tuple[BestPrice, ...]]:
-    """Per-supplier price series and the cheapest supplier per item, for the items with the most spend."""
-    spend: dict[tuple[UUID, str], Decimal] = defaultdict(Decimal)
+    """Per-supplier price series and the cheapest supplier per item×UoM, for the items with the most spend."""
+    spend: dict[tuple[UUID, str, str], Decimal] = defaultdict(Decimal)
     for row in rows:
-        spend[(row.item_id, row.currency)] += row.average_cost * row.quantity
+        spend[(row.item_id, row.currency, row.quantity_uom)] += row.average_cost * row.quantity
     top = {key for key, _ in sorted(spend.items(), key=lambda entry: -entry[1])[:limit]}
 
-    series: dict[tuple[UUID, str, str], list[PriceRow]] = defaultdict(list)
-    totals: dict[tuple[UUID, str, str], tuple[Decimal, Decimal]] = defaultdict(lambda: (_ZERO, _ZERO))
-    heads: dict[tuple[UUID, str], PriceRow] = {}
+    series: dict[tuple[UUID, str, str, str], list[PriceRow]] = defaultdict(list)
+    totals: dict[tuple[UUID, str, str, str], tuple[Decimal, Decimal]] = defaultdict(lambda: (_ZERO, _ZERO))
+    heads: dict[tuple[UUID, str, str], PriceRow] = {}
     for row in rows:
-        if (row.item_id, row.currency) not in top:
+        item_key = (row.item_id, row.currency, row.quantity_uom)
+        if item_key not in top:
             continue
-        series[(row.item_id, row.supplier.key, row.currency)].append(row)
-        paid, quantity = totals[(row.item_id, row.supplier.key, row.currency)]
-        totals[(row.item_id, row.supplier.key, row.currency)] = (
-            paid + row.average_cost * row.quantity,
-            quantity + row.quantity,
-        )
-        heads.setdefault((row.item_id, row.currency), row)
+        series_key = (row.item_id, row.supplier.key, row.currency, row.quantity_uom)
+        series[series_key].append(row)
+        paid, quantity = totals[series_key]
+        totals[series_key] = (paid + row.average_cost * row.quantity, quantity + row.quantity)
+        heads.setdefault(item_key, row)
 
     views = tuple(
         PriceSeries(
@@ -750,15 +749,18 @@ def _price_views(rows: tuple[PriceRow, ...], *, limit: int) -> tuple[tuple[Price
                 for p in points
             ),
         )
-        for _, points in sorted(series.items(), key=lambda entry: (entry[1][0].item_code, entry[1][0].supplier.code))
+        for _, points in sorted(
+            series.items(),
+            key=lambda entry: (entry[1][0].item_code, entry[1][0].quantity_uom, entry[1][0].supplier.code),
+        )
     )
 
     bests: list[BestPrice] = []
-    for (item_id, currency), head in heads.items():
+    for (item_id, currency, quantity_uom), head in heads.items():
         offers = {
             supplier_key: (paid / quantity, quantity)
-            for (found_item, supplier_key, found_currency), (paid, quantity) in totals.items()
-            if found_item == item_id and found_currency == currency and quantity > 0
+            for (found_item, supplier_key, found_currency, found_uom), (paid, quantity) in totals.items()
+            if found_item == item_id and found_currency == currency and found_uom == quantity_uom and quantity > 0
         }
         if not offers:
             continue
@@ -766,7 +768,7 @@ def _price_views(rows: tuple[PriceRow, ...], *, limit: int) -> tuple[tuple[Price
         total_quantity = sum((quantity for _, quantity in offers.values()), _ZERO)
         average = sum((cost * quantity for cost, quantity in offers.values()), _ZERO) / total_quantity
         best_cost = offers[cheapest][0]
-        label = next(row.supplier for row in series[(item_id, cheapest, currency)])
+        label = next(row.supplier for row in series[(item_id, cheapest, currency, quantity_uom)])
         bests.append(
             BestPrice(
                 item_id=item_id,
@@ -781,7 +783,7 @@ def _price_views(rows: tuple[PriceRow, ...], *, limit: int) -> tuple[tuple[Price
                 potential_saving=(average - best_cost) * total_quantity if len(offers) > 1 else _ZERO,
             )
         )
-    bests.sort(key=lambda best: (-best.potential_saving, best.item_code))
+    bests.sort(key=lambda best: (-best.potential_saving, best.item_code, best.quantity_uom))
     return views, tuple(bests)
 
 

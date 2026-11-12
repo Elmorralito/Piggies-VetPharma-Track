@@ -41,6 +41,8 @@ Verified by the opt-in benchmark `tests/persistence/test_insights_benchmark.py`
 tenant with 5 sites, 4 barns per site, 50 bins per barn, 300 items, 20,000 lots,
 5,000 purchase-order lines, and **500,000** ledger legs over 24 months. Each read goes
 through the HTTP API (auth, scope, settings, SQL, JSON), 50 iterations after a warm-up.
+Optional `currency` (and other shared dimension filters) must keep the same p95 envelope;
+the lot-cost EXPLAIN gate expects index `ix_input_txn_receipt_lot_cost`.
 
 | Read                                           | p95 target |
 | ---------------------------------------------- | ---------- |
