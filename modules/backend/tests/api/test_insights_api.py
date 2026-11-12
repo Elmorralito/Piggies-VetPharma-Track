@@ -360,6 +360,11 @@ def test_waste_and_purchasing_report_the_hand_checked_figures(auth_client: TestC
     assert D(sup1["variance"]) == D(100)
     assert sup1["flagged"] is True  # 10 % over the order, tolerance is 2 %
 
+    status, usd_only = _get(auth_client, world, "director-all", "purchasing", currency="usd")
+    assert status == 200
+    assert _money(usd_only["received"]["total"]) == {"USD": D(1550)}
+    assert _money(usd_only["committed"]["total"]) == {"USD": D(1450)}
+
 
 def test_expiry_buckets_expired_stock_and_lots_and_is_off_without_the_compliance_module(
     auth_client: TestClient, db_engine: Engine

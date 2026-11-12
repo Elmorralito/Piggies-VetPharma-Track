@@ -39,7 +39,9 @@ API on `127.0.0.1:8000`, frontend on `127.0.0.1:3000`. Per-module setup, env fil
 | [`docs/erd.md`](docs/erd.md)                                                         | Physical tables, keys and the migration revisions that created them              |
 | [`docs/strategy.md`](docs/strategy.md)                                               | Milestone order and the architecture rules the code review will quote at you     |
 | [`docs/github-backlog.md`](docs/github-backlog.md)                                   | Requirement IDs (`FR-*` / `NFR-*`) and how they map to issues on the board       |
-| [`docs/slo.md`](docs/slo.md)                                                         | Availability and latency targets, error budget                                   |
+| [`docs/slo.md`](docs/slo.md)                                                         | Availability and latency targets, error budget (incl. Insights reads)            |
+| [`docs/ops-dashboard-strategy.md`](docs/ops-dashboard-strategy.md)                   | Insights / Panel KPIs, scope, settings, phasing (#146 Phase 1, #147 Phase 2)     |
+| [`docs/ops-dashboard-user-manual-draft.md`](docs/ops-dashboard-user-manual-draft.md) | EN + es_LATAM help drafts for Insights (land with UI, not ahead of it)           |
 | [`docs/horizontal-scaling.md`](docs/horizontal-scaling.md)                           | What happens when there is more than one API worker or job runner                |
 | [`docs/multi-repo-helm-deploy.md`](docs/multi-repo-helm-deploy.md)                   | How the lab cluster gets upgraded without this repo ever holding a kubeconfig    |
 | [`modules/backend/README.md`](modules/backend/README.md)                             | Backend package layout, local setup, test and migration commands                 |

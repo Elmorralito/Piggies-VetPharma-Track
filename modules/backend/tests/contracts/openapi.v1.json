@@ -17670,6 +17670,24 @@
             }
           },
           {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
             "in": "query",
             "name": "from",
             "required": false,
@@ -18006,6 +18024,24 @@
               ],
               "description": "Repeat the parameter to pass several values.",
               "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
             }
           },
           {
@@ -18348,6 +18384,24 @@
             }
           },
           {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
             "in": "query",
             "name": "from",
             "required": false,
@@ -18684,6 +18738,24 @@
               ],
               "description": "Repeat the parameter to pass several values.",
               "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
             }
           },
           {
@@ -19265,6 +19337,24 @@
             }
           },
           {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
             "in": "query",
             "name": "from",
             "required": false,
@@ -19601,6 +19691,24 @@
               ],
               "description": "Repeat the parameter to pass several values.",
               "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
             }
           },
           {

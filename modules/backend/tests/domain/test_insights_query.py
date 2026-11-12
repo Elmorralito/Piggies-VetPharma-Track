@@ -104,3 +104,11 @@ def test_an_empty_scope_reads_nothing_and_every_scope_dimension_reaches_the_filt
         supplier_ids=(supplier,),
         stage_ids=(stage,),
     )
+
+
+def test_currency_is_a_request_filter_not_a_scope_dimension() -> None:
+    narrowed = effective_filter(ResolvedScope(site_ids=None), InsightsFilters(currency=" usd "))
+    assert narrowed is not None
+    assert narrowed.currency == "USD"
+    assert effective_filter(ResolvedScope(site_ids=None), InsightsFilters(currency="  ")).currency is None
+    assert effective_filter(ResolvedScope(site_ids=None), InsightsFilters()).currency is None
