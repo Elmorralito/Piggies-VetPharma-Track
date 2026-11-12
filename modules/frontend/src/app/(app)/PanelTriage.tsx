@@ -149,7 +149,7 @@ export function PanelTriage() {
       <h3 id="home-balance-heading" className="text-lg font-semibold text-ink">
         {copy.panelAlerts}
       </h3>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {showCard("alerts_above") ? (
           <span className="inline-flex items-center gap-1.5">
             <Link href="/insights/balance?alerts=1" className={link}>
@@ -207,7 +207,7 @@ export function PanelTriage() {
             />
           </span>
         ) : null}
-      </p>
+      </div>
       {rows.length === 0 ? (
         <p className="vp-panel text-sm text-ink-muted">{copy.panelQuiet}</p>
       ) : (

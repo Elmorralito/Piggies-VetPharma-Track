@@ -465,6 +465,94 @@
         "title": "AttachmentResponse",
         "type": "object"
       },
+      "AuditEventResponse": {
+        "description": "One configuration.changed event for the admin audit view.",
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "after": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "aggregate_id": {
+            "format": "uuid",
+            "title": "Aggregate Id",
+            "type": "string"
+          },
+          "aggregate_type": {
+            "title": "Aggregate Type",
+            "type": "string"
+          },
+          "before": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "setting_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting Key"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "aggregate_type",
+          "aggregate_id"
+        ],
+        "title": "AuditEventResponse",
+        "type": "object"
+      },
+      "AuditListResponse": {
+        "description": "``GET /v1/insights/settings/audit``.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEventResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AuditListResponse",
+        "type": "object"
+      },
       "AuthContextResponse": {
         "description": "Caller identity exposed by protected routes after JWT validation.\n\n``role_codes`` is display-only; authorization uses live site grants.\n``site_permissions`` is the catalog each grant bundles, for the workbench.",
         "properties": {
@@ -4108,6 +4196,39 @@
           }
         },
         "title": "DispatchReplenishmentRequestBody",
+        "type": "object"
+      },
+      "DisplayConfigResponse": {
+        "description": "``GET /v1/insights/display-config`` \u2014 landing and KPI strips for every signed-in user.",
+        "properties": {
+          "insights_kpi_cards": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Insights Kpi Cards",
+            "type": "array"
+          },
+          "landing_route_by_role": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Landing Route By Role",
+            "type": "object"
+          },
+          "panel_kpi_cards": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Panel Kpi Cards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "landing_route_by_role",
+          "insights_kpi_cards",
+          "panel_kpi_cards"
+        ],
+        "title": "DisplayConfigResponse",
         "type": "object"
       },
       "DoseLimitApproachingResponse": {
@@ -17511,6 +17632,33 @@
         ]
       }
     },
+    "/api/v1/insights/display-config": {
+      "get": {
+        "description": "Landing routes and KPI card order for the signed-in tenant (any authenticated member).",
+        "operationId": "display_config_api_v1_insights_display_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayConfigResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Display Config",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
     "/api/v1/insights/expiry": {
       "get": {
         "description": "Value expiring per bucket and expired stock still on hand. Needs the compliance module.",
@@ -19067,6 +19215,57 @@
           }
         ],
         "summary": "List Settings",
+        "tags": [
+          "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/settings/audit": {
+      "get": {
+        "description": "Recent settings, override, and scope changes with actor, time, and before/after values.",
+        "operationId": "list_audit_api_v1_insights_settings_audit_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Audit",
         "tags": [
           "insights-admin"
         ]

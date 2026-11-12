@@ -84,12 +84,12 @@ async function signInAsAdmin(context: BrowserContext, page: Page) {
       json: { tenant_id: "t-1", user_id: "u-1", email: "admin@example.com", ...ADMIN },
     }),
   );
-  await page.route("**/api/v1/tenant/settings", (route) => route.fulfill({ json: SETTINGS }));
-  await page.route("**/api/v1/locations/**", (route) =>
+  await page.route("**/api/proxy/tenant/settings", (route) => route.fulfill({ json: SETTINGS }));
+  await page.route("**/api/proxy/locations/**", (route) =>
     route.fulfill({ json: { sites: [{ id: SITE_ID, code: "N", name: "North", barns: [] }] } }),
   );
-  await page.route("**/api/v1/admin/users**", (route) => route.fulfill({ json: { items: [] } }));
-  await page.route("**/api/v1/insights/settings/overrides**", async (route) => {
+  await page.route("**/api/proxy/admin/users**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/api/proxy/insights/settings/overrides**", async (route) => {
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON() as {
         key: string;
@@ -126,10 +126,10 @@ async function signInAsAdmin(context: BrowserContext, page: Page) {
     }
     await route.continue();
   });
-  await page.route("**/api/v1/insights/settings/audit**", (route) =>
+  await page.route("**/api/proxy/insights/settings/audit**", (route) =>
     route.fulfill({ json: { items: [] } }),
   );
-  await page.route("**/api/v1/insights/settings", (route) =>
+  await page.route("**/api/proxy/insights/settings", (route) =>
     route.fulfill({
       json: {
         settings: [
@@ -271,7 +271,7 @@ test.describe("Insights Phase 4 admin", () => {
       chart: [],
     };
 
-    await page.route("**/api/v1/consumption-tracking**", (route) => {
+    await page.route("**/api/proxy/consumption-tracking**", (route) => {
       if (route.request().url().includes("/summary")) {
         return route.fulfill({
           json: {
@@ -299,7 +299,7 @@ test.describe("Insights Phase 4 admin", () => {
         },
       });
     });
-    await page.route("**/api/v1/insights/display-config", (route) =>
+    await page.route("**/api/proxy/insights/display-config", (route) =>
       route.fulfill({
         json: {
           landing_route_by_role: { director: "/insights" },
@@ -308,7 +308,7 @@ test.describe("Insights Phase 4 admin", () => {
         },
       }),
     );
-    await page.route("**/api/v1/items**", (route) => route.fulfill({ json: { items: [] } }));
+    await page.route("**/api/proxy/items**", (route) => route.fulfill({ json: { items: [] } }));
 
     await page.goto("/insights/balance?alerts=1");
     await expect(page.getByTestId("band-provenance")).toContainText("set for site N");
