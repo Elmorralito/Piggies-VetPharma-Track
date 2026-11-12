@@ -45,13 +45,17 @@ export default function LedgerCorrectionsPage() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manualTxnId, setManualTxnId] = useState("");
 
-  // Deep link from unified search: /ledger?txn=<uuid> prefills the typeahead
-  // so the exact row surfaces as the only hit for the user to confirm.
+  // Deep link: /ledger?txn=<uuid>, or Phase 3 seeds. Corrections search is free-text;
+  // prefer item_code (searchable) over item_id (opaque UUID).
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const txn = new URLSearchParams(window.location.search).get("txn");
-    if (txn) {
-      setQuery(txn);
+    const params = new URLSearchParams(window.location.search);
+    const txn = params.get("txn");
+    const itemCode = params.get("item_code") ?? params.get("item_id");
+    const movement = params.get("movement_type");
+    const seed = txn || [itemCode, movement].filter(Boolean).join(" ");
+    if (seed) {
+      setQuery(seed);
       searchRef.current?.focus();
     }
   }, []);

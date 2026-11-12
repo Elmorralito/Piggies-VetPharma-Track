@@ -1536,8 +1536,14 @@ export const en_US = {
     filters: "Filters",
     site: "Site",
     allSites: "All sites",
+    barn: "Barn",
+    allBarns: "All barns",
+    stage: "Stage",
+    allStages: "All stages",
     itemClass: "Category",
     allClasses: "All categories",
+    allProducts: "All products",
+    allSuppliers: "All suppliers",
     groupBy: "Group by",
     groupNone: "No grouping",
     groupSite: "Site",
@@ -1547,8 +1553,25 @@ export const en_US = {
     groupSupplier: "Supplier",
     from: "From",
     to: "To",
+    bucket: "Bucket",
+    bucketDefault: "Default",
+    buckets: {
+      day: "Day",
+      week: "Week",
+      month: "Month",
+      quarter: "Quarter",
+      year: "Year",
+    },
+    currency: "Currency",
+    currencyPlaceholder: "e.g. USD",
     apply: "Apply",
     clear: "Clear",
+    situationTitle: "Stock situation",
+    situationBySite: "By site",
+    situationByBarn: "By barn",
+    situationEmpty: "No stock in your scope.",
+    situationOpenStock: "Open in Stock",
+    explainerLabel: "What this means",
     monthly: "Month by month",
     monthlyTitle: "Purchases month by month, by product",
     monthlyNote:
@@ -1629,9 +1652,49 @@ export const en_US = {
     panelAboveNow: "{n} above band now",
     panelBelowLast: "{n} below band last period",
     panelStockOuts: "{n} out of stock",
+    panelDraftsPending: "{n} replenishment drafts pending",
+    panelNoBaseline: "{n} without a baseline yet",
     panelExpected: "{current} {uom}, expected {lower}–{upper} {uom}",
     panelViewBalance: "View balance",
+    panelOpenLedger: "Open ledger",
+    panelOpenTransfers: "Open transfers",
+    panelOpenConsume: "Record consumption",
+    panelOpenCatalog: "Open product",
+    panelOpenReplenishment: "Replenishment",
+    panelActionUnavailable: "That module is off or not in your role — ask an administrator.",
     openOrders: "Open orders",
+    guidanceWeek: "week",
+    guidanceMonth: "month",
+    guidance: {
+      "ordered.above":
+        "Ordered more than usual this period. Check for duplicate or oversized purchase orders before more arrive.",
+      "ordered.below":
+        "Ordered less than usual last period. Confirm whether demand dropped or an order was missed.",
+      "received.above":
+        "Received more than usual. Look for duplicate receipts or an over-receipt against the order.",
+      "received.below":
+        "Received less than usual last period. Check open purchase orders and pending transfers to this site.",
+      "consumed.above":
+        "Consumption is above its usual range. Check that treatments and feed use were recorded correctly, and whether a health event explains it.",
+      "consumed.below":
+        "Consumption was below its usual range last period. Look for unrecorded use or a count that needs adjusting.",
+      insufficient_history:
+        "Not enough closed periods for a baseline yet. Alerts start after {lookback} closed {granularity} periods.",
+      "insufficient_history.admin":
+        "To get alerts sooner, shorten the lookback in the balance window settings.",
+      "period.current.note":
+        "While a period is open, only above-band alerts are raised. Below-band alerts appear once the period closes.",
+      excess:
+        "{cover} days of cover, above the {max}-day limit. About {value} is tied up beyond need. Pause or shrink the next order.",
+      at_risk:
+        "Only {cover} days of cover left, below the {min}-day minimum. Order or transfer before it runs out.",
+      stock_out: "Out of stock while still in use. Transfer from another site or place an order.",
+      ppv: "Paid {delta} per {uom} above the agreed price on {count} receipts. Raise it with the supplier.",
+      lead_time:
+        "Deliveries take {actual} days against a planned {planned}. Update the stock policy or review the supplier.",
+      waste_rate: "Waste is {rate} of use, above the {target} target. Review waste reasons for this scope.",
+      expiring: "{value} expires within {days} days. Use it first, transfer it, or arrange a return.",
+    },
     viewSaved: "Saved in this browser.",
     scopeInherit: "Sites from your role grants",
     scopeTenant: "Whole organization",

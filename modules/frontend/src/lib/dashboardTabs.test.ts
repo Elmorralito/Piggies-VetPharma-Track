@@ -10,8 +10,9 @@ const settings = {
 } as TenantSettings;
 
 describe("dashboardTabEnabled", () => {
-  it("keeps Summary on and honors the other tabs", () => {
+  it("keeps Panel and Overview on and honors the other tabs", () => {
     assert.equal(dashboardTabEnabled("/", settings), true);
+    assert.equal(dashboardTabEnabled("/insights", settings), true);
     assert.equal(dashboardTabEnabled("/insights/purchasing", settings), false);
     assert.equal(dashboardTabEnabled("/insights/monthly", settings), true);
     assert.equal(dashboardTabEnabled("/insights/stock", settings), true);

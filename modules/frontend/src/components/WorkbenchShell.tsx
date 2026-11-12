@@ -84,7 +84,9 @@ const NAV_ICONS: Record<string, NavIcon> = {
 };
 
 function navHrefMatches(href: string, pathname: string): boolean {
-  if (href === "/") return pathname === "/" || pathname.startsWith("/insights/");
+  if (href === "/") {
+    return pathname === "/" || pathname === "/insights" || pathname.startsWith("/insights/");
+  }
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
