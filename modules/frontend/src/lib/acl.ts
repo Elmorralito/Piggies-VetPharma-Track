@@ -1,6 +1,6 @@
 /** Client-side ACL helpers. Display-only — API still fail-closes on 403. */
 
-import type { AuthContext } from "@/lib/types";
+import type { AuthContext } from "./types";
 
 export const ROLE_TENANT_ADMIN = "tenant_admin";
 

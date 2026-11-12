@@ -35,8 +35,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   async redirects() {
     return [
+      // Phase 3 (§7.3): 307 for one release, then flip to permanent: true (308).
       { source: "/counts", destination: "/insights/balance", permanent: false },
-      { source: "/insights", destination: "/", permanent: false },
     ];
   },
   // Playwright/CI hits the dev server via 127.0.0.1; Next 16 blocks that host by default.

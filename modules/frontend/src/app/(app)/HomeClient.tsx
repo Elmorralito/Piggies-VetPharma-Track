@@ -7,12 +7,13 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 
-import { InsightsView } from "./insights/InsightsView";
+import { PanelSituation } from "./PanelSituation";
 import { PanelTriage } from "./PanelTriage";
 import { WorkingStockPanel } from "./WorkingStockPanel";
 
 const BALANCE_ROLES = ["inventory_manager", "approver", "director", ROLE_TENANT_ADMIN] as const;
 
+/** Operational Panel: triage + working stock. Overview lives at `/insights`. */
 export default function HomeClient() {
   const h = useMessages().home;
   const { auth, settings, selectedBinId } = useSelectedBin();
@@ -37,14 +38,7 @@ export default function HomeClient() {
         ) : (
           <p className="vp-panel text-sm text-ink-muted text-pretty">{h.balanceRestricted}</p>
         )}
-        {canAnalyse ? (
-          <section className="space-y-3" aria-labelledby="home-figures-heading">
-            <h3 id="home-figures-heading" className="text-lg font-semibold text-ink">
-              {h.figuresTitle}
-            </h3>
-            <InsightsView kind="overview" />
-          </section>
-        ) : null}
+        {canAnalyse ? <PanelSituation /> : null}
         {showWorkingStock ? null : <p className="text-sm text-ink-muted text-pretty">{h.stockAppearsWhenLocated}</p>}
       </div>
 

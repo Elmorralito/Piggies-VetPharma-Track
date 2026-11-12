@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { KpiExplainer } from "@/components/KpiExplainer";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
+import {
+  bandAlertDeepLinks,
+  compareAlertRows,
+  panelFourthCard,
+  resolveGuidanceKey,
+  type BandMetric,
+  type GuidanceKey,
+} from "@/lib/insightsTriage";
 import { insightLinkAllowed } from "@/lib/modules";
 import type { ConsumptionTracking, TrackedMetric, TrackingRow } from "@/lib/types";
 
@@ -14,11 +23,11 @@ type Summary = {
   below: number;
   stock_outs: number;
   rows: number;
+  insufficient_history: number;
+  replenishment_drafts: number | null;
 };
 
-type MetricKey = "ordered" | "received" | "consumed";
-
-const METRICS: MetricKey[] = ["ordered", "received", "consumed"];
+const METRICS: BandMetric[] = ["ordered", "received", "consumed"];
 
 const TONE = { above: "text-block", below: "text-warn" } as const;
 
@@ -28,19 +37,25 @@ function flagged(metric: TrackedMetric): metric is TrackedMetric & { status: "ab
   return metric.status === "above" || metric.status === "below";
 }
 
-function balanceHref(row: TrackingRow): string {
-  const period = row.period_complete ? "previous" : "current";
-  return `/insights/balance?item_id=${row.item_id}&site_id=${row.site_id}&period=${period}`;
-}
-
-/** Procurement view that explains an order or receipt alert; consumption alerts have none. */
-function ordersHref(row: TrackingRow): string | null {
-  const place = `item_id=${row.item_id}&site_id=${row.site_id}`;
-  if (flagged(row.ordered)) return `/procurement?tab=orders&${place}&status=open`;
-  if (row.received.status === "below") {
-    return `/procurement?tab=orders&${place}&status=CONFIRMED,PARTIALLY_RECEIVED`;
+function ActionLink({
+  href,
+  label,
+  allowed,
+  denied,
+}: {
+  href: string;
+  label: string;
+  allowed: boolean;
+  denied: string;
+}) {
+  if (allowed) {
+    return (
+      <Link href={href} className={link}>
+        {label}
+      </Link>
+    );
   }
-  return null;
+  return <span className="text-ink-muted">{denied}</span>;
 }
 
 export function PanelTriage() {
@@ -57,13 +72,13 @@ export function PanelTriage() {
     let live = true;
     Promise.all([
       apiFetch<Summary>("consumption-tracking/summary").catch(() => null),
-      apiFetch<ConsumptionTracking>("consumption-tracking", { searchParams: { alerts_only: "true", limit: "8" } }).catch(
-        () => null,
-      ),
+      apiFetch<ConsumptionTracking>("consumption-tracking", {
+        searchParams: { alerts_only: "true", limit: "8" },
+      }).catch(() => null),
     ]).then(([foundSummary, foundRows]) => {
       if (!live) return;
       setSummary(foundSummary);
-      setRows(foundRows?.items ?? []);
+      setRows([...(foundRows?.items ?? [])].sort(compareAlertRows));
       setReady(true);
     });
     return () => {
@@ -74,11 +89,42 @@ export function PanelTriage() {
   const tag = locale === "es_LATAM" ? "es-CO" : "en-US";
   const qty = (value: string | null) =>
     value == null ? "—" : new Intl.NumberFormat(tag, { maximumFractionDigits: 1 }).format(Number(value));
-  const count = (template: string, n: number | undefined) => template.replace("{n}", n == null ? "…" : qty(String(n)));
-  const metricLabel: Record<MetricKey, string> = {
+  const count = (template: string, n: number | undefined) =>
+    template.replace("{n}", n == null ? "…" : qty(String(n)));
+  const metricLabel: Record<BandMetric, string> = {
     ordered: tt.colOrdered,
     received: tt.colReceived,
     consumed: tt.colConsumed,
+  };
+  const guidanceText = (key: GuidanceKey): string => {
+    const lookback = String(settings.tracking_lookback_periods);
+    const granularity =
+      settings.tracking_granularity === "week" ? copy.guidanceWeek : copy.guidanceMonth;
+    return copy.guidance[key]
+      .replaceAll("{lookback}", lookback)
+      .replaceAll("{granularity}", granularity);
+  };
+
+  const fourth = useMemo(
+    () =>
+      summary
+        ? panelFourthCard({
+            replenishment_drafts: summary.replenishment_drafts,
+            insufficient_history: summary.insufficient_history,
+          })
+        : null,
+    [summary],
+  );
+
+  const actionLabel = (labelKey: "primary" | "secondary" | "replenishment" | "admin", href: string) => {
+    if (labelKey === "replenishment") return copy.panelOpenReplenishment;
+    if (href.startsWith("/insights/balance")) return copy.panelViewBalance;
+    if (href.startsWith("/procurement")) return copy.openOrders;
+    if (href.startsWith("/ledger")) return copy.panelOpenLedger;
+    if (href.startsWith("/transfers")) return copy.panelOpenTransfers;
+    if (href.startsWith("/stock/consume")) return copy.panelOpenConsume;
+    if (href.startsWith("/catalog")) return copy.panelOpenCatalog;
+    return copy.panelViewBalance;
   };
 
   return (
@@ -90,23 +136,63 @@ export function PanelTriage() {
       <h3 id="home-balance-heading" className="text-lg font-semibold text-ink">
         {copy.panelAlerts}
       </h3>
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <Link href="/insights/balance?alerts=1" className={link}>
-          {count(copy.panelAboveNow, summary?.above)}
-        </Link>
-        <Link href="/insights/balance?alerts=1&period=previous" className={link}>
-          {count(copy.panelBelowLast, summary?.below)}
-        </Link>
-        <Link href="/insights/stock" className={link}>
-          {count(copy.panelStockOuts, summary?.stock_outs)}
-        </Link>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span className="inline-flex items-center gap-1.5">
+          <Link href="/insights/balance?alerts=1" className={link}>
+            {count(copy.panelAboveNow, summary?.above)}
+          </Link>
+          <KpiExplainer
+            slug="dashboard"
+            sectionId="kpis"
+            fieldName="Above band"
+            label={count(copy.panelAboveNow, summary?.above)}
+          />
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Link href="/insights/balance?alerts=1&period=previous" className={link}>
+            {count(copy.panelBelowLast, summary?.below)}
+          </Link>
+          <KpiExplainer
+            slug="dashboard"
+            sectionId="kpis"
+            fieldName="Below band (last period)"
+            label={count(copy.panelBelowLast, summary?.below)}
+          />
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <Link href="/insights/stock" className={link}>
+            {count(copy.panelStockOuts, summary?.stock_outs)}
+          </Link>
+          <KpiExplainer
+            slug="dashboard"
+            sectionId="kpis"
+            fieldName="Out of stock"
+            label={count(copy.panelStockOuts, summary?.stock_outs)}
+          />
+        </span>
+        {fourth ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Link href={fourth.href} className={link}>
+              {count(fourth.kind === "drafts" ? copy.panelDraftsPending : copy.panelNoBaseline, fourth.count)}
+            </Link>
+            <KpiExplainer
+              slug="dashboard"
+              sectionId="kpis"
+              fieldName={fourth.kind === "drafts" ? "Waiting approval" : "No baseline yet"}
+              label={count(
+                fourth.kind === "drafts" ? copy.panelDraftsPending : copy.panelNoBaseline,
+                fourth.count,
+              )}
+            />
+          </span>
+        ) : null}
       </p>
       {rows.length === 0 ? (
         <p className="vp-panel text-sm text-ink-muted">{copy.panelQuiet}</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
           {rows.map((row) => {
-            const orders = ordersHref(row);
+            const links = bandAlertDeepLinks(row, settings.replenishment_module_enabled);
             return (
               <li key={`${row.item_id}-${row.site_id}`} className="space-y-1.5 py-3 text-sm">
                 <div className="min-w-0 space-y-1">
@@ -120,30 +206,36 @@ export function PanelTriage() {
                     {METRICS.map((key) => {
                       const metric = row[key];
                       if (!flagged(metric)) return null;
+                      const guidanceKey = resolveGuidanceKey(key, metric.status);
                       return (
                         <li key={key} className="text-ink-muted">
                           <span className={`font-medium ${TONE[metric.status]}`}>
-                            {metricLabel[key]} · {metric.status === "above" ? tt.statusAbove : tt.statusBelow}
+                            {metricLabel[key]} ·{" "}
+                            {metric.status === "above" ? tt.statusAbove : tt.statusBelow}
                           </span>{" "}
                           {copy.panelExpected
                             .replace("{current}", qty(metric.current))
                             .replace("{lower}", qty(metric.lower))
                             .replace("{upper}", qty(metric.upper))
                             .replaceAll("{uom}", row.quantity_uom)}
+                          {guidanceKey ? (
+                            <span className="block text-pretty">{guidanceText(guidanceKey)}</span>
+                          ) : null}
                         </li>
                       );
                     })}
                   </ul>
                 </div>
-                <div className="flex gap-4">
-                  <Link href={balanceHref(row)} className={link}>
-                    {copy.panelViewBalance}
-                  </Link>
-                  {orders && insightLinkAllowed(orders, auth, settings) ? (
-                    <Link href={orders} className={link}>
-                      {copy.openOrders}
-                    </Link>
-                  ) : null}
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  {links.map((item) => (
+                    <ActionLink
+                      key={`${item.labelKey}-${item.href}`}
+                      href={item.href}
+                      label={actionLabel(item.labelKey, item.href)}
+                      allowed={insightLinkAllowed(item.href, auth, settings)}
+                      denied={copy.panelActionUnavailable}
+                    />
+                  ))}
                 </div>
               </li>
             );

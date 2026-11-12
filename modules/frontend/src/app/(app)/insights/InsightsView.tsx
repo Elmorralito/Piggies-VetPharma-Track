@@ -196,7 +196,18 @@ function Status({ status, copy }: { status: string; copy: Copy }) {
 
 function paramsOf(search: URLSearchParams, kind: InsightsKind): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const key of ["site_id", "item_class", "from", "to"]) {
+  for (const key of [
+    "site_id",
+    "barn_id",
+    "stage_id",
+    "item_class",
+    "item_id",
+    "supplier_id",
+    "from",
+    "to",
+    "currency",
+    "bucket",
+  ]) {
     const value = search.get(key);
     if (value) out[key] = value;
   }

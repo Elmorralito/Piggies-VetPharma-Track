@@ -307,43 +307,26 @@ export const help_en: HelpContent = {
     insights: {
       title: "Insights",
       summary:
-        "Management view of spend, stock cover, waste, and expiry for the sites you can see, in the Dashboard tabs. The full balance report is the Balance tab.",
-      audience: "Directors and anyone with the insights.view permission. Money also needs insights.cost.view.",
+        "Management view of what the operation buys, holds, uses, wastes, and lets expire, in quantity and money, for any slice of the organization: site, barn, production stage, product category, product, or supplier.",
+      audience:
+        "Directors and managers with the `insights.view` permission. Money columns also need `insights.cost.view`.",
       sections: [
         {
           id: "overview",
-          title: "What Insights shows",
+          title: "What Insights is for",
           blocks: [
             {
               kind: "p",
-              text: "The Dashboard opens on Overview: what needs attention, the key figures, and your working stock. Purchasing, Stock, Waste, and Expiry share one filter bar. Filters stay in the address, so a view can be bookmarked. Saved views in this browser remember a name for the current address. Balance is the ordered, received, and consumed report.",
+              text: "Insights helps you find where purchasing and stock decisions cost the operation money. Every figure is calculated when you open the page from the ledger, purchase orders, receipts, and lots.",
             },
-          ],
-        },
-      ],
-      related: ["dashboard"],
-      terms: [],
-    },
-
-    dashboard: {
-      title: "Dashboard",
-      summary:
-        "Your home page: the alerts that need attention, the key figures, and on-hand stock at the working location. The tabs above lead to purchasing, stock, waste, expiry, and the full balance report.",
-      audience: "Everyone sees working stock. The balance report is for inventory managers, approvers, and organization administrators.",
-      sections: [
-        {
-          id: "overview",
-          title: "What the Dashboard shows",
-          blocks: [
             {
               kind: "list",
               items: [
-                "**Working stock** (right-hand panel): what is on hand at your working location right now, calculated from the ledger.",
-                "**Needs attention** (main area): products outside their moving-average band, with the quantity and the expected range. The full ordered, received, and consumed report is the `Balance` tab.",
-                "**Key figures** (below the alerts): received, consumed, excess, at-risk, out-of-stock, and waste, with the products most over- and under-stocked. People with the insights.view permission see these and the tabs.",
-                "The printer icon (`Save/print PDF`) opens your browser's print dialog with the whole dashboard laid out as one report in the language selected in the sidebar (choose `Landscape` in the print dialog for the wide layout; the report adapts to the orientation you pick): a title block, then numbered sections — overview, purchasing, stock, waste, expiry, balance. Controls are replaced by a line listing the filters and windows in force (the balance window, chart window, period, site, and product you have set), tables list every row, and each page carries a footer with the page number. Choose `Save as PDF` as the destination to keep a file, or pick a printer.",
-                "On `Purchasing`, the table `Purchases month by month, by product` has `CSV` and `Excel` download buttons. They export the filtered rows (search, hide-empty, and the Money / Quantity / Purchases measure you have selected) as a spreadsheet file — numbers only, so Excel can total and chart them.",
-                "An organization administrator chooses which dashboard tabs appear under Admin → Modules → `Dashboard tabs`. `Summary` stays on. `Expiry` follows the Compliance module. Turning a tab off removes it from the bar and from the printed report.",
+                "**Where does the money go?** Spend committed on purchase orders, spend actually received, and the cost of what each site, barn, or stage consumed.",
+                "**Where are we overbought?** Products whose stock lasts longer than the limit your organization set.",
+                "**Where are we short?** Products about to run out, or already out while still in use.",
+                "**What do we lose?** Waste and stock that is about to expire.",
+                "**Are we buying well?** Paid price against agreed price and related purchasing views that your organization has enabled.",
               ],
             },
           ],
@@ -355,9 +338,196 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "Working stock appears only after you choose a working location in the header.",
-                "The balance report requires the `inventory_manager` or `approver` role at a site, or `tenant_admin`. Without it you see: `Balance report requires an inventory manager or approver role at a site.`",
-                "Numbers appear once goods have been received through Procurement. When Consume is turned off, the consumed figure is that receipt.",
+                "You need the `insights.view` permission, through the `director` role or a custom role. Organization administrators always have it.",
+                "Money (spend, cost, value) needs `insights.cost.view` as well. Without it you see the same pages in quantities only.",
+                "Your administrator decides which part of the organization you see (see `Your scope`). If a page is empty with `Nothing in your scope`, ask them to review your scope.",
+                "Costs come from receipts. A product received through Procurement has a cost.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Open `Insights` from the tabs on the Panel, or land on `/insights` after sign-in when your organization sets that landing for your role.",
+            },
+          ],
+        },
+        {
+          id: "access",
+          title: "Your scope",
+          blocks: [
+            {
+              kind: "p",
+              text: "Scope is the part of the organization you are allowed to see. Filters on the page can only narrow it, never widen it.",
+            },
+            {
+              kind: "list",
+              items: [
+                "**Whole organization:** set by an organization administrator for directors who oversee every farm.",
+                "**From your site roles** (default): the sites where you hold a role with Insights access.",
+                "**Restricted:** narrower rules on top of that, by site, barn, production stage, product category, product, or supplier.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Scope is checked on the server every time a page loads. Changing it takes effect on your next page load.",
+            },
+          ],
+        },
+        {
+          id: "filters",
+          title: "Filters, grouping, and time",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Site", required: false, text: "One site, or all sites in your scope." },
+                { name: "Barn", required: false, text: "One barn. Some purchasing figures exist only per site." },
+                { name: "Stage", required: false, text: "Production stage taken from the location." },
+                { name: "Category", required: false, text: "Product class, for example medical products or supplies." },
+                { name: "Product", required: false, text: "One catalog item." },
+                { name: "Supplier", required: false, text: "One supplier." },
+                { name: "Group by", required: false, text: "The dimension used for rows on pages that support it." },
+                { name: "Range", required: false, text: "Month cut or custom `From` / `To` dates." },
+                { name: "Bucket", required: false, text: "Day, week, month, quarter, or year for trend buckets." },
+                { name: "Currency", required: false, text: "Keep money figures in one currency. Amounts in different currencies are never added together." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Every filter is part of the page address. Bookmark it, share it, or use Back to return to the same view.",
+                "`Save this view` stores the current address in this browser under a name you choose.",
+              ],
+            },
+          ],
+        },
+      ],
+      related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
+      terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
+    },
+
+    dashboard: {
+      title: "Dashboard",
+      summary:
+        "Your operational home: alerts that need attention today, stock by site and barn, and on-hand at your working location.",
+      audience:
+        "Everyone sees working stock and the stock situation for their sites. Alerts are for inventory managers, approvers, and organization administrators.",
+      sections: [
+        {
+          id: "overview",
+          title: "What the Dashboard shows",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "**Cards:** alerts above band this period, alerts below band last period, products out of stock, and replenishment requests waiting (when Replenishment is on).",
+                "**Alerts:** one row per product, site, and measure that is outside its usual range, with what to check and a button to act.",
+                "**Stock situation:** on-hand by site, or by barn when you choose, with days of cover.",
+                "**Working stock:** what is at your working location right now.",
+                "For costs, trends, and purchasing analysis, open `Insights` (if you have access).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Before you start",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Working stock appears after you choose a working location in the header.",
+                "Alerts need the `inventory_manager` or `approver` role at a site, or organization administrator. Without them you see that alerts are restricted.",
+                "You see only the sites (and barns) your organization allows you to see.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "kpis",
+          title: "The cards",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                {
+                  name: "Above band",
+                  required: true,
+                  text: "Measures higher than usual in the current period.",
+                },
+                {
+                  name: "Below band (last period)",
+                  required: true,
+                  text: "Measures lower than usual in the last closed period.",
+                },
+                {
+                  name: "Out of stock",
+                  required: true,
+                  text: "Products with no stock and recent use.",
+                },
+                {
+                  name: "Waiting approval",
+                  required: false,
+                  text: "Replenishment requests in draft (Replenishment on).",
+                },
+                {
+                  name: "No baseline yet",
+                  required: false,
+                  text: "Rows without enough history (administrators see how to shorten the window).",
+                },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Select the ⓘ next to any card to read its definition. It matches this manual.",
+            },
+          ],
+        },
+        {
+          id: "triage",
+          title: "Working the alert list",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Start at the top. Above-band alerts come first, then the furthest outside their band.",
+                "Read the guidance under the alert.",
+                "Select the action button. The target screen opens filtered to that product and site.",
+                "Use Back to return. Your filters stay.",
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "`View balance` opens the chart and history for that row.",
+                "When a module is off or outside your role, the action appears as explanation text instead of a dead link.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "situation",
+          title: "Stock situation",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "On hand", required: true, text: "Stock at the site or barn, summed from the ledger." },
+                {
+                  name: "Days of cover",
+                  required: true,
+                  text: "On hand ÷ average daily use (basis set by your organization).",
+                },
+                { name: "Status", required: true, text: "Cover status for that place (healthy, at risk, excess, or out of stock)." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Switch `By site` / `By barn`.",
+                "Select a product code to open its catalog page, or `Open in Stock` for the full Insights stock view.",
               ],
             },
           ],
@@ -383,80 +553,76 @@ export const help_en: HelpContent = {
           ],
         },
         {
-          id: "balance",
-          title: "Balance report table",
+          id: "balance-window",
+          title: "Balance window",
           blocks: [
             {
               kind: "p",
-              text: "The table `By product and site` has one row per product and site. The summary line above it reads, for example, `3-period monthly moving average · band ±25%`.",
+              text: "The summary above the alerts reads, for example, `3-period monthly moving average · band ±25%`. That is your organization's **balance window**.",
             },
             {
-              kind: "fields",
-              rows: [
-                { name: "Product", required: true, text: "The catalog item." },
-                { name: "Site", required: true, text: "The farm." },
-                { name: "Purchase orders", required: true, text: "Quantity ordered in the period of the supplier invoice date. An order with no invoice date uses the day it was approved." },
-                { name: "Purchases chart", required: true, text: "Columns are the amount ordered on each invoice date inside the selected window. The solid line is the trend of those amounts. The shaded band is the organization's balance window applied to earlier invoice amounts." },
-                { name: "Received", required: true, text: "Quantity received, split into `Suppliers` (PO receipts) and `Transfers in` (from other sites)." },
-                { name: "Consumed", required: true, text: "Quantity consumed in the period." },
-                { name: "Avg · Band (under each figure)", required: true, text: "Not a separate column: under each quantity, the moving average of earlier periods and the allowed band around it." },
+              kind: "list",
+              items: [
+                "Organization administrators configure it under Admin → Balance window.",
+                "Everyone else sees the window as set by the organization.",
+                "Some products or categories may have their own band; their alerts show that provenance.",
               ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Changing the window changes alerts for everyone in the organization.",
+            },
+          ],
+        },
+        {
+          id: "balance",
+          title: "Balance report",
+          blocks: [
+            {
+              kind: "p",
+              text: "The full ordered / received / consumed report lives under `Insights → Balance`. Open it from an alert action or the Insights tabs. The old address `/counts` still redirects there.",
             },
           ],
         },
         {
           id: "filters",
-          title: "Filters",
+          title: "Balance filters",
           blocks: [
             {
-              kind: "fields",
-              rows: [
-                { name: "Period", required: true, text: "`Current (in progress)` or `Last complete`." },
-                { name: "Site", required: false, text: "`All sites` or one farm." },
-                { name: "Product", required: false, text: "`All products` or one item. Opening `Balance for this item` from the Catalog sets this; `Show all products` clears it." },
-                { name: "Show", required: false, text: "All three metrics, or only purchase orders, only received, or only consumed." },
-                { name: "Alerts only", required: false, text: "Hides rows that are within the band or have too little history." },
-              ],
+              kind: "p",
+              text: "Period, site, product, metric, and alerts-only filters for the Balance report are on `Insights → Balance`.",
             },
           ],
         },
         {
           id: "chart",
-          title: "Chart and window",
+          title: "Balance chart",
           blocks: [
             {
-              kind: "steps",
-              items: [
-                "Click a row in the table to chart that product at that site (`Select a row to chart that product.`).",
-                "Use `Window` to choose the purchase chart: `Alert` for the saved balance window, `Days` or `Weeks` from the earliest purchase through today, `Months` with `Last` set to all history or the last 1, 3, 6, or 12 months, or `Dates` with `From` and `To`. `By` groups the columns into days, weeks, or months.",
-                "Use `By` to change the bucket size (day, week, month) where available.",
-                "The shaded area is the ± tolerance band around the rolling average of earlier buckets.",
-              ],
-            },
-            {
-              kind: "note",
-              tone: "note",
-              text: "`Save my dashboard` stores the header window, the chart window, and the filters for the signed-in user on this browser. The table alerts keep using the organization's balance window.",
+              kind: "p",
+              text: "The purchase chart window and bucket controls are on `Insights → Balance`.",
             },
           ],
         },
         {
           id: "statuses",
-          title: "Statuses and alerts",
+          title: "Statuses",
           blocks: [
             {
               kind: "statuses",
               rows: [
-                { status: "Above band", text: "The period's quantity is higher than the upper edge of the band. Check for over-ordering, duplicate receipts, or unusually high usage." },
-                { status: "Below band", text: "The quantity is lower than the band. Check for missed receipts, unrecorded consumption, or supply problems." },
+                { status: "Above band", text: "The period's quantity is higher than the upper edge of the band." },
+                { status: "Below band", text: "The quantity is lower than the band on a closed period." },
                 { status: "Within band", text: "Normal." },
                 { status: "Not enough history", text: "Too few completed periods to compute an average." },
+                { status: "Out of stock", text: "Nothing on hand while the product is still in use." },
               ],
             },
             {
               kind: "note",
               tone: "note",
-              text: "While a period is still open, only above-band alerts are raised. Below-band alerts appear once the period closes — switch `Period` to `Last complete` to review them.",
+              text: "While a period is still open, only above-band alerts are raised. Below-band alerts appear once the period closes.",
             },
           ],
         },
@@ -464,17 +630,25 @@ export const help_en: HelpContent = {
           id: "faq",
           title: "Frequently asked questions",
           blocks: [
+            { kind: "subheading", text: "Where did the Balance table go?" },
+            {
+              kind: "p",
+              text: "It moved to `Insights → Balance` (or opens from `View balance`). The old address `/counts` still works.",
+            },
+            { kind: "subheading", text: "I see fewer sites than before." },
+            {
+              kind: "p",
+              text: "Alerts now follow your site access exactly. Ask an administrator if a site is missing.",
+            },
             { kind: "subheading", text: "Working stock is empty but I know there is stock." },
             {
               kind: "p",
               text: "Check the working location: stock lives in a specific bin. In simple mode, pick the barn that received the goods. With the pen/bin hierarchy on, pick the exact bin.",
             },
-            { kind: "subheading", text: "The table says `No purchase orders, receipts or consumption recorded in this window.`" },
-            { kind: "p", text: "Nothing has happened yet in that period, or your filters exclude everything (`Nothing matches these filters.`)." },
           ],
         },
       ],
-      related: ["getting-started", "procurement", "consume", "admin"],
+      related: ["getting-started", "insights", "procurement", "consume", "admin"],
       terms: ["working-location", "stock-on-hand", "bin-contents", "balance-report", "moving-average-band", "balance-window"],
     },
 

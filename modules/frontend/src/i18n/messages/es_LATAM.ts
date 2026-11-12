@@ -1581,8 +1581,14 @@ export const es_LATAM: MessageCatalog = {
     filters: "Filtros",
     site: "Sitio",
     allSites: "Todos los sitios",
+    barn: "Galpón",
+    allBarns: "Todos los galpones",
+    stage: "Etapa",
+    allStages: "Todas las etapas",
     itemClass: "Categoría",
     allClasses: "Todas las categorías",
+    allProducts: "Todos los productos",
+    allSuppliers: "Todos los proveedores",
     groupBy: "Agrupar por",
     groupNone: "Sin agrupar",
     groupSite: "Sitio",
@@ -1592,8 +1598,25 @@ export const es_LATAM: MessageCatalog = {
     groupSupplier: "Proveedor",
     from: "Desde",
     to: "Hasta",
+    bucket: "Agrupación",
+    bucketDefault: "Predeterminada",
+    buckets: {
+      day: "Día",
+      week: "Semana",
+      month: "Mes",
+      quarter: "Trimestre",
+      year: "Año",
+    },
+    currency: "Moneda",
+    currencyPlaceholder: "p. ej. USD",
     apply: "Aplicar",
     clear: "Limpiar",
+    situationTitle: "Situación de existencias",
+    situationBySite: "Por sitio",
+    situationByBarn: "Por galpón",
+    situationEmpty: "Nada en tu alcance.",
+    situationOpenStock: "Abrir en Existencias",
+    explainerLabel: "Qué significa",
     monthly: "Mes a mes",
     monthlyTitle: "Compras mes a mes, por producto",
     monthlyNote:
@@ -1674,9 +1697,49 @@ export const es_LATAM: MessageCatalog = {
     panelAboveNow: "{n} sobre la banda ahora",
     panelBelowLast: "{n} bajo la banda el periodo pasado",
     panelStockOuts: "{n} sin existencias",
+    panelDraftsPending: "{n} borradores de reposición pendientes",
+    panelNoBaseline: "{n} sin promedio todavía",
     panelExpected: "{current} {uom}, se esperaba {lower}–{upper} {uom}",
     panelViewBalance: "Ver balance",
+    panelOpenLedger: "Abrir libro",
+    panelOpenTransfers: "Abrir transferencias",
+    panelOpenConsume: "Registrar consumo",
+    panelOpenCatalog: "Abrir producto",
+    panelOpenReplenishment: "Reposición",
+    panelActionUnavailable: "Ese módulo está apagado o no está en tu rol — pide ayuda a un administrador.",
     openOrders: "Órdenes abiertas",
+    guidanceWeek: "semanales",
+    guidanceMonth: "mensuales",
+    guidance: {
+      "ordered.above":
+        "Se pidió más de lo habitual en este periodo. Revisa si hay órdenes de compra duplicadas o demasiado grandes antes de que llegue más.",
+      "ordered.below":
+        "Se pidió menos de lo habitual el periodo pasado. Confirma si bajó la demanda o si faltó una orden.",
+      "received.above":
+        "Se recibió más de lo habitual. Busca recepciones duplicadas o una sobrerrecepción contra la orden.",
+      "received.below":
+        "Se recibió menos de lo habitual el periodo pasado. Revisa las órdenes de compra abiertas y las transferencias pendientes hacia este sitio.",
+      "consumed.above":
+        "El consumo está sobre su rango habitual. Verifica que los tratamientos y el uso de alimento estén bien registrados, y si un evento sanitario lo explica.",
+      "consumed.below":
+        "El consumo estuvo bajo su rango habitual el periodo pasado. Busca usos sin registrar o un conteo que necesite ajuste.",
+      insufficient_history:
+        "Aún no hay suficientes periodos cerrados para calcular el promedio. Las alertas empiezan después de {lookback} periodos {granularity} cerrados.",
+      "insufficient_history.admin":
+        "Para recibir alertas antes, acorta el número de periodos en la ventana de alertas.",
+      "period.current.note":
+        "Mientras un periodo está abierto, solo se generan alertas sobre la banda. Las alertas bajo la banda aparecen cuando el periodo cierra.",
+      excess:
+        "{cover} días de cobertura, sobre el límite de {max} días. Unos {value} están inmovilizados de más. Pausa o reduce el próximo pedido.",
+      at_risk:
+        "Solo quedan {cover} días de cobertura, bajo el mínimo de {min} días. Pide o transfiere antes de que se agote.",
+      stock_out: "Sin existencias y con uso reciente. Transfiere desde otro sitio o haz un pedido.",
+      ppv: "Se pagó {delta} por {uom} sobre el precio acordado en {count} recepciones. Plantéalo con el proveedor.",
+      lead_time:
+        "Las entregas tardan {actual} días frente a {planned} planificados. Actualiza la política de existencias o revisa al proveedor.",
+      waste_rate: "El desperdicio es {rate} del uso, sobre la meta de {target}. Revisa los motivos de desperdicio en este alcance.",
+      expiring: "{value} vence en {days} días o menos. Úsalo primero, transfiérelo o gestiona una devolución.",
+    },
     viewSaved: "Guardada en este navegador.",
     scopeInherit: "Sitios de tus permisos de rol",
     scopeTenant: "Toda la organización",

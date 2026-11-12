@@ -2,14 +2,23 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { apiFetch } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
+import {
+  INSIGHTS_BUCKETS,
+  INSIGHTS_FILTER_KEYS,
+  searchParamsFromFilters,
+  type InsightsFilterKey,
+} from "@/lib/insightsFilters";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
+import type { ProductionStage } from "@/lib/productionStage";
+import type { InventoryItem } from "@/lib/types";
 
 import { DashboardReport } from "./DashboardReport";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
@@ -26,6 +35,11 @@ const ANALYSIS_PATHS = [
   "/insights/expiry",
 ];
 
+/** Every Insights filter lives in the URL and is editable on the shared bar (§7.1). */
+const FILTER_BAR_KEYS = INSIGHTS_FILTER_KEYS;
+
+type SupplierOption = { id: string; code: string; name: string };
+
 type SavedView = { name: string; href: string };
 
 const CLASSES = [
@@ -34,8 +48,6 @@ const CLASSES = [
   ["supervised_supply", "itemClassSupervisedSupply"],
   ["medical_product", "itemClassMedicalProduct"],
 ] as const;
-
-const FILTER_KEYS = ["site_id", "item_class", "group_by", "from", "to"] as const;
 
 const fieldClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
 const ghostButton =
@@ -198,7 +210,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const { sites, auth, settings } = useSelectedBin();
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
   const analysis = ANALYSIS_PATHS.includes(pathname);
-  const cutBar = analysis || (pathname === "/" && canAnalyse);
+  const overview = pathname === "/insights";
+  // Filter chrome only for callers who can open Insights (matches former home cut-bar gate).
+  const cutBar = canAnalyse && (analysis || overview);
   const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
@@ -209,11 +223,41 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [printedAt, setPrintedAt] = useState("");
   const { locale } = useLocale();
   const navRef = useRef<HTMLElement>(null);
+  const [items, setItems] = useState<InventoryItem[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
+  const [stages, setStages] = useState<ProductionStage[]>([]);
+  const siteFilter = searchParams.get("site_id") ?? "";
+  const barns = useMemo(() => {
+    const list = sites.flatMap((site) =>
+      site.barns.map((barn) => ({ id: barn.id, siteId: site.id, label: `${site.code} / ${barn.code} · ${barn.name}` })),
+    );
+    return siteFilter ? list.filter((barn) => barn.siteId === siteFilter) : list;
+  }, [sites, siteFilter]);
 
   useEffect(() => {
     setViews(readViews());
     setSaved(false);
   }, [currentHref]);
+
+  useEffect(() => {
+    if (!cutBar || !canAnalyse) return;
+    let live = true;
+    Promise.all([
+      apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }).catch(() => null),
+      apiFetch<{ items: SupplierOption[] }>("procurement/suppliers", { searchParams: { limit: "100" } }).catch(
+        () => null,
+      ),
+      apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null),
+    ]).then(([foundItems, foundSuppliers, foundStages]) => {
+      if (!live) return;
+      setItems(foundItems?.items ?? []);
+      setSuppliers(foundSuppliers?.items ?? []);
+      setStages(foundStages?.items ?? []);
+    });
+    return () => {
+      live = false;
+    };
+  }, [cutBar, canAnalyse]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -224,7 +268,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   // Reports behind a switched-off module are left out of the navigation.
   const links = (
     [
-      ["/", copy.overview],
+      ["/insights", copy.overview],
       ["/insights/purchasing", copy.purchasing],
       ["/insights/monthly", copy.monthly],
       ["/insights/stock", copy.stock],
@@ -249,7 +293,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     for (const kind of ["purchasing", "monthly", "stock", "waste", "expiry"] as const) {
       if (path.startsWith(`/insights/${kind}`)) return kind;
     }
-    return path === "/" ? "overview" : null;
+    return path === "/insights" ? "overview" : null;
   };
   const groupLabel: Record<string, string> = {
     site: copy.groupSite,
@@ -261,16 +305,23 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const activeKind = kindOf(pathname);
   const groupChoices = activeKind ? GROUP_BY_BY_KIND[activeKind] : [];
   const groupValue = searchParams.get("group_by") ?? "";
-  const filtered = FILTER_KEYS.some((key) => searchParams.get(key));
+  const filtered = INSIGHTS_FILTER_KEYS.some((key) => searchParams.get(key));
 
-  function applyFilters(form: HTMLFormElement, overrides: Partial<Record<(typeof FILTER_KEYS)[number], string>> = {}) {
+  function applyFilters(form: HTMLFormElement, overrides: Partial<Record<InsightsFilterKey, string>> = {}) {
     const data = new FormData(form);
-    const next = new URLSearchParams();
-    for (const key of FILTER_KEYS) {
+    const nextFilters: Partial<Record<InsightsFilterKey, string>> = {};
+    for (const key of FILTER_BAR_KEYS) {
       const value = overrides[key] ?? String(data.get(key) ?? "");
-      if (value) next.set(key, value);
+      if (value) nextFilters[key] = value;
     }
-    const qs = next.toString();
+    const siteId = nextFilters.site_id;
+    if (siteId && nextFilters.barn_id) {
+      const barnOk = sites.some(
+        (site) => site.id === siteId && site.barns.some((barn) => barn.id === nextFilters.barn_id),
+      );
+      if (!barnOk) delete nextFilters.barn_id;
+    }
+    const qs = searchParamsFromFilters(nextFilters).toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
   }
 
@@ -347,14 +398,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           className="vp-print-hide relative flex overflow-x-auto pr-8 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_var(--color-line)] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:[mask-image:none]"
         >
           {links.map(([href, label]) => {
-            const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            const current =
+              href === "/insights" ? pathname === "/insights" : pathname === href || pathname.startsWith(`${href}/`);
             const carryParams = new URLSearchParams(searchParams.toString());
             const target = kindOf(href);
             if (!target || !GROUP_BY_BY_KIND[target].includes(carryParams.get("group_by") ?? "")) {
               carryParams.delete("group_by");
             }
             const carryQuery = carryParams.toString();
-            const carry = carryQuery && href !== "/" ? `?${carryQuery}` : "";
+            const carry = carryQuery ? `?${carryQuery}` : "";
             return (
               <Link
                 key={href}
@@ -388,6 +440,28 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               ))}
             </select>
           </label>
+          <label className="col-span-2 space-y-1 sm:w-52">
+            <span className="block font-medium">{copy.barn}</span>
+            <select name="barn_id" defaultValue={searchParams.get("barn_id") ?? ""} className={fieldClass}>
+              <option value="">{copy.allBarns}</option>
+              {barns.map((barn) => (
+                <option key={barn.id} value={barn.id}>
+                  {barn.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 space-y-1 sm:w-44">
+            <span className="block font-medium">{copy.stage}</span>
+            <select name="stage_id" defaultValue={searchParams.get("stage_id") ?? ""} className={fieldClass}>
+              <option value="">{copy.allStages}</option>
+              {stages.map((stage) => (
+                <option key={stage.id} value={stage.id}>
+                  {stage.code} · {locale === "es_LATAM" && stage.name_es ? stage.name_es : stage.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="col-span-2 space-y-1 sm:w-44">
             <span className="block font-medium">{copy.itemClass}</span>
             <select name="item_class" defaultValue={searchParams.get("item_class") ?? ""} className={fieldClass}>
@@ -395,6 +469,28 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               {CLASSES.map(([value, key]) => (
                 <option key={value} value={value}>
                   {cat[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 space-y-1 sm:w-52">
+            <span className="block font-medium">{copy.product}</span>
+            <select name="item_id" defaultValue={searchParams.get("item_id") ?? ""} className={fieldClass}>
+              <option value="">{copy.allProducts}</option>
+              {items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.code} · {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 space-y-1 sm:w-52">
+            <span className="block font-medium">{copy.supplier}</span>
+            <select name="supplier_id" defaultValue={searchParams.get("supplier_id") ?? ""} className={fieldClass}>
+              <option value="">{copy.allSuppliers}</option>
+              {suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>
+                  {supplier.code} · {supplier.name}
                 </option>
               ))}
             </select>
@@ -425,6 +521,28 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               if (formRef.current) applyFilters(formRef.current, { from, to });
             }}
           />
+          <label className="col-span-2 space-y-1 sm:w-36">
+            <span className="block font-medium">{copy.bucket}</span>
+            <select name="bucket" defaultValue={searchParams.get("bucket") ?? ""} className={fieldClass}>
+              <option value="">{copy.bucketDefault}</option>
+              {INSIGHTS_BUCKETS.map((bucket) => (
+                <option key={bucket} value={bucket}>
+                  {copy.buckets[bucket]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="col-span-2 space-y-1 sm:w-28">
+            <span className="block font-medium">{copy.currency}</span>
+            <input
+              name="currency"
+              defaultValue={searchParams.get("currency") ?? ""}
+              placeholder={copy.currencyPlaceholder}
+              className={fieldClass}
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
           <div className="col-span-2 flex items-center gap-2">
             <button type="submit" className="min-h-10 px-4 py-2 text-sm">
               {copy.apply}
@@ -436,7 +554,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         </form>
       )}
 
-      {!analysis ? null : (
+      {!cutBar ? null : (
         <form
           onSubmit={(event) => {
             event.preventDefault();

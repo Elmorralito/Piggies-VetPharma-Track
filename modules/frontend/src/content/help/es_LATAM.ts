@@ -283,43 +283,26 @@ export const help_es: HelpContent = {
     insights: {
       title: "Análisis",
       summary:
-        "Vista de dirección de gasto, cobertura, desperdicio y vencimientos para los sitios que puedes ver, en las pestañas del Panel. El informe de balance completo es la pestaña Balance.",
-      audience: "Dirección y quien tenga el permiso insights.view. El dinero además requiere insights.cost.view.",
+        "Vista de dirección de lo que la operación compra, guarda, usa, desperdicia y deja vencer, en cantidad y dinero, por cualquier rebanada de la organización: sitio, galpón, etapa productiva, categoría, producto o proveedor.",
+      audience:
+        "Dirección y gestores con el permiso `insights.view`. Las columnas de dinero también necesitan `insights.cost.view`.",
       sections: [
         {
           id: "overview",
-          title: "Qué muestra Análisis",
+          title: "Para qué sirve Análisis",
           blocks: [
             {
               kind: "p",
-              text: "El Panel abre en Resumen: lo que requiere atención, las cifras clave y tus existencias de trabajo. Compras, Existencias, Desperdicio y Vencimientos comparten una barra de filtros. Los filtros quedan en la dirección, así que una vista se puede marcar. Las vistas guardadas de este navegador recuerdan un nombre para la dirección actual. Balance es el informe de lo pedido, recibido y consumido.",
+              text: "Análisis te ayuda a ver dónde las decisiones de compra y de existencias cuestan dinero. Cada cifra se calcula al abrir la página desde el libro, las órdenes de compra, las recepciones y los lotes.",
             },
-          ],
-        },
-      ],
-      related: ["dashboard"],
-      terms: [],
-    },
-
-    dashboard: {
-      title: "Panel",
-      summary:
-        "Tu página de inicio: las alertas que requieren atención, las cifras clave y las existencias en la ubicación de trabajo. Las pestañas de arriba llevan a compras, existencias, desperdicio, vencimientos y el informe de balance completo.",
-      audience: "Todos ven las existencias de trabajo. El informe de balance es para gestores de inventario, aprobadores y administradores.",
-      sections: [
-        {
-          id: "overview",
-          title: "Qué muestra el Panel",
-          blocks: [
             {
               kind: "list",
               items: [
-                "**Existencias de trabajo** (panel derecho): lo que hay ahora en tu ubicación de trabajo, calculado desde el libro.",
-                "**Requiere atención** (área principal): productos fuera de su banda de promedio móvil, con la cantidad y el rango esperado. El informe completo de lo pedido, recibido y consumido es la pestaña `Balance`.",
-                "**Cifras clave** (debajo de las alertas): recibido, consumido, exceso, en riesgo, sin existencias y desperdicio, con los productos con más exceso y más riesgo. Quien tiene el permiso insights.view ve estas cifras y las pestañas.",
-                "El ícono de impresora (`Guardar/imprimir PDF`) abre el diálogo de impresión del navegador con el panel completo como un solo informe en el idioma elegido en la barra lateral (elige `Horizontal` en el diálogo de impresión para el formato ancho; el informe se adapta a la orientación que elijas): un bloque de título y luego secciones numeradas — resumen, compras, existencias, desperdicio, vencimientos, balance. Los controles se reemplazan por una línea con los filtros y ventanas vigentes (la ventana de balance, la ventana del gráfico, el periodo, el sitio y el producto que tienes), las tablas listan todas las filas y cada página lleva un pie con el número de página. Elige `Guardar como PDF` como destino para conservar un archivo, o elige una impresora.",
-                "En `Compras`, la tabla `Compras mes a mes, por producto` tiene botones `CSV` y `Excel`. Exportan las filas filtradas (búsqueda, ocultar vacíos y la medida Dinero / Cantidad / Compras que tengas elegida) como hoja de cálculo — solo números, para que Excel pueda sumar y graficar.",
-                "Un administrador de la organización elige qué pestañas del panel aparecen en Admin → Módulos → `Pestañas del panel`. `Resumen` permanece. `Vencimientos` sigue al módulo de Cumplimiento. Apagar una pestaña la quita de la barra y del informe impreso.",
+                "**¿A dónde va el dinero?** Gasto comprometido en órdenes, gasto recibido y el costo de lo que cada sitio, galpón o etapa consumió.",
+                "**¿Dónde hay sobrecompra?** Productos cuya cobertura supera el límite de tu organización.",
+                "**¿Dónde falta?** Productos por agotarse, o ya sin existencias con uso reciente.",
+                "**¿Qué se pierde?** Desperdicio y existencias por vencer.",
+                "**¿Compramos bien?** Precio pagado frente al acordado y las vistas de compra que tu organización tenga activas.",
               ],
             },
           ],
@@ -331,9 +314,200 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Las existencias de trabajo aparecen solo después de elegir una ubicación de trabajo en el encabezado.",
-                "El informe de balance requiere el rol `inventory_manager` o `approver` en un sitio, o `tenant_admin`. Sin él verás: `El informe de balance requiere rol de gestor de inventario o aprobador en un sitio.`",
-                "Los números aparecen cuando ya hay recepciones en Compras. Cuando Consumir está apagado, la cifra de consumido es esa recepción.",
+                "Necesitas el permiso `insights.view`, con el rol `director` o un rol personalizado. Los administradores de la organización siempre lo tienen.",
+                "El dinero (gasto, costo, valor) también necesita `insights.cost.view`. Sin él ves las mismas páginas solo en cantidades.",
+                "Tu administrador decide qué parte de la organización ves (ver `Tu alcance`). Si una página queda vacía con `Nada en tu alcance`, pídele que revise tu alcance.",
+                "Los costos vienen de las recepciones. Un producto recibido por Compras tiene costo.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Abre `Análisis` desde las pestañas del Panel, o llega a `/insights` tras iniciar sesión si tu organización fijó esa página de inicio para tu rol.",
+            },
+          ],
+        },
+        {
+          id: "access",
+          title: "Tu alcance",
+          blocks: [
+            {
+              kind: "p",
+              text: "El alcance es la parte de la organización que puedes ver. Los filtros de la página solo pueden estrecharlo, nunca ampliarlo.",
+            },
+            {
+              kind: "list",
+              items: [
+                "**Toda la organización:** la fija un administrador para directores que cubren todas las granjas.",
+                "**Desde tus roles de sitio** (predeterminado): los sitios donde tienes un rol con acceso a Análisis.",
+                "**Restringido:** reglas más estrechas encima, por sitio, galpón, etapa, categoría, producto o proveedor.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "El alcance se revisa en el servidor cada vez que cargas la página. Un cambio aplica en la siguiente carga.",
+            },
+          ],
+        },
+        {
+          id: "filters",
+          title: "Filtros, agrupación y tiempo",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Sitio", required: false, text: "Un sitio, o todos los sitios de tu alcance." },
+                { name: "Galpón", required: false, text: "Un galpón. Algunas cifras de compra existen solo por sitio." },
+                { name: "Etapa", required: false, text: "Etapa productiva tomada de la ubicación." },
+                { name: "Categoría", required: false, text: "Clase de producto, por ejemplo productos médicos o insumos." },
+                { name: "Producto", required: false, text: "Un artículo del catálogo." },
+                { name: "Proveedor", required: false, text: "Un proveedor." },
+                { name: "Agrupar por", required: false, text: "La dimensión de las filas en las páginas que la permiten." },
+                { name: "Rango", required: false, text: "Corte de mes o fechas `Desde` / `Hasta` personalizadas." },
+                { name: "Agrupación", required: false, text: "Día, semana, mes, trimestre o año para las tendencias." },
+                { name: "Moneda", required: false, text: "Deja las cifras de dinero en una sola moneda. Los montos en monedas distintas nunca se suman." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Cada filtro forma parte de la dirección de la página. Márcala, compártela o usa Atrás para volver a la misma vista.",
+                "`Guardar esta vista` guarda la dirección actual en este navegador con el nombre que elijas.",
+              ],
+            },
+          ],
+        },
+      ],
+      related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
+      terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
+    },
+
+    dashboard: {
+      title: "Panel",
+      summary:
+        "Tu inicio operativo: alertas que requieren atención hoy, existencias por sitio y galpón, y lo disponible en tu ubicación de trabajo.",
+      audience:
+        "Todos ven las existencias de trabajo y la situación de sus sitios. Las alertas son para gestores de inventario, aprobadores y administradores.",
+      sections: [
+        {
+          id: "overview",
+          title: "Qué muestra el Panel",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "**Tarjetas:** alertas sobre la banda en este periodo, alertas bajo la banda el periodo pasado, productos sin existencias y solicitudes de reposición en espera (cuando Reposición está activa).",
+                "**Alertas:** una fila por producto, sitio y medida fuera de su rango habitual, con qué revisar y un botón para actuar.",
+                "**Situación de existencias:** existencias por sitio, o por galpón si lo eliges, con días de cobertura.",
+                "**Existencias de trabajo:** lo que hay en tu ubicación de trabajo ahora.",
+                "Para costos, tendencias y análisis de compras, abre `Análisis` (si tienes acceso).",
+              ],
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Las existencias de trabajo aparecen después de elegir una ubicación de trabajo en el encabezado.",
+                "Las alertas necesitan el rol `inventory_manager` o `approver` en un sitio, o administrador de la organización. Sin ellos ves que las alertas están restringidas.",
+                "Solo ves los sitios (y galpones) que tu organización te permite ver.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "kpis",
+          title: "Las tarjetas",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                {
+                  name: "Above band",
+                  required: true,
+                  text: "Medidas más altas de lo habitual en el periodo actual.",
+                },
+                {
+                  name: "Below band (last period)",
+                  required: true,
+                  text: "Medidas más bajas de lo habitual en el último periodo cerrado.",
+                },
+                {
+                  name: "Out of stock",
+                  required: true,
+                  text: "Productos sin existencias y con uso reciente.",
+                },
+                {
+                  name: "Waiting approval",
+                  required: false,
+                  text: "Solicitudes de reposición en borrador (Reposición activa).",
+                },
+                {
+                  name: "No baseline yet",
+                  required: false,
+                  text: "Filas sin historial suficiente (los administradores ven cómo acortar la ventana).",
+                },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Selecciona la ⓘ junto a cualquier tarjeta para leer su definición. Coincide con este manual.",
+            },
+          ],
+        },
+        {
+          id: "triage",
+          title: "Trabajar la lista de alertas",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Empieza arriba. Primero van las alertas sobre la banda, luego las más alejadas de su banda.",
+                "Lee la guía bajo la alerta.",
+                "Selecciona el botón de acción. La pantalla destino abre filtrada a ese producto y sitio.",
+                "Usa Atrás para volver. Tus filtros se conservan.",
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "`Ver balance` abre el gráfico y el historial de esa fila.",
+                "Cuando un módulo está apagado o fuera de tu rol, la acción aparece como texto explicativo, nunca como un enlace muerto.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "situation",
+          title: "Situación de existencias",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "On hand", required: true, text: "Existencia en el sitio o galpón, sumada desde el libro." },
+                {
+                  name: "Days of cover",
+                  required: true,
+                  text: "Existencia ÷ uso diario promedio (la base la fija tu organización).",
+                },
+                {
+                  name: "Status",
+                  required: true,
+                  text: "Estado de cobertura de ese lugar (saludable, en riesgo, exceso o sin existencias).",
+                },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "Cambia `Por sitio` / `Por galpón`.",
+                "Selecciona el código de un producto para abrir su ficha, o `Abrir en Existencias` para la vista completa de Análisis.",
               ],
             },
           ],
@@ -355,80 +529,77 @@ export const help_es: HelpContent = {
           ],
         },
         {
-          id: "balance",
-          title: "Tabla del informe de balance",
+          id: "balance-window",
+          title: "Ventana de alertas",
           blocks: [
             {
               kind: "p",
-              text: "La tabla `Por producto y sitio` tiene una fila por producto y sitio. La línea de resumen dice, por ejemplo, `Promedio móvil mensual de 3 periodos · banda ±25%`.",
+              text: "El resumen sobre las alertas dice, por ejemplo, `Promedio móvil mensual de 3 periodos · banda ±25%`. Esa es la **ventana de alertas** de tu organización.",
             },
             {
-              kind: "fields",
-              rows: [
-                { name: "Producto", required: true, text: "El artículo del catálogo." },
-                { name: "Sitio", required: true, text: "La granja." },
-                { name: "Órdenes de compra", required: true, text: "Cantidad pedida en el periodo de la fecha de la factura del proveedor. Una orden sin fecha de factura usa el día en que se aprobó." },
-                { name: "Gráfico de compras", required: true, text: "Las columnas son el monto pedido en cada fecha de factura dentro de la ventana elegida. La línea continua es la tendencia de esos montos. La banda sombreada es la ventana de balance de la organización aplicada a los montos de facturas anteriores." },
-                { name: "Recibido", required: true, text: "Cantidad recibida, separada en `Proveedores` (recibos de OC) y `Transferencias` (desde otros sitios)." },
-                { name: "Consumido", required: true, text: "Cantidad consumida en el periodo." },
-                { name: "Prom. · Banda (bajo cada cifra)", required: true, text: "No es una columna aparte: bajo cada cantidad, el promedio móvil de periodos anteriores y la banda permitida." },
+              kind: "list",
+              items: [
+                "Los administradores la configuran en Admin → Ventana de alertas.",
+                "Los demás ven la ventana tal como la fijó la organización.",
+                "Algunos productos o categorías pueden tener su propia banda; sus alertas muestran esa procedencia.",
               ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Cambiar la ventana cambia las alertas para todos en la organización.",
             },
           ],
         },
         {
-          id: "filters",
-          title: "Filtros",
+          id: "balance",
+          title: "Informe de balance",
           blocks: [
             {
-              kind: "fields",
-              rows: [
-                { name: "Periodo", required: true, text: "`Actual (en curso)` o `Último cerrado`." },
-                { name: "Sitio", required: false, text: "`Todos los sitios` o una granja." },
-                { name: "Producto", required: false, text: "`Todos los productos` o uno. Abrir `Balance de este producto` desde el Catálogo lo fija; `Ver todos los productos` lo quita." },
-                { name: "Mostrar", required: false, text: "Las tres métricas, o solo órdenes, solo recibido o solo consumido." },
-                { name: "Solo alertas", required: false, text: "Oculta filas dentro de la banda o sin historial suficiente." },
-              ],
+              kind: "p",
+              text: "El informe completo de lo pedido / recibido / consumido vive en `Análisis → Balance`. Ábrelo desde una acción de alerta o las pestañas de Análisis. La dirección antigua `/counts` sigue redirigiendo ahí.",
+            },
+          ],
+        },
+
+        {
+          id: "filters",
+          title: "Filtros del balance",
+          blocks: [
+            {
+              kind: "p",
+              text: "Periodo, sitio, producto, métrica y solo alertas del informe de Balance están en `Análisis → Balance`.",
             },
           ],
         },
         {
           id: "chart",
-          title: "Gráfico y ventana",
+          title: "Gráfico del balance",
           blocks: [
             {
-              kind: "steps",
-              items: [
-                "Haz clic en una fila de la tabla para graficar ese producto en ese sitio (`Selecciona una fila para graficar ese producto.`).",
-                "Usa `Ventana` para elegir el gráfico de compras: `Alerta` para la ventana de balance guardada, `Días` o `Semanas` desde la compra más antigua hasta hoy, `Meses` con `Últimos` en todo el historial o los últimos 1, 3, 6 o 12 meses, o `Fechas` con `Desde` y `Hasta`. `Por` agrupa las columnas en días, semanas o meses.",
-                "Usa `Por` para cambiar el tamaño del intervalo (día, semana, mes) cuando esté disponible.",
-                "La zona sombreada es la banda de tolerancia ± alrededor del promedio móvil de intervalos anteriores.",
-              ],
-            },
-            {
-              kind: "note",
-              tone: "note",
-              text: "`Guardar mi panel` guarda la ventana del encabezado, la ventana del gráfico y los filtros para quien inició sesión, en este navegador. Las alertas de la tabla siguen usando la ventana de balance de la organización.",
+              kind: "p",
+              text: "La ventana del gráfico de compras y la agrupación están en `Análisis → Balance`.",
             },
           ],
         },
         {
           id: "statuses",
-          title: "Estados y alertas",
+          title: "Estados",
           blocks: [
             {
               kind: "statuses",
               rows: [
-                { status: "Sobre la banda", text: "La cantidad del periodo supera el borde superior. Revisa sobrepedidos, recepciones duplicadas o uso inusualmente alto." },
-                { status: "Bajo la banda", text: "La cantidad está por debajo de la banda. Revisa recepciones faltantes, consumos no registrados o problemas de suministro." },
+                { status: "Sobre la banda", text: "La cantidad del periodo supera el borde superior de la banda." },
+                { status: "Bajo la banda", text: "La cantidad está por debajo de la banda en un periodo cerrado." },
                 { status: "Dentro de la banda", text: "Normal." },
                 { status: "Historial insuficiente", text: "Muy pocos periodos cerrados para calcular un promedio." },
+                { status: "Sin existencias", text: "Nada en mano mientras el producto sigue en uso." },
               ],
             },
             {
               kind: "note",
               tone: "note",
-              text: "Mientras un periodo está abierto solo se alertan excesos. Las alertas por debajo aparecen al cerrar el periodo — cambia `Periodo` a `Último cerrado` para revisarlas.",
+              text: "Mientras un periodo está abierto solo se alertan excesos. Las alertas por debajo aparecen al cerrar el periodo.",
             },
           ],
         },
@@ -436,14 +607,25 @@ export const help_es: HelpContent = {
           id: "faq",
           title: "Preguntas frecuentes",
           blocks: [
+            { kind: "subheading", text: "¿Dónde quedó la tabla de Balance?" },
+            {
+              kind: "p",
+              text: "Se movió a `Análisis → Balance` (o se abre desde `Ver balance`). La dirección antigua `/counts` sigue funcionando.",
+            },
+            { kind: "subheading", text: "Veo menos sitios que antes." },
+            {
+              kind: "p",
+              text: "Las alertas ahora siguen exactamente tu acceso por sitio. Pide a un administrador si falta un sitio.",
+            },
             { kind: "subheading", text: "Las existencias de trabajo están vacías pero sé que hay stock." },
-            { kind: "p", text: "Revisa la ubicación de trabajo: el stock vive en una tolva concreta. En modo simple elige el galpón que recibió la mercancía; con la jerarquía activa, la tolva exacta." },
-            { kind: "subheading", text: "La tabla dice `No hay órdenes de compra, recepciones ni consumos registrados en esta ventana.`" },
-            { kind: "p", text: "Aún no ocurrió nada en ese periodo, o tus filtros lo excluyen todo (`Nada coincide con estos filtros.`)." },
+            {
+              kind: "p",
+              text: "Revisa la ubicación de trabajo: el stock vive en una tolva concreta. En modo simple elige el galpón que recibió la mercancía; con la jerarquía activa, la tolva exacta.",
+            },
           ],
         },
       ],
-      related: ["getting-started", "procurement", "consume", "admin"],
+      related: ["getting-started", "insights", "procurement", "consume", "admin"],
       terms: ["working-location", "stock-on-hand", "bin-contents", "balance-report", "moving-average-band", "balance-window"],
     },
 
