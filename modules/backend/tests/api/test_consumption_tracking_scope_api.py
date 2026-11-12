@@ -18,6 +18,7 @@ from api.test_tenant_settings_api import (  # noqa: F401  # pylint: disable=unus
 )
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.identity.roles import (
+    ROLE_APPROVER,
     ROLE_DIRECTOR,
     ROLE_DISPATCH,
     ROLE_TENANT_ADMIN,
@@ -28,7 +29,7 @@ from support.http_headers import bearer_headers
 
 PASSWORD = "s3cret-password"
 _HASH = Argon2PasswordHasher().hash(PASSWORD)
-_ROLE_NAMES = (ROLE_TENANT_ADMIN, ROLE_DISPATCH, ROLE_VETERINARIAN, ROLE_DIRECTOR)
+_ROLE_NAMES = (ROLE_TENANT_ADMIN, ROLE_DISPATCH, ROLE_APPROVER, ROLE_VETERINARIAN, ROLE_DIRECTOR)
 
 
 def _insert_site_with_stock(conn: Connection, *, tenant_id: uuid.UUID, item_id: uuid.UUID, code: str) -> uuid.UUID:
@@ -114,6 +115,7 @@ def _seed(engine: Engine, *, slug: str) -> dict[str, uuid.UUID]:
         for local, role_code, site in (
             ("admin", ROLE_TENANT_ADMIN, site_a),
             ("manager-a", ROLE_DISPATCH, site_a),
+            ("approver-a", ROLE_APPROVER, site_a),
             ("vet-a", ROLE_VETERINARIAN, site_a),
             ("director-b", ROLE_DIRECTOR, site_b),
         ):
@@ -199,17 +201,20 @@ def test_each_role_reads_only_the_sites_its_grants_reach_and_tenants_never_mix(
     status, manager = _get(auth_client, "scope", "manager-a")
     assert (status, _sites(manager)) == (200, {"SITE-A"})
     assert Decimal(manager["items"][0]["consumed"]["current"]) == Decimal(5)  # type: ignore[index]
+    status, approver = _get(auth_client, "scope", "approver-a")
+    assert (status, _sites(approver)) == (200, {"SITE-A"})  # #146: single-site approver, not every site
     status, director = _get(auth_client, "scope", "director-b")
     assert (status, _sites(director)) == (200, {"SITE-B"})
     status, vet = _get(auth_client, "scope", "vet-a")  # no balance access: nothing, not every site
     assert (status, vet["items"]) == (200, [])
 
     for path in ("", "/summary"):  # the list and the summary refuse the same things
-        status, body = _get(auth_client, "scope", "manager-a", f"{path}?site_id={site_b}")
-        assert status == 403, path
-        assert body["error"]["details"]["site_id"] == str(site_b)  # type: ignore[index]
-        status, _ = _get(auth_client, "scope", "manager-a", f"{path}?site_id={site_a}")
-        assert status == 200, path
+        for local in ("manager-a", "approver-a"):
+            status, body = _get(auth_client, "scope", local, f"{path}?site_id={site_b}")
+            assert status == 403, (local, path)
+            assert body["error"]["details"]["site_id"] == str(site_b)  # type: ignore[index]
+            status, _ = _get(auth_client, "scope", local, f"{path}?site_id={site_a}")
+            assert status == 200, (local, path)
     status, summary = _get(auth_client, "scope", "vet-a", "/summary")
     assert (status, summary["rows"]) == (200, 0)
     assert auth_client.get("/api/v1/consumption-tracking/summary").status_code == 401
