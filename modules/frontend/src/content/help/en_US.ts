@@ -2346,6 +2346,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "`/admin` — access overview, management links, preferences, and module tiles (including balance window and count policy).",
+                "`/admin/insights` — Insights defaults, overrides, thresholds, KPI cards, landing pages, scope, and change history.",
                 "`/admin/users` — invite and update users.",
                 "`/admin/access-requests` — approve or reject people who asked to join.",
                 "`/admin/grants` — assign roles at sites and create custom roles.",
@@ -2364,6 +2365,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "The console, Users, Access requests, and Units of measure require `tenant_admin` (shown as Organization admin). Others see `Admin access required`.",
+                "Insights configuration (`/admin/insights`) opens for holders of `insights.configure` or `insights.scope.assign` (organization admins hold both).",
                 "Role grants also opens for inventory managers (open `/admin/grants` directly). They assign site roles by pasting the user's UUID; the user directory and custom roles are for organization administrators only.",
               ],
             },
@@ -2435,21 +2437,120 @@ export const help_en: HelpContent = {
           ],
         },
         {
+          id: "insights",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Insights settings",
+          blocks: [
+            {
+              kind: "p",
+              text: "Open `Admin console → Insights configuration` (or `Configure Insights` from Insights). Needs `insights.configure`.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Insights / Show money", required: false, text: "Organization switches for the Insights area and money columns." },
+                { name: "Default range / bucket / longest range", required: false, text: "Default date range in days, bucket, and the longest range a read may cover." },
+                { name: "Smallest cost base for waste rate", required: false, text: "Hide the waste rate when the cost base is below this amount." },
+              ],
+            },
+            { kind: "note", tone: "note", text: "Each save shows what will change. Concurrent edits return `STALE_VERSION` — reload and try again." },
+          ],
+        },
+        {
+          id: "insights-scope",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Insights scope",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Open Insights configuration → Insights scope and choose a person.",
+                "Choose a mode: From site roles, Whole organization (administrators only), or Restricted.",
+                "For Restricted, add rules by kind and value, review the preview, then Save.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "warn",
+              text: "You cannot grant a wider scope than your own. Refusals return `INSIGHTS_SCOPE_FORBIDDEN`.",
+            },
+          ],
+        },
+        {
           id: "balance-window",
           access: MODULE_ACCESS.insights,
           title: "Balance window",
           blocks: [
-            { kind: "p", text: "Open the Balance report. The window controls sit in the header under the summary. They set the band drawn on your chart. The table alerts keep the organization's window." },
+            {
+              kind: "p",
+              text: "Organization defaults and overrides live under `Admin → Insights configuration → Balance window`. Your personal chart window still saves from the Balance report header (`Save my dashboard`).",
+            },
             {
               kind: "fields",
               rows: [
-                { name: "Period", required: true, text: "`Weekly (ISO weeks)` or `Monthly`." },
+                { name: "Period", required: true, text: "`Weekly (ISO weeks)` or `Monthly` (organization default)." },
                 { name: "Moving window (periods)", required: true, text: "How many completed periods feed the average, 1–24." },
-                { name: "Band rule", required: true, text: "`± percent of the average` or `± standard deviations`." },
-                { name: "Band width", required: true, text: "e.g. 25 = ±25%, or 2 = ±2σ, depending on the rule." },
+                { name: "Band rule / width", required: true, text: "`± percent` or `± standard deviations`, and the width." },
+                { name: "Alerting measures", required: false, text: "ordered, received, consumed — turn one off to stop its alerts without hiding the figure." },
+                { name: "Overrides", required: false, text: "Add a site, category, or product override. Alerts show `set for …` provenance. Revoking returns the next level up." },
               ],
             },
-            { kind: "p", text: "Click `Save my dashboard`. The window, the chart, and the filters are restored for you on this browser." },
+          ],
+        },
+        {
+          id: "thresholds",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Thresholds",
+          blocks: [
+            {
+              kind: "p",
+              text: "Cover, waste, price, and supplier thresholds under Insights configuration. Cover, waste target, price tolerance, and lead-time tolerance can be overridden per site, category, or product.",
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "People without configuration rights can try cover values with Scenario on Insights → Stock. Scenarios are never saved for others until Save as default (configure only).",
+            },
+          ],
+        },
+        {
+          id: "kpi-catalog",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Cards on Insights and the Panel",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Open Insights configuration → Cards.",
+                "Enter 3 to 6 card codes for Insights and for the Panel, in order (comma-separated).",
+                "Save. Turning a card off hides it; it does not delete history.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "landing",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Landing page by role",
+          blocks: [
+            {
+              kind: "p",
+              text: 'JSON map of role to `/` or `/insights`. Example: `{"director":"/insights"}`. If that page is off or the person has no access, they land on the Panel.',
+            },
+          ],
+        },
+        {
+          id: "audit",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Change history",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Every settings, override, and scope change is listed with person, time, and before/after values.",
+                "Saving with outdated values shows `STALE_VERSION`. Reload and apply your change again.",
+              ],
+            },
           ],
         },
         {

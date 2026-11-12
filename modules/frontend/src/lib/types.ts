@@ -83,10 +83,20 @@ export type TrackedMetric = {
   history: Array<{ period_start: string; quantity: string }>;
 };
 
+export type BandRules = {
+  lookback_periods: number;
+  tolerance_mode: TrackingToleranceMode;
+  tolerance_value: string;
+  alerting_metrics: string[];
+  /** Setting key → item | item_class | site | tenant | system */
+  levels: Record<string, string>;
+};
+
 export type TrackingRow = {
   item_id: string;
   item_code: string;
   item_name: string;
+  item_class?: string;
   quantity_uom: string;
   site_id: string;
   site_code: string;
@@ -100,6 +110,7 @@ export type TrackingRow = {
   received: TrackedMetric;
   received_from_suppliers: string;
   received_from_transfers: string;
+  band?: BandRules;
   chart: ChartPoint[];
 };
 

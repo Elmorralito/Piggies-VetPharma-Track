@@ -41,6 +41,22 @@ class StoredScope:
     rules: tuple[StoredRule, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class AuditEntry:  # pylint: disable=too-many-instance-attributes
+    """One ``configuration.changed`` outbox row for the admin audit view."""
+
+    id: UUID
+    created_at: datetime
+    aggregate_type: str
+    aggregate_id: UUID
+    actor_user_id: str | None
+    action: str | None
+    setting_key: str | None
+    before: object
+    after: object
+    payload: dict[str, object]
+
+
 class InsightsAdminRepository(Protocol):
     """Read and write Insights configuration under the request's tenant context."""
 
@@ -88,3 +104,6 @@ class InsightsAdminRepository(Protocol):
         expected_version: int,
     ) -> StoredScope:
         """Set the mode and make ``rules`` the active rule set. Raises stale on a version mismatch."""
+
+    def list_audit(self, *, tenant_id: UUID, limit: int = 50) -> tuple[AuditEntry, ...]:
+        """Recent configuration.changed events, newest first."""

@@ -12,7 +12,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from piggies_vetpharma_track.application.ports.insights_admin import StoredOverride, StoredRule, StoredScope
+from piggies_vetpharma_track.application.ports.insights_admin import (
+    AuditEntry,
+    StoredOverride,
+    StoredRule,
+    StoredScope,
+)
 from piggies_vetpharma_track.domain.insights import (
     DIMENSION_BARN,
     DIMENSION_ITEM,
@@ -38,9 +43,11 @@ from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import Supplier
+from piggies_vetpharma_track.infrastructure.persistence.models.reliability import OutboxEvent
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 CONFIGURATION_CHANGED = "configuration.changed"
+_AUDIT_AGGREGATES = frozenset({"configuration_override", "insights_user_scope"})
 
 _REFERENCED: dict[str, Any] = {
     DIMENSION_SITE: Site,
@@ -358,3 +365,34 @@ class SqlAlchemyInsightsAdminRepository:
             change={"action": "replaced", "before": _scope_snapshot(before), "after": _scope_snapshot(after)},
         )
         return after
+
+    def list_audit(self, *, tenant_id: UUID, limit: int = 50) -> tuple[AuditEntry, ...]:
+        """Recent configuration.changed events for settings, overrides, and scope."""
+        rows = self._session.scalars(
+            select(OutboxEvent)
+            .where(
+                OutboxEvent.tenant_id == tenant_id,
+                OutboxEvent.event_type == CONFIGURATION_CHANGED,
+                OutboxEvent.aggregate_type.in_(_AUDIT_AGGREGATES),
+            )
+            .order_by(OutboxEvent.created_at.desc(), OutboxEvent.id.desc())
+            .limit(limit)
+        ).all()
+        entries: list[AuditEntry] = []
+        for row in rows:
+            payload = dict(row.payload or {})
+            entries.append(
+                AuditEntry(
+                    id=row.id,
+                    created_at=row.created_at,
+                    aggregate_type=row.aggregate_type,
+                    aggregate_id=row.aggregate_id,
+                    actor_user_id=str(payload.get("actor_user_id") or "") or None,
+                    action=str(payload["action"]) if payload.get("action") is not None else None,
+                    setting_key=str(payload["setting_key"]) if payload.get("setting_key") is not None else None,
+                    before=payload.get("before"),
+                    after=payload.get("after"),
+                    payload=payload,
+                )
+            )
+        return tuple(entries)

@@ -18,6 +18,7 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import { apiFetch } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { getInsightsDisplayConfig } from "@/lib/insightsAdmin";
 import { insightLinkAllowed } from "@/lib/modules";
 
 import { BoughtAheadReport } from "./BoughtAheadReport";
@@ -207,6 +208,9 @@ function paramsOf(search: URLSearchParams, kind: InsightsKind): Record<string, s
     "to",
     "currency",
     "bucket",
+    "cover_min_days",
+    "cover_max_days",
+    "cover_basis",
   ]) {
     const value = search.get(key);
     if (value) out[key] = value;
@@ -627,24 +631,55 @@ function QtyCell({ value, uom, locale }: { value: string; uom: string; locale: s
   );
 }
 
+const DEFAULT_OVERVIEW_CARDS = [
+  "received_spend",
+  "consumed_cost",
+  "excess_value",
+  "waste",
+  "expiring",
+] as const;
+
 function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overview> & { complete?: boolean }) {
   const moves = (n: number) => countOf(copy.movements, n, locale);
   const places = (n: number) => countOf(copy.places, n, locale);
+  const [cards, setCards] = useState<string[]>([...DEFAULT_OVERVIEW_CARDS]);
+  useEffect(() => {
+    let live = true;
+    getInsightsDisplayConfig()
+      .then((display) => {
+        if (live && display.insights_kpi_cards?.length) setCards(display.insights_kpi_cards);
+      })
+      .catch(() => {
+        /* keep defaults */
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const show = (codes: string[]) => codes.some((code) => cards.includes(code));
+  const figureRows: [string, string, string][] = [];
+  if (show(["received_spend", "received_qty"])) {
+    figureRows.push([copy.received, money(body.received.money, locale), moves(body.received.movements)]);
+  }
+  if (show(["consumed_cost", "consumed_qty"])) {
+    figureRows.push([copy.consumed, money(body.consumed.money, locale), moves(body.consumed.movements)]);
+  }
+  if (show(["excess_value", "excess_cover"])) {
+    figureRows.push([copy.excess, money(body.excess.value, locale), places(body.excess.places)]);
+    figureRows.push([copy.atRisk, "—", places(body.excess.at_risk_places)]);
+    figureRows.push([copy.stockOut, "—", places(body.excess.stock_out_places)]);
+  }
+  if (show(["waste", "waste_qty"])) {
+    figureRows.push([copy.waste, money(body.waste.money, locale), moves(body.waste.movements)]);
+  }
   return (
     <>
       <BoughtAheadReport />
-      <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-        <FigureRows
-          rows={[
-            [copy.received, money(body.received.money, locale), moves(body.received.movements)],
-            [copy.consumed, money(body.consumed.money, locale), moves(body.consumed.movements)],
-            [copy.excess, money(body.excess.value, locale), places(body.excess.places)],
-            [copy.atRisk, "—", places(body.excess.at_risk_places)],
-            [copy.stockOut, "—", places(body.excess.stock_out_places)],
-            [copy.waste, money(body.waste.money, locale), moves(body.waste.movements)],
-          ]}
-        />
-      </DataTable>
+      {figureRows.length > 0 ? (
+        <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
+          <FigureRows rows={figureRows} />
+        </DataTable>
+      ) : null}
       {(body.comparisons?.length ?? 0) > 0 ? (
         <PurchaseComparisonTable
           rows={body.comparisons}
@@ -655,10 +690,12 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
           complete={complete}
         />
       ) : null}
-      <div className="grid gap-6">
-        <CoverList title={copy.excess} rows={body.top_overbought} locale={locale} copy={copy} />
-        <CoverList title={copy.atRisk} rows={body.top_at_risk} locale={locale} copy={copy} />
-      </div>
+      {show(["excess_value", "excess_cover"]) ? (
+        <div className="grid gap-6">
+          <CoverList title={copy.excess} rows={body.top_overbought} locale={locale} copy={copy} />
+          <CoverList title={copy.atRisk} rows={body.top_at_risk} locale={locale} copy={copy} />
+        </div>
+      ) : null}
     </>
   );
 }

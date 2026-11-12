@@ -7,6 +7,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { KpiExplainer } from "@/components/KpiExplainer";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
+import { getInsightsDisplayConfig } from "@/lib/insightsAdmin";
 import {
   bandAlertDeepLinks,
   compareAlertRows,
@@ -17,6 +18,13 @@ import {
 } from "@/lib/insightsTriage";
 import { insightLinkAllowed } from "@/lib/modules";
 import type { ConsumptionTracking, TrackedMetric, TrackingRow } from "@/lib/types";
+
+const DEFAULT_PANEL_CARDS = [
+  "alerts_above",
+  "alerts_below",
+  "stock_outs",
+  "replenishment_or_baseline",
+] as const;
 
 type Summary = {
   above: number;
@@ -67,6 +75,7 @@ export function PanelTriage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [rows, setRows] = useState<TrackingRow[]>([]);
   const [ready, setReady] = useState(false);
+  const [panelCards, setPanelCards] = useState<string[]>([...DEFAULT_PANEL_CARDS]);
 
   useEffect(() => {
     let live = true;
@@ -75,16 +84,20 @@ export function PanelTriage() {
       apiFetch<ConsumptionTracking>("consumption-tracking", {
         searchParams: { alerts_only: "true", limit: "8" },
       }).catch(() => null),
-    ]).then(([foundSummary, foundRows]) => {
+      getInsightsDisplayConfig().catch(() => null),
+    ]).then(([foundSummary, foundRows, display]) => {
       if (!live) return;
       setSummary(foundSummary);
       setRows([...(foundRows?.items ?? [])].sort(compareAlertRows));
+      if (display?.panel_kpi_cards?.length) setPanelCards(display.panel_kpi_cards);
       setReady(true);
     });
     return () => {
       live = false;
     };
   }, []);
+
+  const showCard = (code: string) => panelCards.includes(code);
 
   const tag = locale === "es_LATAM" ? "es-CO" : "en-US";
   const qty = (value: string | null) =>
@@ -137,40 +150,48 @@ export function PanelTriage() {
         {copy.panelAlerts}
       </h3>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <span className="inline-flex items-center gap-1.5">
-          <Link href="/insights/balance?alerts=1" className={link}>
-            {count(copy.panelAboveNow, summary?.above)}
-          </Link>
-          <KpiExplainer
-            slug="dashboard"
-            sectionId="kpis"
-            fieldName="Above band"
-            label={count(copy.panelAboveNow, summary?.above)}
-          />
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Link href="/insights/balance?alerts=1&period=previous" className={link}>
-            {count(copy.panelBelowLast, summary?.below)}
-          </Link>
-          <KpiExplainer
-            slug="dashboard"
-            sectionId="kpis"
-            fieldName="Below band (last period)"
-            label={count(copy.panelBelowLast, summary?.below)}
-          />
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Link href="/insights/stock" className={link}>
-            {count(copy.panelStockOuts, summary?.stock_outs)}
-          </Link>
-          <KpiExplainer
-            slug="dashboard"
-            sectionId="kpis"
-            fieldName="Out of stock"
-            label={count(copy.panelStockOuts, summary?.stock_outs)}
-          />
-        </span>
-        {fourth ? (
+        {showCard("alerts_above") ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Link href="/insights/balance?alerts=1" className={link}>
+              {count(copy.panelAboveNow, summary?.above)}
+            </Link>
+            <KpiExplainer
+              slug="dashboard"
+              sectionId="kpis"
+              fieldName="Above band"
+              label={count(copy.panelAboveNow, summary?.above)}
+            />
+          </span>
+        ) : null}
+        {showCard("alerts_below") ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Link href="/insights/balance?alerts=1&period=previous" className={link}>
+              {count(copy.panelBelowLast, summary?.below)}
+            </Link>
+            <KpiExplainer
+              slug="dashboard"
+              sectionId="kpis"
+              fieldName="Below band (last period)"
+              label={count(copy.panelBelowLast, summary?.below)}
+            />
+          </span>
+        ) : null}
+        {showCard("stock_outs") ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Link href="/insights/stock" className={link}>
+              {count(copy.panelStockOuts, summary?.stock_outs)}
+            </Link>
+            <KpiExplainer
+              slug="dashboard"
+              sectionId="kpis"
+              fieldName="Out of stock"
+              label={count(copy.panelStockOuts, summary?.stock_outs)}
+            />
+          </span>
+        ) : null}
+        {fourth &&
+        (showCard("replenishment_or_baseline") ||
+          (fourth.kind === "baseline" && showCard("insufficient_history"))) ? (
           <span className="inline-flex items-center gap-1.5">
             <Link href={fourth.href} className={link}>
               {count(fourth.kind === "drafts" ? copy.panelDraftsPending : copy.panelNoBaseline, fourth.count)}

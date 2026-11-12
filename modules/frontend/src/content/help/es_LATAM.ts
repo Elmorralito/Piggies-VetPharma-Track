@@ -2271,6 +2271,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "`/admin` — resumen de acceso, enlaces de administración, preferencias y mosaicos de módulos (incluye ventana de balance y política de conteo).",
+                "`/admin/insights` — valores de Análisis, excepciones, umbrales, tarjetas KPI, páginas de inicio, alcance e historial.",
                 "`/admin/users` — invitar y actualizar usuarios.",
                 "`/admin/access-requests` — aprobar o rechazar a quienes pidieron unirse.",
                 "`/admin/grants` — asignar roles en sitios y crear roles personalizados.",
@@ -2289,6 +2290,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "La consola, Usuarios, Solicitudes de acceso y Unidades de medida requieren `tenant_admin` (se muestra como Admin de la organización). Los demás ven `Se requiere acceso de admin`.",
+                "La configuración de Análisis (`/admin/insights`) abre para quien tiene `insights.configure` o `insights.scope.assign` (los administradores de la organización tienen ambos).",
                 "Asignación de roles también abre para gestores de inventario (abre `/admin/grants` directamente). Ellos asignan roles de sitio pegando el UUID del usuario; el directorio de usuarios y los roles personalizados son solo para administradores.",
               ],
             },
@@ -2359,21 +2361,120 @@ export const help_es: HelpContent = {
           ],
         },
         {
+          id: "insights",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Ajustes de Análisis",
+          blocks: [
+            {
+              kind: "p",
+              text: "Abre `Consola de admin → Configuración de Análisis` (o `Configurar Análisis` desde Análisis). Necesitas `insights.configure`.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "Análisis / Mostrar dinero", required: false, text: "Interruptores de la organización para el área de Análisis y las columnas de dinero." },
+                { name: "Rango / intervalo / rango máximo", required: false, text: "Rango predeterminado en días, intervalo y el rango más largo que puede cubrir una lectura." },
+                { name: "Base mínima para la tasa de desperdicio", required: false, text: "Oculta la tasa cuando la base de costo está por debajo de este monto." },
+              ],
+            },
+            { kind: "note", tone: "note", text: "Cada guardado muestra qué cambiará. Los cambios concurrentes devuelven `STALE_VERSION`: recarga e inténtalo de nuevo." },
+          ],
+        },
+        {
+          id: "insights-scope",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Alcance de Análisis",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Abre Configuración de Análisis → Alcance de Análisis y elige a una persona.",
+                "Elige un modo: Desde roles por sitio, Toda la organización (solo administradores) o Restringido.",
+                "En Restringido, agrega reglas por tipo y valor, revisa la vista previa y guarda.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "warn",
+              text: "No puedes otorgar un alcance más amplio que el tuyo. Los rechazos devuelven `INSIGHTS_SCOPE_FORBIDDEN`.",
+            },
+          ],
+        },
+        {
           id: "balance-window",
           access: MODULE_ACCESS.insights,
           title: "Ventana de balance",
           blocks: [
-            { kind: "p", text: "Abre el informe de Balance. Los controles de la ventana están en el encabezado, bajo el resumen. Definen la banda que se dibuja en tu gráfico. Las alertas de la tabla conservan la ventana de la organización." },
+            {
+              kind: "p",
+              text: "Los valores de la organización y las excepciones están en `Admin → Configuración de Análisis → Ventana de balance`. Tu ventana personal del gráfico sigue guardándose desde el encabezado del informe de Balance (`Guardar mi panel`).",
+            },
             {
               kind: "fields",
               rows: [
-                { name: "Periodo", required: true, text: "`Semanal (semanas ISO)` o `Mensual`." },
+                { name: "Periodo", required: true, text: "`Semanal (semanas ISO)` o `Mensual` (valor de la organización)." },
                 { name: "Ventana móvil (periodos)", required: true, text: "Cuántos periodos cerrados alimentan el promedio, 1–24." },
-                { name: "Regla de banda", required: true, text: "`± porcentaje del promedio` o `± desviaciones estándar`." },
-                { name: "Ancho de banda", required: true, text: "p. ej. 25 = ±25%, o 2 = ±2σ, según la regla." },
+                { name: "Regla / ancho de banda", required: true, text: "`± porcentaje` o `± desviaciones estándar`, y el ancho." },
+                { name: "Medidas con alerta", required: false, text: "ordenado, recibido, consumido — apaga una para dejar de alertar sin ocultar la cifra." },
+                { name: "Excepciones", required: false, text: "Agrega una excepción por sitio, categoría o producto. Las alertas muestran `fijado para …`. Revocar vuelve al nivel de arriba." },
               ],
             },
-            { kind: "p", text: "Haz clic en `Guardar mi panel`. La ventana, el gráfico y los filtros se restauran para ti en este navegador." },
+          ],
+        },
+        {
+          id: "thresholds",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Umbrales",
+          blocks: [
+            {
+              kind: "p",
+              text: "Umbrales de cobertura, desperdicio, precio y proveedores en Configuración de Análisis. Cobertura, meta de desperdicio, tolerancia de precio y tolerancia de lead time se pueden excepcionar por sitio, categoría o producto.",
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Quien no puede configurar puede probar valores con Escenario en Análisis → Stock. Los escenarios no se guardan para otros hasta Guardar como predeterminado (solo quien configura).",
+            },
+          ],
+        },
+        {
+          id: "kpi-catalog",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Tarjetas en Análisis y en el Panel",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Abre Configuración de Análisis → Tarjetas.",
+                "Escribe de 3 a 6 códigos de tarjeta para Análisis y para el Panel, en orden (separados por comas).",
+                "Guarda. Apagar una tarjeta la oculta; no borra el historial.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "landing",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Página de inicio por rol",
+          blocks: [
+            {
+              kind: "p",
+              text: 'Mapa JSON de rol a `/` o `/insights`. Ejemplo: `{"director":"/insights"}`. Si esa página está apagada o la persona no tiene acceso, llega al Panel.',
+            },
+          ],
+        },
+        {
+          id: "audit",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Historial de cambios",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Cada cambio de ajustes, excepciones y alcance se lista con persona, hora y valores antes/después.",
+                "Guardar con valores desactualizados muestra `STALE_VERSION`. Recarga y aplica tu cambio de nuevo.",
+              ],
+            },
           ],
         },
         {

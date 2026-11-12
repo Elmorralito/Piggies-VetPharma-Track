@@ -43,6 +43,10 @@ function mappedGuidance(errorCode: string): string | null {
       return e.doseLimitExceeded;
     case "STALE_VERSION":
       return e.staleVersion;
+    case "INSIGHTS_SCOPE_FORBIDDEN":
+      return e.insightsScopeForbidden;
+    case "INVALID_INSIGHTS_SETTING":
+      return e.invalidInsightsSetting;
     case "IDEMPOTENCY_KEY_CONFLICT":
       return e.idempotencyKeyConflict;
     case "INSUFFICIENT_STOCK":

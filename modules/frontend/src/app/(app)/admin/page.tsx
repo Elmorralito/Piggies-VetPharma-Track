@@ -10,7 +10,7 @@ import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
-import { hasTenantAdmin } from "@/lib/acl";
+import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
 import type { TenantSettings } from "@/lib/types";
 
@@ -373,6 +373,9 @@ export default function AdminConsolePage() {
 
   const activeModule = MODULE_ENTRIES.find((entry) => entry.id === configModuleId) ?? null;
 
+  const canInsightsAdmin =
+    hasPermission(auth, "insights.configure") || hasPermission(auth, "insights.scope.assign");
+
   const manageLinks = [
     {
       href: "/admin/user-management",
@@ -381,6 +384,17 @@ export default function AdminConsolePage() {
       primary: true,
       badge: "access-requests" as const,
     },
+    ...(canInsightsAdmin
+      ? [
+          {
+            href: "/admin/insights",
+            label: t.admin.openInsightsAdmin,
+            help: t.admin.openInsightsAdminHelp,
+            primary: true,
+            badge: null,
+          },
+        ]
+      : []),
     {
       href: "/admin/uom",
       label: t.admin.openUom,
@@ -400,9 +414,9 @@ export default function AdminConsolePage() {
       label: t.admin.openProductionStages,
       help: t.admin.openProductionStagesHelp,
       primary: false,
-      badge: null,
+      badge: null as null,
     },
-  ] as const;
+  ];
 
   return (
     <div className="space-y-8 w-full min-w-0">

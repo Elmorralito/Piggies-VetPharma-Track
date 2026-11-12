@@ -7,14 +7,17 @@ import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch } from "@/lib/api";
+import { hasPermission } from "@/lib/acl";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
+  INSIGHTS_SCENARIO_KEYS,
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
+import { listInsightsSettings, saveInsightsOverride } from "@/lib/insightsAdmin";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import type { ProductionStage } from "@/lib/productionStage";
@@ -209,8 +212,10 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const searchParams = useSearchParams();
   const { sites, auth, settings } = useSelectedBin();
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
+  const canConfigure = hasPermission(auth, "insights.configure");
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
+  const onStock = pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
   // Filter chrome only for callers who can open Insights (matches former home cut-bar gate).
   const cutBar = canAnalyse && (analysis || overview);
   const formRef = useRef<HTMLFormElement>(null);
@@ -219,6 +224,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [views, setViews] = useState<SavedView[]>([]);
   const [name, setName] = useState("");
   const [saved, setSaved] = useState(false);
+  const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
+  const [scenarioError, setScenarioError] = useState<string | null>(null);
+  const scenarioActive = INSIGHTS_SCENARIO_KEYS.some((key) => Boolean(searchParams.get(key)));
   const [pdfArchive, setPdfArchive] = useState<ChartArchive | undefined>(undefined);
   const [printedAt, setPrintedAt] = useState("");
   const { locale } = useLocale();
@@ -305,7 +313,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const activeKind = kindOf(pathname);
   const groupChoices = activeKind ? GROUP_BY_BY_KIND[activeKind] : [];
   const groupValue = searchParams.get("group_by") ?? "";
-  const filtered = INSIGHTS_FILTER_KEYS.some((key) => searchParams.get(key));
+  const filtered =
+    INSIGHTS_FILTER_KEYS.some((key) => searchParams.get(key)) ||
+    (onStock && INSIGHTS_SCENARIO_KEYS.some((key) => searchParams.get(key)));
 
   function applyFilters(form: HTMLFormElement, overrides: Partial<Record<InsightsFilterKey, string>> = {}) {
     const data = new FormData(form);
@@ -321,8 +331,55 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       );
       if (!barnOk) delete nextFilters.barn_id;
     }
-    const qs = searchParamsFromFilters(nextFilters).toString();
+    const next = searchParamsFromFilters(nextFilters);
+    if (onStock) {
+      for (const key of INSIGHTS_SCENARIO_KEYS) {
+        const value = String(data.get(key) ?? "").trim();
+        if (value) next.set(key, value);
+      }
+    }
+    const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
+  }
+
+  async function saveScenarioAsDefault() {
+    setScenarioError(null);
+    setScenarioMessage(null);
+    const min = searchParams.get("cover_min_days");
+    const max = searchParams.get("cover_max_days");
+    const basis = searchParams.get("cover_basis");
+    if (!min && !max && !basis) return;
+    try {
+      const settings = await listInsightsSettings();
+      const versionOf = (key: string) => settings.find((row) => row.key === key)?.tenant?.version ?? null;
+      if (min) {
+        await saveInsightsOverride({
+          key: "cover_min_days",
+          level: "tenant",
+          value: Number.parseInt(min, 10),
+          expected_version: versionOf("cover_min_days"),
+        });
+      }
+      if (max) {
+        await saveInsightsOverride({
+          key: "cover_max_days",
+          level: "tenant",
+          value: Number.parseInt(max, 10),
+          expected_version: versionOf("cover_max_days"),
+        });
+      }
+      if (basis) {
+        await saveInsightsOverride({
+          key: "cover_demand_basis",
+          level: "tenant",
+          value: basis,
+          expected_version: versionOf("cover_demand_basis"),
+        });
+      }
+      setScenarioMessage(copy.scenarioSaved);
+    } catch (err) {
+      setScenarioError(formatApiError(err).guidance);
+    }
   }
 
   function apply(event: FormEvent<HTMLFormElement>) {
@@ -543,13 +600,80 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               spellCheck={false}
             />
           </label>
-          <div className="col-span-2 flex items-center gap-2">
+          {onStock ? (
+            <div className="col-span-2 space-y-2 border border-line/70 rounded-sm p-3 sm:col-span-full">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="font-medium">{copy.scenarioTitle}</span>
+                {scenarioActive ? (
+                  <span className="text-xs uppercase tracking-wide text-teal-deep" data-testid="scenario-badge">
+                    {copy.scenarioBadge}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-xs text-ink-muted text-pretty">{copy.scenarioHelp}</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="space-y-1">
+                  <span className="block font-medium">{copy.scenarioMin}</span>
+                  <input
+                    name="cover_min_days"
+                    type="number"
+                    min={0}
+                    max={365}
+                    defaultValue={searchParams.get("cover_min_days") ?? ""}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block font-medium">{copy.scenarioMax}</span>
+                  <input
+                    name="cover_max_days"
+                    type="number"
+                    min={1}
+                    max={730}
+                    defaultValue={searchParams.get("cover_max_days") ?? ""}
+                    className={fieldClass}
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="block font-medium">{copy.scenarioBasis}</span>
+                  <select
+                    name="cover_basis"
+                    defaultValue={searchParams.get("cover_basis") ?? ""}
+                    className={fieldClass}
+                  >
+                    <option value="">{copy.scenarioBasisDefault}</option>
+                    <option value="trailing_days">{copy.scenarioBasisTrailing}</option>
+                    <option value="tracking_window">{copy.scenarioBasisWindow}</option>
+                    <option value="stock_policy">{copy.scenarioBasisPolicy}</option>
+                  </select>
+                </label>
+              </div>
+              {canConfigure && scenarioActive ? (
+                <button
+                  type="button"
+                  className={ghostButton}
+                  data-testid="scenario-save-default"
+                  onClick={() => void saveScenarioAsDefault()}
+                >
+                  {copy.scenarioSaveDefault}
+                </button>
+              ) : null}
+              {scenarioMessage ? <p className="vp-success text-sm">{scenarioMessage}</p> : null}
+              {scenarioError ? <p className="text-sm text-warn">{scenarioError}</p> : null}
+            </div>
+          ) : null}
+          <div className="col-span-2 flex flex-wrap items-center gap-2">
             <button type="submit" className="min-h-10 px-4 py-2 text-sm">
               {copy.apply}
             </button>
             <button type="button" className={ghostButton} disabled={!filtered} onClick={() => router.replace(pathname)}>
               {copy.clear}
             </button>
+            {canConfigure ? (
+              <Link href="/admin/insights" className={`${ghostButton} inline-flex items-center`}>
+                {copy.openConfigure}
+              </Link>
+            ) : null}
           </div>
         </form>
       )}

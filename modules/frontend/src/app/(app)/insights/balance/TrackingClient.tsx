@@ -17,11 +17,13 @@ import {
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
 import type {
+  BandRules,
   ChartUnit,
   ConsumptionTracking,
   InventoryItem,
   TrackedMetric,
   TrackingGranularity,
+  TrackingRow,
   TrackingStatus,
   TrackingToleranceMode,
 } from "@/lib/types";
@@ -61,6 +63,32 @@ function formatQty(value: string | null): string {
   if (value == null) return "—";
   const n = Number(value);
   return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : value;
+}
+
+/** Narrowest band-setting level for “set for …” on alerts (item → class → site → org). */
+function bandProvenance(
+  row: TrackingRow,
+  copy: {
+    bandProvenanceSite: string;
+    bandProvenanceClass: string;
+    bandProvenanceItem: string;
+    bandProvenanceOrg: string;
+  },
+): string | null {
+  const band: BandRules | undefined = row.band;
+  if (!band?.levels || Object.keys(band.levels).length === 0) return null;
+  const levels = Object.values(band.levels);
+  if (levels.includes("item")) {
+    return copy.bandProvenanceItem.replace("{subject}", row.item_code);
+  }
+  if (levels.includes("item_class")) {
+    const subject = row.item_class?.replaceAll("_", " ") ?? "category";
+    return copy.bandProvenanceClass.replace("{subject}", subject);
+  }
+  if (levels.includes("site")) {
+    return copy.bandProvenanceSite.replace("{subject}", row.site_code);
+  }
+  return copy.bandProvenanceOrg;
 }
 
 function visibleMetrics(filter: MetricFilter): MetricKey[] {
@@ -958,6 +986,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                       >
                         {tablePrefs.visibleColumns.map((col) => {
                           if (col.id === "product") {
+                            const provenance = row.has_alert ? bandProvenance(row, tt) : null;
                             return (
                               <td key={col.id} className="px-3 py-2.5">
                                 <Link
@@ -970,6 +999,14 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                                 <span className="block text-xs text-ink-muted break-words">
                                   {row.item_name}
                                 </span>
+                                {provenance ? (
+                                  <span
+                                    className="block text-xs text-ink mt-1"
+                                    data-testid="band-provenance"
+                                  >
+                                    {provenance}
+                                  </span>
+                                ) : null}
                               </td>
                             );
                           }
