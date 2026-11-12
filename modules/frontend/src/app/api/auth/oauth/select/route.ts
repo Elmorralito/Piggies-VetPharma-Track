@@ -14,6 +14,8 @@ import { TENANT_CHOICE_COOKIE, openTenantChoice } from "@/lib/oauth-transaction"
 import { safePostLoginPath } from "@/lib/safe-path";
 import type { AuthContext } from "@/lib/types";
 
+type DisplayConfig = { landing_route_by_role?: Record<string, string> };
+
 export async function POST(request: NextRequest) {
   if (!isTrustedSameOriginRequest(request)) {
     return jsonAuthError(403, "FORBIDDEN_ORIGIN", "Same-origin request required");
@@ -46,7 +48,19 @@ export async function POST(request: NextRequest) {
     let next = safePostLoginPath(choice.nextPath);
     try {
       const me = await backendFetch<AuthContext>("/api/v1/auth/me", { token: token.access_token });
-      next = resolveLandingRoute(me, { explicitNext: choice.nextPath });
+      let landingMap: Record<string, string> | undefined;
+      try {
+        const display = await backendFetch<DisplayConfig>("/api/v1/insights/display-config", {
+          token: token.access_token,
+        });
+        landingMap = display.landing_route_by_role;
+      } catch {
+        // fall back to built-in director → /insights map
+      }
+      next = resolveLandingRoute(me, {
+        explicitNext: choice.nextPath,
+        map: landingMap && Object.keys(landingMap).length > 0 ? landingMap : undefined,
+      });
     } catch {
       // keep safePostLoginPath(choice.nextPath) above
     }

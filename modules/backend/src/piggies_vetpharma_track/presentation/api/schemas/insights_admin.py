@@ -8,16 +8,20 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from piggies_vetpharma_track.application.ports.insights_admin import StoredOverride, StoredScope
+from piggies_vetpharma_track.application.ports.insights_admin import AuditEntry, StoredOverride, StoredScope
 from piggies_vetpharma_track.application.use_cases.insights_admin import SettingEntry
 
 
 def wire(value: object) -> JsonValue:
     """A setting value as JSON: decimals travel as exact strings, lists as lists."""
+    if value is None:
+        return None
     if isinstance(value, Decimal):
         return str(value)
     if isinstance(value, (list, tuple)):
         return [wire(entry) for entry in value]
+    if isinstance(value, dict):
+        return {str(key): wire(entry) for key, entry in value.items()}
     return value  # type: ignore[return-value]
 
 
@@ -150,3 +154,46 @@ class ScopeResponse(BaseModel):
                 ScopeRuleResponse(id=row.id, dimension=row.rule.dimension, value=row.rule.value) for row in scope.rules
             ],
         )
+
+
+class AuditEventResponse(BaseModel):
+    """One configuration.changed event for the admin audit view."""
+
+    id: UUID
+    created_at: datetime
+    aggregate_type: str
+    aggregate_id: UUID
+    actor_user_id: str | None = None
+    action: str | None = None
+    setting_key: str | None = None
+    before: JsonValue = None
+    after: JsonValue = None
+
+    @classmethod
+    def of(cls, entry: AuditEntry) -> AuditEventResponse:
+        """Build from a stored audit row."""
+        return cls(
+            id=entry.id,
+            created_at=entry.created_at,
+            aggregate_type=entry.aggregate_type,
+            aggregate_id=entry.aggregate_id,
+            actor_user_id=entry.actor_user_id,
+            action=entry.action,
+            setting_key=entry.setting_key,
+            before=wire(entry.before),
+            after=wire(entry.after),
+        )
+
+
+class AuditListResponse(BaseModel):
+    """``GET /v1/insights/settings/audit``."""
+
+    items: list[AuditEventResponse]
+
+
+class DisplayConfigResponse(BaseModel):
+    """``GET /v1/insights/display-config`` — landing and KPI strips for every signed-in user."""
+
+    landing_route_by_role: dict[str, str]
+    insights_kpi_cards: list[str]
+    panel_kpi_cards: list[str]

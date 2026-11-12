@@ -57,6 +57,19 @@ def test_valid_values_are_accepted_and_normalised() -> None:
         ("tracking_metrics_alerting", [], ()),
         ("tracking_lookback_periods", 24, 24),
         ("cover_use_policy_lead_time", False, False),
+        ("fill_rate_grace_days", 14, 14),
+        ("lead_time_tolerance_pct", "25", Decimal("25")),
+        ("insights_default_bucket", "week", "week"),
+        (
+            "insights_kpi_cards",
+            ["waste", "received_spend", "waste", "excess_value"],
+            ("waste", "received_spend", "excess_value"),
+        ),
+        (
+            "landing_route_by_role",
+            {"director": "/insights", "approver": "/"},
+            {"director": "/insights", "approver": "/"},
+        ),
     ]
     assert [(key, value) for key, value, expected in cases if validate_value(key, value) != expected] == []
 
@@ -86,6 +99,13 @@ def test_invalid_values_are_refused_with_a_reason() -> None:
             ("tracking_lookback_periods", 25, "at most"),
             ("tracking_lookback_periods", 0, "at least"),
             ("tracking_tolerance_value", -1, "at least"),
+            ("fill_rate_grace_days", 181, "at most"),
+            ("lead_time_tolerance_pct", 501, "at most"),
+            ("insights_default_bucket", "fortnight", "must be one of"),
+            ("insights_kpi_cards", ["waste"], "3 to 6"),
+            ("insights_kpi_cards", ["nope", "waste", "excess_value"], "does not know"),
+            ("landing_route_by_role", {"director": "/admin"}, "must be one of"),
+            ("landing_route_by_role", {"ghost": "/"}, "does not know role"),
         ]
     )
 
@@ -97,6 +117,10 @@ def test_override_levels_follow_the_catalog() -> None:
         validate_override_level("expiry_buckets_days", LEVEL_SITE)
     with pytest.raises(ValueError, match="cannot be overridden"):
         validate_override_level("insights_cost_enabled", LEVEL_ITEM)
+    with pytest.raises(ValueError, match="cannot be overridden"):
+        validate_override_level("fill_rate_grace_days", LEVEL_SITE)
+    with pytest.raises(ValueError, match="cannot be overridden"):
+        validate_override_level("insights_default_bucket", LEVEL_ITEM)
     with pytest.raises(ValueError, match="unknown setting"):
         validate_override_level("no_such_setting", LEVEL_TENANT)
 

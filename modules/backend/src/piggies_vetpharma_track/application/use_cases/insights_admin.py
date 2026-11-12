@@ -11,18 +11,23 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.insights_admin import (
+    AuditEntry,
     InsightsAdminRepository,
     StoredOverride,
     StoredScope,
 )
+from piggies_vetpharma_track.application.ports.insights_config import InsightsConfigRepository
 from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
+from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.use_cases.insights_access import tenant_managed_values
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASSES
 from piggies_vetpharma_track.domain.configuration import (
     LEVEL_ITEM,
     LEVEL_SITE,
     LEVEL_TENANT,
     SETTINGS,
+    EffectiveSettings,
     SettingSpec,
     validate_override_level,
     validate_subject,
@@ -63,6 +68,47 @@ class _Admin:
                 message=f"This needs the {permission} permission", details={"permission": permission}
             )
         return grants
+
+
+# --------------------------------------------------------------------- display config
+
+
+@dataclass(frozen=True, slots=True)
+class InsightsDisplayConfig:
+    """Tenant-wide landing and KPI strip inputs every signed-in user may read."""
+
+    landing_route_by_role: dict[str, str]
+    insights_kpi_cards: tuple[str, ...]
+    panel_kpi_cards: tuple[str, ...]
+
+
+class GetInsightsDisplayConfigHandler:
+    """Effective landing map and KPI catalogs (no configure permission required)."""
+
+    def __init__(
+        self,
+        *,
+        config: InsightsConfigRepository,
+        tenant_settings: TenantSettingsRepository,
+    ) -> None:
+        self._config = config
+        self._tenant_settings = tenant_settings
+
+    def handle(self, *, tenant_id: UUID) -> InsightsDisplayConfig:
+        """Resolve the three display keys through EffectiveSettings."""
+        policy = self._tenant_settings.get(tenant_id=tenant_id)
+        settings = EffectiveSettings(
+            self._config.overrides(tenant_id=tenant_id),
+            tenant_values={**self._config.tenant_values(tenant_id=tenant_id), **tenant_managed_values(policy)},
+        )
+        landing = settings.value("landing_route_by_role")
+        insights_cards = settings.value("insights_kpi_cards")
+        panel_cards = settings.value("panel_kpi_cards")
+        return InsightsDisplayConfig(
+            landing_route_by_role=dict(landing) if isinstance(landing, dict) else {},
+            insights_kpi_cards=tuple(insights_cards) if isinstance(insights_cards, (list, tuple)) else (),
+            panel_kpi_cards=tuple(panel_cards) if isinstance(panel_cards, (list, tuple)) else (),
+        )
 
 
 # --------------------------------------------------------------------------- settings
@@ -167,6 +213,27 @@ class RevokeInsightsOverrideHandler(_Admin):
             self._uow.rollback()
             raise
         return revoked
+
+
+# ------------------------------------------------------------------------------ audit
+
+
+class ListInsightsAuditHandler(_Admin):
+    """Recent configuration.changed events for the admin audit view."""
+
+    def handle(self, *, tenant_id: UUID, user_id: UUID, limit: int = 50) -> tuple[AuditEntry, ...]:
+        """Newest first. Configure or scope-assign can read the shared history."""
+        grants = tuple(self._grants.list_for_user(tenant_id=tenant_id, user_id=user_id))
+        stored = self._grants.stored_permissions(tenant_id=tenant_id)
+        if not (
+            holds_permission(grants, INSIGHTS_CONFIGURE, stored=stored)
+            or holds_permission(grants, INSIGHTS_SCOPE_ASSIGN, stored=stored)
+        ):
+            raise AuthorizationError(
+                message=f"This needs the {INSIGHTS_CONFIGURE} or {INSIGHTS_SCOPE_ASSIGN} permission",
+                details={"permission": INSIGHTS_CONFIGURE},
+            )
+        return self._repo.list_audit(tenant_id=tenant_id, limit=limit)
 
 
 # ------------------------------------------------------------------------------ scope

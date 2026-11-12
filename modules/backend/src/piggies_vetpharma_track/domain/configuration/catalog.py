@@ -36,18 +36,54 @@ KIND_BOOL = "bool"
 KIND_INT_LIST = "int_list"
 KIND_CHOICE = "choice"
 KIND_CHOICE_SET = "choice_set"
+KIND_ORDERED_CHOICE_LIST = "ordered_choice_list"
+KIND_STRING_MAP = "string_map"
 
 COVER_BASIS_TRAILING_DAYS = "trailing_days"
 COVER_BASIS_TRACKING_WINDOW = "tracking_window"
 COVER_BASIS_STOCK_POLICY = "stock_policy"
 COVER_BASES: tuple[str, ...] = (COVER_BASIS_TRAILING_DAYS, COVER_BASIS_TRACKING_WINDOW, COVER_BASIS_STOCK_POLICY)
 TRACKING_METRICS: tuple[str, ...] = ("ordered", "received", "consumed")
+INSIGHTS_BUCKETS: tuple[str, ...] = ("day", "week", "month", "quarter", "year")
+INSIGHTS_KPI_CODES: tuple[str, ...] = (
+    "received_spend",
+    "consumed_cost",
+    "excess_value",
+    "waste",
+    "expiring",
+    "received_qty",
+    "consumed_qty",
+    "excess_cover",
+    "waste_qty",
+    "expiring_lots",
+)
+PANEL_KPI_CODES: tuple[str, ...] = (
+    "alerts_above",
+    "alerts_below",
+    "stock_outs",
+    "replenishment_or_baseline",
+    "insufficient_history",
+)
+LANDING_ROUTES: tuple[str, ...] = ("/", "/insights")
+LANDING_ROLES: tuple[str, ...] = (
+    "tenant_admin",
+    "director",
+    "inventory_manager",
+    "approver",
+    "veterinarian",
+    "procurement_requests",
+    "procurement_orders",
+    "procurement_receive",
+    "barn_staff",
+)
 
 _ALL_LEVELS: frozenset[str] = frozenset({LEVEL_ITEM, LEVEL_ITEM_CLASS, LEVEL_SITE})
 _PRODUCT_LEVELS: frozenset[str] = frozenset({LEVEL_ITEM, LEVEL_ITEM_CLASS})
 _NO_LEVELS: frozenset[str] = frozenset()
 
 MAX_LIST_LENGTH = 5
+MIN_KPI_CARDS = 3
+MAX_KPI_CARDS = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +230,25 @@ SETTINGS: dict[str, SettingSpec] = {
             description="Price differences inside this percentage are not flagged.",
         ),
         _spec(
+            "fill_rate_grace_days",
+            "supplier",
+            14,
+            KIND_INT,
+            minimum=Decimal(0),
+            maximum=Decimal(180),
+            description="Days before an open order line counts toward fill rate.",
+        ),
+        _spec(
+            "lead_time_tolerance_pct",
+            "supplier",
+            Decimal(25),
+            KIND_DECIMAL,
+            minimum=Decimal(0),
+            maximum=Decimal(500),
+            override_levels=_ALL_LEVELS,
+            description="Actual lead time above policy × (1 + this percent) is flagged.",
+        ),
+        _spec(
             "expiry_buckets_days",
             "expiry",
             (30, 60, 90),
@@ -213,6 +268,14 @@ SETTINGS: dict[str, SettingSpec] = {
             description="Days shown when no range is given.",
         ),
         _spec(
+            "insights_default_bucket",
+            "ranges",
+            "month",
+            KIND_CHOICE,
+            choices=INSIGHTS_BUCKETS,
+            description="Default bucket when no bucket is given.",
+        ),
+        _spec(
             "insights_max_range_days",
             "ranges",
             731,
@@ -220,6 +283,30 @@ SETTINGS: dict[str, SettingSpec] = {
             minimum=Decimal(1),
             maximum=Decimal(3660),
             description="Longest range a read may cover. Protects query cost.",
+        ),
+        _spec(
+            "insights_kpi_cards",
+            "kpi",
+            ("received_spend", "consumed_cost", "excess_value", "waste", "expiring"),
+            KIND_ORDERED_CHOICE_LIST,
+            choices=INSIGHTS_KPI_CODES,
+            description="Ordered Insights overview cards (3–6). Turning a card off hides it.",
+        ),
+        _spec(
+            "panel_kpi_cards",
+            "kpi",
+            ("alerts_above", "alerts_below", "stock_outs", "replenishment_or_baseline"),
+            KIND_ORDERED_CHOICE_LIST,
+            choices=PANEL_KPI_CODES,
+            description="Ordered Panel cards (3–6). Turning a card off hides it.",
+        ),
+        _spec(
+            "landing_route_by_role",
+            "landing",
+            {"director": "/insights"},
+            KIND_STRING_MAP,
+            choices=LANDING_ROUTES,
+            description="Page each role opens after sign-in. Unknown roles fall back to the Panel.",
         ),
     )
 }
@@ -251,7 +338,44 @@ def _choice_set(spec: SettingSpec, value: object) -> tuple[str, ...]:
     return tuple(choice for choice in spec.choices if choice in value)
 
 
-def validate_value(key: str, value: object) -> object:
+def _ordered_choice_list(spec: SettingSpec, value: object) -> tuple[str, ...]:
+    """Distinct known choices, order preserved, length 3–6."""
+    if not isinstance(value, (list, tuple)) or not all(isinstance(entry, str) for entry in value):
+        raise ValueError(f"{spec.key} must be a list of {', '.join(spec.choices)}")
+    unknown = sorted(set(value) - set(spec.choices))
+    if unknown:
+        raise ValueError(f"{spec.key} does not know {', '.join(unknown)}")
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for entry in value:
+        if entry in seen:
+            continue
+        seen.add(entry)
+        ordered.append(entry)
+    if not MIN_KPI_CARDS <= len(ordered) <= MAX_KPI_CARDS:
+        raise ValueError(f"{spec.key} needs {MIN_KPI_CARDS} to {MAX_KPI_CARDS} cards")
+    return tuple(ordered)
+
+
+def _string_map(spec: SettingSpec, value: object) -> dict[str, str]:
+    """Role → allowed route map. Empty map is allowed (everyone lands on the Panel)."""
+    if not isinstance(value, dict):
+        raise ValueError(f"{spec.key} must be an object of role to route")
+    cleaned: dict[str, str] = {}
+    for raw_role, raw_route in value.items():
+        if not isinstance(raw_role, str) or not isinstance(raw_route, str):
+            raise ValueError(f"{spec.key} keys and values must be strings")
+        role = raw_role.strip()
+        route = raw_route.strip()
+        if role not in LANDING_ROLES:
+            raise ValueError(f"{spec.key} does not know role {role or '(empty)'}")
+        if route not in spec.choices:
+            raise ValueError(f"{spec.key} route must be one of {', '.join(spec.choices)}")
+        cleaned[role] = route
+    return cleaned
+
+
+def validate_value(key: str, value: object) -> object:  # pylint: disable=too-many-return-statements,too-many-branches
     """Return ``value`` normalised for ``key``, or raise ``ValueError`` when it is not allowed."""
     spec = SETTINGS.get(key)
     if spec is None:
@@ -273,6 +397,10 @@ def validate_value(key: str, value: object) -> object:
         return value
     if spec.kind == KIND_CHOICE_SET:
         return _choice_set(spec, value)
+    if spec.kind == KIND_ORDERED_CHOICE_LIST:
+        return _ordered_choice_list(spec, value)
+    if spec.kind == KIND_STRING_MAP:
+        return _string_map(spec, value)
     if not isinstance(value, (list, tuple)) or not value:
         raise ValueError(f"{key} must be a non-empty list")
     if len(value) > MAX_LIST_LENGTH:

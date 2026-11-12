@@ -63,7 +63,9 @@ from piggies_vetpharma_track.application.use_cases.initiate_stock_transfer impor
 )
 from piggies_vetpharma_track.application.use_cases.insights_access import InsightsAccessResolver
 from piggies_vetpharma_track.application.use_cases.insights_admin import (
+    GetInsightsDisplayConfigHandler,
     GetInsightsScopeHandler,
+    ListInsightsAuditHandler,
     ListInsightsSettingsHandler,
     ReplaceInsightsScopeHandler,
     RevokeInsightsOverrideHandler,
@@ -2224,6 +2226,23 @@ def get_insights_settings_revoke_handler(
 ) -> RevokeInsightsOverrideHandler:
     """Compose the setting-value revoke."""
     return _insights_admin(RevokeInsightsOverrideHandler, session)
+
+
+def get_insights_audit_list_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListInsightsAuditHandler:
+    """Compose the configuration audit read."""
+    return _insights_admin(ListInsightsAuditHandler, session)
+
+
+def get_insights_display_config_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetInsightsDisplayConfigHandler:
+    """Compose the public Insights display-config read (landing + KPI strips)."""
+    return GetInsightsDisplayConfigHandler(
+        config=SqlAlchemyInsightsConfigRepository(session),
+        tenant_settings=SqlAlchemyTenantSettingsRepository(session),
+    )
 
 
 def get_insights_scope_get_handler(

@@ -15,7 +15,9 @@ from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.use_cases.insights_admin import (
+    GetInsightsDisplayConfigHandler,
     GetInsightsScopeHandler,
+    ListInsightsAuditHandler,
     ListInsightsSettingsHandler,
     ReplaceInsightsScopeHandler,
     ReplaceScopeCommand,
@@ -28,6 +30,8 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_idempotency_gate,
+    get_insights_audit_list_handler,
+    get_insights_display_config_handler,
     get_insights_scope_get_handler,
     get_insights_scope_replace_handler,
     get_insights_settings_list_handler,
@@ -36,6 +40,9 @@ from piggies_vetpharma_track.presentation.api.deps import (
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.insights_admin import (
+    AuditEventResponse,
+    AuditListResponse,
+    DisplayConfigResponse,
     OverrideResponse,
     ReplaceScopeRequest,
     SaveOverrideRequest,
@@ -47,6 +54,20 @@ from piggies_vetpharma_track.presentation.api.schemas.insights_admin import (
 router = APIRouter(prefix="/v1/insights", tags=["insights-admin"])
 
 Context = Annotated[AuthContext, Depends(get_auth_context)]
+
+
+@router.get("/display-config", response_model=DisplayConfigResponse)
+def display_config(
+    context: Context,
+    handler: Annotated[GetInsightsDisplayConfigHandler, Depends(get_insights_display_config_handler)],
+) -> DisplayConfigResponse:
+    """Landing routes and KPI card order for the signed-in tenant (any authenticated member)."""
+    found = handler.handle(tenant_id=context.tenant_id)
+    return DisplayConfigResponse(
+        landing_route_by_role=found.landing_route_by_role,
+        insights_kpi_cards=list(found.insights_kpi_cards),
+        panel_kpi_cards=list(found.panel_kpi_cards),
+    )
 
 
 @router.get("/settings", response_model=SettingsResponse)
@@ -83,6 +104,17 @@ def save_override(
         return status.HTTP_200_OK, OverrideResponse.of(saved)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.get("/settings/audit", response_model=AuditListResponse)
+def list_audit(
+    context: Context,
+    handler: Annotated[ListInsightsAuditHandler, Depends(get_insights_audit_list_handler)],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> AuditListResponse:
+    """Recent settings, override, and scope changes with actor, time, and before/after values."""
+    items = handler.handle(tenant_id=context.tenant_id, user_id=context.user_id, limit=limit)
+    return AuditListResponse(items=[AuditEventResponse.of(entry) for entry in items])
 
 
 @router.delete("/settings/overrides/{override_id}", response_model=OverrideResponse)

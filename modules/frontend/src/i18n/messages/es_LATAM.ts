@@ -621,6 +621,74 @@ export const es_LATAM: MessageCatalog = {
     trackingToleranceValueHelp:
       "Porcentaje (p. ej. 25 = ±25%) o número de desviaciones estándar (p. ej. 2 = ±2σ), según la regla de banda.",
     trackingSave: "Guardar ventana de balance",
+    openInsightsAdmin: "Configuración de Análisis",
+    openInsightsAdminHelp:
+      "Valores por defecto de la organización, excepciones, umbrales y quién ve qué parte de los datos de Análisis.",
+    insightsAdminTitle: "Configuración de Análisis",
+    insightsAdminSubtitle:
+      "Define los valores de la organización, agrega excepciones más estrechas, elige quién ve qué parte y revisa qué cambiará antes de guardar.",
+    insightsAdminDeniedTitle: "Se necesita configurar Análisis",
+    insightsAdminDeniedGuidance:
+      "Necesitas insights.configure o insights.scope.assign. Pide a un administrador de la organización que te otorgue uno de esos permisos.",
+    insightsTileTitle: "Ajustes de Análisis",
+    insightsTileHelp:
+      "Interruptores del módulo, rango e intervalo predeterminados, rango máximo y la base mínima de costo para la tasa de desperdicio.",
+    insightsThresholdsTitle: "Umbrales",
+    insightsThresholdsHelp:
+      "Umbrales de cobertura, desperdicio, precio y proveedores. Gana la excepción más estrecha: producto, luego categoría, luego sitio, luego organización.",
+    insightsOverridesTitle: "Agregar una excepción",
+    insightsOverridesHelp:
+      "Fija un valor para un sitio, una categoría o un producto. Al revocarla, ese alcance vuelve al nivel de arriba.",
+    insightsOverrideKey: "Ajuste",
+    insightsOverrideLevel: "Aplica a",
+    insightsOverrideSubject: "Sujeto",
+    insightsOverrideSubjectHelp: "Id de sitio o artículo, o código de clase (por ejemplo medical_product).",
+    insightsOverrideValue: "Valor",
+    insightsAddOverride: "Agregar excepción",
+    insightsOverrideSaved: "Excepción guardada.",
+    insightsOverrideRevoked: "Excepción revocada.",
+    insightsRevokeOverride: "Revocar",
+    insightsSaveSetting: "Guardar",
+    insightsWhatChanges: "Qué cambia: {before} → {after}",
+    insightsEmptyValue: "(vacío)",
+    insightsSetForSite: "fijado para el sitio {subject}",
+    insightsSetForClass: "fijado para {subject}",
+    insightsSetForItem: "fijado para el artículo {subject}…",
+    insightsSetForTenant: "valor de la organización",
+    insightsStaleGuidance: "Alguien más guardó primero. Recarga y aplica tu cambio de nuevo.",
+    insightsReload: "Recargar",
+    insightsReloaded: "Valores actuales recargados.",
+    insightsScopeTitle: "Alcance de Análisis",
+    insightsScopeHelp:
+      "Elige a una persona, fija su modo, agrega reglas restringidas si hace falta, revisa el resumen y guarda. No puedes otorgar un alcance más amplio que el tuyo.",
+    insightsScopePerson: "Persona",
+    insightsScopePickPerson: "Elige a una persona…",
+    insightsScopeUserIdHelp: "Id de usuario (UUID)",
+    insightsScopeMode: "Modo",
+    insightsScopeModeGrants: "Desde roles por sitio",
+    insightsScopeModeTenant: "Toda la organización",
+    insightsScopeModeRestricted: "Restringido",
+    insightsScopeRules: "Reglas",
+    insightsScopeRuleValue: "Valor",
+    insightsScopeAddRule: "Agregar regla",
+    insightsScopeRemoveRule: "Quitar",
+    insightsScopePreview: "Vista previa: modo {mode} · {rules} reglas",
+    insightsScopeSave: "Guardar alcance",
+    insightsScopeSaved: "Alcance guardado.",
+    insightsAuditTitle: "Historial de cambios",
+    insightsAuditHelp:
+      "Cada cambio de ajustes, excepciones y alcance queda registrado con persona, hora y valores antes/después.",
+    insightsAuditEmpty: "Aún no hay cambios de configuración registrados.",
+    insightsAuditActor: "Cambiado por {actor}",
+    insightsKpiTitle: "Tarjetas en Análisis y en el Panel",
+    insightsKpiHelp:
+      "Elige de 3 a 6 códigos de tarjeta para Análisis y para el Panel, en orden (separados por comas). Apagar una tarjeta la oculta; no borra el historial.",
+    insightsLandingTitle: "Página de inicio por rol",
+    insightsLandingHelp:
+      'Mapa JSON de rol a "/" o "/insights". Ejemplo: {"director":"/insights","approver":"/"}. Los roles que falten llegan al Panel.',
+    insightsInvalidDraftTitle: "Revisa el valor",
+    insightsInvalidDraftGuidance:
+      "Ese borrador no es válido para este ajuste. Usa true/false, un número, una lista separada por comas o JSON válido para los mapas de inicio.",
     settingsSaved: "Configuración guardada.",
     moduleDisabledTitle: "Módulo desactivado",
     complianceModuleDisabled:
@@ -1381,6 +1449,10 @@ export const es_LATAM: MessageCatalog = {
     statusInsufficient: "Historial insuficiente",
     alertsAbove: "{count} sobre la banda",
     alertsBelow: "{count} bajo la banda",
+    bandProvenanceSite: "fijado para el sitio {subject}",
+    bandProvenanceClass: "fijado para {subject}",
+    bandProvenanceItem: "fijado para {subject}",
+    bandProvenanceOrg: "valor de la organización",
     inProgressHint:
       "El periodo actual sigue abierto: solo se alertan excesos. Las alertas por debajo de la banda aparecen al cerrar el periodo — cambia a “Último cerrado” para revisarlas.",
     periodRange: "{start} → {end}",
@@ -1767,6 +1839,20 @@ export const es_LATAM: MessageCatalog = {
     showingFirst: "Se muestran los primeros {shown} de {total}.",
     forbiddenTitle: "Sin acceso a Análisis",
     rangeTitle: "Rango demasiado largo",
+    scenarioTitle: "Escenario",
+    scenarioHelp:
+      "Prueba límites de cobertura solo en esta vista. No se guardan para otras personas hasta que elijas Guardar como predeterminado.",
+    scenarioMin: "Días en riesgo",
+    scenarioMax: "Días en exceso",
+    scenarioBasis: "Base del uso diario",
+    scenarioBasisDefault: "Valor de la organización",
+    scenarioBasisTrailing: "Últimos N días",
+    scenarioBasisWindow: "Ventana de balance",
+    scenarioBasisPolicy: "Política de stock",
+    scenarioBadge: "escenario",
+    scenarioSaveDefault: "Guardar como predeterminado",
+    scenarioSaved: "Límites de cobertura guardados para la organización.",
+    openConfigure: "Configurar Análisis",
     loadFailedTitle: "No se cargaron las cifras",
     reasonCodes: {
       cold_chain_break: "Ruptura de cadena de frío",
@@ -1784,6 +1870,10 @@ export const es_LATAM: MessageCatalog = {
       "Este consumo excedería el límite de dosis del VFD. Reduce la cantidad o modifica el VFD.",
     staleVersion:
       "Otra persona decidió esta solicitud. Recarga la última versión y aprueba o rechaza de nuevo.",
+    insightsScopeForbidden:
+      "Ese alcance es más amplio del que puedes otorgar. Pide ayuda a un administrador de la organización.",
+    invalidInsightsSetting:
+      "Ese valor de Análisis está fuera del rango permitido. Corrige el campo marcado e inténtalo de nuevo.",
     idempotencyKeyConflict:
       "Esta Idempotency-Key ya se usó con otro payload. Inicia un nuevo envío.",
     insufficientStock:

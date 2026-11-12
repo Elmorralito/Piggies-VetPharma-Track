@@ -14,6 +14,9 @@ export const INSIGHTS_FILTER_KEYS = [
   "currency",
 ] as const;
 
+/** Session-only cover scenario (never stored unless Save as default). */
+export const INSIGHTS_SCENARIO_KEYS = ["cover_min_days", "cover_max_days", "cover_basis"] as const;
+
 export const INSIGHTS_BUCKETS = ["day", "week", "month", "quarter", "year"] as const;
 
 export type InsightsFilterKey = (typeof INSIGHTS_FILTER_KEYS)[number];
