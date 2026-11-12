@@ -26,19 +26,14 @@ from piggies_vetpharma_track.infrastructure.workers.receipt_extraction import (
 )
 from piggies_vetpharma_track.presentation.api.app import create_app
 from piggies_vetpharma_track.presentation.api.deps import get_app_settings
+from support.auth_settings import isolated_auth_settings
 from support.http_headers import with_fresh_idempotency
 from support.receipt_pdf_fixture import pdf_pages
 
 
 @pytest.fixture
 def auth_settings() -> Settings:
-    return Settings.model_validate(
-        {
-            "jwt_secret_key": "test-jwt-secret-key-minimum-32-characters",
-            "jwt_issuer": "piggies-vetpharma-track-test",
-            "jwt_expire_minutes": 30,
-        },
-    )
+    return isolated_auth_settings()
 
 
 @pytest.fixture

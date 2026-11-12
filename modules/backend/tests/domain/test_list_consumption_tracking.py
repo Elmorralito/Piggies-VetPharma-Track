@@ -30,6 +30,7 @@ from piggies_vetpharma_track.domain.consumption_tracking import (
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.identity.roles import (
+    ROLE_APPROVER,
     ROLE_DIRECTOR,
     ROLE_DISPATCH,
     ROLE_TENANT_ADMIN,
@@ -409,11 +410,13 @@ def _read(handler: ListConsumptionTrackingHandler, **command: object) -> object:
 
 def test_each_role_reads_only_the_sites_its_grants_reach() -> None:
     manager = (SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),)
+    approver = (SiteRoleGrant(role_code=ROLE_APPROVER, site_id=SITE_A),)
     both = (*manager, SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_B))
     director = (SiteRoleGrant(role_code=ROLE_DIRECTOR, site_id=SITE_B),)
     auditor = (SiteRoleGrant(role_code="auditor", site_id=SITE_A),)
     cases: list[tuple[str, tuple[SiteRoleGrant, ...], dict[str, frozenset[str]] | None, dict[str, object], object]] = [
         ("site manager", manager, None, {}, {(SITE_A,)}),
+        ("single-site approver", approver, None, {}, {(SITE_A,)}),
         ("tenant admin", ADMIN_GRANTS, None, {}, {None}),
         ("a requested site narrows", both, None, {"site_id": SITE_B}, {(SITE_B,)}),
         ("director, by permission", director, None, {}, {(SITE_B,)}),
@@ -429,10 +432,11 @@ def test_each_role_reads_only_the_sites_its_grants_reach() -> None:
 
 
 def test_a_caller_without_access_reads_nothing_and_never_queries() -> None:
-    handler, query = _scoped_handler((SiteRoleGrant(role_code=ROLE_DISPATCH, site_id=SITE_A),))
-    with pytest.raises(AuthorizationError):  # a site outside the horizon is refused, not ignored
-        _read(handler, site_id=SITE_B)
-    assert not query.calls
+    for role in (ROLE_DISPATCH, ROLE_APPROVER):  # Balance roles refuse out-of-horizon filters
+        handler, query = _scoped_handler((SiteRoleGrant(role_code=role, site_id=SITE_A),))
+        with pytest.raises(AuthorizationError):
+            _read(handler, site_id=SITE_B)
+        assert not query.calls
 
     for label, grants in (
         ("no balance access", (SiteRoleGrant(role_code=ROLE_VETERINARIAN, site_id=SITE_A),)),
