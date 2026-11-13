@@ -340,7 +340,7 @@ export const help_en: HelpContent = {
               items: [
                 "You need the `insights.view` permission, through the `director` role or a custom role. Organization administrators always have it.",
                 "Money (spend, cost, value) needs `insights.cost.view` as well. Without it you see the same pages in quantities only.",
-                "Your administrator decides which part of the organization you see (see `Your scope`). If a page is empty with `Nothing in your scope`, ask them to review your scope.",
+                "Your administrator decides which part of the organization you see (see `Your scope`). An empty page says `Nothing in this slice.` The `Scope` line names the whole organization, a limited Insights scope, or the sites on your role.",
                 "Costs come from receipts. A product received through Procurement has a cost.",
               ],
             },
@@ -421,9 +421,216 @@ export const help_en: HelpContent = {
             },
           ],
         },
+        {
+          id: "overview-page",
+          title: "Overview page",
+          blocks: [
+            {
+              kind: "p",
+              text: "The measures your administrator chose appear in one table: the name, the money kept in each currency, and a count of movements or places.",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Received`: what was paid on receipts in the range.",
+                "`Consumed`: what was used, valued at the cost of the lots it came from. If use is not recorded, consumed follows receipts.",
+                "`Excess stock`, `At risk`, and `Out of stock`: places beyond the cover limit, inside the short-cover band, or already at zero with recent use.",
+                "`Waste`: what was written off in the range. The rate against the target is on the Waste page.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "purchasing",
+          title: "Purchasing",
+          blocks: [
+            {
+              kind: "subheading",
+              text: "Spend",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Committed`: quantity × agreed price on confirmed purchase-order lines. Cancelled orders and lines are left out.",
+                "`Received`: quantity × the price actually paid on receipts.",
+                "`Paid versus ordered`: (paid price − agreed price) × received quantity, for a receipt in the same currency as its line. A difference inside your price tolerance (default 2%) is not flagged.",
+                "`Purchases and what was used`: each row is one purchase-order line. Used, wasted, and still on hand are the lots that line created.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Use `Group by` Supplier with one product selected to compare suppliers. Lead-time tolerance and fill-rate grace are organization thresholds under Admin → Insights, not charts on this page.",
+            },
+          ],
+        },
+        {
+          id: "stock",
+          title: "Stock and cover",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "On hand", required: false, text: "Current stock in scope, summed from the ledger." },
+                { name: "Days of cover", required: false, text: "How long that stock lasts at recent daily use." },
+                { name: "Status", required: false, text: "`Excess stock`, `At risk`, `Out of stock`, or within the limits." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "At risk means fewer days of cover than the minimum (default 14). Excess means more than the maximum (default 90).",
+                "Out of stock means nothing left while the product is still being used.",
+                "`Scenario` lets you try other cover limits on this page. It is not saved for anyone else.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "A product with no recent use is not called excess. There is no demand to measure it against.",
+            },
+          ],
+        },
+        {
+          id: "waste",
+          title: "Waste and adjustments",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Waste cost is quantity × the cost of the lot it came from, kept separate per currency.",
+                "`Waste rate` is waste cost ÷ (consumed cost + waste cost). It is flagged when it is above the target (default 3%).",
+                "Each row names the reason recorded on the movement: `Cold chain break`, `Contaminated`, `Damaged`, `Expired`, or `Spill`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "balance",
+          title: "Balance",
+          blocks: [
+            {
+              kind: "p",
+              text: "Balance is the ordered, received, and consumed chart against a moving-average band. Above-band alerts show while the period is still open. Below-band alerts show for the last closed period.",
+            },
+            {
+              kind: "list",
+              items: [
+                "A row without enough closed periods is `without a baseline yet`. Alerts start after the lookback (default 3 periods).",
+                "The band width is the organization setting unless a site, category, or product override applies. An alert row shows where the width came from.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Statuses and alerts",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "While a period is open, only above-band alerts are raised. Below-band alerts appear once the period closes.",
+                "Card codes for Insights: `received_spend`, `consumed_cost`, `excess_value`, `waste`, `expiring`, `received_qty`, `consumed_qty`, `excess_cover`, `waste_qty`, `expiring_lots`.",
+                "Card codes for the Panel: `alerts_above`, `alerts_below`, `stock_outs`, `replenishment_or_baseline`, `insufficient_history`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "actions",
+          title: "Acting on an alert",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Open the alert. The text names the band or the cover limit and the next step.",
+                "Follow the link. It opens Procurement, Transfers, Consumption, the ledger, or the product with the product and site already filled in.",
+                "If the module is off or not in your role, the link explains that and stops.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "saved-views",
+          title: "Saved views",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Save this view` stores the current page address in this browser under the name you type. `Saved in this browser.` confirms it. Another browser, or another person, does not see that list.",
+            },
+          ],
+        },
+        {
+          id: "settings",
+          title: "Who configures what",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Organization administrators set defaults, overrides, scope, cards, and landing pages under Admin → Insights.",
+                "Everyone else sees the figures those settings produce. A scenario on Stock changes only your screen.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Messages and how to fix them",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "INSIGHTS_SCOPE_FORBIDDEN", meaning: "That site or filter is outside your scope.", fix: "Clear the filter, or ask an administrator to widen your scope." },
+                { code: "INSIGHTS_COST_FORBIDDEN", meaning: "The page is only about money, and your role cannot see cost.", fix: "Ask for `insights.cost.view`, or stay on pages that also show quantities." },
+                { code: "INSIGHTS_RANGE_TOO_LARGE", meaning: "The dates cover more days than the organization allows.", fix: "Shorten the range or add a filter." },
+                { code: "INSIGHTS_FEATURE_DISABLED", meaning: "That Insights page is off for the organization.", fix: "An administrator turns it on under Insights configuration." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Frequently asked questions",
+          blocks: [
+            {
+              kind: "subheading",
+              text: "Why are two currencies never added together?",
+            },
+            {
+              kind: "p",
+              text: "Each amount stays in the currency it was paid in. Pick `Currency` on the filter bar to keep one of them.",
+            },
+            {
+              kind: "subheading",
+              text: "Why is a page empty?",
+            },
+            {
+              kind: "p",
+              text: "`Nothing in this slice.` means the filters leave no rows. The `Scope` line says whether you are looking at the whole organization, a limited Insights scope, or the sites on your role. Ask an administrator to review scope when that line is narrower than you expected.",
+            },
+          ],
+        },
       ],
       related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
-      terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
+      terms: [
+        "balance-report",
+        "moving-average-band",
+        "balance-window",
+        "ledger",
+        "lot",
+        "insights",
+        "director",
+        "data-scope",
+        "committed-spend",
+        "received-spend",
+        "lot-cost",
+        "consumed-cost",
+        "days-of-cover",
+        "excess-stock",
+        "waste-rate",
+        "ppv",
+        "saved-view",
+      ],
     },
 
     dashboard: {
@@ -2832,6 +3039,24 @@ export const help_en: HelpContent = {
     "balance-report": { term: "Balance report", definition: "Dashboard table and chart of ordered, received, and consumed quantities against their moving average.", modules: ["dashboard"] },
     "moving-average-band": { term: "Moving-average band", definition: "Allowed range around the average of earlier periods; outside it raises an alert.", modules: ["dashboard", "admin"] },
     "balance-window": { term: "Balance window", definition: "Organization setting for alert periods, window length, band rule, and width. Saved from the Balance report header.", modules: ["admin", "dashboard"] },
+    insights: { term: "Insights", definition: "Management view of spend, stock value, waste, excess, expiry, and supplier price, calculated when you open the page.", modules: ["insights", "admin"] },
+    director: { term: "Director", definition: "Role that sees Insights, including money, and cannot change operational data.", modules: ["insights", "getting-started"] },
+    "data-scope": { term: "Scope", definition: "The part of the organization a person may see in Insights. Filters can narrow it and cannot widen it.", modules: ["insights", "admin"] },
+    "scope-rule": { term: "Scope rule", definition: "A site, barn, stage, category, product, or supplier limit on someone's scope. Rules in one dimension combine; rules across dimensions all apply.", modules: ["insights", "admin"] },
+    "committed-spend": { term: "Committed spend", definition: "Quantity × agreed price on confirmed purchase-order lines. Cancelled lines are excluded.", modules: ["insights"] },
+    "received-spend": { term: "Received spend", definition: "Quantity × actual price on receipts.", modules: ["insights"] },
+    "lot-cost": { term: "Lot cost", definition: "The unit price recorded when the lot was received.", modules: ["insights", "ledger"] },
+    "consumed-cost": { term: "Consumed cost", definition: "Consumed quantity × lot cost.", modules: ["insights"] },
+    "days-of-cover": { term: "Days of cover", definition: "How many days stock lasts at recent average daily use.", modules: ["insights"] },
+    "excess-stock": { term: "Excess", definition: "Stock beyond the maximum cover. Its value is money tied up beyond need.", modules: ["insights"] },
+    "waste-rate": { term: "Waste rate", definition: "Waste cost ÷ (consumed cost + waste cost).", modules: ["insights"] },
+    ppv: { term: "Price variance", definition: "(Paid price − agreed price) × received quantity, same currency only.", modules: ["insights"] },
+    "supplier-lead-time": { term: "Supplier lead time", definition: "Days from order confirmation to first receipt. Admin compares it with the stock-policy lead time through `lead_time_tolerance_pct`.", modules: ["admin", "insights"] },
+    "fill-rate": { term: "Fill rate", definition: "Received ÷ ordered for orders confirmed long enough ago. The grace period is the Admin setting `fill_rate_grace_days`.", modules: ["admin", "insights"] },
+    "expiry-bucket": { term: "Expiry window", definition: "A number of days ahead used to group expiring stock.", modules: ["insights", "compliance"] },
+    provenance: { term: "Origin", definition: "Where a threshold comes from: organization, site, category, product, or scenario.", modules: ["insights", "admin"] },
+    override: { term: "Override", definition: "A threshold for a site, category, or product that replaces the organization default there.", modules: ["admin", "insights"] },
+    "saved-view": { term: "Saved view", definition: "A named set of Insights filters stored in this browser.", modules: ["insights"] },
     "inventory-count": { term: "Inventory count", definition: "Physical count compared with ledger stock; variances above tolerance need an approver. Handled server-side; no workbench screen yet.", modules: ["getting-started"] },
     "idempotency-key": { term: "Submit key (idempotency)", definition: "Hidden key sent with each save so retries never write twice. Reusing it with different data returns `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
     "module-flag": { term: "Module switch", definition: "Organization setting that turns an optional module on or off for everyone.", modules: ["admin", "getting-started"] },

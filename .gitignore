@@ -1,6 +1,9 @@
 # Impeccable ships a platform binary larger than the 4MB pre-commit limit.
 skills/impeccable/scripts/bin/
 
+# macOS Finder metadata
+.DS_Store
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

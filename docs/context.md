@@ -37,6 +37,7 @@ Not in the initial scope:
 - **Inventory manager:** manages catalog, suppliers, purchasing, locations, and stock policies.
 - **Approver:** approves replenishment and inventory adjustments within assigned farms or sites.
 - **Veterinarian/compliance user:** issues or records VFDs and audits treatment and withdrawal evidence.
+- **Director:** reads Insights, including money, and cannot change operational data. Permissions are `insights.view` and `insights.cost.view`. A director's horizon is the live site grants narrowed by stored scope: `inherit_grants` (the sites those grants reach), `restricted` (those sites further limited by scope rules), or `tenant` (the whole organization, assigned by a tenant administrator).
 - **System worker:** evaluates reorder policies, scans expiries, relays outbox events, and builds read models.
 
 ## Bounded Contexts
@@ -52,7 +53,7 @@ Not in the initial scope:
 - **Counts:** physical counts, variances, approvals, and corrective entries.
 - **Replenishment:** stock policies, generated requests, approval, and dispatch.
 - **Compliance:** VFD validity, dose accumulation, withdrawal periods, and audit evidence.
-- **Reporting:** derived read models and operational KPIs.
+- **Reporting:** derived read models and operational KPIs. Insights figures (spend, cover, waste, expiry) are calculated at request time from the ledger, purchase orders, receipts, and lots. They are not stored balances. Money stays grouped by currency.
 
 ## Canonical Vocabulary
 
