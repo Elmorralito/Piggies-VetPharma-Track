@@ -14,7 +14,7 @@ import heapq
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -65,6 +65,7 @@ from piggies_vetpharma_track.domain.insights import (
     InsightsCostForbiddenError,
     InsightsFeatureDisabledError,
 )
+from piggies_vetpharma_track.domain.insights.fx import FxRateQuote, convert_total
 from piggies_vetpharma_track.domain.insights.kpi import (
     COVER_AT_RISK,
     COVER_EXCESS,
@@ -74,6 +75,8 @@ from piggies_vetpharma_track.domain.insights.kpi import (
     purchased_vs_consumed,
     waste_rate,
 )
+from piggies_vetpharma_track.domain.insights.turnover import TurnoverRatio as TurnoverFigure
+from piggies_vetpharma_track.domain.insights.turnover import sample_dates, turnover_ratios
 from piggies_vetpharma_track.domain.ledger.movement import (
     MOVEMENT_TYPE_CONSUMPTION,
     MOVEMENT_TYPE_RECEIPT,
@@ -1245,6 +1248,24 @@ class ExpiringKpi:
 
 
 @dataclass(frozen=True, slots=True)
+class ReportedMovement:
+    """One KPI converted into the reporting currency. Missing rates are listed, not invented."""
+
+    amount: Decimal | None
+    unconverted: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ReportedMoney:
+    """Read-time totals in the tenant reporting currency. Original currency totals stay beside them."""
+
+    currency: str
+    received: ReportedMovement
+    consumed: ReportedMovement
+    waste: ReportedMovement
+
+
+@dataclass(frozen=True, slots=True)
 class OverviewResult:  # pylint: disable=too-many-instance-attributes
     """The management strip and the three short lists behind it."""
 
@@ -1259,6 +1280,8 @@ class OverviewResult:  # pylint: disable=too-many-instance-attributes
     top_waste: tuple[WasteGroup, ...]
     comparisons: tuple[PurchaseComparison, ...]
     comparison_total: int
+    turnover: tuple[TurnoverFigure, ...] | None = None
+    reported: ReportedMoney | None = None
 
 
 _TOP = 5
@@ -1273,9 +1296,11 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
         access: InsightsAccessResolver,
         query: InsightsQuery,
         expiry: ExpiryHandler,
+        fx: Any | None = None,
     ) -> None:
         super().__init__(access=access, query=query)
         self._expiry = expiry
+        self._fx = fx
 
     def handle(self, *, tenant_id: UUID, user_id: UUID, command: InsightsReadCommand) -> OverviewResult:
         """Received spend, consumed cost, excess, waste, and expiring value, each against the previous range."""
@@ -1360,6 +1385,8 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
             top_waste=_waste_groups(waste_by_item.rows, visible=visible)[:_TOP],
             comparisons=comparisons,
             comparison_total=comparison_total,
+            turnover=self._turnover(ctx, consumed_money) if visible else None,
+            reported=self._reported(ctx, consumed_type) if visible else None,
         )
 
     def _expiring(self, ctx: ReadContext) -> ExpiringKpi | None:
@@ -1389,6 +1416,46 @@ class OverviewHandler(_Reads):  # pylint: disable=too-many-locals
                 else sum_money((money.currency, money.amount) for bucket in within for money in bucket.money or ())
             ),
             expired_lots=result.expired.lots,
+        )
+
+    def _turnover(self, ctx: ReadContext, consumed: tuple[Money, ...]) -> tuple[TurnoverFigure, ...]:
+        samples: list[tuple[tuple[str, Decimal], ...]] = []
+        for day in sample_dates(ctx.range.start, ctx.range.end):
+            as_of = datetime.combine(day, time.max, tzinfo=UTC)
+            positions = self._query.stock_on_hand(tenant_id=ctx.tenant_id, scope=ctx.scope, as_of=as_of)
+            samples.append(tuple((row.currency, row.value) for row in positions if row.currency is not None))
+        return turnover_ratios(tuple((row.currency, row.amount) for row in consumed), tuple(samples))
+
+    def _reported(self, ctx: ReadContext, consumed_type: str) -> ReportedMoney | None:
+        if self._fx is None:
+            return None
+        policy, rates = self._fx.quotes_for_read(tenant_id=ctx.tenant_id)
+        if policy.reporting_currency is None:
+            return None
+        slices = self._query.valued_by_receipt_date(
+            tenant_id=ctx.tenant_id, scope=ctx.scope, start=ctx.range.start, end=ctx.range.end
+        )
+        quotes = tuple(
+            FxRateQuote(
+                from_currency=row.from_currency,
+                to_currency=row.to_currency,
+                rate=row.rate,
+                effective_on=row.effective_on,
+                created_at=row.created_at,
+            )
+            for row in rates
+        )
+        target = policy.reporting_currency
+
+        def movement(kind: str) -> ReportedMovement:
+            converted = convert_total(slices, quotes, movement_type=kind, target=target)
+            return ReportedMovement(amount=converted.amount, unconverted=converted.unconverted)
+
+        return ReportedMoney(
+            currency=target,
+            received=movement(MOVEMENT_TYPE_RECEIPT),
+            consumed=movement(consumed_type),
+            waste=movement(MOVEMENT_TYPE_WASTE),
         )
 
 

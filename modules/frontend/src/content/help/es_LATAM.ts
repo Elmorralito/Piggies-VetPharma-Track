@@ -373,7 +373,7 @@ export const help_es: HelpContent = {
               kind: "list",
               items: [
                 "Cada filtro forma parte de la dirección de la página. Márcala, compártela o usa Atrás para volver a la misma vista.",
-                "`Guardar esta vista` guarda la dirección actual en este navegador con el nombre que elijas.",
+                "`Guardar esta vista` guarda los filtros actuales para ti en el servidor. Compártela solo si puedes configurar Análisis. `Eliminar vista` quita una vista tuya. Otra persona ve una vista compartida y no puede cambiarla ni eliminarla.",
               ],
             },
           ],
@@ -412,6 +412,7 @@ export const help_es: HelpContent = {
                 "`Consumido`: lo usado, valorado al costo de los lotes de origen. Si el uso no se registra, consumido sigue a lo recibido.",
                 "`Exceso`, `En riesgo` y `Sin existencias`: lugares por encima del límite de cobertura, dentro de la banda corta o ya en cero con uso reciente.",
                 "`Desperdicio`: lo dado de baja en el rango. La tasa contra la meta está en la página de Desperdicio.",
+                "`Rotación`: costo consumido dividido por el valor promedio del inventario al cierre de cada mes del rango. La banda 6–12 es una comparación anual, no un segundo cálculo.",
               ],
             },
           ],
@@ -532,7 +533,7 @@ export const help_es: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "`Guardar esta vista` guarda la dirección actual de la página en este navegador, con el nombre que escribas. `Guardada en este navegador.` lo confirma. Otro navegador, u otra persona, no ve esa lista.",
+              text: "`Guardar esta vista` guarda los filtros actuales para ti. Compártela solo si puedes configurar Análisis; entonces las demás personas de la organización la ven. `Eliminar vista` quita una vista tuya. `Exportar CSV` requiere `insights.export` y descarga las mismas filas y columnas de dinero que puedes ver. La descarga queda registrada.",
             },
           ],
         },
@@ -543,7 +544,7 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Los administradores de la organización definen valores, ajustes, alcance, tarjetas y páginas de inicio en Administración → Análisis.",
+                "Los administradores de la organización definen valores, ajustes, alcance, tarjetas, páginas de inicio, la moneda de reporte y los archivos de configuración en Administración → Análisis.",
                 "Los demás ven las cifras que producen esos valores. Un escenario en Existencias cambia solo tu pantalla.",
               ],
             },
@@ -574,7 +575,7 @@ export const help_es: HelpContent = {
             },
             {
               kind: "p",
-              text: "Cada monto se queda en la moneda en que se pagó. Elige `Moneda` en los filtros para quedarte con una.",
+              text: "Cada monto se queda en la moneda en que se pagó. Elige `Moneda` en los filtros para quedarte con una. Una moneda de reporte, si un administrador la define, agrega un total convertido aparte con la tasa vigente en la fecha de la recepción. Los montos sin tasa siguen en su moneda.",
             },
             {
               kind: "subheading",
@@ -2980,7 +2981,7 @@ export const help_es: HelpContent = {
     "expiry-bucket": { term: "Ventana de vencimiento", definition: "Número de días hacia adelante para agrupar existencias por vencer.", modules: ["insights", "compliance"] },
     provenance: { term: "Origen", definition: "De dónde viene un umbral: organización, sitio, categoría, producto o escenario.", modules: ["insights", "admin"] },
     override: { term: "Ajuste específico", definition: "Un umbral para un sitio, categoría o producto que reemplaza ahí el valor de la organización.", modules: ["admin", "insights"] },
-    "saved-view": { term: "Vista guardada", definition: "Un conjunto de filtros de Análisis con nombre, guardado en este navegador.", modules: ["insights"] },
+    "saved-view": { term: "Vista guardada", definition: "Un conjunto de filtros de Análisis con nombre, guardado para ti. Un administrador puede compartirlo con la organización.", modules: ["insights"] },
     "inventory-count": { term: "Conteo de inventario", definition: "Conteo físico comparado con el stock del libro; las variaciones sobre la tolerancia requieren aprobador. Se maneja en el servidor; aún sin pantalla en la bancada.", modules: ["getting-started"] },
     "idempotency-key": { term: "Clave de envío (idempotencia)", definition: "Clave oculta enviada en cada guardado para que los reintentos nunca escriban dos veces. Reusarla con otros datos devuelve `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
     "module-flag": { term: "Interruptor de módulo", definition: "Configuración de la organización que enciende o apaga un módulo opcional para todos.", modules: ["admin", "getting-started"] },

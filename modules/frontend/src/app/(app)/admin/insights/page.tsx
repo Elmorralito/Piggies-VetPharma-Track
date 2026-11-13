@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import { InsightsPhase7Panel } from "./InsightsPhase7Panel";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
@@ -495,6 +496,8 @@ export default function AdminInsightsPage() {
         </button>
       ) : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
+
+      {canConfigure ? <InsightsPhase7Panel /> : null}
 
       {canConfigure ? (
         <>

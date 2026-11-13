@@ -40,6 +40,7 @@ INSIGHTS_VIEW = "insights.view"
 INSIGHTS_COST_VIEW = "insights.cost.view"
 INSIGHTS_CONFIGURE = "insights.configure"
 INSIGHTS_SCOPE_ASSIGN = "insights.scope.assign"
+INSIGHTS_EXPORT = "insights.export"
 API_TOKENS_MANAGE = "api_tokens.manage"
 
 # (code, short label). Order is the admin checklist order.
@@ -65,6 +66,7 @@ PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
     (INSIGHTS_COST_VIEW, "View insights costs"),
     (INSIGHTS_CONFIGURE, "Configure insights"),
     (INSIGHTS_SCOPE_ASSIGN, "Assign insights scope"),
+    (INSIGHTS_EXPORT, "Export insights"),
     (API_TOKENS_MANAGE, "API access tokens"),
 )
 

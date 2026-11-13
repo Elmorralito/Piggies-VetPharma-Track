@@ -6,16 +6,19 @@ Nothing here is a balance, a cost, or a KPI. Those stay derived from the ledger.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Index,
     Integer,
+    Numeric,
     String,
     Uuid,
     func,
@@ -158,3 +161,52 @@ class InsightsSavedView(TimestampMixin, Base):
     shared_with_tenant: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, onupdate=func.now())
+
+
+class InsightsFxPolicy(Base):
+    """The tenant's optional reporting currency. Empty means money stays in the currency it was paid in."""
+
+    __tablename__ = "insights_fx_policy"
+    __table_args__ = (
+        CheckConstraint(
+            "reporting_currency IS NULL OR ("
+            "char_length(reporting_currency) = 3 AND reporting_currency = upper(reporting_currency)"
+            ")",
+            name="ck_insights_fx_policy_currency",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("updated_by_user_id", "fk_insights_fx_policy_updated_by"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    reporting_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class FxRate(TimestampMixin, Base):
+    """One dated, append-only exchange rate. A later row replaces an earlier one; rows are never edited."""
+
+    __tablename__ = "fx_rate"
+    __table_args__ = (
+        CheckConstraint(
+            "char_length(from_currency) = 3 AND from_currency = upper(from_currency)", name="ck_fx_rate_from"
+        ),
+        CheckConstraint("char_length(to_currency) = 3 AND to_currency = upper(to_currency)", name="ck_fx_rate_to"),
+        CheckConstraint("from_currency <> to_currency", name="ck_fx_rate_pair"),
+        CheckConstraint("rate > 0", name="ck_fx_rate_positive"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("created_by_user_id", "fk_fx_rate_created_by"),
+        Index("ix_fx_rate_lookup", "tenant_id", "from_currency", "to_currency", "effective_on"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    from_currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    to_currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    rate: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
+    effective_on: Mapped[date] = mapped_column(Date, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

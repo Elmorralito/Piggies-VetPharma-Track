@@ -71,6 +71,15 @@ from piggies_vetpharma_track.application.use_cases.insights_admin import (
     RevokeInsightsOverrideHandler,
     SaveInsightsOverrideHandler,
 )
+from piggies_vetpharma_track.application.use_cases.insights_phase7 import (
+    DeleteSavedViewHandler,
+    ExportConfigurationHandler,
+    FxPolicyHandler,
+    ImportConfigurationHandler,
+    ListSavedViewsHandler,
+    SaveSavedViewHandler,
+    UpdateSavedViewHandler,
+)
 from piggies_vetpharma_track.application.use_cases.insights_reads import (
     ExpiryHandler,
     OverviewHandler,
@@ -308,6 +317,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.insights_ad
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.insights_config import (
     SqlAlchemyInsightsConfigRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.insights_phase7 import (
+    SqlAlchemyInsightsPhase7Repository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.inventory_consumer import (
     SqlAlchemyInventoryConsumer,
@@ -1810,7 +1822,12 @@ def get_insights_overview_handler(
     """Compose the management overview read."""
     query = SqlAlchemyInsightsQuery(session)
     access = _insights_access(session)
-    return OverviewHandler(access=access, query=query, expiry=ExpiryHandler(access=access, query=query))
+    fx = FxPolicyHandler(
+        repo=SqlAlchemyInsightsPhase7Repository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+    return OverviewHandler(access=access, query=query, expiry=ExpiryHandler(access=access, query=query), fx=fx)
 
 
 def get_insights_stock_handler(
@@ -2258,3 +2275,68 @@ def get_insights_scope_replace_handler(
 ) -> ReplaceInsightsScopeHandler:
     """Compose the per-user scope write."""
     return _insights_admin(ReplaceInsightsScopeHandler, session)
+
+
+def _phase7(session: Session) -> tuple[SqlAlchemyInsightsPhase7Repository, SqlAlchemySiteRoleGrantRepository]:
+    return SqlAlchemyInsightsPhase7Repository(session), SqlAlchemySiteRoleGrantRepository(session)
+
+
+def get_insights_saved_view_list_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListSavedViewsHandler:
+    """Compose the saved-view list."""
+    repo, grants = _phase7(session)
+    return ListSavedViewsHandler(repo=repo, grants=grants, uow=_http_uow(session))
+
+
+def get_insights_saved_view_save_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SaveSavedViewHandler:
+    """Compose the saved-view write."""
+    repo, grants = _phase7(session)
+    return SaveSavedViewHandler(repo=repo, grants=grants, uow=_http_uow(session))
+
+
+def get_insights_saved_view_update_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateSavedViewHandler:
+    """Compose the saved-view replace."""
+    repo, grants = _phase7(session)
+    return UpdateSavedViewHandler(repo=repo, grants=grants, uow=_http_uow(session))
+
+
+def get_insights_saved_view_delete_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeleteSavedViewHandler:
+    """Compose the saved-view delete."""
+    repo, grants = _phase7(session)
+    return DeleteSavedViewHandler(repo=repo, grants=grants, uow=_http_uow(session))
+
+
+def get_insights_fx_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> FxPolicyHandler:
+    """Compose reporting-currency and FX quote writes."""
+    repo, grants = _phase7(session)
+    return FxPolicyHandler(repo=repo, grants=grants, uow=_http_uow(session))
+
+
+def get_insights_export_configuration_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ExportConfigurationHandler:
+    """Compose the configuration JSON export."""
+    return ExportConfigurationHandler(
+        admin=SqlAlchemyInsightsAdminRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_insights_import_configuration_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ImportConfigurationHandler:
+    """Compose the configuration JSON import."""
+    return ImportConfigurationHandler(
+        admin=SqlAlchemyInsightsAdminRepository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )

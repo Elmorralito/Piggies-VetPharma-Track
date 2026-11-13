@@ -189,3 +189,127 @@ export function overrideProvenanceLabel(
   if (level === "item") return copy.setForItem.replace("{subject}", subject.slice(0, 8));
   return copy.setForTenant;
 }
+
+export type SavedInsightView = {
+  id: string;
+  name: string;
+  route: string;
+  params: Record<string, string>;
+  shared_with_tenant: boolean;
+  is_default: boolean;
+  version: number;
+  owner_user_id: string;
+  mine: boolean;
+};
+
+export function listSavedViews() {
+  return apiFetch<{ views: SavedInsightView[] }>("insights/saved-views");
+}
+
+export function saveSavedView(body: {
+  name: string;
+  route: string;
+  params: Record<string, string>;
+  shared_with_tenant: boolean;
+}) {
+  return apiFetch<SavedInsightView>("insights/saved-views", {
+    method: "POST",
+    idempotencyKey: newIdempotencyKey(),
+    body,
+  });
+}
+
+export function deleteSavedView(viewId: string, expectedVersion: number) {
+  return apiFetch<{ deleted: string }>(`insights/saved-views/${viewId}`, {
+    method: "DELETE",
+    idempotencyKey: newIdempotencyKey(),
+    searchParams: { expected_version: String(expectedVersion) },
+  });
+}
+
+export function updateSavedView(
+  viewId: string,
+  body: {
+    name: string;
+    route: string;
+    params: Record<string, string>;
+    shared_with_tenant: boolean;
+    expected_version: number;
+  },
+) {
+  const { expected_version: expectedVersion, ...rest } = body;
+  return apiFetch<SavedInsightView>(`insights/saved-views/${viewId}`, {
+    method: "PUT",
+    idempotencyKey: newIdempotencyKey(),
+    searchParams: { expected_version: String(expectedVersion) },
+    body: rest,
+  });
+}
+
+export async function downloadInsightsCsv(path: string, search: string): Promise<void> {
+  const params = new URLSearchParams(search);
+  const searchParams: Record<string, string | string[]> = {};
+  for (const key of new Set(params.keys())) {
+    const values = params.getAll(key).filter(Boolean);
+    if (values.length === 1) searchParams[key] = values[0];
+    else if (values.length > 1) searchParams[key] = values;
+  }
+  const file = await apiFetch<{ filename: string; csv: string }>(path, { searchParams });
+  const blob = new Blob([file.csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export type FxPolicy = {
+  reporting_currency: string | null;
+  version: number;
+  rates: { id: string; from_currency: string; to_currency: string; rate: string; effective_on: string }[];
+};
+
+export function getFxPolicy() {
+  return apiFetch<FxPolicy>("insights/fx");
+}
+
+export function saveFxPolicy(body: { reporting_currency: string | null; expected_version: number }) {
+  return apiFetch<FxPolicy>("insights/fx/policy", {
+    method: "PUT",
+    idempotencyKey: newIdempotencyKey(),
+    body,
+  });
+}
+
+export function appendFxRate(body: {
+  from_currency: string;
+  to_currency: string;
+  rate: string;
+  effective_on: string;
+}) {
+  return apiFetch<FxPolicy["rates"][number]>("insights/fx/rates", {
+    method: "POST",
+    idempotencyKey: newIdempotencyKey(),
+    body,
+  });
+}
+
+export type ConfigTemplate = {
+  kind: string;
+  format_version: number;
+  tenant_id?: string | null;
+  overrides: { key: string; level: string; subject: string; value: unknown; expected_version: number | null }[];
+};
+
+export function exportInsightsConfig() {
+  return apiFetch<ConfigTemplate>("insights/settings/export");
+}
+
+export function importInsightsConfig(body: ConfigTemplate) {
+  return apiFetch<{ applied: number }>("insights/settings/import", {
+    method: "POST",
+    idempotencyKey: newIdempotencyKey(),
+    body,
+  });
+}

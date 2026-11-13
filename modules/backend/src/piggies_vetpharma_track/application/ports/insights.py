@@ -20,6 +20,7 @@ from typing import Protocol
 from uuid import UUID
 
 from piggies_vetpharma_track.domain.insights import FactFilter
+from piggies_vetpharma_track.domain.insights.fx import ValuedSlice
 
 
 @dataclass(frozen=True, slots=True)
@@ -336,6 +337,16 @@ class InsightsQuery(Protocol):  # pylint: disable=too-many-public-methods
         ranges: tuple[tuple[date, date], ...],
     ) -> tuple[LedgerTotal, ...]:
         """Receipt, consumption, and waste money per range in one ledger pass. Ranges must not overlap."""
+
+    def valued_by_receipt_date(
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+    ) -> tuple[ValuedSlice, ...]:
+        """The same money as ledger totals, split by the receipt date used to pick an FX rate."""
 
     def ledger_series(  # pylint: disable=too-many-arguments
         self,

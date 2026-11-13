@@ -17,7 +17,16 @@ import {
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
-import { listInsightsSettings, saveInsightsOverride } from "@/lib/insightsAdmin";
+import {
+  deleteSavedView,
+  downloadInsightsCsv,
+  listInsightsSettings,
+  listSavedViews,
+  saveInsightsOverride,
+  saveSavedView,
+  updateSavedView,
+  type SavedInsightView,
+} from "@/lib/insightsAdmin";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import type { ProductionStage } from "@/lib/productionStage";
@@ -27,8 +36,6 @@ import { DashboardReport } from "./DashboardReport";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
 import type { ChartArchive } from "./balance/TrackingClient";
 import { defaultDashboardConfig, liveDashboardConfig, readDashboardConfig } from "./dashboardConfig";
-
-const VIEWS_KEY = "vp.insights.savedViews";
 
 const ANALYSIS_PATHS = [
   "/insights/purchasing",
@@ -43,7 +50,22 @@ const FILTER_BAR_KEYS = INSIGHTS_FILTER_KEYS;
 
 type SupplierOption = { id: string; code: string; name: string };
 
-type SavedView = { name: string; href: string };
+const SAVED_PARAM_KEYS = new Set<string>([...INSIGHTS_FILTER_KEYS, ...INSIGHTS_SCENARIO_KEYS, "reference_product_id"]);
+
+const EXPORT_PATHS: Record<string, string> = {
+  "/insights": "insights/overview/export",
+  "/insights/stock": "insights/stock/export",
+  "/insights/waste": "insights/waste/export",
+  "/insights/purchasing": "insights/purchasing/export",
+  "/insights/monthly": "insights/purchasing/monthly/export",
+  "/insights/expiry": "insights/expiry/export",
+};
+
+function viewHref(view: SavedInsightView): string {
+  const params = new URLSearchParams(view.params);
+  const query = params.toString();
+  return query ? `${view.route}?${query}` : view.route;
+}
 
 const CLASSES = [
   ["supply", "itemClassSupply"],
@@ -193,16 +215,6 @@ function tabClass(active: boolean): string {
   }`;
 }
 
-function readViews(): SavedView[] {
-  try {
-    const raw = localStorage.getItem(VIEWS_KEY);
-    const parsed = raw ? (JSON.parse(raw) as SavedView[]) : [];
-    return Array.isArray(parsed) ? parsed.filter((row) => row.name && row.href.startsWith("/insights")) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function InsightsFrame({ children }: { children: ReactNode }) {
   const t = useMessages();
   const copy = t.insights;
@@ -213,6 +225,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const { sites, auth, settings } = useSelectedBin();
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
   const canConfigure = hasPermission(auth, "insights.configure");
+  const canExport = hasPermission(auth, "insights.export");
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
   const onStock = pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
@@ -221,9 +234,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
-  const [views, setViews] = useState<SavedView[]>([]);
+  const [views, setViews] = useState<SavedInsightView[]>([]);
   const [name, setName] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [shareView, setShareView] = useState(false);
+  const [viewsRevision, setViewsRevision] = useState(0);
+  const [viewNotice, setViewNotice] = useState(false);
   const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const scenarioActive = INSIGHTS_SCENARIO_KEYS.some((key) => Boolean(searchParams.get(key)));
@@ -243,9 +258,19 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   }, [sites, siteFilter]);
 
   useEffect(() => {
-    setViews(readViews());
-    setSaved(false);
-  }, [currentHref]);
+    if (!canAnalyse) return;
+    let live = true;
+    listSavedViews()
+      .then((body) => {
+        if (live) setViews(body.views);
+      })
+      .catch(() => {
+        if (live) setViews([]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [canAnalyse, viewsRevision]);
 
   useEffect(() => {
     if (!cutBar || !canAnalyse) return;
@@ -387,17 +412,60 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     applyFilters(event.currentTarget);
   }
 
-  function saveView() {
-    const trimmed = name.trim();
-    if (!trimmed) return;
-    const next = [...readViews().filter((row) => row.name !== trimmed), { name: trimmed, href: currentHref }];
-    localStorage.setItem(VIEWS_KEY, JSON.stringify(next));
-    setViews(next);
-    setName("");
-    setSaved(true);
+  function onViewName(value: string) {
+    setName(value);
+    setViewNotice(false);
+    const owned = views.find((view) => view.mine && view.name === value.trim());
+    if (owned && canConfigure) setShareView(owned.shared_with_tenant);
   }
 
-  const activeView = views.find((view) => view.href === currentHref)?.href ?? "";
+  async function removeView(view: SavedInsightView) {
+    try {
+      await deleteSavedView(view.id, view.version);
+      setViewNotice(false);
+      setViewsRevision((value) => value + 1);
+    } catch (err) {
+      setScenarioError(formatApiError(err).guidance);
+    }
+  }
+
+  async function saveView() {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const params: Record<string, string> = {};
+    searchParams.forEach((value, key) => {
+      if (value && SAVED_PARAM_KEYS.has(key)) params[key] = value;
+    });
+    const owned = views.find((view) => view.mine && view.name === trimmed);
+    const shared = canConfigure ? shareView : Boolean(owned?.shared_with_tenant);
+    try {
+      if (owned) {
+        await updateSavedView(owned.id, {
+          name: trimmed,
+          route: pathname,
+          params,
+          shared_with_tenant: shared,
+          expected_version: owned.version,
+        });
+      } else {
+        await saveSavedView({
+          name: trimmed,
+          route: pathname,
+          params,
+          shared_with_tenant: shared,
+        });
+      }
+      setName("");
+      setShareView(false);
+      setViewNotice(true);
+      setViewsRevision((value) => value + 1);
+    } catch (err) {
+      setScenarioError(formatApiError(err).guidance);
+    }
+  }
+
+  const activeView = views.find((view) => viewHref(view) === currentHref);
+  const activeViewId = activeView?.id ?? "";
 
   function savePdf() {
     setPrintedAt(
@@ -443,6 +511,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         >
           <PrinterIcon />
         </button>
+        {canExport && EXPORT_PATHS[pathname] ? (
+          <button
+            type="button"
+            className="vp-print-hide min-h-10 border border-line px-3 text-sm"
+            onClick={() => void downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString()).catch((err) => setScenarioError(formatApiError(err).guidance))}
+          >
+            {copy.exportCsv}
+          </button>
+        ) : null}
       </header>
       {pdfArchive !== undefined ? (
         <DashboardReport archive={pdfArchive} onDone={() => setPdfArchive(undefined)} />
@@ -690,33 +767,45 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             <span className="block font-medium">{copy.savedViews}</span>
             <select
               className={fieldClass}
-              value={activeView}
+              value={activeViewId}
               disabled={views.length === 0}
               onChange={(event) => {
-                if (event.target.value) router.push(event.target.value);
+                const view = views.find((row) => row.id === event.target.value);
+                if (view) router.push(viewHref(view));
               }}
             >
               <option value="">{views.length === 0 ? copy.noSavedViews : copy.savedViews}</option>
               {views.map((view) => (
-                <option key={view.name} value={view.href}>
-                  {view.name}
+                <option key={view.id} value={view.id}>
+                  {view.shared_with_tenant && !view.mine ? `${view.name} · ${copy.sharedView}` : view.name}
                 </option>
               ))}
             </select>
           </label>
+          {activeView?.mine ? (
+            <button type="button" className={ghostButton} onClick={() => void removeView(activeView)}>
+              {copy.deleteView}
+            </button>
+          ) : null}
           <label className="min-w-0 space-y-1 sm:w-52">
             <span className="block font-medium">{copy.viewName}</span>
             <input
               value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={60}
+              onChange={(event) => onViewName(event.target.value)}
+              maxLength={120}
               className={fieldClass}
             />
           </label>
-          <button type="button" className={ghostButton} disabled={!name.trim()} onClick={saveView}>
+          {canConfigure ? (
+            <label className="flex min-h-10 items-center gap-2">
+              <input type="checkbox" checked={shareView} onChange={(event) => setShareView(event.target.checked)} />
+              <span>{copy.shareView}</span>
+            </label>
+          ) : null}
+          <button type="button" className={ghostButton} disabled={!name.trim()} onClick={() => void saveView()}>
             {copy.saveView}
           </button>
-          {saved ? (
+          {viewNotice ? (
             <p className="col-span-2 vp-success text-sm font-medium min-h-10 flex items-center" role="status">
               {copy.viewSaved}
             </p>

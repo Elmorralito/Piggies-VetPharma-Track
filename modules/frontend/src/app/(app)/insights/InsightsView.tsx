@@ -80,6 +80,13 @@ type Overview = {
   top_at_risk: CoverRow[];
   comparisons: PurchaseLine[];
   comparison_total: number;
+  turnover?: { currency: string; ratio: string; samples: number }[];
+  reported?: {
+    currency: string;
+    received: { amount?: string; unconverted: string[] };
+    consumed: { amount?: string; unconverted: string[] };
+    waste: { amount?: string; unconverted: string[] };
+  };
 };
 
 type Purchasing = {
@@ -671,6 +678,37 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
   }
   if (show(["waste", "waste_qty"])) {
     figureRows.push([copy.waste, money(body.waste.money, locale), moves(body.waste.movements)]);
+  }
+  if (body.turnover?.length) {
+    figureRows.push([
+      copy.turnover,
+      body.turnover
+        .map((row) => `${row.ratio} ${row.currency}`)
+        .join(" · "),
+      copy.turnoverHelp,
+    ]);
+  }
+  if (body.reported) {
+    const unconverted = [
+      ...body.reported.received.unconverted,
+      ...body.reported.consumed.unconverted,
+      ...body.reported.waste.unconverted,
+    ];
+    const note = unconverted.length
+      ? copy.reportingUnconverted.replace("{codes}", [...new Set(unconverted)].join(", "))
+      : "";
+    const reportedParts = [
+      [copy.received, body.reported.received.amount],
+      [copy.consumed, body.reported.consumed.amount],
+      [copy.waste, body.reported.waste.amount],
+    ]
+      .filter((entry): entry is [string, string] => Boolean(entry[1]))
+      .map(([label, amount]) => `${label} ${amount} ${body.reported?.currency}`);
+    figureRows.push([
+      copy.reportingCurrency,
+      reportedParts.join(" · ") || "—",
+      note,
+    ]);
   }
   return (
     <>
