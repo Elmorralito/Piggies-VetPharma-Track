@@ -26,7 +26,7 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                               |
 | Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`              | ESLint, tsc, Next build, Playwright smoke                                          |
 | Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                                     |
-| Papita Helm deploy    | `papita-helm-deploy.yml` | **Manual** `workflow_dispatch` only                    | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`) |
+| Papita Helm deploy    | `papita-helm-deploy.yml` | After `docker-release` on a `v*` tag; manual           | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`) |
 | Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline`          |
 | Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Conventional Commits → `vX.Y.Z` tag + GitHub Release                               |
 | Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR                                       |
@@ -87,6 +87,8 @@ Automation only bumps **minor** and **patch**. Major versions are bumped manuall
 | `chore:`, `ci:`, `docs:`, `refactor:`, others | no release                                      |
 
 The tag is pushed with `GITHUB_TOKEN` (`contents: write`). Tags created by `GITHUB_TOKEN` do not fire other workflows' `push` triggers, so after a successful release the job explicitly `workflow_dispatch`es `docker-release.yml` at the new tag ref (`actions: write`). Manual `v*` tag pushes still trigger `docker-release.yml` via `on: push: tags` as before.
+
+When that image publish runs on a tag, `docker-release.yml` then `workflow_dispatch`es `papita-helm-deploy.yml` at the same tag, with `image_tag` set to the version (`v` stripped) and `hub_event` `papita-helm-upgrade`. The deploy job still uses Environment `papita-lab-helm`, so a protected environment waits for approval before the hub upgrade. A manual run of `docker-release.yml` from a branch does not deploy. A manual `papita-helm-deploy` run can still pin another tag.
 
 Dry run locally: `pipx run python-semantic-release==10.7.0 --noop version --print`.
 

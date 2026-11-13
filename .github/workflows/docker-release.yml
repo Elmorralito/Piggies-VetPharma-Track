@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
   packages: write
+  # Dispatch papita-helm-deploy.yml after a tag publish. GITHUB_TOKEN tag
+  # pushes do not trigger other workflows; workflow_dispatch does.
+  actions: write
 
 concurrency:
   group: docker-release-${{ github.ref }}
@@ -60,3 +63,28 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  helm-deploy:
+    name: Trigger Helm deploy
+    needs: publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch papita-helm-deploy
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          image_tag="${TAG#v}"
+          if [ -z "${image_tag}" ]; then
+            echo "::error::tag '${TAG}' has no version after stripping v"
+            exit 1
+          fi
+          echo "Dispatching papita-helm-deploy.yml ref=${TAG} image_tag=${image_tag}"
+          gh workflow run papita-helm-deploy.yml \
+            --repo "${GITHUB_REPOSITORY}" \
+            --ref "${TAG}" \
+            -f "ref=${TAG}" \
+            -f "image_tag=${image_tag}" \
+            -f "hub_event=papita-helm-upgrade"
