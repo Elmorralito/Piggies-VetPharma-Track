@@ -402,6 +402,25 @@ export const help_en: HelpContent = {
             },
           ],
         },
+        {
+          id: "expiry",
+          title: "Expiry exposure",
+          access: MODULE_ACCESS.insightsExpiry,
+          blocks: [
+            {
+              kind: "p",
+              text: "With Compliance on, `Expiry` shows the value of stock expiring inside your windows and the value already expired. The screen lists `Lots without an expiry date` so a feed lot received without a date is never hidden. Windows are set in Admin → `Expiry exposure`. The daily expiry scan uses the same horizon.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Each window is `Within {days} days`. Money is on-hand quantity times what was paid for that lot, kept separate per currency.",
+                "Dated feed lots stay out of those windows until an administrator turns on `expiry_include_feed`.",
+                "The Panel lists lots inside the first window, with links to `Open transfers` and `Record consumption` for that product and site.",
+              ],
+            },
+          ],
+        },
       ],
       related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
       terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
@@ -2167,6 +2186,16 @@ export const help_en: HelpContent = {
           ],
         },
         {
+          id: "expiry-exposure",
+          title: "Expiry exposure",
+          blocks: [
+            {
+              kind: "p",
+              text: "With Compliance on, Insights shows the value of stock expiring within your organization's windows and the value already expired. Windows, the daily scan horizon, and dated feed inclusion are set in `Admin console → Compliance → Expiry exposure`. Lots without an expiry date stay on the list. See `insights#expiry`.",
+            },
+          ],
+        },
+        {
           id: "rules",
           title: "Rules the system enforces",
           blocks: [
@@ -2454,6 +2483,30 @@ export const help_en: HelpContent = {
               ],
             },
             { kind: "note", tone: "note", text: "Each save shows what will change. Concurrent edits return `STALE_VERSION` — reload and try again." },
+          ],
+        },
+        {
+          id: "expiry",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Expiry exposure",
+          blocks: [
+            {
+              kind: "p",
+              text: "Open `Admin console → Compliance → Expiry exposure` while Compliance is on. Needs `insights.configure`.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "expiry_buckets_days", required: false, text: "1–5 ascending day boundaries, 1–730. Default `30, 60, 90`. Override per product category or product, for example vaccines at `15, 30, 60`." },
+                { name: "expiry_scan_within_days", required: false, text: "How far ahead the daily scan looks, 1–730. Leave it unset and the scan uses the largest bucket." },
+                { name: "expiry_include_feed", required: false, text: "Off by default. On: dated feed lots join the windows and the scan. Lots with no expiry date are listed either way." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "With Compliance off, this section is hidden, `Expiry` is hidden, and the daily scan stays at 30 days.",
+            },
           ],
         },
         {

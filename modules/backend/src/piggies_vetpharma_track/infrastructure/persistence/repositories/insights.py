@@ -62,6 +62,7 @@ from piggies_vetpharma_track.application.ports.insights import (
     WasteResult,
     WasteRow,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.insights import BUCKETS, GROUP_BY_NONE, FactFilter
 from piggies_vetpharma_track.domain.ledger.movement import (
     MOVEMENT_TYPE_CONSUMPTION,
@@ -970,11 +971,15 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         today: date,
         boundaries: tuple[int, ...],
         limit: int,
+        include_feed: bool = True,
+        expiring_only: bool = False,
     ) -> tuple[tuple[ExpiryRollup, ...], tuple[LotRow, ...]]:
         """Bucket counts for one shared boundary list, and the first ``limit`` lots to act on.
 
         Counts are per lot, place, and currency, which is the grain the lot list uses, so a lot
         stored in two barns counts twice and a lot in two bins of one barn counts once.
+        Dated feed lots are left out of the buckets when ``include_feed`` is false. Lots with
+        no expiry date are always counted.
         """
         balance = self._ensure_balances(tenant_id, as_of)
         lot_cost = _lot_cost(tenant_id)
@@ -984,6 +989,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         per_place = self._join_legs(
             select(
                 InventoryLot.expiry_date.label("expiry_date"),
+                InventoryItem.item_class.label("item_class"),
                 lot_cost.c.currency.label("currency"),
                 quantity.label("quantity"),
                 func.coalesce(func.sum(balance.c.quantity * lot_cost.c.unit_cost), 0).label("value"),
@@ -1001,6 +1007,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
                 InventoryLot.id,
                 InventoryLot.expiry_date,
                 InventoryItem.id,
+                InventoryItem.item_class,
                 Barn.id,
                 stage,
                 lot_cost.c.currency,
@@ -1009,11 +1016,13 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             .subquery("per_place")
         )
         expiry = per_place.c.expiry_date
-        bucket = case(
-            (expiry.is_(None), -2),
-            (expiry < today, -1),
-            *((expiry <= today + timedelta(days=day), day) for day in boundaries),
-        )
+        dated_feed = and_(expiry.is_not(None), per_place.c.item_class == ITEM_CLASS_FEED_INGREDIENT)
+        bucket_whens: list[tuple[Any, int | None]] = [(expiry.is_(None), -2)]
+        if not include_feed:
+            bucket_whens.append((dated_feed, None))
+        bucket_whens.append((expiry < today, -1))
+        bucket_whens.extend((expiry <= today + timedelta(days=day), day) for day in boundaries)
+        bucket = case(*bucket_whens)
         totals = self._session.execute(
             select(
                 bucket.label("bucket"),
@@ -1051,10 +1060,14 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             lots=True,
             source=balance,
         )
+        not_yet_expired = (InventoryLot.expiry_date >= today,) if expiring_only else ()
+        dated_feed_out = () if include_feed else (InventoryItem.item_class != ITEM_CLASS_FEED_INGREDIENT,)
         listed = (
             listed.where(
                 InventoryLot.expiry_date.is_not(None),
                 InventoryLot.expiry_date <= horizon,
+                *not_yet_expired,
+                *dated_feed_out,
                 *currency_predicate(listed_cost.c.currency, scope),
             )
             .group_by(

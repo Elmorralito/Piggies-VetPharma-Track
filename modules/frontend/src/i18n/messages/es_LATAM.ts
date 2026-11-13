@@ -563,6 +563,10 @@ export const es_LATAM: MessageCatalog = {
     penBinToggleHelp:
       "Desactivado por defecto. Sin esto, al crear un galpón se crea almacenamiento por defecto y la UI solo muestra sitio → galpón. Actívalo para gestionar corrales y tolvas manualmente.",
     complianceModuleToggle: "Cumplimiento",
+    expiryExposureOpen: "Exposición a vencimientos",
+    expiryExposureTitle: "Exposición a vencimientos",
+    expiryExposureHelp:
+      "Ventanas del stock próximo a vencer, el horizonte de la revisión diaria y si se incluyen los lotes de alimento con fecha. Los lotes sin fecha siguen en la lista. Visible solo con Cumplimiento activo.",
     complianceModuleToggleHelp:
       "Activado por defecto. Si se desactiva, Cumplimiento se oculta de la bancada y las llamadas API relacionadas se rechazan. Se conservan los datos históricos de VFD.",
     replenishmentModuleToggle: "Reposición",
@@ -1776,6 +1780,7 @@ export const es_LATAM: MessageCatalog = {
     panelOpenLedger: "Abrir libro",
     panelOpenTransfers: "Abrir transferencias",
     panelOpenConsume: "Registrar consumo",
+    panelMoreExpiring: "Ver los {n} lotes de este plazo",
     panelOpenCatalog: "Abrir producto",
     panelOpenReplenishment: "Reposición",
     panelActionUnavailable: "Ese módulo está apagado o no está en tu rol — pide ayuda a un administrador.",

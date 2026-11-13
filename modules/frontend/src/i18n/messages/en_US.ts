@@ -553,6 +553,10 @@ export const en_US = {
     complianceModuleToggle: "Compliance",
     complianceModuleToggleHelp:
       "On by default. When off, Compliance is hidden from the workbench and related API calls are rejected. Historical VFD data is kept.",
+    expiryExposureOpen: "Expiry exposure",
+    expiryExposureTitle: "Expiry exposure",
+    expiryExposureHelp:
+      "Windows for stock that is about to expire, the daily scan horizon, and whether dated feed lots are included. Lots with no expiry date stay listed. Visible only while Compliance is on.",
     replenishmentModuleToggle: "Replenishment",
     replenishmentModuleToggleHelp:
       "On by default. When off, Replenishment is hidden from the workbench and related API calls are rejected. Historical requests are kept.",
@@ -1729,6 +1733,7 @@ export const en_US = {
     panelOpenLedger: "Open ledger",
     panelOpenTransfers: "Open transfers",
     panelOpenConsume: "Record consumption",
+    panelMoreExpiring: "See all {n} lots in this window",
     panelOpenCatalog: "Open product",
     panelOpenReplenishment: "Replenishment",
     panelActionUnavailable: "That module is off or not in your role — ask an administrator.",

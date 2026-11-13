@@ -897,7 +897,23 @@ function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> 
             <DataTable head={[copy.lot, copy.product, copy.site, copy.daysLeft, copy.status]} numeric={[3]}>
               {shown.map((lot) => (
                 <tr key={lot.lot_code} className="align-top">
-                  <td className={`${cell} font-mono text-xs break-all`}>{lot.lot_code}</td>
+                  <td className={`${cell} font-mono text-xs break-all`}>
+                    {lot.lot_code}
+                    {lot.status === "expiring" ? (
+                      <span className="mt-1 flex flex-wrap gap-x-3 font-sans">
+                        <LotAction
+                          href={`/transfers?item_id=${lot.place.item_id}&source_site_id=${lot.place.site_id}`}
+                          label={copy.panelOpenTransfers}
+                          denied={copy.panelActionUnavailable}
+                        />
+                        <LotAction
+                          href={`/stock/consume?item_id=${lot.place.item_id}`}
+                          label={copy.panelOpenConsume}
+                          denied={copy.panelActionUnavailable}
+                        />
+                      </span>
+                    ) : null}
+                  </td>
                   <ProductCell place={lot.place} />
                   <td className={cell}>{lot.place.site_code}</td>
                   <td className={numCell}>{num(lot.days_left, locale)}</td>
@@ -918,5 +934,17 @@ function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> 
         )}
       </Section>
     </>
+  );
+}
+
+function LotAction({ href, label, denied }: { href: string; label: string; denied: string }) {
+  const { auth, settings } = useSelectedBin();
+  if (!insightLinkAllowed(href, auth, settings)) {
+    return <span className="text-ink-muted">{denied}</span>;
+  }
+  return (
+    <Link href={href} className="underline underline-offset-2 text-teal hover:text-teal-deep">
+      {label}
+    </Link>
   );
 }

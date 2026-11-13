@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -15,7 +15,9 @@ from piggies_vetpharma_track.application.ports.lot_expiry_scanner import (
     ScanLotsNearingExpiryRequest,
     ScanLotsNearingExpiryResult,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.lots import is_nearing_expiry
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.platform import (
@@ -59,16 +61,26 @@ class SqlAlchemyLotExpiryScanner:
             .having(func.sum(InputTransaction.quantity) > 0)
             .subquery()
         )
+        lot_filter = [
+            InventoryLot.tenant_id == tenant_id,
+            InventoryLot.expiry_date.is_not(None),
+            InventoryLot.expiry_date >= request.as_of,
+            InventoryLot.expiry_date <= horizon,
+        ]
+        if not request.include_feed:
+            lot_filter.append(InventoryItem.item_class != ITEM_CLASS_FEED_INGREDIENT)
         candidates = (
             self._session.execute(
                 select(InventoryLot)
                 .join(on_hand, on_hand.c.lot_id == InventoryLot.id)
-                .where(
-                    InventoryLot.tenant_id == tenant_id,
-                    InventoryLot.expiry_date.is_not(None),
-                    InventoryLot.expiry_date >= request.as_of,
-                    InventoryLot.expiry_date <= horizon,
+                .join(
+                    InventoryItem,
+                    and_(
+                        InventoryItem.tenant_id == InventoryLot.tenant_id,
+                        InventoryItem.id == InventoryLot.item_id,
+                    ),
                 )
+                .where(*lot_filter)
                 .order_by(InventoryLot.expiry_date.asc(), InventoryLot.id.asc())
             )
             .scalars()

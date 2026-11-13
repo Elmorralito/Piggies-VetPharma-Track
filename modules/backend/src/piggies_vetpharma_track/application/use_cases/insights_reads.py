@@ -59,6 +59,7 @@ from piggies_vetpharma_track.application.use_cases.insights_support import (
     shown,
     sum_money,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.insights import (
     DateRange,
     InsightsCostForbiddenError,
@@ -1069,13 +1070,18 @@ class ExpiryHandler(_Reads):
         ``with_lots`` is false for the Overview, which only reports the bucket totals.
         """
         configured = ctx.access.settings.distinct_values("expiry_buckets_days")
+        include_feed = bool(ctx.access.settings.value("expiry_include_feed"))
         # One boundary list covers every item, so the buckets can be counted in SQL. Overrides
         # that differ by item fall back to walking the lots, which stays correct either way.
         if len(configured) == 1:
-            return self._from_rollups(ctx, _days(next(iter(configured))), with_lots=with_lots)
-        return self._from_lots(ctx)
+            return self._from_rollups(
+                ctx, _days(next(iter(configured))), with_lots=with_lots, include_feed=include_feed
+            )
+        return self._from_lots(ctx, include_feed=include_feed)
 
-    def _from_rollups(self, ctx: ReadContext, boundaries: tuple[int, ...], *, with_lots: bool) -> ExpiryResult:
+    def _from_rollups(
+        self, ctx: ReadContext, boundaries: tuple[int, ...], *, with_lots: bool, include_feed: bool
+    ) -> ExpiryResult:
         """Expiry totals from the shared balance, without building a row per lot."""
         visible = ctx.access.can_see_cost
         today = ctx.as_of.date()
@@ -1086,6 +1092,8 @@ class ExpiryHandler(_Reads):
             today=today,
             boundaries=boundaries,
             limit=_limit(ctx.command) if with_lots else 0,
+            include_feed=include_feed,
+            expiring_only=ctx.command.expiring_only,
         )
 
         def count_of(bucket: int) -> int:
@@ -1115,7 +1123,7 @@ class ExpiryHandler(_Reads):
             ),
         )
 
-    def _from_lots(self, ctx: ReadContext) -> ExpiryResult:
+    def _from_lots(self, ctx: ReadContext, *, include_feed: bool) -> ExpiryResult:
         """Expiry totals by walking every lot, when items do not share one boundary list."""
         visible = ctx.access.can_see_cost
         today = ctx.as_of.date()
@@ -1128,6 +1136,8 @@ class ExpiryHandler(_Reads):
         for lot in lots:
             if lot.expiry_date is None:
                 undated += 1
+                continue
+            if not include_feed and lot.place.item_class == ITEM_CLASS_FEED_INGREDIENT:
                 continue
             days_left = (lot.expiry_date - today).days
             item = (lot.place.item_id, lot.place.item_class)
@@ -1143,6 +1153,8 @@ class ExpiryHandler(_Reads):
                 bucketed[up_to].append(lot)
             if days_left < 0 or up_to is not None:
                 listed.append((days_left, lot, up_to))
+        if ctx.command.expiring_only:
+            listed = [row for row in listed if row[0] >= 0]
         shown_lots = heapq.nsmallest(
             _limit(ctx.command), listed, key=lambda found: (found[0], found[1].place.item_code, found[1].lot_code)
         )

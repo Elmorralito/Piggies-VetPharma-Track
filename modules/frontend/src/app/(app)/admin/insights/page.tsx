@@ -56,6 +56,7 @@ const THRESHOLD_KEYS = [
   "lead_time_tolerance_pct",
   "fill_rate_grace_days",
 ] as const;
+const EXPIRY_KEYS = ["expiry_buckets_days", "expiry_scan_within_days", "expiry_include_feed"] as const;
 const KPI_KEYS = ["insights_kpi_cards", "panel_kpi_cards"] as const;
 const LANDING_KEYS = ["landing_route_by_role"] as const;
 
@@ -122,6 +123,11 @@ export default function AdminInsightsPage() {
       }
     }
   }, [canConfigure, canScope]);
+
+  useEffect(() => {
+    if (!settings.compliance_module_enabled || window.location.hash !== "#expiry") return;
+    document.getElementById("expiry")?.scrollIntoView();
+  }, [settings.compliance_module_enabled, settingsRows]);
 
   useEffect(() => {
     setGranularity(settings.tracking_granularity);
@@ -462,7 +468,9 @@ export default function AdminInsightsPage() {
     );
   }
 
-  const overridable = settingsRows.filter((row) => row.override_levels.length > 0);
+  const overridable = settingsRows.filter(
+    (row) => row.override_levels.length > 0 && (settings.compliance_module_enabled || row.group !== "expiry"),
+  );
 
   return (
     <div className="space-y-8 w-full min-w-0">
@@ -553,6 +561,14 @@ export default function AdminInsightsPage() {
             </form>
             {renderSettingEditor(BALANCE_KEYS)}
           </section>
+
+          {settings.compliance_module_enabled ? (
+            <section id="expiry" className="space-y-3">
+              <h2 className="text-lg font-semibold tracking-tight">{a.expiryExposureTitle}</h2>
+              <p className="text-sm text-ink-muted max-w-3xl">{a.expiryExposureHelp}</p>
+              {renderSettingEditor(EXPIRY_KEYS)}
+            </section>
+          ) : null}
 
           <section id="thresholds" className="space-y-3">
             <h2 className="text-lg font-semibold tracking-tight">{a.insightsThresholdsTitle}</h2>

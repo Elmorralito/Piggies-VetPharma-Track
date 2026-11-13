@@ -484,3 +484,26 @@ def test_every_accepted_change_is_audited_with_before_and_after_and_a_refused_on
         "restricted",
         {"mode": "inherit_grants", "version": 2, "rules": []},
     )
+
+
+def test_expiry_settings_are_refused_when_compliance_is_off(auth_client: TestClient, db_engine: Engine) -> None:
+    world = build_world(db_engine, slug="adm-expiry-off", compliance=False)
+    admin = Api(auth_client, world, "admin")
+    status, body = admin.put("settings/overrides", {"key": "expiry_scan_within_days", "level": "tenant", "value": 45})
+    assert status == 403
+    assert body["error"]["error_code"] == "INSIGHTS_FEATURE_DISABLED"
+
+
+def test_expiry_revoke_is_refused_when_compliance_is_off(auth_client: TestClient, db_engine: Engine) -> None:
+    world = build_world(db_engine, slug="adm-expiry-revoke", compliance=True)
+    admin = Api(auth_client, world, "admin")
+    status, saved = admin.put("settings/overrides", {"key": "expiry_include_feed", "level": "tenant", "value": True})
+    assert status == 200
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tenant SET compliance_module_enabled = false WHERE id = :id"),
+            {"id": world.tenant_id},
+        )
+    status, body = admin.delete(f"settings/overrides/{saved['id']}", expected_version=saved["version"])
+    assert status == 403
+    assert body["error"]["error_code"] == "INSIGHTS_FEATURE_DISABLED"

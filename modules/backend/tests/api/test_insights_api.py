@@ -7,7 +7,9 @@ Figures come from ``support.insights_world`` (June 2026, read as of 30 June).
 # pylint: disable=redefined-outer-name
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -21,7 +23,7 @@ from api.test_tenant_settings_api import (  # noqa: F401  # pylint: disable=unus
     auth_settings,
 )
 from support.http_headers import bearer_headers
-from support.insights_world import AS_OF_PARAM, PASSWORD, World, build_world
+from support.insights_world import AS_OF_PARAM, PASSWORD, World, _purchase, at, build_world
 
 D = Decimal
 RANGE = {"from": "2026-06-01", "to": "2026-06-30", "as_of": AS_OF_PARAM}
@@ -379,7 +381,12 @@ def test_expiry_buckets_expired_stock_and_lots_and_is_off_without_the_compliance
     lots = {lot["lot_code"]: lot for lot in body["lots"]}
     assert lots["LOT-A1"]["days_left"] == 15
     assert lots["LOT-A2"]["status"] == "expired"
+    assert _money(body["buckets"][0]["money"]) == {"USD": D(605)}  # LOT-A1: 55 on hand × 11
     assert _money(body["expired"]["money"]) == {"USD": D(450)}
+    status, soon = _get(auth_client, world, "director-all", "expiry", lot_status="expiring")
+    assert status == 200
+    assert {lot["lot_code"] for lot in soon["lots"]} == {"LOT-A1"}
+    assert soon["expired"]["lots"] == 1
 
     disabled = build_world(db_engine, slug="insights-nocompliance", compliance=False)
     status, body = _get(auth_client, disabled, "admin", "expiry")
@@ -388,6 +395,51 @@ def test_expiry_buckets_expired_stock_and_lots_and_is_off_without_the_compliance
     status, overview = _get(auth_client, disabled, "admin", "overview")
     assert status == 200
     assert "expiring" not in overview
+
+
+def test_dated_feed_joins_expiry_buckets_only_when_included(auth_client: TestClient, db_engine: Engine) -> None:
+    world = build_world(db_engine, slug="insights-feed-dated")
+    with db_engine.begin() as conn:
+        _purchase(
+            conn,
+            world,
+            supplier=world.sup3,
+            site=world.site_a,
+            bin_id=world.bin_a,
+            item=world.feed,
+            uom="kg",
+            currency="COP",
+            ordered_qty=4,
+            ordered_cost=5,
+            confirmed=at(2026, 6, 8),
+            receipt_qty=4,
+            paid_cost=5,
+            received=at(2026, 6, 8),
+            lot_code="LOT-FEED-SOON",
+            expiry=date(2026, 7, 10),
+        )
+    status, body = _get(auth_client, world, "director-all", "expiry")
+    assert status == 200
+    assert body["buckets"][0]["lots"] == 1
+    assert _money(body["buckets"][0]["money"]) == {"USD": D(605)}
+    assert body["no_expiry_lots"] == 1
+    assert "LOT-FEED-SOON" not in {lot["lot_code"] for lot in body["lots"]}
+
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO configuration_override "
+                "(tenant_id, id, setting_key, scope_kind, scope_value, value) "
+                "VALUES (:t, :i, 'expiry_include_feed', 'tenant', 'tenant', CAST(:v AS jsonb))"
+            ),
+            {"t": world.tenant_id, "i": uuid.uuid4(), "v": json.dumps(True)},
+        )
+    status, included = _get(auth_client, world, "director-all", "expiry")
+    assert status == 200
+    assert included["buckets"][0]["lots"] == 2
+    assert _money(included["buckets"][0]["money"]) == {"USD": D(605), "COP": D(20)}
+    assert "LOT-FEED-SOON" in {lot["lot_code"] for lot in included["lots"]}
+    assert included["no_expiry_lots"] == 1
 
 
 def test_bad_parameters_are_unprocessable(auth_client: TestClient, db_engine: Engine) -> None:

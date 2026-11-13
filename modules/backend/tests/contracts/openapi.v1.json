@@ -17665,6 +17665,25 @@
         "operationId": "expiry_api_v1_insights_expiry_get",
         "parameters": [
           {
+            "description": "When expiring, the lot list skips lots that are already past their date.",
+            "in": "query",
+            "name": "lot_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "expiring",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "When expiring, the lot list skips lots that are already past their date.",
+              "title": "Lot Status"
+            }
+          },
+          {
             "description": "Repeat the parameter to pass several values.",
             "in": "query",
             "name": "site_id",

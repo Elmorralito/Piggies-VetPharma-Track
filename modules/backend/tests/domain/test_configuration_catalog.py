@@ -18,6 +18,7 @@ from piggies_vetpharma_track.domain.configuration import (
     TENANT_SUBJECT,
     EffectiveSettings,
     SettingOverride,
+    effective_expiry_scan_within_days,
     usable_overrides,
     usable_tenant_values,
     validate_override_level,
@@ -198,6 +199,14 @@ def test_distinct_values_lists_every_value_a_setting_can_take() -> None:
     )
     assert settings.distinct_values("cover_trailing_days") == frozenset({30, 60})
     assert EffectiveSettings().distinct_values("cover_trailing_days") == frozenset({30})
+
+
+def test_scan_horizon_follows_an_explicit_value_or_the_largest_bucket() -> None:
+    assert effective_expiry_scan_within_days(EffectiveSettings()) == 90
+    narrowed = EffectiveSettings(tenant_values={"expiry_buckets_days": (15, 30, 60)})
+    assert effective_expiry_scan_within_days(narrowed) == 60
+    explicit = EffectiveSettings(tenant_values={"expiry_scan_within_days": 45, "expiry_buckets_days": (15, 30, 60)})
+    assert effective_expiry_scan_within_days(explicit) == 45
 
 
 def test_subjects_are_checked_per_level() -> None:

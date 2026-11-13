@@ -21,6 +21,7 @@ class ScanLotsNearingExpiryCommand:
     as_of: date
     within_days: int
     started_at: datetime
+    include_feed: bool = True
 
 
 class ScanLotsNearingExpiryHandler:
@@ -56,6 +57,7 @@ class ScanLotsNearingExpiryHandler:
                     as_of=command.as_of,
                     within_days=command.within_days,
                     started_at=command.started_at,
+                    include_feed=command.include_feed,
                 ),
             )
             self._uow.commit()
