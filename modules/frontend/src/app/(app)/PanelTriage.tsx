@@ -16,7 +16,7 @@ import {
   type BandMetric,
   type GuidanceKey,
 } from "@/lib/insightsTriage";
-import { insightLinkAllowed } from "@/lib/modules";
+import { MODULE_ACCESS, insightLinkAllowed, moduleAccessDecision } from "@/lib/modules";
 import type { ConsumptionTracking, TrackedMetric, TrackingRow } from "@/lib/types";
 
 const DEFAULT_PANEL_CARDS = [
@@ -36,6 +36,21 @@ type Summary = {
 };
 
 const METRICS: BandMetric[] = ["ordered", "received", "consumed"];
+
+type ExpiryLot = {
+  lot_code: string;
+  days_left: number;
+  status: string;
+  quantity: string;
+  up_to_days: number | null;
+  place: { item_id: string; item_code: string; site_id: string; site_code: string; quantity_uom: string };
+  money?: { currency: string; amount: string }[];
+};
+
+type ExpiryBody = {
+  buckets: { up_to_days: number; lots: number; money?: { currency: string; amount: string }[] }[];
+  lots: ExpiryLot[];
+};
 
 const TONE = { above: "text-block", below: "text-warn" } as const;
 
@@ -76,26 +91,46 @@ export function PanelTriage() {
   const [rows, setRows] = useState<TrackingRow[]>([]);
   const [ready, setReady] = useState(false);
   const [panelCards, setPanelCards] = useState<string[]>([...DEFAULT_PANEL_CARDS]);
+  const [expiryLots, setExpiryLots] = useState<ExpiryLot[]>([]);
+  const [expiryDays, setExpiryDays] = useState<number | null>(null);
+  const [expiryTotal, setExpiryTotal] = useState(0);
+  const canSeeExpiry =
+    settings.compliance_module_enabled &&
+    moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
 
   useEffect(() => {
     let live = true;
+    const expiry = canSeeExpiry
+      ? apiFetch<ExpiryBody>("insights/expiry", {
+          searchParams: { limit: "8", lot_status: "expiring" },
+        }).catch(() => null)
+      : Promise.resolve(null);
     Promise.all([
       apiFetch<Summary>("consumption-tracking/summary").catch(() => null),
       apiFetch<ConsumptionTracking>("consumption-tracking", {
         searchParams: { alerts_only: "true", limit: "8" },
       }).catch(() => null),
       getInsightsDisplayConfig().catch(() => null),
-    ]).then(([foundSummary, foundRows, display]) => {
+      expiry,
+    ]).then(([foundSummary, foundRows, display, foundExpiry]) => {
       if (!live) return;
       setSummary(foundSummary);
       setRows([...(foundRows?.items ?? [])].sort(compareAlertRows));
       if (display?.panel_kpi_cards?.length) setPanelCards(display.panel_kpi_cards);
+      const first = foundExpiry?.buckets[0];
+      const soon =
+        first && first.lots > 0
+          ? foundExpiry.lots.filter((lot) => lot.status === "expiring" && lot.up_to_days === first.up_to_days)
+          : [];
+      setExpiryLots(soon);
+      setExpiryDays(first && first.lots > 0 ? first.up_to_days : null);
+      setExpiryTotal(first && first.lots > soon.length ? first.lots : 0);
       setReady(true);
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [canSeeExpiry]);
 
   const showCard = (code: string) => panelCards.includes(code);
 
@@ -208,7 +243,7 @@ export function PanelTriage() {
           </span>
         ) : null}
       </div>
-      {rows.length === 0 ? (
+      {rows.length === 0 && expiryLots.length === 0 && expiryTotal === 0 ? (
         <p className="vp-panel text-sm text-ink-muted">{copy.panelQuiet}</p>
       ) : (
         <ul className="divide-y divide-line border-y border-line">
@@ -261,6 +296,52 @@ export function PanelTriage() {
               </li>
             );
           })}
+          {expiryLots.map((lot) => {
+            const money = lot.money?.[0];
+            const value = money
+              ? `${new Intl.NumberFormat(tag, { style: "currency", currency: money.currency }).format(Number(money.amount))}`
+              : `${qty(lot.quantity)} ${lot.place.quantity_uom}`;
+            const days = String(expiryDays ?? lot.up_to_days ?? lot.days_left);
+            const transferHref = `/transfers?item_id=${lot.place.item_id}&source_site_id=${lot.place.site_id}`;
+            const consumeHref = `/stock/consume?item_id=${lot.place.item_id}`;
+            return (
+              <li key={`expiring-${lot.lot_code}`} className="space-y-1.5 py-3 text-sm">
+                <p>
+                  <span className="font-semibold text-ink">{lot.place.item_code}</span>{" "}
+                  <span className="text-ink-muted">
+                    {lot.lot_code} · {lot.place.site_code}
+                  </span>
+                </p>
+                <p className="text-ink-muted text-pretty">
+                  {copy.guidance.expiring.replace("{value}", value).replace("{days}", days)}
+                </p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <ActionLink
+                    href={transferHref}
+                    label={copy.panelOpenTransfers}
+                    allowed={insightLinkAllowed(transferHref, auth, settings)}
+                    denied={copy.panelActionUnavailable}
+                  />
+                  <ActionLink
+                    href={consumeHref}
+                    label={copy.panelOpenConsume}
+                    allowed={insightLinkAllowed(consumeHref, auth, settings)}
+                    denied={copy.panelActionUnavailable}
+                  />
+                </div>
+              </li>
+            );
+          })}
+          {expiryTotal > 0 ? (
+            <li className="py-3 text-sm">
+              <ActionLink
+                href="/insights/expiry"
+                label={copy.panelMoreExpiring.replace("{n}", String(expiryTotal))}
+                allowed={insightLinkAllowed("/insights/expiry", auth, settings)}
+                denied={copy.panelActionUnavailable}
+              />
+            </li>
+          ) : null}
         </ul>
       )}
     </section>

@@ -2204,6 +2204,7 @@ def _insights_admin[H](make: Callable[..., H], session: Session) -> H:
         repo=SqlAlchemyInsightsAdminRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         uow=_http_uow(session),
+        tenant_settings=SqlAlchemyTenantSettingsRepository(session),
     )
 
 

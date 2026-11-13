@@ -403,6 +403,8 @@ class InsightsQuery(Protocol):  # pylint: disable=too-many-public-methods
         today: date,
         boundaries: tuple[int, ...],
         limit: int,
+        include_feed: bool = True,
+        expiring_only: bool = False,
     ) -> tuple[tuple[ExpiryRollup, ...], tuple[LotRow, ...]]:
         """Bucket counts for one shared boundary list, and the first ``limit`` lots to act on."""
 

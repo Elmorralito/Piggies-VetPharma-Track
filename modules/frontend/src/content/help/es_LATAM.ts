@@ -378,6 +378,25 @@ export const help_es: HelpContent = {
             },
           ],
         },
+        {
+          id: "expiry",
+          title: "Exposición a vencimientos",
+          access: MODULE_ACCESS.insightsExpiry,
+          blocks: [
+            {
+              kind: "p",
+              text: "Con Cumplimiento activo, `Vencimientos` muestra el valor del stock que vence dentro de tus ventanas y el valor ya vencido. La pantalla lista `Lotes sin fecha de vencimiento` para que un lote de alimento recibido sin fecha no quede oculto. Las ventanas se definen en Administración → `Exposición a vencimientos`. La revisión diaria usa el mismo horizonte.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Cada ventana es `En {days} días o menos`. El dinero es la existencia por lo pagado por ese lote, separado por moneda.",
+                "Los lotes de alimento con fecha quedan fuera de esas ventanas hasta que un administrador active `expiry_include_feed`.",
+                "El Panel lista los lotes de la primera ventana, con enlaces a `Abrir transferencias` y `Registrar consumo` para ese producto y sitio.",
+              ],
+            },
+          ],
+        },
       ],
       related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
       terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
@@ -2095,6 +2114,16 @@ export const help_es: HelpContent = {
           ],
         },
         {
+          id: "expiry-exposure",
+          title: "Exposición a vencimientos",
+          blocks: [
+            {
+              kind: "p",
+              text: "Con Cumplimiento activo, Análisis muestra el valor de las existencias que vencen dentro de las ventanas de tu organización y el valor ya vencido. Las ventanas, el horizonte de la revisión diaria y la inclusión de alimento con fecha se definen en `Consola de admin → Cumplimiento → Exposición a vencimientos`. Los lotes sin fecha siguen en la lista. Ver `insights#expiry`.",
+            },
+          ],
+        },
+        {
           id: "rules",
           title: "Reglas que aplica el sistema",
           blocks: [
@@ -2378,6 +2407,30 @@ export const help_es: HelpContent = {
               ],
             },
             { kind: "note", tone: "note", text: "Cada guardado muestra qué cambiará. Los cambios concurrentes devuelven `STALE_VERSION`: recarga e inténtalo de nuevo." },
+          ],
+        },
+        {
+          id: "expiry",
+          access: MODULE_ACCESS.adminConsole,
+          title: "Exposición a vencimientos",
+          blocks: [
+            {
+              kind: "p",
+              text: "Abre `Consola de admin → Cumplimiento → Exposición a vencimientos` con Cumplimiento activo. Necesitas `insights.configure`.",
+            },
+            {
+              kind: "fields",
+              rows: [
+                { name: "expiry_buckets_days", required: false, text: "De 1 a 5 límites ascendentes, entre 1 y 730 días. Predeterminado `30, 60, 90`. Se puede cambiar por categoría o producto, por ejemplo vacunas en `15, 30, 60`." },
+                { name: "expiry_scan_within_days", required: false, text: "Hasta dónde mira la revisión diaria, de 1 a 730. Si lo dejas vacío, la revisión usa el límite más grande." },
+                { name: "expiry_include_feed", required: false, text: "Apagado por defecto. Encendido: los lotes de alimento con fecha entran a las ventanas y a la revisión. Los lotes sin fecha se listan de todos modos." },
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Con Cumplimiento apagado, esta sección se oculta, `Vencimientos` se oculta y la revisión diaria sigue en 30 días.",
+            },
           ],
         },
         {

@@ -84,6 +84,7 @@ class InsightsReadCommand:  # pylint: disable=too-many-instance-attributes
     as_of: datetime | None = None
     statuses: tuple[str, ...] = ()
     scenario: CoverScenario = CoverScenario()
+    expiring_only: bool = False
 
 
 @dataclass(frozen=True, slots=True)

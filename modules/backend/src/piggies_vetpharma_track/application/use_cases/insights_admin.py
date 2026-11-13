@@ -47,18 +47,29 @@ from piggies_vetpharma_track.domain.insights import (
     SCOPE_MODES,
     InsightsConfigInvalidError,
     InsightsConfigNotFoundError,
+    InsightsFeatureDisabledError,
     ScopeRule,
     holds_permission,
 )
+
+EXPIRY_SETTING_KEYS = frozenset({"expiry_buckets_days", "expiry_scan_within_days", "expiry_include_feed"})
 
 
 class _Admin:
     """Shared permission check and transaction handling."""
 
-    def __init__(self, *, repo: InsightsAdminRepository, grants: SiteRoleGrantRepository, uow: UnitOfWork) -> None:
+    def __init__(
+        self,
+        *,
+        repo: InsightsAdminRepository,
+        grants: SiteRoleGrantRepository,
+        uow: UnitOfWork,
+        tenant_settings: TenantSettingsRepository,
+    ) -> None:
         self._repo = repo
         self._grants = grants
         self._uow = uow
+        self._tenant_settings = tenant_settings
 
     def _require(self, *, tenant_id: UUID, user_id: UUID, permission: str) -> tuple[SiteRoleGrant, ...]:
         grants = tuple(self._grants.list_for_user(tenant_id=tenant_id, user_id=user_id))
@@ -68,6 +79,17 @@ class _Admin:
                 message=f"This needs the {permission} permission", details={"permission": permission}
             )
         return grants
+
+    def _refuse_expiry_when_compliance_off(self, *, tenant_id: UUID, key: str) -> None:
+        if key not in EXPIRY_SETTING_KEYS:
+            return
+        policy = self._tenant_settings.get(tenant_id=tenant_id)
+        if policy.compliance_module_enabled:
+            return
+        raise InsightsFeatureDisabledError(
+            message="Expiry settings need the compliance module",
+            details={"feature": "compliance_module_enabled"},
+        )
 
 
 # --------------------------------------------------------------------- display config
@@ -156,6 +178,7 @@ class SaveInsightsOverrideHandler(_Admin):
     def handle(self, *, tenant_id: UUID, user_id: UUID, command: SaveOverrideCommand) -> StoredOverride:
         """Validate against the catalog and the tenant's data, then write at ``expected_version``."""
         self._require(tenant_id=tenant_id, user_id=user_id, permission=INSIGHTS_CONFIGURE)
+        self._refuse_expiry_when_compliance_off(tenant_id=tenant_id, key=command.key)
         try:
             validate_override_level(command.key, command.level)
             subject = validate_subject(command.level, command.subject)
@@ -201,6 +224,12 @@ class RevokeInsightsOverrideHandler(_Admin):
     def handle(self, *, tenant_id: UUID, user_id: UUID, command: RevokeOverrideCommand) -> StoredOverride:
         """Revoke at ``expected_version``."""
         self._require(tenant_id=tenant_id, user_id=user_id, permission=INSIGHTS_CONFIGURE)
+        target = next(
+            (row for row in self._repo.list_overrides(tenant_id=tenant_id) if row.id == command.override_id),
+            None,
+        )
+        if target is not None:
+            self._refuse_expiry_when_compliance_off(tenant_id=tenant_id, key=target.key)
         try:
             revoked = self._repo.revoke_override(
                 tenant_id=tenant_id,

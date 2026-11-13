@@ -15,6 +15,7 @@ class ScanLotsNearingExpiryRequest:
     as_of: date
     within_days: int
     started_at: datetime
+    include_feed: bool = True
 
 
 @dataclass(frozen=True, slots=True)

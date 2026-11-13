@@ -77,7 +77,7 @@ export const HELP_ANCHORS = {
     "statuses",
     "faq",
   ],
-  insights: ["overview", "before", "access", "filters"],
+  insights: ["overview", "before", "access", "filters", "expiry"],
   locations: ["overview", "before", "hierarchy", "sites", "barns", "pens-bins", "tree", "rules", "errors", "faq"],
   suppliers: ["overview", "before", "register", "list", "rules", "errors", "faq"],
   catalog: [
@@ -119,6 +119,7 @@ export const HELP_ANCHORS = {
     "vfd-list",
     "evidence",
     "withdrawal",
+    "expiry-exposure",
     "rules",
     "errors",
     "faq",
@@ -131,6 +132,7 @@ export const HELP_ANCHORS = {
     "user-management",
     "settings",
     "insights",
+    "expiry",
     "insights-scope",
     "balance-window",
     "thresholds",
@@ -239,6 +241,11 @@ export const MODULE_ACCESS = {
   insights: {
     roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
     permissions: ["insights.view"],
+  },
+  insightsExpiry: {
+    roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
+    permissions: ["insights.view"],
+    moduleFlag: "compliance_module_enabled",
   },
   adminConsole: { roles: [ROLE_TENANT_ADMIN] },
   adminGrants: {

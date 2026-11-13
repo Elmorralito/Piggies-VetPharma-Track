@@ -6,8 +6,9 @@ responses are serialized with ``exclude_none``. ``meta.cost_visible`` says which
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -181,10 +182,18 @@ def expiry(
     context: Context,
     command: Command,
     handler: Annotated[ExpiryHandler, Depends(get_insights_expiry_handler)],
+    lot_status: Annotated[
+        Literal["expiring"] | None,
+        Query(description="When expiring, the lot list skips lots that are already past their date."),
+    ] = None,
 ) -> ExpiryInsightsResponse:
     """Value expiring per bucket and expired stock still on hand. Needs the compliance module."""
     try:
-        result = handler.handle(tenant_id=context.tenant_id, user_id=context.user_id, command=command)
+        result = handler.handle(
+            tenant_id=context.tenant_id,
+            user_id=context.user_id,
+            command=replace(command, expiring_only=lot_status == "expiring"),
+        )
     except ValueError as exc:
         raise _invalid(exc) from exc
     return ExpiryInsightsResponse.model_validate(result)

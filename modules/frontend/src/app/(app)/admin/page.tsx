@@ -65,7 +65,8 @@ type ModuleEntry =
       flag: ModuleFlag;
       labelKey: ToggleLabelKey;
       helpKey: ToggleHelpKey;
-      manageHref?: "/admin/access-requests";
+      manageHref?: "/admin/access-requests" | "/admin/insights#expiry";
+      manageLabelKey?: "expiryExposureOpen";
     }
   | {
       id: "inventory_counts";
@@ -150,6 +151,8 @@ const MODULE_ENTRIES: readonly ModuleEntry[] = [
     flag: "compliance_module_enabled",
     labelKey: "complianceModuleToggle",
     helpKey: "complianceModuleToggleHelp",
+    manageHref: "/admin/insights#expiry",
+    manageLabelKey: "expiryExposureOpen",
   },
   {
     id: "feed_mill_module_enabled",
@@ -605,13 +608,14 @@ export default function AdminConsolePage() {
               />
               <span className="font-medium text-sm">{t.admin.moduleEnableLabel}</span>
             </label>
-            {activeModule.manageHref ? (
+            {activeModule.manageHref &&
+            (activeModule.flag !== "compliance_module_enabled" || settings.compliance_module_enabled) ? (
               <Link
                 href={activeModule.manageHref}
                 className="inline-block text-sm text-teal underline underline-offset-2 hover:text-teal-deep"
                 onClick={() => setConfigModuleId(null)}
               >
-                {t.admin.moduleOpenManage}
+                {activeModule.manageLabelKey ? t.admin[activeModule.manageLabelKey] : t.admin.moduleOpenManage}
               </Link>
             ) : null}
           </div>

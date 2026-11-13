@@ -18,6 +18,7 @@ from piggies_vetpharma_track.domain.configuration.resolve import (
     LEVEL_ITEM,
     LEVEL_ITEM_CLASS,
     LEVEL_SITE,
+    LEVEL_SYSTEM,
     LEVEL_TENANT,
     ResolvedSetting,
     SettingOverride,
@@ -259,6 +260,22 @@ SETTINGS: dict[str, SettingSpec] = {
             description="Days-to-expiry boundaries, ascending.",
         ),
         _spec(
+            "expiry_scan_within_days",
+            "expiry",
+            90,
+            KIND_INT,
+            minimum=Decimal(1),
+            maximum=Decimal(730),
+            description="How many days ahead the daily expiry scan looks. When unset, the largest expiry bucket.",
+        ),
+        _spec(
+            "expiry_include_feed",
+            "expiry",
+            False,
+            KIND_BOOL,
+            description="Dated feed joins expiry buckets and the daily scan. Undated lots stay listed.",
+        ),
+        _spec(
             "insights_default_range_days",
             "ranges",
             90,
@@ -452,6 +469,27 @@ def validate_subject(level: str, subject: str) -> str:
         except ValueError as exc:
             raise ValueError(f"a {level} subject must be an id") from exc
     raise ValueError(f"unknown level: {level}")
+
+
+def _whole_number(value: object) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"expected a whole number, got {value!r}")
+    return value
+
+
+def effective_expiry_scan_within_days(settings: EffectiveSettings) -> int:
+    """Scan horizon for one tenant.
+
+    An explicit tenant value wins. Otherwise the horizon is the largest configured
+    bucket, which is 90 when the tenant has not changed the default 30/60/90 windows.
+    """
+    resolved = settings.resolve("expiry_scan_within_days")
+    if resolved.level != LEVEL_SYSTEM:
+        return _whole_number(resolved.value)
+    buckets = settings.value("expiry_buckets_days")
+    if isinstance(buckets, (list, tuple)) and buckets:
+        return max(_whole_number(day) for day in buckets)
+    return _whole_number(resolved.value)
 
 
 def usable_tenant_values(values: Mapping[str, object]) -> dict[str, object]:

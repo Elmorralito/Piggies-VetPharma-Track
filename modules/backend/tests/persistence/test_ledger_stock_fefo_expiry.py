@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -31,7 +32,7 @@ from piggies_vetpharma_track.application.use_cases.scan_lots_nearing_expiry impo
     ScanLotsNearingExpiryCommand,
     ScanLotsNearingExpiryHandler,
 )
-from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT, ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.ledger import LedgerAlreadyCorrectedError
 from piggies_vetpharma_track.domain.lots import InsufficientStockError
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
@@ -748,3 +749,160 @@ def test_worker_entrypoint_scans_tenant(db_engine: Engine) -> None:
         assert outcome.alerts_emitted == 1
     finally:
         session.close()
+
+
+def _set_compliance(engine: Engine, tenant_id: uuid.UUID, enabled: bool) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE tenant SET compliance_module_enabled = :enabled WHERE id = :id"),
+            {"enabled": enabled, "id": tenant_id},
+        )
+
+
+def _set_expiry_setting(engine: Engine, tenant_id: uuid.UUID, key: str, value: object) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO configuration_override "
+                "(tenant_id, id, setting_key, scope_kind, scope_value, value) "
+                "VALUES (:t, :i, :k, 'tenant', 'tenant', CAST(:v AS jsonb))"
+            ),
+            {"t": tenant_id, "i": uuid.uuid4(), "k": key, "v": json.dumps(value)},
+        )
+
+
+def _windows(engine: Engine, tenant_id: uuid.UUID) -> set[int]:
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text("SELECT within_days FROM lot_expiry_alert WHERE tenant_id = :t"),
+            {"t": tenant_id},
+        ).scalars()
+        return set(rows)
+
+
+def test_each_tenant_scan_uses_its_own_horizon_and_flag_off_stays_at_30(db_engine: Engine) -> None:
+    as_of = date(2026, 9, 10)
+    wide, narrow, off = (_insert_tenant(db_engine) for _ in range(3))
+    _set_compliance(db_engine, off, False)
+    _set_expiry_setting(db_engine, wide, "expiry_scan_within_days", 60)
+    _set_expiry_setting(db_engine, narrow, "expiry_scan_within_days", 15)
+    _set_expiry_setting(db_engine, off, "expiry_scan_within_days", 90)
+    for tenant_id in (wide, narrow, off):
+        bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+        item_id = _insert_item(db_engine, tenant_id=tenant_id, code=f"ITEM-{tenant_id.hex[:6]}")
+        for code, days in (("SOON", 10), ("MID", 45)):
+            _insert_lot_with_balance(
+                db_engine,
+                tenant_id=tenant_id,
+                item_id=item_id,
+                bin_id=bin_id,
+                lot_code=code,
+                quantity=Decimal("1"),
+                received_at=datetime(2026, 1, 1, tzinfo=UTC),
+                expiry_date=as_of + timedelta(days=days),
+            )
+
+    def scan(tenant_id: uuid.UUID) -> int:
+        session = sessionmaker(bind=db_engine)()
+        try:
+            outcome = run_lot_expiry_scan_for_tenant(session=session, tenant_id=tenant_id, as_of=as_of)
+            assert outcome.status == "succeeded"
+            return outcome.alerts_emitted
+        finally:
+            session.close()
+
+    assert scan(wide) == 2
+    assert scan(narrow) == 1
+    assert scan(off) == 1
+    assert _windows(db_engine, wide) == {60}
+    assert _windows(db_engine, narrow) == {15}
+    assert _windows(db_engine, off) == {30}
+
+
+def test_a_wider_horizon_keeps_the_earlier_alert(db_engine: Engine) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    item_id = _insert_item(db_engine, tenant_id=tenant_id)
+    as_of = date(2026, 9, 10)
+    _insert_lot_with_balance(
+        db_engine,
+        tenant_id=tenant_id,
+        item_id=item_id,
+        bin_id=bin_id,
+        lot_code="NEAR",
+        quantity=Decimal("1"),
+        received_at=datetime(2026, 1, 1, tzinfo=UTC),
+        expiry_date=as_of + timedelta(days=5),
+    )
+    SessionLocal = sessionmaker(bind=db_engine)
+    for window in (30, 60):
+        session = SessionLocal()
+        try:
+            outcome = run_lot_expiry_scan_for_tenant(
+                session=session,
+                tenant_id=tenant_id,
+                as_of=as_of,
+                within_days=window,
+                include_feed=True,
+            )
+            assert outcome.status == "succeeded"
+            assert outcome.alerts_emitted == 1
+        finally:
+            session.close()
+    assert _windows(db_engine, tenant_id) == {30, 60}
+
+
+def test_dated_feed_is_scanned_only_when_included(db_engine: Engine) -> None:
+    tenant_id = _insert_tenant(db_engine)
+    bin_id = _insert_bin(db_engine, tenant_id=tenant_id)
+    supply_id = _insert_item(db_engine, tenant_id=tenant_id, code="SUP")
+    feed_id = uuid.uuid4()
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO inventory_item (tenant_id, id, code, name, item_class, base_uom) "
+                "VALUES (:t, :i, 'FEED', 'Feed', :c, 'kg')"
+            ),
+            {"t": tenant_id, "i": feed_id, "c": ITEM_CLASS_FEED_INGREDIENT},
+        )
+        conn.execute(
+            text("INSERT INTO feed_ingredient (tenant_id, id, item_class) VALUES (:t, :i, :c)"),
+            {"t": tenant_id, "i": feed_id, "c": ITEM_CLASS_FEED_INGREDIENT},
+        )
+    as_of = date(2026, 9, 10)
+    for item_id, code in ((supply_id, "SUP-LOT"), (feed_id, "FEED-LOT")):
+        _insert_lot_with_balance(
+            db_engine,
+            tenant_id=tenant_id,
+            item_id=item_id,
+            bin_id=bin_id,
+            lot_code=code,
+            quantity=Decimal("1"),
+            received_at=datetime(2026, 1, 1, tzinfo=UTC),
+            expiry_date=as_of + timedelta(days=5),
+        )
+    session = sessionmaker(bind=db_engine)()
+    try:
+        first = run_lot_expiry_scan_for_tenant(session=session, tenant_id=tenant_id, as_of=as_of)
+        assert first.alerts_emitted == 1
+    finally:
+        session.close()
+    _set_expiry_setting(db_engine, tenant_id, "expiry_include_feed", True)
+    session = sessionmaker(bind=db_engine)()
+    try:
+        second = run_lot_expiry_scan_for_tenant(session=session, tenant_id=tenant_id, as_of=as_of)
+        assert second.alerts_emitted == 1
+    finally:
+        session.close()
+    with db_engine.connect() as conn:
+        codes = set(
+            conn.execute(
+                text(
+                    "SELECT lot.lot_code FROM lot_expiry_alert alert "
+                    "JOIN inventory_lot lot ON lot.tenant_id = alert.tenant_id AND lot.id = alert.lot_id "
+                    "WHERE alert.tenant_id = :t"
+                ),
+                {"t": tenant_id},
+            ).scalars()
+        )
+    assert codes == {"SUP-LOT", "FEED-LOT"}
