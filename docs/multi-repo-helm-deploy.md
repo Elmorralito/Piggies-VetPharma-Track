@@ -55,7 +55,7 @@
 **Graduate to Option C (GitOps)** once >1 app team or you need continuous drift heal: TF/hub bootstraps Argo CD or Flux once; consumers PR into a deploy path; CI stops pushing Helm.
 
 ```text
-MVP path:  GHCR tag → manual papita-helm-deploy → hub Environment approval → helm upgrade
+MVP path:  GHCR tag → papita-helm-deploy → hub Environment approval → helm upgrade
 Later:     Consumer PR values → Argo/Flux reconcile → same cluster
 ```
 
@@ -170,13 +170,13 @@ Homelab note: AWS OIDC→EKS from the PDF does **not** apply. Keep the existing 
 
 ### 4.5 How this repo plugs in
 
-After `@.github/workflows/docker-release.yml` succeeds on tag `v*` (images in GHCR only — **no auto Helm**):
+After `@.github/workflows/docker-release.yml` succeeds on tag `v*`, it dispatches `papita-helm-deploy.yml` at that tag. A manual dispatch can still pin another ref. The hub upgrade still waits on Environment `papita-lab-helm` when that environment requires reviewers.
 
 ```text
 docker-release (GHCR)
         │
-        ▼  (human / workflow_dispatch)
-papita-helm-dispatch → hub dispatch-helm-deploy
+        ▼  workflow_dispatch at the tag
+papita-helm-deploy → hub dispatch-helm-deploy
         │                Environment: papita-lab-helm (required reviewers)
         │                · clone this repo @ tag
         │                · helm upgrade piggies-vetpharma
@@ -237,6 +237,6 @@ All lab-MVP product questions settled (see **Decisions locked**). Remaining are 
 1. Hub: create Environment `papita-lab-helm` + secret `PAPITA_K8S_KUBECONFIG`; merge workflows to hub `main`.
 2. Cluster: `kubectl apply -f stacks/k8s-ha/addons/helm-deploy/rbac-piggies.yaml`; CoreDNS host `piggies.lab.papita` → `.50`.
 3. Cluster: Secret `piggies-vetpharma-app` with `DATABASE_URL` → misc-core `172.16.20.10`.
-4. This repo: secret `PAPITA_HUB_DISPATCH_TOKEN`; merge chart/workflows; publish a `v*` image; manual `papita-helm-deploy`.
+4. This repo: secret `PAPITA_HUB_DISPATCH_TOKEN`; merge chart/workflows; publish a `v*` image. `docker-release.yml` dispatches `papita-helm-deploy` at that tag. A manual run can still pin another ref.
 5. Optional: GHCR `imagePullSecret` if packages are private.
    )

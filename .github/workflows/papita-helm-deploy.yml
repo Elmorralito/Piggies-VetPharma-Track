@@ -1,5 +1,6 @@
-# Manual Helm deploy request → hub (Environment papita-lab-helm approval).
-# Does not run automatically after docker-release / tags.
+# Helm deploy request → hub (Environment papita-lab-helm approval).
+# docker-release.yml dispatches this after a v* tag publishes images.
+# workflow_dispatch remains for a manual pin or rollback.
 #
 # Required secret: PAPITA_HUB_DISPATCH_TOKEN
 # Optional vars:
