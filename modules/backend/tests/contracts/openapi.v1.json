@@ -3999,6 +3999,30 @@
         "title": "CreatedApiAccessTokenResponse",
         "type": "object"
       },
+      "CsvFile": {
+        "description": "CSV text for the same figures the screen received, under ``insights.export``.",
+        "properties": {
+          "csv": {
+            "title": "Csv",
+            "type": "string"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "rows": {
+            "title": "Rows",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "csv",
+          "rows"
+        ],
+        "title": "CsvFile",
+        "type": "object"
+      },
       "CustomCodeResponse": {
         "description": "The stored custom code after a write.",
         "properties": {
@@ -4176,6 +4200,21 @@
           "decision"
         ],
         "title": "DecideTenantAccessRequestBody",
+        "type": "object"
+      },
+      "DeletedSavedViewResponse": {
+        "description": "The view that was removed. The idempotency gate stores this body and replays it.",
+        "properties": {
+          "deleted": {
+            "format": "uuid",
+            "title": "Deleted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedSavedViewResponse",
         "type": "object"
       },
       "DispatchReplenishmentRequestBody": {
@@ -4816,6 +4855,139 @@
         "title": "FlowRowResponse",
         "type": "object"
       },
+      "FxPolicyBody": {
+        "description": "Set or clear the reporting currency. Send the version you last read.",
+        "properties": {
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "reporting_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reporting Currency"
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "title": "FxPolicyBody",
+        "type": "object"
+      },
+      "FxPolicyResponse": {
+        "description": "The reporting currency and every quote.",
+        "properties": {
+          "rates": {
+            "items": {
+              "$ref": "#/components/schemas/FxRateResponse"
+            },
+            "title": "Rates",
+            "type": "array"
+          },
+          "reporting_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reporting Currency"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reporting_currency",
+          "version",
+          "rates"
+        ],
+        "title": "FxPolicyResponse",
+        "type": "object"
+      },
+      "FxRateBody": {
+        "description": "Append one quote. It does not change quotes already stored.",
+        "properties": {
+          "effective_on": {
+            "format": "date",
+            "title": "Effective On",
+            "type": "string"
+          },
+          "from_currency": {
+            "title": "From Currency",
+            "type": "string"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Rate"
+          },
+          "to_currency": {
+            "title": "To Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_currency",
+          "to_currency",
+          "rate",
+          "effective_on"
+        ],
+        "title": "FxRateBody",
+        "type": "object"
+      },
+      "FxRateResponse": {
+        "description": "One stored quote.",
+        "properties": {
+          "effective_on": {
+            "format": "date",
+            "title": "Effective On",
+            "type": "string"
+          },
+          "from_currency": {
+            "title": "From Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "rate": {
+            "title": "Rate",
+            "type": "string"
+          },
+          "to_currency": {
+            "title": "To Currency",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "from_currency",
+          "to_currency",
+          "rate",
+          "effective_on"
+        ],
+        "title": "FxRateResponse",
+        "type": "object"
+      },
       "GlobalSearchHitResponse": {
         "additionalProperties": false,
         "description": "One typed result; the client maps ``kind`` to a deep link or action.",
@@ -5065,6 +5237,20 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "ImportResult": {
+        "description": "How many rows were written. A failure writes none of them.",
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied"
+        ],
+        "title": "ImportResult",
         "type": "object"
       },
       "InitiateStockTransferRequestBody": {
@@ -6917,6 +7103,16 @@
           "received": {
             "$ref": "#/components/schemas/SpendKpiResponse"
           },
+          "reported": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportedMoneyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "top_at_risk": {
             "items": {
               "$ref": "#/components/schemas/CoverRowResponse"
@@ -6937,6 +7133,20 @@
             },
             "title": "Top Waste",
             "type": "array"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TurnoverResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
           },
           "waste": {
             "$ref": "#/components/schemas/WasteKpiResponse"
@@ -9631,6 +9841,57 @@
         "title": "ReplenishmentRequestResponse",
         "type": "object"
       },
+      "ReportedMoneyResponse": {
+        "description": "Read-time totals in the reporting currency. They do not replace the per-currency figures.",
+        "properties": {
+          "consumed": {
+            "$ref": "#/components/schemas/ReportedMovementResponse"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "received": {
+            "$ref": "#/components/schemas/ReportedMovementResponse"
+          },
+          "waste": {
+            "$ref": "#/components/schemas/ReportedMovementResponse"
+          }
+        },
+        "required": [
+          "currency",
+          "received",
+          "consumed",
+          "waste"
+        ],
+        "title": "ReportedMoneyResponse",
+        "type": "object"
+      },
+      "ReportedMovementResponse": {
+        "description": "A converted total. Currencies in ``unconverted`` were left out of ``amount``.",
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "unconverted": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unconverted",
+            "type": "array"
+          }
+        },
+        "title": "ReportedMovementResponse",
+        "type": "object"
+      },
       "RevokeVfdRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/compliance/vfds/{id}/revoke body.",
@@ -9749,6 +10010,116 @@
           "value"
         ],
         "title": "SaveOverrideRequest",
+        "type": "object"
+      },
+      "SavedViewBody": {
+        "description": "Filters for one Insights page. ``params`` holds the URL filters, not a free-form address.",
+        "properties": {
+          "is_default": {
+            "default": false,
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Params",
+            "type": "object"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "shared_with_tenant": {
+            "default": false,
+            "title": "Shared With Tenant",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "route"
+        ],
+        "title": "SavedViewBody",
+        "type": "object"
+      },
+      "SavedViewListResponse": {
+        "description": "Views the caller can open.",
+        "properties": {
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/SavedViewResponse"
+            },
+            "title": "Views",
+            "type": "array"
+          }
+        },
+        "required": [
+          "views"
+        ],
+        "title": "SavedViewListResponse",
+        "type": "object"
+      },
+      "SavedViewResponse": {
+        "description": "One saved view. ``mine`` is false for a view someone else shared.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_user_id": {
+            "format": "uuid",
+            "title": "Owner User Id",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": true,
+            "title": "Params",
+            "type": "object"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "shared_with_tenant": {
+            "title": "Shared With Tenant",
+            "type": "boolean"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "route",
+          "params",
+          "shared_with_tenant",
+          "is_default",
+          "version",
+          "owner_user_id",
+          "mine"
+        ],
+        "title": "SavedViewResponse",
         "type": "object"
       },
       "ScopeResponse": {
@@ -11280,6 +11651,84 @@
         "title": "TableSegmentResponse",
         "type": "object"
       },
+      "TemplateFile": {
+        "description": "Configuration export. Omit ``tenant_id`` to use the file as a template in another organization.",
+        "properties": {
+          "format_version": {
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "kind": {
+            "default": "insights-configuration",
+            "title": "Kind",
+            "type": "string"
+          },
+          "overrides": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateRow"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          }
+        },
+        "required": [
+          "overrides"
+        ],
+        "title": "TemplateFile",
+        "type": "object"
+      },
+      "TemplateRow": {
+        "description": "One override inside a configuration file.",
+        "properties": {
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "level",
+          "subject",
+          "value"
+        ],
+        "title": "TemplateRow",
+        "type": "object"
+      },
       "TenantAccessRequestAcceptedResponse": {
         "description": "Uniform response \u2014 never confirms tenant existence.",
         "properties": {
@@ -12029,6 +12478,40 @@
           "band"
         ],
         "title": "TrackingRowResponse",
+        "type": "object"
+      },
+      "TurnoverResponse": {
+        "description": "Consumed cost divided by average period-end inventory value, for this range.",
+        "properties": {
+          "benchmark_high": {
+            "title": "Benchmark High",
+            "type": "string"
+          },
+          "benchmark_low": {
+            "title": "Benchmark Low",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "string"
+          },
+          "samples": {
+            "title": "Samples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency",
+          "ratio",
+          "samples",
+          "benchmark_low",
+          "benchmark_high"
+        ],
+        "title": "TurnoverResponse",
         "type": "object"
       },
       "UnadjustedVarianceExceptionListResponse": {
@@ -18035,6 +18518,484 @@
         ]
       }
     },
+    "/api/v1/insights/expiry/export": {
+      "get": {
+        "description": "CSV of the expiry table the caller is allowed to see.",
+        "operationId": "export_expiry_api_v1_insights_expiry_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Expiry",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/fx": {
+      "get": {
+        "description": "The reporting currency and the quotes an administrator has entered.",
+        "operationId": "read_fx_api_v1_insights_fx_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Fx",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/fx/policy": {
+      "put": {
+        "description": "Set the currency Insights can convert into. Clearing it leaves every total in its own currency.",
+        "operationId": "save_fx_policy_api_v1_insights_fx_policy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxPolicyBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxPolicyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Fx Policy",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/fx/rates": {
+      "post": {
+        "description": "Append a quote. Receipt costs already stored are left unchanged.",
+        "operationId": "append_fx_rate_api_v1_insights_fx_rates_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FxRateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FxRateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Append Fx Rate",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
     "/api/v1/insights/overview": {
       "get": {
         "description": "Received spend, consumed cost, excess, waste, and expiring value, each against the previous range.",
@@ -18389,6 +19350,363 @@
         "summary": "Overview",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/overview/export": {
+      "get": {
+        "description": "CSV of the overview the caller is allowed to see.",
+        "operationId": "export_overview_api_v1_insights_overview_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Overview",
+        "tags": [
+          "insights-phase7"
         ]
       }
     },
@@ -18749,6 +20067,363 @@
         ]
       }
     },
+    "/api/v1/insights/purchasing/export": {
+      "get": {
+        "description": "CSV of the purchasing table the caller is allowed to see.",
+        "operationId": "export_purchasing_api_v1_insights_purchasing_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Purchasing",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
     "/api/v1/insights/purchasing/monthly": {
       "get": {
         "description": "Purchases per registered product and calendar month: lines, quantity, and money (cost-only).",
@@ -19106,6 +20781,561 @@
         ]
       }
     },
+    "/api/v1/insights/purchasing/monthly/export": {
+      "get": {
+        "description": "CSV of the monthly purchasing table. Money columns follow ``insights.cost.view``.",
+        "operationId": "export_monthly_api_v1_insights_purchasing_monthly_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Monthly",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/saved-views": {
+      "get": {
+        "description": "Views you saved, and views an administrator shared with the organization.",
+        "operationId": "list_saved_views_api_v1_insights_saved_views_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Saved Views",
+        "tags": [
+          "insights-phase7"
+        ]
+      },
+      "post": {
+        "description": "Save the current filters under a name. The same name replaces your previous view.",
+        "operationId": "save_saved_view_api_v1_insights_saved_views_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Saved View",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/saved-views/{view_id}": {
+      "delete": {
+        "description": "Remove a view you own.",
+        "operationId": "delete_saved_view_api_v1_insights_saved_views__view_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "View Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedSavedViewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Saved View",
+        "tags": [
+          "insights-phase7"
+        ]
+      },
+      "put": {
+        "description": "Replace a view you own.",
+        "operationId": "update_saved_view_api_v1_insights_saved_views__view_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "view_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "View Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expected_version",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Expected Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedViewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Saved View",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
     "/api/v1/insights/scope/{user_id}": {
       "get": {
         "description": "A user's stored Insights horizon (mode, version, and rules).",
@@ -19287,6 +21517,80 @@
         "summary": "List Audit",
         "tags": [
           "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/settings/export": {
+      "get": {
+        "description": "Download the stored Insights overrides for this organization.",
+        "operationId": "export_configuration_api_v1_insights_settings_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemplateFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Configuration",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/settings/import": {
+      "post": {
+        "description": "Apply a configuration file. A file from another organization is rejected.",
+        "operationId": "import_configuration_api_v1_insights_settings_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Import Configuration",
+        "tags": [
+          "insights-phase7"
         ]
       }
     },
@@ -19753,6 +22057,363 @@
         ]
       }
     },
+    "/api/v1/insights/stock/export": {
+      "get": {
+        "description": "CSV of the stock table the caller is allowed to see.",
+        "operationId": "export_stock_api_v1_insights_stock_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Stock",
+        "tags": [
+          "insights-phase7"
+        ]
+      }
+    },
     "/api/v1/insights/waste": {
       "get": {
         "description": "Waste cost and rate by reason, product, site, barn, class, or supplier.",
@@ -20107,6 +22768,363 @@
         "summary": "Waste",
         "tags": [
           "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/waste/export": {
+      "get": {
+        "description": "CSV of the waste table the caller is allowed to see.",
+        "operationId": "export_waste_api_v1_insights_waste_export_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsvFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Waste",
+        "tags": [
+          "insights-phase7"
         ]
       }
     },

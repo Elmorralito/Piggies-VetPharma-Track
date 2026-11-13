@@ -106,6 +106,12 @@ class SavedViewListResponse(BaseModel):
     views: list[SavedViewResponse]
 
 
+class DeletedSavedViewResponse(BaseModel):
+    """The view that was removed. The idempotency gate stores this body and replays it."""
+
+    deleted: UUID
+
+
 class FxPolicyBody(BaseModel):
     """Set or clear the reporting currency. Send the version you last read."""
 
@@ -256,24 +262,24 @@ def update_saved_view(  # pylint: disable=too-many-positional-arguments
     )
 
 
-@router.delete("/saved-views/{view_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/saved-views/{view_id}", response_model=DeletedSavedViewResponse)
 def delete_saved_view(
     view_id: UUID,
     expected_version: Annotated[int, Query(ge=1)],
     context: Context,
     handler: Annotated[DeleteSavedViewHandler, Depends(get_insights_saved_view_delete_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> dict[str, str] | JSONResponse:
+) -> DeletedSavedViewResponse | JSONResponse:
     """Remove a view you own."""
 
-    def execute() -> tuple[int, dict[str, str]]:
+    def execute() -> tuple[int, DeletedSavedViewResponse]:
         handler.handle(
             tenant_id=context.tenant_id,
             user_id=context.user_id,
             view_id=view_id,
             expected_version=expected_version,
         )
-        return status.HTTP_200_OK, {"deleted": str(view_id)}
+        return status.HTTP_200_OK, DeletedSavedViewResponse(deleted=view_id)
 
     return gate.run(payload={"view_id": str(view_id), "expected_version": expected_version}, execute=execute)
 
