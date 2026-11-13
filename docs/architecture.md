@@ -242,7 +242,7 @@ subsequent fetches → /api/v1/* rewrite/proxy → API, cookie → Authorization
 mutations attach Idempotency-Key
 ```
 
-Authenticated screens live under `src/app/(app)/`: home working stock, catalog, locations, procurement, ledger, consume, transfers, counts, replenishment, compliance, feed mill, and admin (users, grants, UoM, tenant settings). Copy is in `src/i18n/messages` (`en_US`, `es_LATAM`); the tenant default locale selects the catalog.
+Authenticated screens live under `src/app/(app)/`: home working stock (the Panel), Insights (`/insights` overview, purchasing, monthly purchases, stock, waste, expiry, and balance), catalog, locations, procurement, ledger, consume, transfers, counts, replenishment, compliance, feed mill, and admin (users, grants, UoM, tenant settings, and `/admin/insights` for defaults, overrides, scope, cards, and landing). The Panel triages today's alerts. Insights is the management read of the same ledger. Copy is in `src/i18n/messages` (`en_US`, `es_LATAM`); the tenant default locale selects the catalog. The in-app manual is `src/content/help/{en_US,es_LATAM}.ts`.
 
 The header search box calls `GET /api/v1/search` and navigates to the screen that owns the hit (item, ledger, PO, request, replenishment).
 

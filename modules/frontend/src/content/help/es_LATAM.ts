@@ -316,7 +316,7 @@ export const help_es: HelpContent = {
               items: [
                 "Necesitas el permiso `insights.view`, con el rol `director` o un rol personalizado. Los administradores de la organización siempre lo tienen.",
                 "El dinero (gasto, costo, valor) también necesita `insights.cost.view`. Sin él ves las mismas páginas solo en cantidades.",
-                "Tu administrador decide qué parte de la organización ves (ver `Tu alcance`). Si una página queda vacía con `Nada en tu alcance`, pídele que revise tu alcance.",
+                "Tu administrador decide qué parte de la organización ves (ver `Tu alcance`). Una página vacía dice `Nada en este recorte.` La línea `Alcance` nombra toda la organización, un alcance de Análisis limitado o los sitios de tus permisos de rol.",
                 "Los costos vienen de las recepciones. Un producto recibido por Compras tiene costo.",
               ],
             },
@@ -397,9 +397,216 @@ export const help_es: HelpContent = {
             },
           ],
         },
+        {
+          id: "overview-page",
+          title: "Página de resumen",
+          blocks: [
+            {
+              kind: "p",
+              text: "Las medidas que eligió tu administrador aparecen en una tabla: el nombre, el dinero separado por moneda y un conteo de movimientos o lugares.",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Recibido`: lo pagado en recepciones del rango.",
+                "`Consumido`: lo usado, valorado al costo de los lotes de origen. Si el uso no se registra, consumido sigue a lo recibido.",
+                "`Exceso`, `En riesgo` y `Sin existencias`: lugares por encima del límite de cobertura, dentro de la banda corta o ya en cero con uso reciente.",
+                "`Desperdicio`: lo dado de baja en el rango. La tasa contra la meta está en la página de Desperdicio.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "purchasing",
+          title: "Compras",
+          blocks: [
+            {
+              kind: "subheading",
+              text: "Gasto",
+            },
+            {
+              kind: "list",
+              items: [
+                "`Comprometido`: cantidad × precio acordado en líneas de órdenes confirmadas. Las órdenes y líneas canceladas quedan fuera.",
+                "`Recibido`: cantidad × el precio realmente pagado en las recepciones.",
+                "`Pagado frente a pedido`: (precio pagado − precio acordado) × cantidad recibida, cuando la recepción está en la misma moneda que la línea. Una diferencia dentro de tu tolerancia de precio (2% por defecto) no se marca.",
+                "`Compras y lo que se usó`: cada fila es una línea de orden. Lo usado, lo desperdiciado y lo que queda son los lotes que creó esa línea.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "tip",
+              text: "Usa `Agrupar por` Proveedor con un producto para comparar proveedores. La tolerancia de tiempo de entrega y la gracia de cumplimiento son umbrales de la organización en Administración → Análisis, no gráficos de esta página.",
+            },
+          ],
+        },
+        {
+          id: "stock",
+          title: "Existencias y cobertura",
+          blocks: [
+            {
+              kind: "fields",
+              rows: [
+                { name: "Existencia", required: false, text: "Stock actual en tu alcance, sumado desde el libro." },
+                { name: "Días de cobertura", required: false, text: "Cuánto dura ese stock al uso diario reciente." },
+                { name: "Estado", required: false, text: "`Exceso`, `En riesgo`, `Sin existencias`, o dentro de los límites." },
+              ],
+            },
+            {
+              kind: "list",
+              items: [
+                "En riesgo significa menos días de cobertura que el mínimo (14 por defecto). Exceso significa más que el máximo (90 por defecto).",
+                "Sin existencias significa que no queda nada mientras el producto sigue en uso.",
+                "`Escenario` te deja probar otros límites de cobertura en esta página. No se guarda para nadie más.",
+              ],
+            },
+            {
+              kind: "note",
+              tone: "note",
+              text: "Un producto sin uso reciente no se llama exceso. No hay demanda con qué medirlo.",
+            },
+          ],
+        },
+        {
+          id: "waste",
+          title: "Desperdicios y ajustes",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "El costo del desperdicio es la cantidad × el costo del lote de origen, separado por moneda.",
+                "`Tasa de desperdicio` es costo de desperdicio ÷ (costo consumido + costo de desperdicio). Se marca cuando supera la meta (3% por defecto).",
+                "Cada fila nombra el motivo registrado en el movimiento: `Ruptura de cadena de frío`, `Contaminado`, `Dañado`, `Vencido` o `Derrame`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "balance",
+          title: "Balance",
+          blocks: [
+            {
+              kind: "p",
+              text: "Balance es el gráfico de pedido, recibido y consumido contra una banda de promedio móvil. Las alertas sobre la banda aparecen mientras el periodo sigue abierto. Las alertas bajo la banda aparecen para el último periodo cerrado.",
+            },
+            {
+              kind: "list",
+              items: [
+                "Una fila sin suficientes periodos cerrados queda `sin promedio todavía`. Las alertas empiezan después del historial (3 periodos por defecto).",
+                "El ancho de la banda es el de la organización, salvo un ajuste por sitio, categoría o producto. La fila muestra de dónde salió el ancho.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "statuses",
+          title: "Estados y alertas",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Mientras un periodo está abierto, solo se levantan alertas sobre la banda. Las alertas bajo la banda aparecen cuando el periodo cierra.",
+                "Códigos de tarjeta de Análisis: `received_spend`, `consumed_cost`, `excess_value`, `waste`, `expiring`, `received_qty`, `consumed_qty`, `excess_cover`, `waste_qty`, `expiring_lots`.",
+                "Códigos de tarjeta del Panel: `alerts_above`, `alerts_below`, `stock_outs`, `replenishment_or_baseline`, `insufficient_history`.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "actions",
+          title: "Actuar sobre una alerta",
+          blocks: [
+            {
+              kind: "steps",
+              items: [
+                "Abre la alerta. El texto nombra la banda o el límite de cobertura y el siguiente paso.",
+                "Sigue el enlace. Abre Compras, Transferencias, Consumo, el libro o el producto con el producto y el sitio ya elegidos.",
+                "Si el módulo está apagado o no está en tu rol, el enlace lo explica y se detiene.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "saved-views",
+          title: "Vistas guardadas",
+          blocks: [
+            {
+              kind: "p",
+              text: "`Guardar esta vista` guarda la dirección actual de la página en este navegador, con el nombre que escribas. `Guardada en este navegador.` lo confirma. Otro navegador, u otra persona, no ve esa lista.",
+            },
+          ],
+        },
+        {
+          id: "settings",
+          title: "Quién configura qué",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Los administradores de la organización definen valores, ajustes, alcance, tarjetas y páginas de inicio en Administración → Análisis.",
+                "Los demás ven las cifras que producen esos valores. Un escenario en Existencias cambia solo tu pantalla.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "errors",
+          title: "Mensajes y cómo resolverlos",
+          blocks: [
+            {
+              kind: "errors",
+              rows: [
+                { code: "INSIGHTS_SCOPE_FORBIDDEN", meaning: "Ese sitio o filtro está fuera de tu alcance.", fix: "Quita el filtro, o pide a un administrador que amplíe tu alcance." },
+                { code: "INSIGHTS_COST_FORBIDDEN", meaning: "La página solo trata de dinero y tu rol no puede ver el costo.", fix: "Pide `insights.cost.view`, o quédate en páginas que también muestran cantidades." },
+                { code: "INSIGHTS_RANGE_TOO_LARGE", meaning: "Las fechas cubren más días de los que la organización permite.", fix: "Acorta el rango o agrega un filtro." },
+                { code: "INSIGHTS_FEATURE_DISABLED", meaning: "Esa página de Análisis está apagada para la organización.", fix: "Un administrador la enciende en la configuración de Análisis." },
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            {
+              kind: "subheading",
+              text: "¿Por qué dos monedas nunca se suman?",
+            },
+            {
+              kind: "p",
+              text: "Cada monto se queda en la moneda en que se pagó. Elige `Moneda` en los filtros para quedarte con una.",
+            },
+            {
+              kind: "subheading",
+              text: "¿Por qué una página está vacía?",
+            },
+            {
+              kind: "p",
+              text: "`Nada en este recorte.` significa que los filtros no dejan filas. La línea `Alcance` dice si ves toda la organización, un alcance de Análisis limitado o los sitios de tus permisos de rol. Pide a un administrador que revise el alcance cuando esa línea sea más estrecha de lo que esperabas.",
+            },
+          ],
+        },
       ],
       related: ["dashboard", "procurement", "suppliers", "ledger", "replenishment", "compliance", "admin"],
-      terms: ["balance-report", "moving-average-band", "balance-window", "ledger", "lot"],
+      terms: [
+        "balance-report",
+        "moving-average-band",
+        "balance-window",
+        "ledger",
+        "lot",
+        "insights",
+        "director",
+        "data-scope",
+        "committed-spend",
+        "received-spend",
+        "lot-cost",
+        "consumed-cost",
+        "days-of-cover",
+        "excess-stock",
+        "waste-rate",
+        "ppv",
+        "saved-view",
+      ],
     },
 
     dashboard: {
@@ -2756,6 +2963,24 @@ export const help_es: HelpContent = {
     "balance-report": { term: "Informe de balance", definition: "Tabla y gráfico del Panel con lo pedido, recibido y consumido frente a su promedio móvil.", modules: ["dashboard"] },
     "moving-average-band": { term: "Banda del promedio móvil", definition: "Rango permitido alrededor del promedio de periodos anteriores; salir de él genera una alerta.", modules: ["dashboard", "admin"] },
     "balance-window": { term: "Ventana de balance", definition: "Configuración de la organización para periodos de alerta, largo de ventana, regla y ancho de banda. Se guarda desde el encabezado del informe de Balance.", modules: ["admin", "dashboard"] },
+    insights: { term: "Análisis", definition: "Vista de gestión de gasto, valor de existencias, desperdicio, exceso y vencimientos, calculada al abrir la página.", modules: ["insights", "admin"] },
+    director: { term: "Director", definition: "Rol que ve Análisis, incluido el dinero, y no puede cambiar datos operativos.", modules: ["insights", "getting-started"] },
+    "data-scope": { term: "Alcance", definition: "La parte de la organización que una persona puede ver en Análisis. Los filtros la pueden estrechar y no la pueden ampliar.", modules: ["insights", "admin"] },
+    "scope-rule": { term: "Regla de alcance", definition: "Un límite por sitio, galpón, etapa, categoría, producto o proveedor. Las reglas de una misma dimensión se combinan; las de dimensiones distintas se aplican todas.", modules: ["insights", "admin"] },
+    "committed-spend": { term: "Gasto comprometido", definition: "Cantidad × precio acordado en líneas de órdenes confirmadas. Las líneas canceladas quedan fuera.", modules: ["insights"] },
+    "received-spend": { term: "Gasto recibido", definition: "Cantidad × precio real en recepciones.", modules: ["insights"] },
+    "lot-cost": { term: "Costo del lote", definition: "El precio unitario registrado al recibir el lote.", modules: ["insights", "ledger"] },
+    "consumed-cost": { term: "Costo consumido", definition: "Cantidad consumida × costo del lote.", modules: ["insights"] },
+    "days-of-cover": { term: "Días de cobertura", definition: "Cuántos días duran las existencias al uso diario reciente.", modules: ["insights"] },
+    "excess-stock": { term: "Exceso", definition: "Existencias por encima de la cobertura máxima. Su valor es dinero inmovilizado de más.", modules: ["insights"] },
+    "waste-rate": { term: "Tasa de desperdicio", definition: "Costo de desperdicio ÷ (costo consumido + costo de desperdicio).", modules: ["insights"] },
+    ppv: { term: "Variación de precio", definition: "(Precio pagado − precio acordado) × cantidad recibida, solo en la misma moneda.", modules: ["insights"] },
+    "supplier-lead-time": { term: "Tiempo de entrega", definition: "Días desde la confirmación de la orden hasta la primera recepción. Administración lo compara con el tiempo de la política de stock mediante `lead_time_tolerance_pct`.", modules: ["admin", "insights"] },
+    "fill-rate": { term: "Cumplimiento", definition: "Recibido ÷ pedido en órdenes confirmadas hace suficiente tiempo. La espera es el ajuste de Administración `fill_rate_grace_days`.", modules: ["admin", "insights"] },
+    "expiry-bucket": { term: "Ventana de vencimiento", definition: "Número de días hacia adelante para agrupar existencias por vencer.", modules: ["insights", "compliance"] },
+    provenance: { term: "Origen", definition: "De dónde viene un umbral: organización, sitio, categoría, producto o escenario.", modules: ["insights", "admin"] },
+    override: { term: "Ajuste específico", definition: "Un umbral para un sitio, categoría o producto que reemplaza ahí el valor de la organización.", modules: ["admin", "insights"] },
+    "saved-view": { term: "Vista guardada", definition: "Un conjunto de filtros de Análisis con nombre, guardado en este navegador.", modules: ["insights"] },
     "inventory-count": { term: "Conteo de inventario", definition: "Conteo físico comparado con el stock del libro; las variaciones sobre la tolerancia requieren aprobador. Se maneja en el servidor; aún sin pantalla en la bancada.", modules: ["getting-started"] },
     "idempotency-key": { term: "Clave de envío (idempotencia)", definition: "Clave oculta enviada en cada guardado para que los reintentos nunca escriban dos veces. Reusarla con otros datos devuelve `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
     "module-flag": { term: "Interruptor de módulo", definition: "Configuración de la organización que enciende o apaga un módulo opcional para todos.", modules: ["admin", "getting-started"] },
