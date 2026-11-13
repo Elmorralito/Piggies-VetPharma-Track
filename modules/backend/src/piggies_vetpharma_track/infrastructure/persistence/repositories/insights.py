@@ -64,6 +64,7 @@ from piggies_vetpharma_track.application.ports.insights import (
 )
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.insights import BUCKETS, GROUP_BY_NONE, FactFilter
+from piggies_vetpharma_track.domain.insights.fx import ValuedSlice
 from piggies_vetpharma_track.domain.ledger.movement import (
     MOVEMENT_TYPE_CONSUMPTION,
     MOVEMENT_TYPE_RECEIPT,
@@ -297,6 +298,7 @@ def _lot_cost(tenant_id: UUID) -> CTE:
                 "unit_cost"
             ),
             func.min(receipt.currency).label("currency"),
+            func.min(cast(func.timezone(literal_column("'UTC'"), receipt.occurred_at), Date)).label("receipt_on"),
         )
         .where(receipt.tenant_id == tenant_id, receipt.movement_type == MOVEMENT_TYPE_RECEIPT)
         .group_by(receipt.tenant_id, receipt.lot_id)
@@ -734,6 +736,71 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
             )
             for row in self._session.execute(stmt).all()
         )
+
+    def valued_by_receipt_date(
+        self,
+        *,
+        tenant_id: UUID,
+        scope: FactFilter,
+        start: date,
+        end: date,
+    ) -> tuple[ValuedSlice, ...]:
+        """Receipt, consumption, and waste amounts grouped by currency and receipt date."""
+        lot_cost = _lot_cost(tenant_id)
+        receipt = InputTransaction.movement_type == MOVEMENT_TYPE_RECEIPT
+        amount = case(
+            (receipt, InputTransaction.quantity * InputTransaction.unit_cost),
+            else_=-InputTransaction.quantity * lot_cost.c.unit_cost,
+        )
+        currency = case((receipt, InputTransaction.currency), else_=lot_cost.c.currency)
+        receipt_on = case(
+            (receipt, cast(func.timezone(literal_column("'UTC'"), InputTransaction.occurred_at), Date)),
+            else_=lot_cost.c.receipt_on,
+        )
+        low, high = _utc_bounds(start, end)
+        local = _local_date(InputTransaction.occurred_at)
+        stmt = self._join_legs(
+            select(
+                InputTransaction.movement_type.label("movement_type"),
+                currency.label("priced_currency"),
+                receipt_on.label("receipt_on"),
+                func.coalesce(func.sum(amount), 0).label("amount"),
+            ),
+            tenant_id=tenant_id,
+            scope=scope,
+            lot_cost=lot_cost,
+            supplier=self._wants_supplier(scope),
+        )
+        stmt = stmt.where(
+            InputTransaction.movement_type.in_((MOVEMENT_TYPE_RECEIPT, MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_WASTE)),
+            not_reversed(tenant_id),
+            InputTransaction.occurred_at >= low,
+            InputTransaction.occurred_at < high,
+            local >= start,
+            local <= end,
+            *currency_predicate(currency, scope),
+        ).group_by(InputTransaction.movement_type, currency, receipt_on)
+        slices: list[ValuedSlice] = []
+        for row in self._session.execute(stmt).all():
+            if row.receipt_on is None or row.priced_currency is None:
+                slices.append(
+                    ValuedSlice(
+                        movement_type=row.movement_type,
+                        currency=None,
+                        receipt_on=start,
+                        amount=_dec(row.amount),
+                    )
+                )
+                continue
+            slices.append(
+                ValuedSlice(
+                    movement_type=row.movement_type,
+                    currency=row.priced_currency,
+                    receipt_on=row.receipt_on,
+                    amount=_dec(row.amount),
+                )
+            )
+        return tuple(slices)
 
     def ledger_series(  # pylint: disable=too-many-arguments
         self,

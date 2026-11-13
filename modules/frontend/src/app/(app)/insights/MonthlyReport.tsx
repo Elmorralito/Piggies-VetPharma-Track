@@ -15,11 +15,13 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
+import { hasPermission } from "@/lib/acl";
 import { apiFetch } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { downloadInsightsCsv } from "@/lib/insightsAdmin";
 import { buildMonthlyPurchasesSheet } from "@/lib/monthlyPurchasesSheet";
 import { mergeMonthlyProducts, type MonthlyProduct } from "@/lib/monthlyProducts";
-import { downloadCsv, downloadExcel } from "@/lib/tabularDownload";
+import { downloadExcel } from "@/lib/tabularDownload";
 
 import { isPrintingDashboard, subscribePrintingDashboard } from "./dashboardConfig";
 
@@ -307,7 +309,7 @@ export function MonthlyReport() {
           {copy.monthlyCount.replace("{n}", String(rows.length)).replace("{total}", String(products.length))}
         </p>
         <div className="vp-print-hide flex flex-wrap items-center gap-2">
-          {rows.length > 0 ? (
+          {rows.length > 0 && hasPermission(auth, "insights.export") ? (
             <div
               role="group"
               aria-label={copy.monthlyDownload}
@@ -320,7 +322,7 @@ export function MonthlyReport() {
               <button
                 type="button"
                 className="min-h-10 px-3.5 py-2 text-sm text-ink hover:bg-teal-soft/50"
-                onClick={() => downloadCsv(downloadSheet(), `${fileStem()}.csv`)}
+                onClick={() => void downloadInsightsCsv("insights/purchasing/monthly/export", search.toString())}
               >
                 {copy.monthlyDownloadCsv}
               </button>

@@ -439,6 +439,32 @@ class ExpiringKpiResponse(_Out):
     expired_lots: int
 
 
+class TurnoverResponse(_Out):
+    """Consumed cost divided by average period-end inventory value, for this range."""
+
+    currency: str
+    ratio: Decimal
+    samples: int
+    benchmark_low: Decimal
+    benchmark_high: Decimal
+
+
+class ReportedMovementResponse(_Out):
+    """A converted total. Currencies in ``unconverted`` were left out of ``amount``."""
+
+    amount: Decimal | None = None
+    unconverted: list[str] = Field(default_factory=list)
+
+
+class ReportedMoneyResponse(_Out):
+    """Read-time totals in the reporting currency. They do not replace the per-currency figures."""
+
+    currency: str
+    received: ReportedMovementResponse
+    consumed: ReportedMovementResponse
+    waste: ReportedMovementResponse
+
+
 class OverviewInsightsResponse(_Out):
     """``GET /v1/insights/overview``."""
 
@@ -453,3 +479,5 @@ class OverviewInsightsResponse(_Out):
     top_waste: list[WasteGroupResponse]
     comparisons: list[PurchaseComparisonResponse]
     comparison_total: int
+    turnover: list[TurnoverResponse] | None = None
+    reported: ReportedMoneyResponse | None = None

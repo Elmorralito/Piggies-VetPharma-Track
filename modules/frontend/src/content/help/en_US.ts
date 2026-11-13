@@ -397,7 +397,7 @@ export const help_en: HelpContent = {
               kind: "list",
               items: [
                 "Every filter is part of the page address. Bookmark it, share it, or use Back to return to the same view.",
-                "`Save this view` stores the current address in this browser under a name you choose.",
+                "`Save this view` stores the current filters for you on the server. Share it only if you can configure Insights. `Delete view` removes a view you own. Another person sees a shared view, and cannot change or delete it.",
               ],
             },
           ],
@@ -436,6 +436,7 @@ export const help_en: HelpContent = {
                 "`Consumed`: what was used, valued at the cost of the lots it came from. If use is not recorded, consumed follows receipts.",
                 "`Excess stock`, `At risk`, and `Out of stock`: places beyond the cover limit, inside the short-cover band, or already at zero with recent use.",
                 "`Waste`: what was written off in the range. The rate against the target is on the Waste page.",
+                "`Turnover`: consumed cost divided by the average inventory value at each month-end in the range. The 6–12 band is a yearly comparison, not a second calculation.",
               ],
             },
           ],
@@ -556,7 +557,7 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "`Save this view` stores the current page address in this browser under the name you type. `Saved in this browser.` confirms it. Another browser, or another person, does not see that list.",
+              text: "`Save this view` stores the current filters for you. Share it only if you can configure Insights; then other people in the organization see it. `Delete view` removes a view you own. `Export CSV` needs `insights.export` and downloads the same rows and money columns you can see. The download is recorded.",
             },
           ],
         },
@@ -567,7 +568,7 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "Organization administrators set defaults, overrides, scope, cards, and landing pages under Admin → Insights.",
+                "Organization administrators set defaults, overrides, scope, cards, landing pages, the reporting currency, and configuration files under Admin → Insights.",
                 "Everyone else sees the figures those settings produce. A scenario on Stock changes only your screen.",
               ],
             },
@@ -598,7 +599,7 @@ export const help_en: HelpContent = {
             },
             {
               kind: "p",
-              text: "Each amount stays in the currency it was paid in. Pick `Currency` on the filter bar to keep one of them.",
+              text: "Each amount stays in the currency it was paid in. Pick `Currency` on the filter bar to keep one of them. A reporting currency, when an administrator sets one, adds a separate converted total using the rate in effect on the receipt date. Amounts with no rate stay in their own currency.",
             },
             {
               kind: "subheading",
@@ -3056,7 +3057,7 @@ export const help_en: HelpContent = {
     "expiry-bucket": { term: "Expiry window", definition: "A number of days ahead used to group expiring stock.", modules: ["insights", "compliance"] },
     provenance: { term: "Origin", definition: "Where a threshold comes from: organization, site, category, product, or scenario.", modules: ["insights", "admin"] },
     override: { term: "Override", definition: "A threshold for a site, category, or product that replaces the organization default there.", modules: ["admin", "insights"] },
-    "saved-view": { term: "Saved view", definition: "A named set of Insights filters stored in this browser.", modules: ["insights"] },
+    "saved-view": { term: "Saved view", definition: "A named set of Insights filters stored for you. An administrator can share it with the organization.", modules: ["insights"] },
     "inventory-count": { term: "Inventory count", definition: "Physical count compared with ledger stock; variances above tolerance need an approver. Handled server-side; no workbench screen yet.", modules: ["getting-started"] },
     "idempotency-key": { term: "Submit key (idempotency)", definition: "Hidden key sent with each save so retries never write twice. Reusing it with different data returns `IDEMPOTENCY_KEY_CONFLICT`.", modules: ["getting-started"] },
     "module-flag": { term: "Module switch", definition: "Organization setting that turns an optional module on or off for everyone.", modules: ["admin", "getting-started"] },
