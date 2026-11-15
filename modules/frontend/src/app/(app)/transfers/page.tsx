@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -136,10 +137,7 @@ export default function TransfersPage() {
   if (!settings.transfers_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.transfersModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.transfersModuleDisabled} />
       </div>
     );
   }

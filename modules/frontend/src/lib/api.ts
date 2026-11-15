@@ -28,6 +28,14 @@ const getCache = new Map<string, { expiresAt: number; value: unknown }>();
 /** Isolates GET cache entries per signed-in user + tenant (avoids cross-tenant stale hits). */
 let getCacheScope = "";
 
+/** Whether the signed-in viewer is a tenant admin (for MODULE_DISABLED surfacing). */
+let viewerIsTenantAdmin = false;
+
+/** Keep MODULE_DISABLED UX in sync with the signed-in membership. */
+export function setViewerIsTenantAdmin(value: boolean): void {
+  viewerIsTenantAdmin = value;
+}
+
 /** Extra clear hooks (e.g. shared reference-data TTL) without importing those modules. */
 const getCacheClearHooks: Array<() => void> = [];
 
@@ -239,7 +247,10 @@ function detailSuffix(details: Record<string, unknown>): string {
   return parts.length ? ` (${parts.join("; ")})` : "";
 }
 
-export function formatApiError(err: unknown): { title: string; guidance: string } {
+export function formatApiError(
+  err: unknown,
+  opts?: { asAdmin?: boolean },
+): { title: string; guidance: string } {
   if (err instanceof ApiClientError) {
     // Plain-text Envoy / legacy CLIENT_ERROR wrapping.
     const code =
@@ -252,6 +263,21 @@ export function formatApiError(err: unknown): { title: string; guidance: string 
       return {
         title: e.localRateLimitedTitle,
         guidance: `${e.localRateLimitedGuidance}${detailSuffix(err.details)}`,
+      };
+    }
+
+    if (code === "MODULE_DISABLED") {
+      // Operators never see this panel — nav already hides disabled modules.
+      const asAdmin = opts?.asAdmin ?? viewerIsTenantAdmin;
+      if (!asAdmin) {
+        return { title: "", guidance: "" };
+      }
+      const e = getActiveMessages().errors;
+      const moduleKey = typeof err.details.module === "string" ? err.details.module.trim() : "";
+      const label = (moduleKey && e.moduleLabels[moduleKey]) || moduleKey || e.moduleDisabledFallback;
+      return {
+        title: e.moduleDisabledTitleNamed.replace("{module}", label),
+        guidance: e.moduleDisabledAdminNamed.replaceAll("{module}", label),
       };
     }
 

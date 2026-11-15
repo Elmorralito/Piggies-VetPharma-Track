@@ -1919,7 +1919,23 @@ export const en_US = {
     penBinHierarchyDisabled:
       "Pen/bin hierarchy is disabled for this organization. Enable it in Admin console → Organization settings.",
     moduleDisabled:
-      "This module is disabled for your organization. Ask a organization administrator to enable it in Admin console → Organization settings.",
+      "This capability is turned off for your organization. Ask an administrator if you need it.",
+    moduleDisabledFallback: "This capability",
+    moduleDisabledTitleNamed: "{module} unavailable",
+    moduleDisabledAdminNamed:
+      "{module} is turned off for this organization. Enable it in Admin console → Organization settings (Modules).",
+    moduleLabels: {
+      compliance: "Compliance",
+      replenishment: "Replenishment",
+      transfers: "Transfers",
+      ledger: "Ledger corrections",
+      feed_mill: "Feed mill",
+      consume: "Consume",
+      procurement_requests: "Purchase requests",
+      procurement_orders: "Purchase orders",
+      procurement_receive: "Site receiving",
+      procurement: "Purchasing",
+    } as Record<string, string>,
     varianceWithinTolerance:
       "Variance is within the organization tolerance. No ledger adjustment is posted for soft drift.",
     countDistinctApproverRequired:

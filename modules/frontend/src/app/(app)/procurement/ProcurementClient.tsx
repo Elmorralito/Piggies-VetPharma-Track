@@ -10,6 +10,7 @@ import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
@@ -24,6 +25,7 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { hasPermission } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+
 import { mapPoolSettled } from "@/lib/asyncPool";
 import { formatDate } from "@/lib/formatDate";
 import { itemOptionLabel } from "@/lib/itemLabel";
@@ -1248,7 +1250,7 @@ export default function ProcurementClient() {
       </header>
 
       {!requestsEnabled && !ordersEnabled && !receiveEnabled ? (
-        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.procurementModuleDisabled} />
+        <ModuleDisabledNotice guidance={t.admin.procurementModuleDisabled} />
       ) : (
       <>
 

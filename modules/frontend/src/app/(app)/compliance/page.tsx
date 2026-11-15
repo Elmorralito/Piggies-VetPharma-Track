@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { CustomCodeField } from "@/components/CustomCodeField";
 import { saveCustomCode } from "@/lib/customCodes";
 import { FormField } from "@/components/FormField";
@@ -156,10 +157,7 @@ export default function CompliancePage() {
   if (!settings.compliance_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.complianceModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.complianceModuleDisabled} />
       </div>
     );
   }

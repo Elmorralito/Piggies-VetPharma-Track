@@ -6,7 +6,8 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { WorkbenchShell } from "@/components/WorkbenchShell";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { resolveLocale } from "@/i18n/locales";
-import { apiFetch, formatApiError, setApiGetCacheScope } from "@/lib/api";
+import { hasTenantAdmin } from "@/lib/acl";
+import { apiFetch, formatApiError, setApiGetCacheScope, setViewerIsTenantAdmin } from "@/lib/api";
 import "@/lib/referenceData";
 import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
@@ -187,6 +188,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         }
         const authBody = (await me.json()) as AuthContext;
         setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
+        setViewerIsTenantAdmin(hasTenantAdmin(authBody));
 
         try {
           const [tree, tenantSettings] = await Promise.all([
@@ -205,7 +207,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         // "all enabled" defaults and fire gated APIs (MODULE_DISABLED flash).
         setAuth(authBody);
       } catch (err) {
-        setError(formatApiError(err));
+        const formatted = formatApiError(err);
+        if (formatted.title || formatted.guidance) setError(formatted);
       }
     })();
   }, []);
@@ -223,6 +226,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     }
     const authBody = (await me.json()) as AuthContext;
     setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
+    setViewerIsTenantAdmin(hasTenantAdmin(authBody));
     setAuth(authBody);
   }
 

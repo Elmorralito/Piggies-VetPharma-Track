@@ -1968,7 +1968,23 @@ export const es_LATAM: MessageCatalog = {
     penBinHierarchyDisabled:
       "La jerarquía corral/tolva está desactivada para esta organización. Actívala en Consola de admin → Configuración de la organización.",
     moduleDisabled:
-      "Este módulo está desactivado para tu organización. Pide a un administrador que lo habilite en Consola de admin → Configuración de la organización.",
+      "Esta capacidad está desactivada para tu organización. Pide a un administrador si la necesitas.",
+    moduleDisabledFallback: "Esta capacidad",
+    moduleDisabledTitleNamed: "{module} no disponible",
+    moduleDisabledAdminNamed:
+      "{module} está desactivado para esta organización. Habilítalo en Consola de admin → Configuración de la organización (Módulos).",
+    moduleLabels: {
+      compliance: "Cumplimiento",
+      replenishment: "Reposición",
+      transfers: "Transferencias",
+      ledger: "Correcciones de libro",
+      feed_mill: "Planta de alimento",
+      consume: "Consumir",
+      procurement_requests: "Solicitudes de compra",
+      procurement_orders: "Órdenes de compra",
+      procurement_receive: "Recepción en sitio",
+      procurement: "Compras",
+    } as Record<string, string>,
     varianceWithinTolerance:
       "La variación está dentro de la tolerancia de la organización. No se publica ajuste en el libro por desvío suave.",
     countDistinctApproverRequired:

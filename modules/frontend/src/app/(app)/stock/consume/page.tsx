@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -362,7 +363,7 @@ export default function ConsumePage() {
   if (!settings.consume_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.consumeModuleDisabled} />
+        <ModuleDisabledNotice guidance={t.admin.consumeModuleDisabled} />
       </div>
     );
   }

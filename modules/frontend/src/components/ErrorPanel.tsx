@@ -12,13 +12,16 @@ type Props = {
 
 export function ErrorPanel({ title, guidance, complianceHref }: Props) {
   const t = useMessages();
+  if (!title.trim() && !guidance.trim()) return null;
   return (
     <div
       role="alert"
       className="rounded border border-block/40 bg-block-soft px-4 py-3.5 text-ink shadow-[var(--shadow-soft)]"
     >
       <p className="font-semibold text-block tracking-tight">{title}</p>
-      <p className="text-sm mt-1.5 text-ink/90 leading-relaxed">{guidance}</p>
+      {guidance.trim() ? (
+        <p className="text-sm mt-1.5 text-ink/90 leading-relaxed">{guidance}</p>
+      ) : null}
       {complianceHref ? (
         <p className="text-sm mt-2.5">
           <Link
