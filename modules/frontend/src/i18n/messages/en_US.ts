@@ -246,6 +246,11 @@ export const en_US = {
     consoleTitle: "Organization admin console",
     consoleSubtitle:
       "People, organization tools, and which workbench modules are available for this farm organization. Role changes take effect on the next action — you do not need to sign in again.",
+    releaseLabel: "Release",
+    apiVersionLabel: "API",
+    releaseUnknown: "not recorded",
+    versionUnavailable: "Release and API version are unavailable right now.",
+    openApiDocs: "Open API Swagger documentation",
     accessDeniedTitle: "Admin access required",
     accessDeniedGuidance:
       "This console is limited to users with the tenant_admin role. Ask an existing organization administrator to grant access.",
@@ -865,16 +870,15 @@ export const en_US = {
     removeContact: "Remove",
     editDetails: "Edit details",
     actionEdit: "Edit supplier details",
-    actionDeactivate: "Deactivate supplier",
-    actionActivate: "Activate supplier",
+    actionDelete: "Delete supplier",
     listHeading: "Registered suppliers",
     empty:
       "No suppliers yet. Register one above, then pick it on catalog items and purchase orders.",
-    confirmDeactivate:
-      "Deactivate supplier “{label}”? It leaves active catalog and purchasing picks without deleting history.",
-    activate: "Activate",
+    confirmDelete:
+      "Delete supplier “{label}”? Only unused suppliers can be removed — catalog items, orders, or receipts that reference it will block deletion.",
     inactiveBadge: "inactive",
     updated: "Supplier updated.",
+    deleted: "Supplier deleted.",
   },
 
   catalog: {
@@ -900,10 +904,45 @@ export const en_US = {
     createItemButton: "Create item",
     createItemNeedsProduct:
       "Create at least one reference product above before registering a supplier SKU.",
-    confirmDeactivateProduct:
-      "Deactivate reference product “{label}”? Linked SKUs stay in history but leave active catalog work.",
-    confirmDeactivateItem:
-      "Deactivate supplier item “{label}”? It leaves active catalog and purchasing picks without deleting history.",
+    confirmDeleteProduct:
+      "Delete reference product “{label}”? If anything still links to it, you will choose another product to receive those links, then this one is removed.",
+    confirmDeleteItem:
+      "Delete supplier item “{label}”? If anything still links to it, you will choose another item to receive those links, then this one is removed.",
+    repointProductTitle: "Move links, then delete product",
+    repointItemTitle: "Move links, then delete supplier item",
+    repointProductHelp:
+      "Everything that still points at this product will move to the product you pick. Search by code or name, then confirm — this product is deleted afterward.",
+    repointItemHelp:
+      "Everything that still points at this item will move to the item you pick (same class and base UoM). After that, this item is deleted.",
+    repointProductLabel: "Move everything to this product",
+    repointItemLabel: "Move everything to this item",
+    repointProductPlaceholder: "Select replacement product…",
+    repointItemPlaceholder: "Select replacement item…",
+    repointSearchPlaceholder: "Type a code or name, then pick a match…",
+    repointClearSelection: "Change",
+    repointNoCandidates:
+      "No matching replacement. Clear the search or create the target product/item first.",
+    repointCandidatesLoading: "Loading replacement options…",
+    repointConfirm: "Move links and delete",
+    repointCancel: "Keep this entry",
+    repointImpactHeading: "What will move to the replacement",
+    repointImpactMore: "and {count} more",
+    repointImpact: {
+      inventory_items: "Supplier items ({count})",
+      purchase_request_lines: "Purchase request lines ({count})",
+      lots: "Inventory lots ({count})",
+      ledger: "Ledger transactions ({count})",
+      purchase_order_lines: "Purchase order lines ({count})",
+      transfers: "Stock transfers ({count})",
+      count_lines: "Inventory count lines ({count})",
+      ration_lines: "Feed ration lines ({count})",
+      stock_policies: "Reorder policies ({count})",
+      vfds: "VFD authorizations ({count})",
+      expiry_alerts: "Expiry alerts ({count})",
+    },
+    productRepointedDeleted: "Dependents moved; reference product deleted.",
+    itemRepointedDeleted: "Dependents moved; supplier item deleted.",
+
     classColumn: "Class",
     updatedColumn: "Last updated",
     itemClassSupply: "Supply",
@@ -975,10 +1014,10 @@ export const en_US = {
     createProductButton: "Create product",
     productCreated: "Reference product registered.",
     productUpdated: "Reference product updated.",
-    productDeactivated: "Reference product deactivated.",
+    productDeleted: "Reference product deleted.",
     productEdit: "Edit product",
     productActionEdit: "Edit reference product",
-    productActionDeactivate: "Deactivate reference product",
+    productActionDelete: "Delete reference product",
     productAlreadyInactive: "Already inactive",
     productActiveOn: "Active",
     productActiveOff: "Inactive",
@@ -987,6 +1026,7 @@ export const en_US = {
     createItemHelp:
       "Stockable / orderable SKU linked to a reference product — typically a supplier offer with pack presentation and price.",
     itemCreated: "Supplier item registered.",
+    itemDeleted: "Supplier item deleted.",
     referenceProduct: "Reference product",
     referenceProductHelp: "Canonical product this stockable item represents.",
     itemCodeHelp: "Optional SKU code. Leave blank to auto-generate from the product code.",
@@ -998,7 +1038,7 @@ export const en_US = {
     backToCatalog: "Back to catalog",
     viewItem: "View",
     itemActionView: "View supplier item",
-    itemActionDeactivate: "Deactivate supplier item",
+    itemActionDelete: "Delete supplier item",
     productDetailTitle: "Reference product",
     openProductDetail: "Open product details for {name}",
     openItemDetail: "Open item details for {code}",
@@ -1076,6 +1116,7 @@ export const en_US = {
     arrivalLocation: "Arrival location",
     noOrdersYet: "No purchase orders yet. Create one above.",
     noReceivableLines: "No confirmed lines to receive. Confirm a PO on the Orders tab first.",
+    loadingReceivableLines: "Loading confirmed lines…",
     goToReceive: "Receive arrival →",
     createPo: "Create purchase order",
     createRequest: "Request products",
@@ -1223,6 +1264,7 @@ export const en_US = {
     receiptIntakeSiteHelp: "Farm that will own the eventual purchase order.",
     receiptIntakeBarn: "Barn",
     receiptIntakeBarnHelp: "Barn context for receiving. A bin is chosen later, during review.",
+    receiptIntakeLocation: "Location",
     receiptIntakePdf: "Supplier PDF",
     receiptIntakePdfHelp: "One PDF, up to 10 MB and 40 pages. The original file is stored as evidence.",
     receiptIntakeSubmit: "Load receipt",
@@ -1240,6 +1282,10 @@ export const en_US = {
     receiptIntakeHistory: "Stored receipts",
     receiptIntakeHistoryEmpty: "No stored receipts yet for the sites you can intake.",
     receiptIntakeFile: "File",
+    receiptIntakeReceiptDate: "Receipt date",
+    receiptIntakeUploadedAt: "Uploaded",
+    receiptIntakeApprovedAt: "Approved PO",
+    receiptIntakeCancelledAt: "Cancelled",
     receiptIntakeOpen: "Open",
     receiptStateUploaded: "Stored",
     receiptStateExtracting: "Reading",
@@ -1446,6 +1492,12 @@ export const en_US = {
     formTitle: "Find and correct an original movement",
     formHint:
       "How to search: type free text and stack filters — item/product code, actor email, movement type (receive, consume, transfer, waste, adjust), lot, or bin. Paste a txn UUID for an exact match. Pick a result to correct it; already-corrected originals are rejected.",
+    repointBannerTitle: "Movements remapped after deleting an item",
+    repointBannerBody:
+      "{from} was deleted and its {count} ledger movement(s) now sit under {to}. Review the list below and post a linked correction if any row must be reversed.",
+    repointBannerHint:
+      "Search is already filtered to the replacement item. The original fact stays immutable; a correction only adds the offsetting adjustment.",
+    repointResultsTitle: "Movements under the replacement item",
     searchLabel: "Search ledger movements",
     searchHelp:
       "Keywords stack. Examples: “consume FEED jordan@”, “lot L-FEED”, “transfer BIN1”, or paste a txn id. Grayed rows are already corrected.",
@@ -1912,6 +1964,12 @@ export const en_US = {
     invalidSupplierIdentifierType: "Enter a code and a name for the identification type.",
     invalidSupplierIdentificationNumber:
       "The identification number does not match the format of the selected type.",
+    catalogInUse:
+      "This catalog entry is still used by stock, orders, or other records. Repoint those links to another product or item, then delete — or leave this entry in place.",
+    catalogRepointInvalid:
+      "That replacement is not valid. Choose another product or item with the same class (and base UoM for items).",
+    supplierInUse:
+      "This supplier is still used by catalog items, purchase orders, or receipts. Remove those links first, or leave the supplier in place.",
     localRateLimitedTitle: "Too many requests",
     localRateLimitedGuidance:
       "The edge gateway briefly rate-limited this browser. Wait a few seconds, then retry. Prefer one screen refresh over rapid tab switching.",

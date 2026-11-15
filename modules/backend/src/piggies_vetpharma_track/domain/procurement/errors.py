@@ -83,6 +83,20 @@ class SupplierNotFoundError(ProcurementDomainError):
         super().__init__(message)
 
 
+class SupplierInUseError(ProcurementDomainError):
+    """Hard-delete refused because dependents still reference the supplier."""
+
+    error_code = "SUPPLIER_IN_USE"
+
+    def __init__(
+        self,
+        message: str = "Cannot delete: other records still use this supplier",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class PurchaseOrderNotFoundError(ProcurementDomainError):
     """class PurchaseOrderNotFoundError."""
 

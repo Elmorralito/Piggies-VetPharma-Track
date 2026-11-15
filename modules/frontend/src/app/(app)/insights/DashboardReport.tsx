@@ -8,6 +8,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
+import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 
 import HomeClient from "../HomeClient";
@@ -58,10 +59,7 @@ export function DashboardReport({ archive, onDone }: Props) {
 
     // Tables list every row while the job runs; the footer names the report on each page.
     setPrintingDashboard(true);
-    const stamp = new Intl.DateTimeFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(new Date());
+    const stamp = formatDateTime(new Date().toISOString(), locale);
     document.documentElement.style.setProperty(
       "--vp-print-footer",
       JSON.stringify(`${t.brandEyebrow} ${t.brand} · ${t.home.title} · ${stamp}`),

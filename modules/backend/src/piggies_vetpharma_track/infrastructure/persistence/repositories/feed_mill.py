@@ -38,11 +38,20 @@ from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import 
 
 
 def _ration_summary(row: Ration) -> RationSummary:
+    lines = tuple(
+        RationLineSnapshot(
+            line_id=line.id,
+            item_id=line.item_id,
+            pct_inclusion=line.pct_inclusion,
+        )
+        for line in sorted(row.lines, key=lambda item: str(item.item_id))
+    )
     return RationSummary(
         id=row.id,
         name=row.name,
         version=row.version,
         target_stage=row.target_stage,
+        lines=lines,
     )
 
 
@@ -89,7 +98,7 @@ class SqlAlchemyFeedMillRepository:
     ) -> PageResult[RationSummary]:
         """function list_rations."""
         limit = page.clamped_limit()
-        statement = select(Ration).where(Ration.tenant_id == tenant_id)
+        statement = select(Ration).where(Ration.tenant_id == tenant_id).options(selectinload(Ration.lines))
         if page.cursor is not None:
             try:
                 parts = decode_cursor(page.cursor)

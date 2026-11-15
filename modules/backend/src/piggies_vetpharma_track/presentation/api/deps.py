@@ -45,8 +45,8 @@ from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
 from piggies_vetpharma_track.application.use_cases.create_inventory_item import (
     CreateInventoryItemHandler,
 )
-from piggies_vetpharma_track.application.use_cases.deactivate_inventory_item import (
-    DeactivateInventoryItemHandler,
+from piggies_vetpharma_track.application.use_cases.delete_inventory_item import (
+    DeleteInventoryItemHandler,
 )
 from piggies_vetpharma_track.application.use_cases.dispatch_replenishment_request import (
     DispatchReplenishmentRequestHandler,
@@ -151,6 +151,7 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     ConfirmPurchaseOrderHandler,
     CreatePurchaseOrderHandler,
     CreateSupplierHandler,
+    DeleteSupplierHandler,
     GetPurchaseOrderHandler,
     ListPurchaseOrdersHandler,
     ListSuppliersHandler,
@@ -189,7 +190,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
 )
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
     CreateReferenceProductHandler,
-    DeactivateReferenceProductHandler,
+    DeleteReferenceProductHandler,
     ListReferenceProductsHandler,
     UpdateReferenceProductHandler,
 )
@@ -1408,22 +1409,22 @@ def get_update_reference_product_handler(
     )
 
 
-def get_deactivate_reference_product_handler(
+def get_delete_reference_product_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
-) -> DeactivateReferenceProductHandler:
-    """Compose reference-product soft-deactivate with any-site ledger write + flush-only UoW."""
-    return DeactivateReferenceProductHandler(
+) -> DeleteReferenceProductHandler:
+    """Compose reference-product hard-delete with any-site ledger write + flush-only UoW."""
+    return DeleteReferenceProductHandler(
         repo=SqlAlchemyCatalogQuery(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
 
 
-def get_deactivate_inventory_item_handler(
+def get_delete_inventory_item_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
-) -> DeactivateInventoryItemHandler:
-    """Compose catalog soft-deactivate with any-site ledger write + flush-only UoW."""
-    return DeactivateInventoryItemHandler(
+) -> DeleteInventoryItemHandler:
+    """Compose catalog hard-delete with any-site ledger write + flush-only UoW."""
+    return DeleteInventoryItemHandler(
         writer=SqlAlchemyCatalogQuery(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -1456,6 +1457,17 @@ def get_update_supplier_handler(
 ) -> UpdateSupplierHandler:
     """Compose supplier update with any-site ledger write + flush-only UoW."""
     return UpdateSupplierHandler(
+        repo=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_delete_supplier_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeleteSupplierHandler:
+    """Compose supplier hard-delete with suppliers.manage + flush-only UoW."""
+    return DeleteSupplierHandler(
         repo=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),

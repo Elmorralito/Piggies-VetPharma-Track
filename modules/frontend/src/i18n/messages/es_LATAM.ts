@@ -250,6 +250,11 @@ export const es_LATAM: MessageCatalog = {
     consoleTitle: "Consola de admin de la organización",
     consoleSubtitle:
       "Personas, herramientas de la organización y qué módulos de la bancada están disponibles. Los cambios de rol aplican en la siguiente acción — no hace falta volver a iniciar sesión.",
+    releaseLabel: "Versión",
+    apiVersionLabel: "API",
+    releaseUnknown: "sin registro",
+    versionUnavailable: "La versión publicada y la de la API no están disponibles ahora.",
+    openApiDocs: "Abrir la documentación Swagger de la API",
     accessDeniedTitle: "Se requiere acceso de admin",
     accessDeniedGuidance:
       "Esta consola es solo para usuarios con el rol tenant_admin. Pide a un administrador existente que te otorgue acceso.",
@@ -889,16 +894,15 @@ export const es_LATAM: MessageCatalog = {
     removeContact: "Quitar",
     editDetails: "Editar datos",
     actionEdit: "Editar datos del proveedor",
-    actionDeactivate: "Desactivar proveedor",
-    actionActivate: "Activar proveedor",
+    actionDelete: "Eliminar proveedor",
     listHeading: "Proveedores registrados",
     empty:
       "Aún no hay proveedores. Registra uno arriba; luego selecciónalo en artículos del catálogo y órdenes de compra.",
-    confirmDeactivate:
-      "¿Desactivar el proveedor “{label}”? Sale de las selecciones activas de catálogo y compras sin borrar el historial.",
-    activate: "Activar",
+    confirmDelete:
+      "¿Eliminar el proveedor “{label}”? Solo se pueden quitar proveedores sin uso — artículos, órdenes o recepciones que lo referencien bloquearán el borrado.",
     inactiveBadge: "inactivo",
     updated: "Proveedor actualizado.",
+    deleted: "Proveedor eliminado.",
   },
 
   catalog: {
@@ -926,10 +930,45 @@ export const es_LATAM: MessageCatalog = {
     createItemButton: "Crear artículo",
     createItemNeedsProduct:
       "Crea al menos un producto de referencia arriba antes de registrar un SKU de proveedor.",
-    confirmDeactivateProduct:
-      "¿Desactivar el producto de referencia “{label}”? Los SKUs vinculados quedan en el historial, pero salen del trabajo activo del catálogo.",
-    confirmDeactivateItem:
-      "¿Desactivar el artículo de proveedor “{label}”? Sale de las selecciones activas de catálogo y compras sin borrar el historial.",
+    confirmDeleteProduct:
+      "¿Eliminar el producto de referencia “{label}”? Si aún hay vínculos, elegirás otro producto que los reciba y luego se elimina este.",
+    confirmDeleteItem:
+      "¿Eliminar el artículo de proveedor “{label}”? Si aún hay vínculos, elegirás otro artículo que los reciba y luego se elimina este.",
+    repointProductTitle: "Mover vínculos y eliminar producto",
+    repointItemTitle: "Mover vínculos y eliminar artículo",
+    repointProductHelp:
+      "Todo lo que aún apunta a este producto se moverá al que elijas. Busca por código o nombre y confirma — después se elimina este producto.",
+    repointItemHelp:
+      "Todo lo que aún apunta a este artículo se moverá al que elijas (misma clase y UoM base). Después se elimina este artículo.",
+    repointProductLabel: "Mover todo a este producto",
+    repointItemLabel: "Mover todo a este artículo",
+    repointProductPlaceholder: "Elige el producto de reemplazo…",
+    repointItemPlaceholder: "Elige el artículo de reemplazo…",
+    repointSearchPlaceholder: "Escribe código o nombre y elige un resultado…",
+    repointClearSelection: "Cambiar",
+    repointNoCandidates:
+      "No hay un reemplazo que coincida. Limpia la búsqueda o crea primero el producto/artículo destino.",
+    repointCandidatesLoading: "Cargando opciones de reemplazo…",
+    repointConfirm: "Mover vínculos y eliminar",
+    repointCancel: "Conservar esta entrada",
+    repointImpactHeading: "Qué se moverá al reemplazo",
+    repointImpactMore: "y {count} más",
+    repointImpact: {
+      inventory_items: "Artículos de proveedor ({count})",
+      purchase_request_lines: "Líneas de solicitud de compra ({count})",
+      lots: "Lotes de inventario ({count})",
+      ledger: "Transacciones del libro ({count})",
+      purchase_order_lines: "Líneas de orden de compra ({count})",
+      transfers: "Transferencias de stock ({count})",
+      count_lines: "Líneas de conteo de inventario ({count})",
+      ration_lines: "Líneas de ración de alimento ({count})",
+      stock_policies: "Políticas de reorden ({count})",
+      vfds: "Autorizaciones VFD ({count})",
+      expiry_alerts: "Alertas de vencimiento ({count})",
+    },
+    productRepointedDeleted: "Vínculos movidos; producto de referencia eliminado.",
+    itemRepointedDeleted: "Vínculos movidos; artículo de proveedor eliminado.",
+
     classColumn: "Clase",
     updatedColumn: "Última actualización",
     itemClassSupply: "Insumo",
@@ -1004,10 +1043,10 @@ export const es_LATAM: MessageCatalog = {
     createProductButton: "Crear producto",
     productCreated: "Producto de referencia registrado.",
     productUpdated: "Producto de referencia actualizado.",
-    productDeactivated: "Producto de referencia desactivado.",
+    productDeleted: "Producto de referencia eliminado.",
     productEdit: "Editar producto",
     productActionEdit: "Editar producto de referencia",
-    productActionDeactivate: "Desactivar producto de referencia",
+    productActionDelete: "Eliminar producto de referencia",
     productAlreadyInactive: "Ya inactivo",
     productActiveOn: "Activo",
     productActiveOff: "Inactivo",
@@ -1017,6 +1056,7 @@ export const es_LATAM: MessageCatalog = {
     createItemHelp:
       "SKU inventariable / pedible ligado a un producto de referencia — normalmente una oferta de proveedor con presentación de empaque y precio.",
     itemCreated: "Artículo de proveedor registrado.",
+    itemDeleted: "Artículo de proveedor eliminado.",
     referenceProduct: "Producto de referencia",
     referenceProductHelp: "Producto canónico que representa este artículo inventariable.",
     itemCodeHelp: "Código SKU opcional. Vacío genera uno a partir del código del producto.",
@@ -1028,7 +1068,7 @@ export const es_LATAM: MessageCatalog = {
     backToCatalog: "Volver al catálogo",
     viewItem: "Ver",
     itemActionView: "Ver artículo de proveedor",
-    itemActionDeactivate: "Desactivar artículo de proveedor",
+    itemActionDelete: "Eliminar artículo de proveedor",
     productDetailTitle: "Producto de referencia",
     openProductDetail: "Abrir detalles del producto {name}",
     openItemDetail: "Abrir detalles del artículo {code}",
@@ -1107,6 +1147,7 @@ export const es_LATAM: MessageCatalog = {
     arrivalLocation: "Ubicación de llegada",
     noOrdersYet: "Aún no hay órdenes de compra. Crea una arriba.",
     noReceivableLines: "No hay líneas confirmadas para recibir. Confirma una OC en la pestaña Órdenes primero.",
+    loadingReceivableLines: "Cargando líneas confirmadas…",
     goToReceive: "Ir a recibir →",
     createPo: "Crear orden de compra",
     createRequest: "Solicitar productos",
@@ -1259,6 +1300,7 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeSiteHelp: "Granja que será dueña de la orden de compra cuando el ingreso se finalice.",
     receiptIntakeBarn: "Galpón",
     receiptIntakeBarnHelp: "Contexto del galpón para la recepción. La tolva se elige después, en la revisión.",
+    receiptIntakeLocation: "Ubicación",
     receiptIntakePdf: "PDF del proveedor",
     receiptIntakePdfHelp: "Un PDF, hasta 10 MB y 40 páginas. El archivo original queda como evidencia.",
     receiptIntakeSubmit: "Cargar comprobante",
@@ -1277,6 +1319,10 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeHistory: "Comprobantes guardados",
     receiptIntakeHistoryEmpty: "Aún no hay comprobantes guardados en los sitios que puedes ingresar.",
     receiptIntakeFile: "Archivo",
+    receiptIntakeReceiptDate: "Fecha del comprobante",
+    receiptIntakeUploadedAt: "Cargado",
+    receiptIntakeApprovedAt: "OC aprobada",
+    receiptIntakeCancelledAt: "Cancelado",
     receiptIntakeOpen: "Abrir",
     receiptStateUploaded: "Guardado",
     receiptStateExtracting: "Leyendo",
@@ -1485,6 +1531,12 @@ export const es_LATAM: MessageCatalog = {
     formTitle: "Buscar y corregir un movimiento original",
     formHint:
       "Cómo buscar: escribe texto libre y combina filtros — código de artículo/producto, correo del actor, tipo de movimiento (receive, consume, transfer, waste, adjust), lote o tolva. Pega un UUID de txn para coincidencia exacta. Elige un resultado para corregirlo; los originales ya corregidos se rechazan.",
+    repointBannerTitle: "Movimientos reasignados tras eliminar un artículo",
+    repointBannerBody:
+      "Se eliminó {from} y sus {count} movimiento(s) de libro quedaron bajo {to}. Revisa la lista de abajo y registra una corrección vinculada si hace falta revertir alguno.",
+    repointBannerHint:
+      "La búsqueda ya está filtrada por el artículo de reemplazo. El hecho original sigue inmutable; una corrección solo agrega el ajuste inverso.",
+    repointResultsTitle: "Movimientos bajo el artículo de reemplazo",
     searchLabel: "Buscar movimientos del libro",
     searchHelp:
       "Las palabras se combinan. Ejemplos: “consume FEED jordan@”, “lot L-FEED”, “transfer BIN1”, o pega un id de txn. Las filas en gris ya están corregidas.",
@@ -1965,6 +2017,13 @@ export const es_LATAM: MessageCatalog = {
     invalidSupplierIdentifierType: "Escribe un código y un nombre para el tipo de identificación.",
     invalidSupplierIdentificationNumber:
       "El número de identificación no coincide con el formato del tipo seleccionado.",
+    catalogInUse:
+      "Esta entrada del catálogo sigue usada por stock, órdenes u otros registros. Reasigna esos vínculos a otro producto o artículo y luego elimina — o déjala en su lugar.",
+    catalogRepointInvalid:
+      "Ese reemplazo no es válido. Elige otro producto o artículo de la misma clase (y la misma UoM base para artículos).",
+    supplierInUse:
+      "Este proveedor sigue usado por artículos del catálogo, órdenes de compra o recepciones. Quita esos vínculos primero, o déjalo en su lugar.",
+
     localRateLimitedTitle: "Demasiadas solicitudes",
     localRateLimitedGuidance:
       "La puerta de enlace limitó temporalmente este navegador. Espera unos segundos e intenta de nuevo. Prefiere una sola recarga en lugar de cambiar de pestaña rápidamente.",

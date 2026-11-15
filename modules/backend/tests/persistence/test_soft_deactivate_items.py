@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import uuid
 
-import pytest
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
@@ -65,7 +63,7 @@ def _insert_supply_item(
     return item_id
 
 
-def test_active_list_index_and_hard_delete_trigger_exist(db_engine: Engine) -> None:
+def test_active_list_index_exists_without_hard_delete_trigger(db_engine: Engine) -> None:
     inspector = inspect(db_engine)
     indexes = {index["name"] for index in inspector.get_indexes("inventory_item")}
     assert ACTIVE_LIST_INDEX in indexes
@@ -84,14 +82,14 @@ def test_active_list_index_and_hard_delete_trigger_exist(db_engine: Engine) -> N
                 )
             )
         }
-    assert NO_HARD_DELETE_TRIGGER in trigger_names
+    assert NO_HARD_DELETE_TRIGGER not in trigger_names
 
 
-def test_hard_delete_inventory_item_is_rejected(db_engine: Engine) -> None:
+def test_unused_inventory_item_can_be_hard_deleted(db_engine: Engine) -> None:
     tenant_id = _insert_tenant(db_engine, name="Farm A", slug="farm-a")
     item_id = _insert_supply_item(db_engine, tenant_id=tenant_id, code="BAGS")
 
-    with pytest.raises((IntegrityError, DBAPIError)), db_engine.begin() as conn:
+    with db_engine.begin() as conn:
         conn.execute(
             text("DELETE FROM inventory_item WHERE tenant_id = :tenant_id AND id = :id"),
             {"tenant_id": tenant_id, "id": item_id},
@@ -102,7 +100,7 @@ def test_hard_delete_inventory_item_is_rejected(db_engine: Engine) -> None:
             text("SELECT COUNT(*) FROM inventory_item WHERE id = :id"),
             {"id": item_id},
         ).scalar_one()
-    assert remaining == 1
+    assert remaining == 0
 
 
 def test_soft_deactivate_preserves_row_for_audit(db_engine: Engine) -> None:
@@ -145,8 +143,8 @@ def test_list_for_tenant_excludes_inactive_by_default(db_engine: Engine) -> None
         assert {item.id for item in including_inactive} >= {inactive_id}
 
 
-def test_alembic_downgrade_and_upgrade_preserves_soft_deactivate_controls() -> None:
-    """Prove FR-2.4 revision upgrades/downgrades index and delete-guard trigger."""
+def test_alembic_head_keeps_active_index_without_hard_delete_trigger() -> None:
+    """Head keeps the active-list index; unused-item delete drops the FR-2.4 trigger."""
     import os
 
     from alembic import command
@@ -179,13 +177,15 @@ def test_alembic_downgrade_and_upgrade_preserves_soft_deactivate_controls() -> N
                         )
                     )
                 }
-            assert NO_HARD_DELETE_TRIGGER in triggers
+            assert NO_HARD_DELETE_TRIGGER not in triggers
 
             command.downgrade(cfg, "0007_fr23_uom_conversions")
             indexes_after = {index["name"] for index in inspect(engine).get_indexes("inventory_item")}
             assert ACTIVE_LIST_INDEX not in indexes_after
+
+            command.upgrade(cfg, "0008_fr24_soft_deactivate_items")
             with engine.begin() as conn:
-                triggers_after = {
+                triggers_mid = {
                     row[0]
                     for row in conn.execute(
                         text(
@@ -198,7 +198,7 @@ def test_alembic_downgrade_and_upgrade_preserves_soft_deactivate_controls() -> N
                         )
                     )
                 }
-            assert NO_HARD_DELETE_TRIGGER not in triggers_after
+            assert NO_HARD_DELETE_TRIGGER in triggers_mid
 
             command.upgrade(cfg, "head")
             indexes_restored = {index["name"] for index in inspect(engine).get_indexes("inventory_item")}
@@ -217,7 +217,7 @@ def test_alembic_downgrade_and_upgrade_preserves_soft_deactivate_controls() -> N
                         )
                     )
                 }
-            assert NO_HARD_DELETE_TRIGGER in triggers_restored
+            assert NO_HARD_DELETE_TRIGGER not in triggers_restored
         finally:
             if previous is None:
                 os.environ.pop("DATABASE_URL", None)

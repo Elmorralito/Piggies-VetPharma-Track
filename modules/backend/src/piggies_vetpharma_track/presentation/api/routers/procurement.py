@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderDetail,
@@ -26,6 +27,8 @@ from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     CreatePurchaseOrderLineCommand,
     CreateSupplierCommand,
     CreateSupplierHandler,
+    DeleteSupplierCommand,
+    DeleteSupplierHandler,
     GetPurchaseOrderCommand,
     GetPurchaseOrderHandler,
     ListPurchaseOrdersCommand,
@@ -55,6 +58,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_confirm_purchase_order_handler,
     get_create_purchase_order_handler,
     get_create_supplier_handler,
+    get_delete_supplier_handler,
     get_get_purchase_order_handler,
     get_idempotency_gate,
     get_list_purchase_orders_handler,
@@ -271,17 +275,46 @@ def update_supplier(
     return gate.run(payload=payload, execute=execute)
 
 
+class DeletedSupplierResponse(BaseModel):
+    """Id of a hard-deleted supplier."""
+
+    deleted: UUID
+
+
+@router.delete("/suppliers/{supplier_id}", response_model=DeletedSupplierResponse)
+def delete_supplier(
+    supplier_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DeleteSupplierHandler, Depends(get_delete_supplier_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> DeletedSupplierResponse | JSONResponse:
+    """Hard-delete an unused supplier (Idempotency-Key required)."""
+
+    def execute() -> tuple[int, DeletedSupplierResponse]:
+        handler.handle(
+            context=context,
+            command=DeleteSupplierCommand(supplier_id=supplier_id),
+        )
+        return status.HTTP_200_OK, DeletedSupplierResponse(deleted=supplier_id)
+
+    return gate.run(payload={"supplier_id": str(supplier_id)}, execute=execute)
+
+
 @router.get("/purchase-orders", response_model=PurchaseOrderListResponse)
 def list_purchase_orders(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[ListPurchaseOrdersHandler, Depends(get_list_purchase_orders_handler)],
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     cursor: Annotated[str | None, Query()] = None,
+    include_lines: Annotated[bool, Query()] = False,
 ) -> PurchaseOrderListResponse:
-    """List purchase order summaries, cursor-paginated."""
+    """List purchase order summaries, cursor-paginated.
+
+    Pass ``include_lines=true`` to embed line rows (one round-trip for charts / receive).
+    """
     result = handler.handle(
         context=context,
-        command=ListPurchaseOrdersCommand(limit=limit, cursor=cursor),
+        command=ListPurchaseOrdersCommand(limit=limit, cursor=cursor, include_lines=include_lines),
     )
     return PurchaseOrderListResponse(
         items=[
@@ -300,6 +333,26 @@ def list_purchase_orders(
                 author_email=item.author_email,
                 author_display_name=item.author_display_name,
                 receipt_filename=item.receipt_filename,
+                line_count=item.line_count,
+                lines=(
+                    [
+                        PurchaseOrderLineResponse(
+                            line_id=line.line_id,
+                            line_number=line.line_number,
+                            item_id=line.item_id,
+                            qty_ordered=line.qty_ordered,
+                            qty_uom=line.qty_uom,
+                            unit_cost=line.unit_cost,
+                            currency=line.currency,
+                            qty_received=line.qty_received,
+                            line_status=line.line_status,
+                            cancelled_at=line.cancelled_at,
+                        )
+                        for line in item.lines
+                    ]
+                    if item.lines is not None
+                    else None
+                ),
             )
             for item in result.items
         ],

@@ -416,11 +416,15 @@ def test_deleting_feed_subtype_while_parent_remains_is_rejected(db_engine: Engin
         )
 
 
-def test_hard_delete_inventory_item_is_rejected(db_engine: Engine) -> None:
-    """FR-2.4: product identity is retired via is_active, never hard DELETE."""
+def test_unused_inventory_item_can_be_hard_deleted(db_engine: Engine) -> None:
+    """Unused items may be hard-deleted after clearing subtype rows."""
     tenant_id = _insert_tenant(db_engine, name="Farm A", slug="farm-a")
     feed_id = _insert_feed_item(db_engine, tenant_id=tenant_id, code="CORN")
-    with pytest.raises((IntegrityError, DBAPIError)), db_engine.begin() as conn:
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM feed_ingredient WHERE tenant_id = :tenant_id AND id = :id"),
+            {"tenant_id": tenant_id, "id": feed_id},
+        )
         conn.execute(
             text("DELETE FROM inventory_item WHERE tenant_id = :tenant_id AND id = :id"),
             {"tenant_id": tenant_id, "id": feed_id},
@@ -430,7 +434,7 @@ def test_hard_delete_inventory_item_is_rejected(db_engine: Engine) -> None:
             text("SELECT COUNT(*) FROM inventory_item WHERE id = :id"),
             {"id": feed_id},
         ).scalar_one()
-    assert remaining == 1
+    assert remaining == 0
 
 
 def test_item_class_update_is_rejected(db_engine: Engine) -> None:

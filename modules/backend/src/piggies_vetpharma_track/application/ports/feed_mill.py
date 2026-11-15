@@ -46,6 +46,7 @@ class RationSummary:
     name: str
     version: int
     target_stage: str
+    lines: tuple[RationLineSnapshot, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

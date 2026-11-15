@@ -47,6 +47,7 @@ type CoverRow = { place: Place; cover_days: string | null; status: string };
 
 type PurchaseLine = {
   line_id: string;
+  purchase_order_id: string;
   po_number: string;
   line_number: number;
   item_id: string;
@@ -421,7 +422,8 @@ function PurchaseComparisonTable({
   complete?: boolean;
 }) {
   const messages = useMessages();
-  const { auth } = useSelectedBin();
+  const { auth, settings } = useSelectedBin();
+  const canOpenPo = insightLinkAllowed("/procurement", auth, settings);
   const columns = useMemo<TableColumnDef[]>(
     () => [
       { id: "po", label: copy.purchaseOrder },
@@ -532,7 +534,16 @@ function PurchaseComparisonTable({
                           case "po":
                             return (
                               <td key={col.id} className={cell}>
-                                {row.po_number}
+                                {canOpenPo && row.purchase_order_id ? (
+                                  <Link
+                                    href={`/procurement?tab=orders&po_id=${encodeURIComponent(row.purchase_order_id)}`}
+                                    className="underline underline-offset-2 text-teal hover:text-teal-deep break-all"
+                                  >
+                                    {row.po_number}
+                                  </Link>
+                                ) : (
+                                  <span className="break-all">{row.po_number}</span>
+                                )}
                                 <span className="block text-xs text-ink-muted">#{row.line_number}</span>
                               </td>
                             );

@@ -151,6 +151,9 @@ class PurchaseOrderSummary:
     author_email: str | None = None
     author_display_name: str | None = None
     receipt_filename: str | None = None
+    line_count: int = 0
+    # Populated only when the list call asks for ``include_lines`` (avoids N+1 detail GETs).
+    lines: tuple[PurchaseOrderLineSnapshot, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,11 +227,19 @@ class ProcurementRepository(Protocol):
         request: UpdateSupplierRequest,
     ) -> SupplierSnapshot: ...
 
+    def delete_supplier(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> None: ...
+
     def list_purchase_orders(
         self,
         *,
         tenant_id: UUID,
         page: PageRequest,
+        include_lines: bool = False,
     ) -> PageResult[PurchaseOrderSummary]: ...
 
     def get_purchase_order(

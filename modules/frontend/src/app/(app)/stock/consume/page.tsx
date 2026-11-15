@@ -13,6 +13,7 @@ import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
@@ -125,10 +126,7 @@ export default function ConsumePage() {
     if (!settings.consume_module_enabled) return;
     void (async () => {
       try {
-        const data = await apiFetch<{ items: InventoryItem[] }>("items", {
-          searchParams: { limit: "200" },
-        });
-        setItems(data.items ?? []);
+        setItems(await getInventoryItems());
         try {
           const stageData = await apiFetch<{ items: ProductionStage[] }>("production-stages");
           setStages(stageData.items ?? []);

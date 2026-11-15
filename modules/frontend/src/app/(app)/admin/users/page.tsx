@@ -7,9 +7,10 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { TablePagination, usePagedList } from "@/components/table-prefs";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
+import { formatDateTime } from "@/lib/formatDate";
 import type { SiteRoleGrant } from "@/lib/types";
 
 type TenantUser = {
@@ -118,6 +119,7 @@ function formatActivityLabel(
 export default function AdminUsersPage() {
   const { auth } = useSelectedBin();
   const t = useMessages();
+  const { locale } = useLocale();
   const tablePaginationLabels = t.tablePagination;
   const [users, setUsers] = useState<TenantUser[]>([]);
   const userPaging = usePagedList(users);
@@ -586,7 +588,7 @@ export default function AdminUsersPage() {
                                 {formatActivityLabel(t.admin.userHistoryKind, item)}
                               </p>
                               <p className="text-xs text-ink-muted tabular-nums">
-                                {new Date(item.occurred_at).toLocaleString()}
+                                {formatDateTime(item.occurred_at, locale)}
                               </p>
                             </li>
                           ))}

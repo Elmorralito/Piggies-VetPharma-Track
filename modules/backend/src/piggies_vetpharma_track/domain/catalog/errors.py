@@ -260,3 +260,31 @@ class InvalidUomLabelError(CatalogDomainError):
 
     def __init__(self, message: str = "UoM label is not valid") -> None:
         super().__init__(message)
+
+
+class CatalogInUseError(CatalogDomainError):
+    """Hard-delete refused because dependents still reference the row."""
+
+    error_code = "CATALOG_IN_USE"
+
+    def __init__(
+        self,
+        message: str = "Cannot delete: other records still use this catalog entry",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
+class CatalogRepointInvalidError(CatalogDomainError):
+    """Replacement target is missing, self, or incompatible for reassignment."""
+
+    error_code = "CATALOG_REPOINT_INVALID"
+
+    def __init__(
+        self,
+        message: str = "Cannot repoint to that catalog entry",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

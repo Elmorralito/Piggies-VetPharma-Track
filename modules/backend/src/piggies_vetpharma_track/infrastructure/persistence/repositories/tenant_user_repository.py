@@ -17,6 +17,7 @@ from piggies_vetpharma_track.application.ports.tenant_user_repository import (
     UpdateTenantUserRequest,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
+from piggies_vetpharma_track.domain.identity.display_name import is_usable_display_name
 from piggies_vetpharma_track.domain.identity.errors import DuplicateUserEmailError, UserNotFoundError
 from piggies_vetpharma_track.domain.identity.roles import ROLE_TENANT_ADMIN
 from piggies_vetpharma_track.infrastructure.persistence.models.identity import AppUser, Role, UserRole
@@ -231,12 +232,12 @@ class SqlAlchemyTenantUserRepository:
         user_id: UUID,
         display_name: str,
     ) -> bool:
-        """Adopt IdP profile name once while the row is still provisional."""
+        """Adopt a usable IdP profile name while provisional or stuck on a subject label."""
         name = display_name.strip()
-        if not name:
+        if not name or not is_usable_display_name(name):
             return False
         user = self._load(tenant_id=tenant_id, user_id=user_id)
-        if not user.display_name_provisional:
+        if not user.display_name_provisional and is_usable_display_name(user.display_name):
             return False
         user.display_name = name[:255]
         user.display_name_provisional = False

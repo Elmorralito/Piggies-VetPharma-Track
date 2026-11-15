@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -144,9 +145,13 @@ class ReceiptImportSnapshot:  # pylint: disable=too-many-instance-attributes
     destination_barn_id: UUID
     state: str
     created_by_user_id: UUID
+    uploaded_at: datetime
     document: StoredDocument | None
     extraction: ExtractionSummary | None = None
     line_names: Mapping[str, str] = field(default_factory=dict)
+    receipt_date: date | None = None
+    approved_at: datetime | None = None
+    cancelled_at: datetime | None = None
 
 
 class DocumentStore(Protocol):

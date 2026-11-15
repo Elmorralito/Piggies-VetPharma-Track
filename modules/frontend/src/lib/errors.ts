@@ -124,6 +124,12 @@ function mappedGuidance(errorCode: string): string | null {
       return e.invalidSupplierIdentifierType;
     case "INVALID_SUPPLIER_IDENTIFICATION_NUMBER":
       return e.invalidSupplierIdentificationNumber;
+    case "CATALOG_IN_USE":
+      return e.catalogInUse;
+    case "CATALOG_REPOINT_INVALID":
+      return e.catalogRepointInvalid;
+    case "SUPPLIER_IN_USE":
+      return e.supplierInUse;
     case "LOCAL_RATE_LIMITED":
       return e.localRateLimitedGuidance;
     default:

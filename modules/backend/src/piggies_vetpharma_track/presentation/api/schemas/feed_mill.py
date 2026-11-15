@@ -42,7 +42,7 @@ class RationLineResponse(BaseModel):
 
 
 class RationSummaryResponse(BaseModel):
-    """Feed mill ration header without lines."""
+    """Feed mill ration header with ingredient lines (list embeds lines to avoid N+1)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -50,6 +50,7 @@ class RationSummaryResponse(BaseModel):
     name: str
     version: int
     target_stage: str
+    lines: list[RationLineResponse] = Field(default_factory=list)
 
 
 class RationDetailResponse(BaseModel):

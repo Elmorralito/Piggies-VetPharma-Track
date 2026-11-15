@@ -9,6 +9,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
 type Transfer = {
@@ -53,10 +54,10 @@ export default function TransfersPage() {
   async function reload() {
     try {
       const [i, list] = await Promise.all([
-        apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+        getInventoryItems(),
         apiFetch<{ items: Transfer[] }>("transfers", { searchParams: { limit: "50" } }),
       ]);
-      setItems(i.items ?? []);
+      setItems(i);
       setTransfers(list.items ?? []);
     } catch (err) {
       setError(formatApiError(err));

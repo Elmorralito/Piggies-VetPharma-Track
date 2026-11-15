@@ -44,6 +44,28 @@ function PencilIcon({ className }: { className?: string }) {
   );
 }
 
+function TrashIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+    </svg>
+  );
+}
+
 type SupplierContact = {
   name: string | null;
   phone: string | null;
@@ -736,21 +758,19 @@ export default function SuppliersPage() {
     }
   }
 
-  async function setActive(supplier: Supplier, isActive: boolean) {
-    if (!isActive) {
-      const label = `${supplier.code} — ${supplier.name}`;
-      if (!window.confirm(s.confirmDeactivate.replace("{label}", label))) return;
-    }
+  async function deleteSupplier(supplier: Supplier) {
+    const label = `${supplier.code} — ${supplier.name}`;
+    if (!window.confirm(s.confirmDelete.replace("{label}", label))) return;
     setBusyId(supplier.id);
     setError(null);
     setRegistration(null);
     try {
       await apiFetch(`procurement/suppliers/${supplier.id}`, {
-        method: "PATCH",
+        method: "DELETE",
         idempotencyKey: newIdempotencyKey(),
-        body: { is_active: isActive },
       });
-      setFeedback({ tone: "ok", text: s.updated });
+      setEditingId(null);
+      setFeedback({ tone: "ok", text: s.deleted });
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -970,33 +990,13 @@ export default function SuppliersPage() {
                                     </button>
                                     <button
                                       type="button"
-                                      role="switch"
-                                      aria-checked={supplier.is_active}
-                                      aria-label={
-                                        supplier.is_active ? s.actionDeactivate : s.actionActivate
-                                      }
-                                      title={
-                                        supplier.is_active ? s.actionDeactivate : s.actionActivate
-                                      }
+                                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-warn-soft/80 disabled:opacity-50"
+                                      aria-label={s.actionDelete}
+                                      title={s.actionDelete}
                                       disabled={rowBusy}
-                                      onClick={() => void setActive(supplier, !supplier.is_active)}
-                                      className="inline-flex shrink-0 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                                      onClick={() => void deleteSupplier(supplier)}
                                     >
-                                      <span
-                                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                                          supplier.is_active ? "bg-teal" : "bg-line"
-                                        }`}
-                                        aria-hidden
-                                      >
-                                        <span
-                                          className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
-                                            supplier.is_active ? "translate-x-4" : "translate-x-0.5"
-                                          }`}
-                                        />
-                                      </span>
-                                      <span className="text-xs text-ink-muted whitespace-nowrap">
-                                        {supplier.is_active ? c.active : c.inactive}
-                                      </span>
+                                      <TrashIcon className="h-4 w-4" />
                                     </button>
                                   </div>
                                 </td>

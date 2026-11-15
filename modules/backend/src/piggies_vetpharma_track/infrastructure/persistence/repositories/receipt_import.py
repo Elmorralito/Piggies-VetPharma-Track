@@ -7,7 +7,8 @@ object-store adapter can replace the bytea column without changing handlers.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, delete, select
@@ -128,10 +129,22 @@ def _summary(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class _LinkedOrder:
+    """PO dates keyed by receipt PDF hash (``po_number``)."""
+
+    status: str
+    invoice_date: date | None
+    confirmed_at: datetime | None
+    cancelled_at: datetime | None
+
+
 def _snapshot(
     row: ReceiptImport,
     document: ReceiptDocumentBundle | None,
     extraction: ExtractionSummary | None = None,
+    *,
+    linked: _LinkedOrder | None = None,
 ) -> ReceiptImportSnapshot:
     return ReceiptImportSnapshot(
         id=row.id,
@@ -140,9 +153,13 @@ def _snapshot(
         destination_barn_id=row.destination_barn_id,
         state=row.state,
         created_by_user_id=row.created_by_user_id,
+        uploaded_at=row.created_at,
         document=None if document is None else _stored(document),
         extraction=extraction,
         line_names=dict(row.line_names or {}),
+        receipt_date=None if linked is None else linked.invoice_date,
+        approved_at=None if linked is None else linked.confirmed_at,
+        cancelled_at=None if linked is None else linked.cancelled_at,
     )
 
 
@@ -305,9 +322,10 @@ class SqlAlchemyReceiptImportRepository:
         )
         for row in rows:
             document = self._bundle(tenant_id, row)
-            if document is not None and document.sha256 in orders:
-                advanced = self._follow_order(row, orders[document.sha256]) or advanced
-            snapshots.append(_snapshot(row, document, None))
+            linked = None if document is None else orders.get(document.sha256)
+            if linked is not None:
+                advanced = self._follow_order(row, linked.status) or advanced
+            snapshots.append(_snapshot(row, document, None, linked=linked))
         if advanced:
             self._session.commit()
         return tuple(snapshots)
@@ -317,19 +335,31 @@ class SqlAlchemyReceiptImportRepository:
             return None
         return self._session.get(ReceiptDocumentBundle, (tenant_id, row.source_bundle_id))
 
-    def _linked_orders(self, *, tenant_id: UUID, po_numbers: set[str]) -> dict[str, str]:
-        """Order status per PDF hash: ``open``, ``confirmed``, or ``cancelled``."""
+    def _linked_orders(self, *, tenant_id: UUID, po_numbers: set[str]) -> dict[str, _LinkedOrder]:
+        """Order status and dates per PDF hash (``po_number``)."""
         if not po_numbers:
             return {}
         found = self._session.execute(
-            select(PurchaseOrder.po_number, PurchaseOrder.confirmed_at, PurchaseOrder.cancelled_at).where(
+            select(
+                PurchaseOrder.po_number,
+                PurchaseOrder.invoice_date,
+                PurchaseOrder.confirmed_at,
+                PurchaseOrder.cancelled_at,
+            ).where(
                 PurchaseOrder.tenant_id == tenant_id,
                 PurchaseOrder.po_number.in_(po_numbers),
             )
         ).all()
         return {
-            number: "cancelled" if cancelled_at is not None else "confirmed" if confirmed_at is not None else "open"
-            for number, confirmed_at, cancelled_at in found
+            number: _LinkedOrder(
+                status=(
+                    "cancelled" if cancelled_at is not None else "confirmed" if confirmed_at is not None else "open"
+                ),
+                invoice_date=invoice_date,
+                confirmed_at=confirmed_at,
+                cancelled_at=cancelled_at,
+            )
+            for number, invoice_date, confirmed_at, cancelled_at in found
         }
 
     def _follow_order(self, row: ReceiptImport, order_status: str) -> bool:
@@ -839,7 +869,10 @@ class SqlAlchemyReceiptImportRepository:
         document = None
         if row.source_bundle_id is not None:
             document = self._session.get(ReceiptDocumentBundle, (tenant_id, row.source_bundle_id))
-        return _snapshot(row, document, self._latest_extraction(tenant_id, row.id))
+        linked = None
+        if document is not None:
+            linked = self._linked_orders(tenant_id=tenant_id, po_numbers={document.sha256}).get(document.sha256)
+        return _snapshot(row, document, self._latest_extraction(tenant_id, row.id), linked=linked)
 
     def _latest_extraction(self, tenant_id: UUID, receipt_import_id: UUID) -> ExtractionSummary | None:
         run = self._session.scalar(

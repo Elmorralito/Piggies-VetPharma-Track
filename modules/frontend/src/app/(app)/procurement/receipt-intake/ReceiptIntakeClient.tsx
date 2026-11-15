@@ -16,12 +16,18 @@ import {
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
+import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+function stampCellClass(empty: boolean): string {
+  return `px-3 py-2 whitespace-nowrap tabular-nums ${empty ? "text-ink-muted" : "text-ink"}`;
+}
 
 type Supplier = { id: string; code: string; name: string; is_active?: boolean };
 
@@ -56,8 +62,12 @@ type ReceiptImport = {
   destination_barn_id: string;
   created_by_user_id: string;
   state: string;
+  uploaded_at: string;
   document: ReceiptDocument | null;
   extraction: ExtractionSummary | null;
+  receipt_date?: string | null;
+  approved_at?: string | null;
+  cancelled_at?: string | null;
 };
 
 function receiptStateLabel(
@@ -130,7 +140,8 @@ function fileToBase64(file: File): Promise<string> {
 export function ReceiptIntakeClient() {
   const t = useMessages();
   const p = t.procurement;
-  const { sites, auth, settings } = useSelectedBin();
+  const { locale } = useLocale();
+  const { sites, auth, settings, selectedBinId } = useSelectedBin();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -181,22 +192,29 @@ export function ReceiptIntakeClient() {
     () => [
       { id: "file", label: p.receiptIntakeFile, defaultOrder: 0 },
       { id: "supplier", label: p.receiptIntakeSupplier, defaultOrder: 1 },
-      { id: "site", label: p.receiptIntakeSite, defaultOrder: 2 },
-      { id: "barn", label: p.receiptIntakeBarn, defaultOrder: 3 },
-      { id: "state", label: p.receiptIntakeState, defaultOrder: 4 },
-      { id: "pages", label: p.receiptIntakePages, defaultOrder: 5 },
+      { id: "location", label: p.receiptIntakeLocation, defaultOrder: 2 },
+      { id: "state", label: p.receiptIntakeState, defaultOrder: 3 },
+      { id: "receipt_date", label: p.receiptIntakeReceiptDate, defaultOrder: 4 },
+      { id: "uploaded_at", label: p.receiptIntakeUploadedAt, defaultOrder: 5 },
+      { id: "approved_at", label: p.receiptIntakeApprovedAt, defaultOrder: 6 },
+      { id: "cancelled_at", label: p.receiptIntakeCancelledAt, defaultOrder: 7 },
+      { id: "pages", label: p.receiptIntakePages, defaultOrder: 8 },
       { id: "actions", label: "", pinned: "last", sortable: false },
     ],
     [
-      p.receiptIntakeBarn,
+      p.receiptIntakeApprovedAt,
+      p.receiptIntakeCancelledAt,
       p.receiptIntakeFile,
+      p.receiptIntakeLocation,
       p.receiptIntakePages,
-      p.receiptIntakeSite,
+      p.receiptIntakeReceiptDate,
       p.receiptIntakeState,
       p.receiptIntakeSupplier,
+      p.receiptIntakeUploadedAt,
     ],
   );
-  const historyPrefs = useTablePrefs("procurement.receipt-intake", historyColumns, {
+  // v2: merged location column + Estado before dates (reset saved column order).
+  const historyPrefs = useTablePrefs("procurement.receipt-intake.v2", historyColumns, {
     userId: auth.user_id,
   });
   const sortedHistory = useMemo(
@@ -207,12 +225,18 @@ export function ReceiptIntakeClient() {
             return item.document?.original_filename ?? item.id;
           case "supplier":
             return supplierById[item.supplier_id]?.name ?? "";
-          case "site":
-            return siteById[item.destination_site_id] ?? "";
-          case "barn":
-            return barnById[item.destination_barn_id]?.label ?? "";
+          case "location":
+            return `${siteById[item.destination_site_id] ?? ""} ${barnById[item.destination_barn_id]?.label ?? ""}`;
           case "state":
             return receiptStateLabel(item.state, p);
+          case "receipt_date":
+            return item.receipt_date ?? "";
+          case "uploaded_at":
+            return item.uploaded_at ?? "";
+          case "approved_at":
+            return item.approved_at ?? "";
+          case "cancelled_at":
+            return item.cancelled_at ?? "";
           case "pages":
             return item.document?.page_count ?? 0;
           default:
@@ -228,6 +252,21 @@ export function ReceiptIntakeClient() {
     const site = activeSites.find((item) => item.id === siteId);
     return (site?.barns ?? []).filter((barn) => barn.is_active);
   }, [activeSites, siteId]);
+
+  /** Site + barn that own the workbench header selection (bin → pen → barn → site). */
+  const spineDestination = useMemo(() => {
+    if (!selectedBinId) return null;
+    for (const site of sites) {
+      for (const barn of site.barns) {
+        for (const pen of barn.pens) {
+          if (pen.bins.some((bin) => bin.id === selectedBinId)) {
+            return { siteId: site.id, barnId: barn.id };
+          }
+        }
+      }
+    }
+    return null;
+  }, [sites, selectedBinId]);
 
   function syncFormFromImport(item: ReceiptImport) {
     setSupplierId(item.supplier_id);
@@ -357,8 +396,8 @@ export function ReceiptIntakeClient() {
 
   useEffect(() => {
     if (!hasUnmatchedLines || products.length) return;
-    apiFetch<{ items: CatalogProduct[] }>("products", { searchParams: { limit: "200" } })
-      .then((body) => setProducts(body.items))
+    getReferenceProducts()
+      .then((items) => setProducts(items.map((p) => ({ id: p.id, code: p.code, name: p.name }))))
       .catch(() => setProducts([]));
   }, [hasUnmatchedLines, products.length]);
   const isReceiptUploader = !result?.created_by_user_id || result.created_by_user_id === auth.user_id;
@@ -379,9 +418,9 @@ export function ReceiptIntakeClient() {
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ items: Supplier[] }>("procurement/suppliers", { searchParams: { limit: "100" } })
-      .then((body) => {
-        if (!cancelled) setSuppliers(body.items.filter((item) => item.is_active !== false));
+    getSuppliers()
+      .then((items) => {
+        if (!cancelled) setSuppliers(items.filter((item) => item.is_active !== false));
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(formatApiError(err));
@@ -391,9 +430,18 @@ export function ReceiptIntakeClient() {
     };
   }, []);
 
+  // New intake: default site/barn from the header working location. Keep an open
+  // import's destination when reviewing history / in-progress extraction.
   useEffect(() => {
+    if (result || !spineDestination) return;
+    setSiteId(spineDestination.siteId);
+    setBarnId(spineDestination.barnId);
+  }, [result, spineDestination?.siteId, spineDestination?.barnId]);
+
+  useEffect(() => {
+    if (!siteId || barns.length === 0) return;
     if (!barns.some((barn) => barn.id === barnId)) setBarnId(barns[0]?.id ?? "");
-  }, [barns, barnId]);
+  }, [barns, barnId, siteId]);
 
   const unitPriceFormat = useMemo(
     () =>
@@ -962,17 +1010,19 @@ export function ReceiptIntakeClient() {
                               </td>
                             );
                           }
-                          if (col.id === "site") {
+                          if (col.id === "location") {
+                            const site = siteById[item.destination_site_id];
+                            const barn = barnById[item.destination_barn_id]?.label;
                             return (
-                              <td key={col.id} className="px-3 py-2 text-ink">
-                                {siteById[item.destination_site_id] ?? "—"}
-                              </td>
-                            );
-                          }
-                          if (col.id === "barn") {
-                            return (
-                              <td key={col.id} className="px-3 py-2 text-ink">
-                                {barnById[item.destination_barn_id]?.label ?? "—"}
+                              <td key={col.id} className="px-3 py-2 text-ink min-w-0 max-w-[16rem]">
+                                {site ? (
+                                  <p className="break-words">{site}</p>
+                                ) : (
+                                  <p className="text-ink-muted">—</p>
+                                )}
+                                {barn ? (
+                                  <span className="block text-xs text-ink-muted break-words">{barn}</span>
+                                ) : null}
                               </td>
                             );
                           }
@@ -980,6 +1030,34 @@ export function ReceiptIntakeClient() {
                             return (
                               <td key={col.id} className="px-3 py-2 text-ink">
                                 {receiptStateLabel(item.state, p)}
+                              </td>
+                            );
+                          }
+                          if (col.id === "receipt_date") {
+                            return (
+                              <td key={col.id} className={stampCellClass(!item.receipt_date)}>
+                                {formatDate(item.receipt_date, locale)}
+                              </td>
+                            );
+                          }
+                          if (col.id === "uploaded_at") {
+                            return (
+                              <td key={col.id} className={stampCellClass(!item.uploaded_at)}>
+                                {formatDateTime(item.uploaded_at, locale)}
+                              </td>
+                            );
+                          }
+                          if (col.id === "approved_at") {
+                            return (
+                              <td key={col.id} className={stampCellClass(!item.approved_at)}>
+                                {formatDateTime(item.approved_at, locale)}
+                              </td>
+                            );
+                          }
+                          if (col.id === "cancelled_at") {
+                            return (
+                              <td key={col.id} className={stampCellClass(!item.cancelled_at)}>
+                                {formatDateTime(item.cancelled_at, locale)}
                               </td>
                             );
                           }

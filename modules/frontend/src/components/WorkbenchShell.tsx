@@ -17,6 +17,7 @@ import {
 
 import { GlobalSearchBar } from "@/components/GlobalSearchBar";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { setApiGetCacheScope } from "@/lib/api";
 import { BackButtonIcon } from "@/components/icons/BackButtonIcon";
 import {
   AccountIcon,
@@ -758,6 +759,7 @@ export function WorkbenchShell({
                                     <button
                                       type="submit"
                                       aria-label={t.signOut}
+                                      onClick={() => setApiGetCacheScope("")}
                                       className="group relative inline-flex h-11 w-full items-center justify-center rounded-sm border border-line bg-surface-raised/60 text-ink hover:bg-teal-soft/80 hover:border-teal/50 active:bg-teal-soft active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal transition-[color,background-color,border-color,transform]"
                                     >
                                       <SignOutIcon className="h-[1.15rem] w-[1.15rem] shrink-0" />

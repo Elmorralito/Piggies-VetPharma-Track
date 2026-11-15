@@ -16,6 +16,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { formatDateTime } from "@/lib/formatDate";
 
 type TokenStatus = "active" | "expired" | "revoked";
 
@@ -33,20 +34,6 @@ type TokenRow = {
 
 type TokenList = { items: TokenRow[] };
 type CreatedToken = TokenRow & { secret: string | null };
-
-function intlLocale(locale: string): string {
-  return locale === "es_LATAM" ? "es-419" : "en-US";
-}
-
-function formatWhen(value: string | null, locale: string, empty: string): string {
-  if (!value) return empty;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat(intlLocale(locale), {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
 
 export function ApiAccessTokens({
   scope,
@@ -348,21 +335,21 @@ export function ApiAccessTokens({
                       if (col.id === "created") {
                         return (
                           <td key={col.id} className="px-3 py-2 text-ink-muted whitespace-nowrap">
-                            {formatWhen(row.created_at, locale, "—")}
+                            {formatDateTime(row.created_at, locale)}
                           </td>
                         );
                       }
                       if (col.id === "expires") {
                         return (
                           <td key={col.id} className="px-3 py-2 text-ink-muted whitespace-nowrap">
-                            {formatWhen(row.expires_at, locale, "—")}
+                            {formatDateTime(row.expires_at, locale)}
                           </td>
                         );
                       }
                       if (col.id === "used") {
                         return (
                           <td key={col.id} className="px-3 py-2 text-ink-muted whitespace-nowrap">
-                            {formatWhen(row.last_used_at, locale, a.apiTokensNeverUsed)}
+                            {formatDateTime(row.last_used_at, locale, a.apiTokensNeverUsed)}
                           </td>
                         );
                       }

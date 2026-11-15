@@ -18,6 +18,7 @@ from piggies_vetpharma_track.application.ports.tenant_user_repository import (
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin, has_tenant_admin
+from piggies_vetpharma_track.domain.identity.display_name import display_name_from_email
 from piggies_vetpharma_track.domain.identity.errors import (
     CannotDeactivateLastAdminError,
     CannotDeactivateSelfError,
@@ -32,8 +33,7 @@ def _require_tenant_admin(grants: SiteRoleGrantRepository, context: AuthContext)
 
 def provisional_display_name(email: str) -> str:
     """Placeholder the invitee does not keep; replaced from IdP on first login."""
-    local = email.strip().split("@", 1)[0].strip()
-    return (local or email.strip())[:255]
+    return display_name_from_email(email)
 
 
 @dataclass(frozen=True, slots=True)

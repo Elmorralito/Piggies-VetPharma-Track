@@ -154,8 +154,12 @@ def _import_response(snapshot: ReceiptImportSnapshot) -> ReceiptImportResponse:
         destination_barn_id=snapshot.destination_barn_id,
         state=snapshot.state,
         created_by_user_id=snapshot.created_by_user_id,
+        uploaded_at=snapshot.uploaded_at,
         document=_document_response(snapshot.document),
         extraction=_extraction_response(snapshot.extraction),
+        receipt_date=snapshot.receipt_date,
+        approved_at=snapshot.approved_at,
+        cancelled_at=snapshot.cancelled_at,
     )
 
 

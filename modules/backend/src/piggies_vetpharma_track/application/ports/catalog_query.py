@@ -111,7 +111,7 @@ class CatalogQuery(Protocol):
 
 
 class CatalogWriter(Protocol):
-    """Persist catalog creates and soft-deactivation; caller commits UoW."""
+    """Persist catalog creates and unused-item deletes; caller commits UoW."""
 
     def create_item(
         self,
@@ -121,10 +121,11 @@ class CatalogWriter(Protocol):
     ) -> InventoryItemDetail:
         """Insert inventory_item (+ subtype) and return the detail view."""
 
-    def deactivate_item(
+    def delete_item(
         self,
         *,
         tenant_id: UUID,
         item_id: UUID,
-    ) -> InventoryItemDetail:
-        """Soft-deactivate an item; raise when missing."""
+        replacement_item_id: UUID | None = None,
+    ) -> None:
+        """Hard-delete an item; optionally repoint dependents first."""

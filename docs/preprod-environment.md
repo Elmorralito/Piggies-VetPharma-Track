@@ -158,9 +158,92 @@ kubectl -n $NS rollout restart deploy/piggies-vetpharma-frontend
 Live edits are overwritten by the next `helm upgrade` — commit anything you want to keep to values.
 Take a `pg_dump` (a one-off Job or `exec`) before risky data changes; the PVC has no backup by default.
 
+## Mirror production data into pre-prod
+
+Treat the result as **prod-tier data** (PII / financial) even though the host is LAN/tailnet-only.
+
+Production Postgres lives on misc-core (`postgres.hostHint`, typically `172.16.20.10`). Pre-prod
+uses an in-cluster StatefulSet; pin the image to **PostgreSQL 18** (`values.preprod.yaml`) so a
+prod dump can restore. With `persistence.enabled=false`, data is lost on pod reschedule.
+
+```bash
+export PREPROD_KUBECONFIG="${PREPROD_KUBECONFIG:-$HOME/.kube/k8s-ha-admin.conf}"
+export KUBECONFIG="$PREPROD_KUBECONFIG"
+NS=piggies-vetpharma-preprod
+SNAP=$(mktemp -d /tmp/piggies-prod-snap-XXXXXX); chmod 700 "$SNAP"
+
+# 1) Snapshot prod (PG18 client; never print DATABASE_URL / password)
+#    Parse libpq env from the prod backend, then:
+#    pg_dump --format=custom --no-owner --no-acl -f "$SNAP/piggies.dump"
+
+# 2) Scale down DB writers in preprod
+for d in backend worker-outbox worker-projector worker-receipt-extract worker-scans; do
+  kubectl -n "$NS" scale deploy/piggies-vetpharma-$d --replicas=0
+done
+
+# 3) Restore into preprod Postgres (recreate empty DB owned by $POSTGRES_USER)
+kubectl -n "$NS" cp "$SNAP/piggies.dump" piggies-vetpharma-postgres-0:/tmp/piggies.dump
+kubectl -n "$NS" exec sts/piggies-vetpharma-postgres -- sh -ec '
+  psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS \"$POSTGRES_DB\" WITH (FORCE);"
+  psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE \"$POSTGRES_DB\" OWNER \"$POSTGRES_USER\";"
+  pg_restore --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB" /tmp/piggies.dump || true
+  rm -f /tmp/piggies.dump
+'
+
+# 4) Re-apply piggies_app grants (restore uses --no-acl; app does SET LOCAL ROLE piggies_app)
+kubectl -n "$NS" exec sts/piggies-vetpharma-postgres -- sh -ec '
+psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<SQL
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '"'"'piggies_app'"'"') THEN
+    CREATE ROLE piggies_app NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE INHERIT NOLOGIN;
+  END IF;
+END \$\$;
+GRANT USAGE ON SCHEMA public TO piggies_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO piggies_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO piggies_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO piggies_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO piggies_app;
+GRANT piggies_app TO CURRENT_USER;
+SQL
+'
+
+# 5) Migrate schema to match the running image (prod dump may lag HEAD)
+kubectl -n "$NS" exec deploy/piggies-vetpharma-backend -- sh -ec 'cd /app && alembic upgrade head'
+# Re-run step 4 after migrate so new tables get piggies_app grants.
+
+# 6) Scale apps back; flush Redis (prod session cookies are useless here)
+for d in backend frontend worker-outbox worker-projector worker-receipt-extract worker-scans; do
+  kubectl -n "$NS" scale deploy/piggies-vetpharma-$d --replicas=1
+done
+kubectl -n "$NS" exec deploy/piggies-vetpharma-redis -- redis-cli FLUSHALL
+S=.agents/skills/preprod-deploy/scripts/deploy-preprod.sh
+$S verify
+```
+
+**Smoke after mirror**
+
+1. Password or OAuth sign-in → tenant select → workbench loads (no `permission denied for table app_user`).
+2. Insights overview / figures load (no missing `insights_fx_policy` / alembic lag).
+3. `$S verify` green.
+
+## Public edge rate limit (prod)
+
+The public Envoy Gateway (`BackendTrafficPolicy/public-rate-limit` in `envoy-gateway-system`)
+applies a **local** per-client budget. It was raised from **30 → 180 requests/minute** so a normal
+SPA page load is not blocked; keep frontend fan-out bounded (`include_lines` on PO list, embedded
+ration lines, `mapPool`, shared reference-data cache) rather than relying on the limit alone.
+
+Canonical CRD snippet (not applied by this Helm chart): [`deploy/edge/public-rate-limit.yaml`](../deploy/edge/public-rate-limit.yaml).
+Re-apply after Gateway rebuilds; confirm `targetRefs` still match the live Gateway name.
+
 ## Known limits
 
 - Single-replica Postgres/Redis: no HA by design. Redis has no persistence (sessions drop on restart).
+- Pre-prod Postgres currently uses `persistence.enabled=false` (`values.preprod.yaml`) because the
+  NFS provisioner is unreachable from the cluster — data lives in **emptyDir** and is wiped on pod
+  reschedule. Re-mirror from prod (or restore a dump) after restarts until a block StorageClass or
+  working `nfs-csi` is available, then set `postgres.persistence.enabled=true`.
+- Mirrored pre-prod data is **prod-tier** (PII / financial); keep the host LAN/tailnet-only.
 - The app connects as the Postgres superuser created from the Secret (as in `compose.yaml`); the app
   sets `row_security = on`, but a dedicated non-superuser app role would be stronger.
 - Resource sizes are starting points, not measured; `receipt-extract` is the likeliest to need more memory.

@@ -5,10 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   FormEvent,
   Fragment,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
   useDeferredValue,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -34,7 +36,10 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasTenantAdmin } from "@/lib/acl";
 import { saveCustomCode, useCustomCodes } from "@/lib/customCodes";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { ApiClientError } from "@/lib/errors";
+import { formatDateTime } from "@/lib/formatDate";
 import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
+import { getSuppliers } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
 type CatalogTab = "create" | "browse";
@@ -112,9 +117,11 @@ function lastUpdatedAt(row: { created_at?: string | null; updated_at?: string | 
   return row.updated_at ?? row.created_at ?? "";
 }
 
-function formatUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
-  const value = lastUpdatedAt(row);
-  return value ? new Date(value).toLocaleString() : "—";
+function formatUpdatedAt(
+  row: { created_at?: string | null; updated_at?: string | null },
+  locale: string,
+): string {
+  return formatDateTime(lastUpdatedAt(row) || null, locale);
 }
 
 type RegistrationConfirm =
@@ -162,6 +169,28 @@ function MagnifyingGlassIcon({ className }: { className?: string }) {
     >
       <circle cx="11" cy="11" r="6.5" />
       <path d="m16.5 16.5 4 4" />
+    </svg>
+  );
+}
+
+function TrashIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6l-1 14H6L5 6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
     </svg>
   );
 }
@@ -276,6 +305,32 @@ export default function CatalogClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
+  const [repoint, setRepoint] = useState<
+    | {
+        kind: "product";
+        source: ReferenceProduct;
+        impact: Record<string, { count: number; entries: { id: string; label: string }[] }>;
+      }
+    | {
+        kind: "item";
+        source: InventoryItem;
+        impact: Record<string, { count: number; entries: { id: string; label: string }[] }>;
+      }
+    | null
+  >(null);
+  const [repointReplacementId, setRepointReplacementId] = useState("");
+  const [repointBusy, setRepointBusy] = useState(false);
+  const [repointCandidatesLoading, setRepointCandidatesLoading] = useState(false);
+  const [repointItemOptions, setRepointItemOptions] = useState<InventoryItem[]>([]);
+  const [repointSearchHits, setRepointSearchHits] = useState<ReferenceProduct[]>([]);
+  const [repointFilter, setRepointFilter] = useState("");
+  const [repointListOpen, setRepointListOpen] = useState(false);
+  const [repointActiveIndex, setRepointActiveIndex] = useState(-1);
+  const deferredRepointFilter = useDeferredValue(repointFilter);
+  const repointListboxId = useId();
+  const [repointError, setRepointError] = useState<{ title: string; guidance: string } | null>(
+    null,
+  );
   const classSeed = searchParams.get("item_class");
   const supplierSeed = searchParams.get("supplier_id");
   const [itemClass, setItemClass] = useState(classSeed || "supply");
@@ -514,10 +569,8 @@ export default function CatalogClient() {
   }
 
   async function reloadSuppliers() {
-    const data = await apiFetch<{ items: Supplier[] }>("procurement/suppliers", {
-      searchParams: { limit: "200" },
-    });
-    setSuppliers((data.items ?? []).filter((s) => s.is_active));
+    const items = await getSuppliers();
+    setSuppliers(items.filter((s) => s.is_active !== false).map((s) => ({ id: s.id, code: s.code, name: s.name, is_active: s.is_active !== false })));
   }
 
   async function reloadUnits() {
@@ -847,46 +900,308 @@ export default function CatalogClient() {
     }
   }
 
-  async function deactivateItem(item: InventoryItem) {
-    if (!item.is_active) return;
+  function parseImpact(
+    err: unknown,
+  ): Record<string, { count: number; entries: { id: string; label: string }[] }> {
+    if (!(err instanceof ApiClientError)) return {};
+    const raw = err.details.impact;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, { count: number; entries: { id: string; label: string }[] }> = {};
+    for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+        out[key] = { count: value, entries: [] };
+        continue;
+      }
+      if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+      const bucket = value as { count?: unknown; entries?: unknown };
+      const count = typeof bucket.count === "number" ? bucket.count : 0;
+      if (count <= 0) continue;
+      const entries: { id: string; label: string }[] = [];
+      if (Array.isArray(bucket.entries)) {
+        for (const entry of bucket.entries) {
+          if (!entry || typeof entry !== "object") continue;
+          const row = entry as { id?: unknown; label?: unknown };
+          if (typeof row.id === "string" && typeof row.label === "string") {
+            entries.push({ id: row.id, label: row.label });
+          }
+        }
+      }
+      out[key] = { count, entries };
+    }
+    return out;
+  }
+
+  function openCatalogInUse(
+    kind: "product" | "item",
+    source: ReferenceProduct | InventoryItem,
+    err: unknown,
+  ) {
+    const impact = parseImpact(err);
+    // Recover via the repoint dialog — do not show a hard error banner for CATALOG_IN_USE.
+    setError(null);
+    setRepointError(null);
+    setMessage(null);
+    setRegistration(null);
+    setRepointReplacementId("");
+    setRepointFilter("");
+    setRepointSearchHits([]);
+    setRepointItemOptions([]);
+    setRepointListOpen(true);
+    setRepointActiveIndex(-1);
+    if (kind === "product") {
+      setRepoint({ kind: "product", source: source as ReferenceProduct, impact });
+      setRepointCandidatesLoading(true);
+      void reloadProductOptions()
+        .catch(() => undefined)
+        .finally(() => setRepointCandidatesLoading(false));
+    } else {
+      const item = source as InventoryItem;
+      setRepoint({ kind: "item", source: item, impact });
+      setRepointCandidatesLoading(true);
+      void apiFetch<{ items: InventoryItem[] }>("items", {
+        searchParams: {
+          limit: "200",
+          include_inactive: "false",
+        },
+      })
+        .then((data) => setRepointItemOptions(data.items ?? []))
+        .catch(() => setRepointItemOptions([]))
+        .finally(() => setRepointCandidatesLoading(false));
+    }
+  }
+
+  useEffect(() => {
+    if (!repoint || repoint.kind !== "product") return;
+    const needle = deferredRepointFilter.trim();
+    if (needle.length < 2) {
+      setRepointSearchHits([]);
+      return;
+    }
+    let cancelled = false;
+    void apiFetch<{ items: ReferenceProduct[] }>("products", {
+      searchParams: {
+        limit: "50",
+        include_inactive: "false",
+        q: needle,
+      },
+    })
+      .then((data) => {
+        if (!cancelled) setRepointSearchHits(data.items ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setRepointSearchHits([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [repoint, deferredRepointFilter]);
+
+  async function deleteItem(item: InventoryItem) {
     const label = item.name?.trim() ? `${item.code} — ${item.name}` : item.code;
-    if (!window.confirm(cat.confirmDeactivateItem.replace("{label}", label))) return;
+    if (!window.confirm(cat.confirmDeleteItem.replace("{label}", label))) return;
     setError(null);
     try {
-      await apiFetch(`items/${item.id}/deactivate`, {
-        method: "POST",
+      await apiFetch(`items/${item.id}`, {
+        method: "DELETE",
         idempotencyKey: newIdempotencyKey(),
-        body: {},
       });
+      setMessage(cat.itemDeleted);
+      if (detailItem?.id === item.id) closeDetail();
       await loadItemPage(itemPageCursor);
     } catch (err) {
+      if (err instanceof ApiClientError && err.errorCode === "CATALOG_IN_USE") {
+        openCatalogInUse("item", item, err);
+        return;
+      }
       setError(formatApiError(err));
     }
   }
 
-  async function deactivateProduct(product: ReferenceProduct) {
-    if (!product.is_active) return;
+  async function deleteProduct(product: ReferenceProduct) {
     const label = `${product.code} — ${product.name}`;
-    if (!window.confirm(cat.confirmDeactivateProduct.replace("{label}", label))) return;
+    if (!window.confirm(cat.confirmDeleteProduct.replace("{label}", label))) return;
     setBusyProductId(product.id);
     setError(null);
     setRegistration(null);
     try {
-      await apiFetch(`products/${product.id}/deactivate`, {
-        method: "POST",
+      await apiFetch(`products/${product.id}`, {
+        method: "DELETE",
         idempotencyKey: newIdempotencyKey(),
-        body: {},
       });
-      setMessage(cat.productDeactivated);
+      setMessage(cat.productDeleted);
       setEditProductId(null);
+      if (detailProduct?.id === product.id) closeDetail();
       await loadProductPage(productPageCursor);
-      setProductOptions((prev) =>
-        prev.map((p) => (p.id === product.id ? { ...p, is_active: false } : p)),
-      );
+      setProductOptions((prev) => prev.filter((p) => p.id !== product.id));
     } catch (err) {
+      if (err instanceof ApiClientError && err.errorCode === "CATALOG_IN_USE") {
+        openCatalogInUse("product", product, err);
+        return;
+      }
       setError(formatApiError(err));
     } finally {
       setBusyProductId(null);
+    }
+  }
+
+  const repointCandidates = useMemo(() => {
+    if (!repoint) return [] as { id: string; label: string }[];
+    // Only filter once the user has typed a real query; a single letter must not empty the select.
+    const raw = deferredRepointFilter.trim().toLowerCase();
+    const needle = raw.length >= 2 ? raw : "";
+    if (repoint.kind === "product") {
+      const seen = new Set<string>();
+      const out: { id: string; label: string }[] = [];
+      for (const product of [...repointSearchHits, ...productOptions, ...products]) {
+        if (product.id === repoint.source.id) continue;
+        if (seen.has(product.id)) continue;
+        seen.add(product.id);
+        const haystack = `${product.code} ${product.name}`.toLowerCase();
+        if (needle && !haystack.includes(needle)) continue;
+        out.push({
+          id: product.id,
+          label: `${product.code} — ${product.name} (${itemClassLabel(product.item_class, cat)})`,
+        });
+      }
+      return out.sort((a, b) => a.label.localeCompare(b.label));
+    }
+    const seen = new Set<string>();
+    const out: { id: string; label: string }[] = [];
+    for (const item of [...repointItemOptions, ...items]) {
+      if (item.id === repoint.source.id) continue;
+      if (item.item_class !== repoint.source.item_class) continue;
+      if (item.base_uom !== repoint.source.base_uom) continue;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const label = item.name?.trim() ? `${item.code} — ${item.name}` : item.code;
+      if (needle && !label.toLowerCase().includes(needle)) continue;
+      out.push({ id: item.id, label });
+    }
+    return out.sort((a, b) => a.label.localeCompare(b.label));
+  }, [
+    repoint,
+    productOptions,
+    products,
+    items,
+    repointItemOptions,
+    repointSearchHits,
+    deferredRepointFilter,
+    cat,
+  ]);
+
+  function pickRepointCandidate(candidate: { id: string; label: string }) {
+    setRepointReplacementId(candidate.id);
+    setRepointFilter(candidate.label);
+    setRepointListOpen(false);
+    setRepointActiveIndex(-1);
+  }
+
+  function clearRepointPick() {
+    setRepointReplacementId("");
+    setRepointFilter("");
+    setRepointListOpen(true);
+    setRepointActiveIndex(-1);
+  }
+
+  function onRepointComboboxKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Escape") {
+      if (repointFilter || repointListOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (repointReplacementId) {
+          clearRepointPick();
+        } else {
+          setRepointFilter("");
+          setRepointListOpen(false);
+          setRepointActiveIndex(-1);
+        }
+      }
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setRepointListOpen(true);
+      setRepointActiveIndex((prev) => {
+        if (repointCandidates.length === 0) return -1;
+        return Math.min(prev + 1, repointCandidates.length - 1);
+      });
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setRepointListOpen(true);
+      setRepointActiveIndex((prev) => Math.max(prev - 1, 0));
+      return;
+    }
+    if (event.key === "Enter") {
+      if (!repointListOpen || repointActiveIndex < 0) return;
+      const candidate = repointCandidates[repointActiveIndex];
+      if (!candidate) return;
+      event.preventDefault();
+      pickRepointCandidate(candidate);
+    }
+  }
+
+  async function confirmRepointAndDelete() {
+    if (!repoint || !repointReplacementId) return;
+    setRepointBusy(true);
+    setRepointError(null);
+    setError(null);
+    const sourceSnapshot = repoint;
+    const replacementId = repointReplacementId;
+    try {
+      if (sourceSnapshot.kind === "product") {
+        await apiFetch(`products/${sourceSnapshot.source.id}`, {
+          method: "DELETE",
+          idempotencyKey: newIdempotencyKey(),
+          searchParams: { replacement_id: replacementId },
+        });
+        setMessage(cat.productRepointedDeleted);
+        setEditProductId(null);
+        if (detailProduct?.id === sourceSnapshot.source.id) closeDetail();
+        await loadProductPage(productPageCursor);
+        setProductOptions((prev) => prev.filter((p) => p.id !== sourceSnapshot.source.id));
+        await loadItemPage(itemPageCursor);
+      } else {
+        await apiFetch(`items/${sourceSnapshot.source.id}`, {
+          method: "DELETE",
+          idempotencyKey: newIdempotencyKey(),
+          searchParams: { replacement_id: replacementId },
+        });
+        setMessage(cat.itemRepointedDeleted);
+        if (detailItem?.id === sourceSnapshot.source.id) closeDetail();
+        await loadItemPage(itemPageCursor);
+      }
+      setRepoint(null);
+      setRepointReplacementId("");
+      setRepointFilter("");
+      setRepointSearchHits([]);
+      setRepointListOpen(false);
+      setRepointActiveIndex(-1);
+      setRepointError(null);
+
+      // Book rows keep living under the replacement item — open corrections so
+      // operators can review (and reverse) movements that followed the redirect.
+      if (sourceSnapshot.kind === "item") {
+        const ledgerCount = sourceSnapshot.impact.ledger?.count ?? 0;
+        if (ledgerCount > 0) {
+          const replacement =
+            [...repointItemOptions, ...items].find((row) => row.id === replacementId) ?? null;
+          if (replacement?.code) {
+            const params = new URLSearchParams({
+              item_code: replacement.code,
+              repoint_from: sourceSnapshot.source.code,
+              repoint_to: replacement.code,
+              repoint_count: String(ledgerCount),
+            });
+            router.push(`/ledger?${params.toString()}`);
+          }
+        }
+      }
+    } catch (err) {
+      setRepointError(formatApiError(err));
+    } finally {
+      setRepointBusy(false);
     }
   }
 
@@ -918,7 +1233,7 @@ export default function CatalogClient() {
         </button>
       </div>
 
-      {error ? (
+      {error && !repoint ? (
         <div className="flex flex-col gap-2 min-w-0 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
             <ErrorPanel title={error.title} guidance={error.guidance} />
@@ -934,6 +1249,198 @@ export default function CatalogClient() {
           </button>
         </div>
       ) : null}
+
+      <DetailDialog
+        open={Boolean(repoint)}
+        wide
+        title={
+          repoint?.kind === "product"
+            ? cat.repointProductTitle
+            : repoint?.kind === "item"
+              ? cat.repointItemTitle
+              : ""
+        }
+        onClose={() => {
+          if (repointBusy) return;
+          setRepoint(null);
+          setRepointReplacementId("");
+          setRepointFilter("");
+          setRepointSearchHits([]);
+          setRepointListOpen(false);
+          setRepointActiveIndex(-1);
+          setRepointError(null);
+          setRepointItemOptions([]);
+          setRepointCandidatesLoading(false);
+        }}
+        closeLabel={c.close}
+      >
+        {repoint ? (
+          <div className="space-y-4">
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed">
+              {repoint.kind === "product" ? cat.repointProductHelp : cat.repointItemHelp}
+            </p>
+            {repointError ? (
+              <ErrorPanel title={repointError.title} guidance={repointError.guidance} />
+            ) : null}
+            {Object.keys(repoint.impact).length > 0 ? (
+              <div className="space-y-3">
+                <p className="text-sm font-medium text-ink">{cat.repointImpactHeading}</p>
+                {Object.entries(repoint.impact).map(([key, bucket]) => {
+                  const template =
+                    cat.repointImpact[key as keyof typeof cat.repointImpact] ?? `${key} ({count})`;
+                  const remaining = Math.max(0, bucket.count - bucket.entries.length);
+                  return (
+                    <div key={key} className="space-y-1">
+                      <p className="text-sm text-ink">
+                        {template.replace("{count}", String(bucket.count))}
+                      </p>
+                      {bucket.entries.length > 0 ? (
+                        <ul className="list-disc pl-5 space-y-0.5 text-sm text-ink-muted">
+                          {bucket.entries.map((entry) => (
+                            <li key={entry.id}>
+                              <span className="code text-ink">{entry.label}</span>
+                            </li>
+                          ))}
+                          {remaining > 0 ? (
+                            <li>{cat.repointImpactMore.replace("{count}", String(remaining))}</li>
+                          ) : null}
+                        </ul>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
+            <FormField
+              label={repoint.kind === "product" ? cat.repointProductLabel : cat.repointItemLabel}
+            >
+              <div className="space-y-1.5">
+                <input
+                  type="search"
+                  className="vp-input w-full"
+                  value={repointFilter}
+                  disabled={repointBusy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  role="combobox"
+                  aria-expanded={repointListOpen}
+                  aria-controls={repointListboxId}
+                  aria-autocomplete="list"
+                  aria-activedescendant={
+                    repointActiveIndex >= 0 && repointCandidates[repointActiveIndex]
+                      ? `${repointListboxId}-${repointActiveIndex}`
+                      : undefined
+                  }
+                  placeholder={
+                    repointCandidatesLoading && repointCandidates.length === 0
+                      ? cat.repointCandidatesLoading
+                      : cat.repointSearchPlaceholder
+                  }
+                  onChange={(event) => {
+                    setRepointFilter(event.target.value);
+                    setRepointReplacementId("");
+                    setRepointListOpen(true);
+                    setRepointActiveIndex(-1);
+                  }}
+                  onFocus={() => setRepointListOpen(true)}
+                  onKeyDown={onRepointComboboxKeyDown}
+                />
+                {repointReplacementId ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-teal/30 bg-teal-soft/30 px-3 py-2 text-sm">
+                    <p className="min-w-0 text-ink text-pretty leading-snug">
+                      {repointFilter}
+                    </p>
+                    <button
+                      type="button"
+                      className="shrink-0 text-xs underline text-ink-muted hover:text-ink"
+                      disabled={repointBusy}
+                      onClick={clearRepointPick}
+                    >
+                      {cat.repointClearSelection}
+                    </button>
+                  </div>
+                ) : null}
+                {repointListOpen && !repointReplacementId ? (
+                  <div className="border border-line/80 bg-surface-raised shadow-[var(--shadow-soft)]">
+                    {repointCandidatesLoading && repointCandidates.length === 0 ? (
+                      <p className="px-3 py-2.5 text-sm text-ink-muted">
+                        {cat.repointCandidatesLoading}
+                      </p>
+                    ) : repointCandidates.length === 0 ? (
+                      <p className="px-3 py-2.5 text-sm text-ink-muted">
+                        {cat.repointNoCandidates}
+                      </p>
+                    ) : (
+                      <ul
+                        id={repointListboxId}
+                        role="listbox"
+                        className="max-h-56 overflow-auto"
+                      >
+                        {repointCandidates.map((candidate, index) => {
+                          const isActive = index === repointActiveIndex;
+                          return (
+                            <li
+                              key={candidate.id}
+                              id={`${repointListboxId}-${index}`}
+                              role="option"
+                              aria-selected={isActive}
+                            >
+                              <button
+                                type="button"
+                                disabled={repointBusy}
+                                onMouseEnter={() => setRepointActiveIndex(index)}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => pickRepointCandidate(candidate)}
+                                className={`w-full text-left px-3 py-2 text-sm border-b border-line/70 last:border-0 ${
+                                  isActive ? "bg-teal-soft/70" : "hover:bg-teal-soft/60"
+                                }`}
+                              >
+                                <span className="code text-ink">{candidate.label}</span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+            </FormField>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                className="vp-btn-secondary"
+                disabled={repointBusy}
+                onClick={() => {
+                  setRepoint(null);
+                  setRepointReplacementId("");
+                  setRepointFilter("");
+                  setRepointSearchHits([]);
+                  setRepointListOpen(false);
+                  setRepointActiveIndex(-1);
+                  setRepointError(null);
+                  setRepointItemOptions([]);
+                  setRepointCandidatesLoading(false);
+                }}
+              >
+                {cat.repointCancel}
+              </button>
+              <button
+                type="button"
+                className="vp-btn-primary"
+                disabled={
+                  repointBusy ||
+                  repointCandidatesLoading ||
+                  !repointReplacementId
+                }
+                onClick={() => void confirmRepointAndDelete()}
+              >
+                {cat.repointConfirm}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </DetailDialog>
       {registration ? (
         <div role="status" className="vp-panel space-y-2">
           <p className="font-semibold tracking-tight vp-success">
@@ -1401,7 +1908,7 @@ export default function CatalogClient() {
                         if (col.id === "updated") {
                           return (
                             <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
-                              {formatUpdatedAt(product)}
+                              {formatUpdatedAt(product, locale)}
                             </td>
                           );
                         }
@@ -1426,37 +1933,13 @@ export default function CatalogClient() {
                                 </button>
                                 <button
                                   type="button"
-                                  role="switch"
-                                  aria-checked={product.is_active}
-                                  aria-label={
-                                    product.is_active
-                                      ? cat.productActionDeactivate
-                                      : cat.productAlreadyInactive
-                                  }
-                                  title={
-                                    product.is_active
-                                      ? cat.productActionDeactivate
-                                      : cat.productAlreadyInactive
-                                  }
-                                  disabled={rowBusy || !product.is_active}
-                                  onClick={() => void deactivateProduct(product)}
-                                  className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                                  className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-warn-soft/80 disabled:opacity-50"
+                                  aria-label={cat.productActionDelete}
+                                  title={cat.productActionDelete}
+                                  disabled={rowBusy}
+                                  onClick={() => void deleteProduct(product)}
                                 >
-                                  <span
-                                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                                      product.is_active ? "bg-teal" : "bg-line"
-                                    }`}
-                                    aria-hidden
-                                  >
-                                    <span
-                                      className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
-                                        product.is_active ? "translate-x-4" : "translate-x-0.5"
-                                      }`}
-                                    />
-                                  </span>
-                                  <span className="text-xs text-ink-muted whitespace-nowrap">
-                                    {product.is_active ? cat.productActiveOn : cat.productActiveOff}
-                                  </span>
+                                  <TrashIcon className="h-4 w-4" />
                                 </button>
                               </div>
                             </td>
@@ -1798,7 +2281,8 @@ export default function CatalogClient() {
                           <td key={col.id} className="px-3 py-2">
                             {supplier ? (
                               <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
-                                {supplier.code}
+                                <span className="code text-xs">{supplier.code}</span>
+                                {supplier.name ? ` — ${supplier.name}` : ""}
                               </Link>
                             ) : (
                               "—"
@@ -1809,7 +2293,7 @@ export default function CatalogClient() {
                       if (col.id === "updated") {
                         return (
                           <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
-                            {formatUpdatedAt(item)}
+                            {formatUpdatedAt(item, locale)}
                           </td>
                         );
                       }
@@ -1828,37 +2312,12 @@ export default function CatalogClient() {
                               </button>
                               <button
                                 type="button"
-                                role="switch"
-                                aria-checked={item.is_active}
-                                aria-label={
-                                  item.is_active
-                                    ? cat.itemActionDeactivate
-                                    : cat.productAlreadyInactive
-                                }
-                                title={
-                                  item.is_active
-                                    ? cat.itemActionDeactivate
-                                    : cat.productAlreadyInactive
-                                }
-                                disabled={!item.is_active}
-                                onClick={() => void deactivateItem(item)}
-                                className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-warn-soft/80"
+                                aria-label={cat.itemActionDelete}
+                                title={cat.itemActionDelete}
+                                onClick={() => void deleteItem(item)}
                               >
-                                <span
-                                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                                    item.is_active ? "bg-teal" : "bg-line"
-                                  }`}
-                                  aria-hidden
-                                >
-                                  <span
-                                    className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
-                                      item.is_active ? "translate-x-4" : "translate-x-0.5"
-                                    }`}
-                                  />
-                                </span>
-                                <span className="text-xs text-ink-muted whitespace-nowrap">
-                                  {item.is_active ? cat.productActiveOn : cat.productActiveOff}
-                                </span>
+                                <TrashIcon className="h-4 w-4" />
                               </button>
                             </div>
                           </td>

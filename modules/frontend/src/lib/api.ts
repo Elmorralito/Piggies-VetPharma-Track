@@ -14,10 +14,31 @@ type ClientOptions = {
   idempotencyKey?: string;
   /** Abort in-flight work (skipped for GET coalescing so one caller cannot cancel another). */
   signal?: AbortSignal;
+  /** Skip the short GET TTL cache (still coalesces identical in-flight GETs). */
+  bypassCache?: boolean;
 };
 
 /** Coalesce identical in-flight GETs (Strict Mode double-mount, parallel callers). */
 const inflightGets = new Map<string, Promise<unknown>>();
+
+/** Short TTL for successful GETs — covers remount / rapid tab switch without re-hitting the edge. */
+const GET_CACHE_TTL_MS = 5_000;
+const getCache = new Map<string, { expiresAt: number; value: unknown }>();
+
+/** Isolates GET cache entries per signed-in user + tenant (avoids cross-tenant stale hits). */
+let getCacheScope = "";
+
+/** Extra clear hooks (e.g. shared reference-data TTL) without importing those modules. */
+const getCacheClearHooks: Array<() => void> = [];
+
+/** Paths that must not be served from the client GET cache (privileged / mutable). */
+const UNCACHED_GET_PREFIXES = [
+  "/api/proxy/admin/",
+  "/api/proxy/auth/",
+  "/api/proxy/insights/settings",
+  "/api/proxy/insights/fx",
+  "/api/auth/",
+];
 
 function buildUrl(path: string, searchParams?: Record<string, string | string[] | undefined>) {
   const url = new URL(path, typeof window === "undefined" ? "http://localhost" : window.location.origin);
@@ -35,6 +56,38 @@ function buildUrl(path: string, searchParams?: Record<string, string | string[] 
     }
   }
   return `${url.pathname}${url.search}`;
+}
+
+function isUncachedGet(requestUrl: string): boolean {
+  const pathOnly = requestUrl.split("?")[0] ?? requestUrl;
+  return UNCACHED_GET_PREFIXES.some((prefix) => pathOnly === prefix || pathOnly.startsWith(prefix));
+}
+
+/** Register a side-effect when the GET cache is cleared (identity change / mutations). */
+export function onApiGetCacheClear(hook: () => void): void {
+  getCacheClearHooks.push(hook);
+}
+
+/** Drop cached GETs (logout, tenant switch, or after identity change). */
+export function clearApiGetCache(): void {
+  getCache.clear();
+  for (const hook of getCacheClearHooks) hook();
+}
+
+/**
+ * Bind the browser GET cache to the active identity. Changing scope clears prior entries.
+ * Call after `/api/auth/me` resolves (and on logout with an empty string).
+ */
+export function setApiGetCacheScope(scope: string): void {
+  if (scope === getCacheScope) return;
+  getCacheScope = scope;
+  clearApiGetCache();
+}
+
+function pruneExpiredGetCache(now = Date.now()): void {
+  for (const [key, entry] of getCache) {
+    if (entry.expiresAt <= now) getCache.delete(key);
+  }
 }
 
 function isLocalRateLimitedBody(text: string, parsed: unknown): boolean {
@@ -121,6 +174,11 @@ async function apiFetchOnce<T>(path: string, options: ClientOptions): Promise<T>
     });
   }
 
+  // Mutations invalidate cached GETs so reload() cannot serve pre-write payloads.
+  if (method !== "GET" && method !== "HEAD") {
+    clearApiGetCache();
+  }
+
   return parsed as T;
 }
 
@@ -135,17 +193,35 @@ export async function apiFetch<T>(path: string, options: ClientOptions = {}): Pr
   const proxyPath = path.startsWith("/api/")
     ? path
     : `/api/proxy/${path.replace(/^\//, "")}`;
-  const key = `${method}:${buildUrl(proxyPath, options.searchParams)}`;
+  const requestUrl = buildUrl(proxyPath, options.searchParams);
+  const key = `${getCacheScope}:${method}:${requestUrl}`;
+
+  if (!options.bypassCache && !isUncachedGet(requestUrl)) {
+    pruneExpiredGetCache();
+    const cached = getCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value as T;
+    }
+  }
+
   const existing = inflightGets.get(key);
   if (existing) {
     return existing as Promise<T>;
   }
 
-  const pending = apiFetchOnce<T>(path, options).finally(() => {
-    if (inflightGets.get(key) === pending) {
-      inflightGets.delete(key);
-    }
-  });
+  const pending = apiFetchOnce<T>(path, options)
+    .then((value) => {
+      if (!options.bypassCache && !isUncachedGet(requestUrl)) {
+        // Store a shallow freeze-friendly copy boundary: callers must not mutate.
+        getCache.set(key, { expiresAt: Date.now() + GET_CACHE_TTL_MS, value });
+      }
+      return value;
+    })
+    .finally(() => {
+      if (inflightGets.get(key) === pending) {
+        inflightGets.delete(key);
+      }
+    });
   inflightGets.set(key, pending);
   return pending;
 }
