@@ -10,6 +10,7 @@ import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
@@ -20,12 +21,20 @@ import {
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { hasPermission } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+
+import { mapPoolSettled } from "@/lib/asyncPool";
+import { formatDate } from "@/lib/formatDate";
 import { itemOptionLabel } from "@/lib/itemLabel";
 import { locationLabel } from "@/lib/locationLabel";
+import {
+  getInventoryItems,
+  getReferenceProducts,
+  getSuppliers,
+} from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
 
 import { PoReceipts } from "./PoReceipts";
@@ -76,6 +85,25 @@ function OrderFact({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
+const PO_STATUS_TONE: Record<string, string> = {
+  DRAFT: "border-warn/50 bg-warn-soft text-warn font-medium",
+  CONFIRMED: "border-teal/40 bg-teal-soft/70 text-teal-deep font-medium",
+  PARTIALLY_RECEIVED: "border-teal/40 bg-teal-soft/50 text-teal-deep",
+  FULLY_RECEIVED: "border-line bg-surface-sunken text-ink-muted",
+  CANCELLED: "border-line bg-surface-sunken text-ink-muted line-through",
+};
+
+function PoStatusBadge({ status, label }: { status: string; label: string }) {
+  const tone = PO_STATUS_TONE[status] ?? "border-line bg-surface-sunken text-ink";
+  return (
+    <span
+      className={`inline-flex max-w-full items-center rounded-sm border px-2 py-0.5 text-xs whitespace-normal ${tone}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 function OrderDetail({
   po,
   supplierName,
@@ -106,6 +134,7 @@ function OrderDetail({
   receiptBacked: boolean;
 }) {
   const t = useMessages();
+  const { locale } = useLocale();
   const p = t.procurement;
   const c = t.common;
   const status = p.poStatus[po.status] ?? po.status;
@@ -135,7 +164,9 @@ function OrderDetail({
           <span className="code break-all">{po.po_number}</span>
           <AuditStamp author={po.author_display_name || po.author_email} createdAt={po.created_at} />
         </OrderFact>
-        <OrderFact label={c.status}>{status}</OrderFact>
+        <OrderFact label={c.status}>
+          <PoStatusBadge status={po.status} label={status} />
+        </OrderFact>
         <OrderFact label={p.supplierOption}>{supplierName ?? "—"}</OrderFact>
         <OrderFact label={p.destinationSite}>{siteName ?? "—"}</OrderFact>
         <OrderFact label={p.supplierInvoiceRef}>{po.supplier_invoice_ref || "—"}</OrderFact>
@@ -153,7 +184,7 @@ function OrderDetail({
               }}
             />
           ) : po.invoice_date ? (
-            <span className="code">{po.invoice_date}</span>
+            <span className="tabular-nums">{formatDate(po.invoice_date, locale)}</span>
           ) : (
             "—"
           )}
@@ -361,6 +392,11 @@ type PurchaseOrderSummary = {
   status: string;
   supplier_id: string;
   destination_site_id: string;
+  confirmed_at?: string | null;
+  /** Present when the list API includes it; used until detail lines hydrate. */
+  line_count?: number | null;
+  /** Set when list is called with ``include_lines=true``. */
+  lines?: PurchaseOrderLine[] | null;
   supplier_invoice_ref?: string | null;
   cancelled_at?: string | null;
   created_at?: string | null;
@@ -373,7 +409,45 @@ type PurchaseOrderSummary = {
 type PurchaseOrderDetail = PurchaseOrderSummary & {
   confirmed_at: string | null;
   lines: PurchaseOrderLine[];
+  /** False until list embed or detail GET hydrates lines. */
+  linesLoaded: boolean;
 };
+
+function summaryAsOrder(summary: PurchaseOrderSummary): PurchaseOrderDetail {
+  const embedded = summary.lines ?? null;
+  return {
+    ...summary,
+    confirmed_at: summary.confirmed_at ?? null,
+    lines: embedded ?? [],
+    linesLoaded: Array.isArray(embedded),
+  };
+}
+
+function mergeSummaryOntoOrder(
+  previous: PurchaseOrderDetail | undefined,
+  summary: PurchaseOrderSummary,
+): PurchaseOrderDetail {
+  const embedded = summary.lines ?? null;
+  if (Array.isArray(embedded)) {
+    return {
+      ...previous,
+      ...summary,
+      confirmed_at: summary.confirmed_at ?? previous?.confirmed_at ?? null,
+      lines: embedded,
+      linesLoaded: true,
+    };
+  }
+  if (previous?.linesLoaded) {
+    return {
+      ...previous,
+      ...summary,
+      confirmed_at: summary.confirmed_at ?? previous.confirmed_at ?? null,
+      lines: previous.lines,
+      linesLoaded: true,
+    };
+  }
+  return summaryAsOrder(summary);
+}
 
 type PurchaseRequestLine = {
   line_id: string;
@@ -426,6 +500,7 @@ function isShaPoNumber(value: string | null | undefined): boolean {
 
 export default function ProcurementClient() {
   const t = useMessages();
+  const { locale } = useLocale();
   const c = t.common;
   const p = t.procurement;
   const router = useRouter();
@@ -461,9 +536,17 @@ export default function ProcurementClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
-  const closeOrderDetail = useCallback(() => setOpenOrderId(null), []);
+  const closeOrderDetail = useCallback(() => {
+    setOpenOrderId(null);
+    if (!searchParams.get("po_id")) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("po_id");
+    const qs = params.toString();
+    router.replace(qs ? `/procurement?${qs}` : "/procurement");
+  }, [router, searchParams]);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [approving, setApproving] = useState(false);
+  const [receiveHydrating, setReceiveHydrating] = useState(false);
 
   const itemById = useMemo(() => {
     const map: Record<string, InventoryItem> = {};
@@ -606,21 +689,62 @@ export default function ProcurementClient() {
 
   async function reloadOrdersAndCatalog() {
     const [s, poList, i, prod] = await Promise.all([
-      apiFetch<{ items: Supplier[] }>("procurement/suppliers", { searchParams: { limit: "100" } }),
+      getSuppliers(),
       apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
-        searchParams: { limit: "50" },
+        // Lines already selectinloaded server-side for status/line_count — embed them
+        // so receive tab needs no per-PO detail fan-out.
+        searchParams: { limit: "50", include_lines: "true" },
       }),
-      apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
-      apiFetch<{ items: ReferenceProduct[] }>("products", { searchParams: { limit: "200" } }),
+      getInventoryItems(),
+      getReferenceProducts(),
     ]);
-    const summaries = poList.items ?? [];
-    const details = await Promise.all(
-      summaries.map((po) => apiFetch<PurchaseOrderDetail>(`procurement/purchase-orders/${po.id}`)),
+    // List is header-only — do not N+1 detail GETs (trips Envoy public local rate limit).
+    // Preserve already-hydrated lines so mutation reloads do not flash / re-fetch everything.
+    setSuppliers(s);
+    setOrders((prev) => {
+      const byId = new Map(prev.map((row) => [row.id, row]));
+      return (poList.items ?? []).map((summary) => mergeSummaryOntoOrder(byId.get(summary.id), summary));
+    });
+    setItems(i);
+    setProducts(
+      prod.map((p) => ({
+        id: p.id,
+        code: p.code,
+        name: p.name,
+        item_class: p.item_class ?? "",
+        base_uom: p.base_uom,
+        is_active: p.is_active !== false,
+      })),
     );
-    setSuppliers(s.items ?? []);
-    setOrders(details);
-    setItems(i.items ?? []);
-    setProducts(prod.items ?? []);
+  }
+
+  const mergeOrderDetail = useCallback((detail: PurchaseOrderDetail) => {
+    setOrders((prev) => {
+      const hydrated = { ...detail, linesLoaded: true, lines: detail.lines ?? [] };
+      const idx = prev.findIndex((row) => row.id === detail.id);
+      if (idx < 0) return [hydrated, ...prev];
+      const next = prev.slice();
+      next[idx] = hydrated;
+      return next;
+    });
+  }, []);
+
+  const loadOrderDetail = useCallback(
+    async (poId: string, opts?: { bypassCache?: boolean }): Promise<PurchaseOrderDetail | null> => {
+      const detail = await apiFetch<PurchaseOrderDetail>(`procurement/purchase-orders/${poId}`, {
+        bypassCache: opts?.bypassCache,
+      });
+      const hydrated = { ...detail, linesLoaded: true, lines: detail.lines ?? [] };
+      mergeOrderDetail(hydrated);
+      return hydrated;
+    },
+    [mergeOrderDetail],
+  );
+
+  /** After a PO mutation: refresh list headers, then re-hydrate the affected order (bypass GET TTL). */
+  async function refreshAffectedPo(poId: string) {
+    await reloadOrdersAndCatalog();
+    await loadOrderDetail(poId, { bypassCache: true });
   }
 
   function openConvert(req: PurchaseRequest) {
@@ -672,7 +796,10 @@ export default function ProcurementClient() {
 
   async function reload() {
     try {
-      await Promise.all([reloadOrdersAndCatalog(), reloadRequests()]);
+      const tasks: Promise<unknown>[] = [];
+      if (ordersEnabled || receiveEnabled) tasks.push(reloadOrdersAndCatalog());
+      if (requestsEnabled) tasks.push(reloadRequests());
+      await Promise.all(tasks);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -680,14 +807,85 @@ export default function ProcurementClient() {
 
   useEffect(() => {
     void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initial load only
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when module flags settle
+  }, [requestsEnabled, ordersEnabled, receiveEnabled]);
 
   useEffect(() => {
     if (tab !== "requests") return;
     void reloadRequests(requestFilter).catch((err) => setError(formatApiError(err)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- filter-driven reload
   }, [requestFilter, tab]);
+
+  // Deep-link: /procurement?tab=orders&po_id=<uuid> opens that order detail.
+  useEffect(() => {
+    const poId = searchParams.get("po_id")?.trim();
+    if (!poId) return;
+    if (tab !== "orders") {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", "orders");
+      router.replace(`/procurement?${params.toString()}`);
+      return;
+    }
+    setOpenOrderId(poId);
+  }, [searchParams, tab, router]);
+
+  // Lazy-load lines when the detail dialog opens (one GET, not a list fan-out).
+  useEffect(() => {
+    if (!openOrderId) return;
+    const current = orders.find((row) => row.id === openOrderId);
+    if (current?.linesLoaded) return;
+    let cancelled = false;
+    void loadOrderDetail(openOrderId).catch((err) => {
+      if (!cancelled) {
+        setError(formatApiError(err));
+        setOpenOrderId(null);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [openOrderId, orders, loadOrderDetail]);
+
+  // List embeds lines (include_lines); keep a tiny fallback pool if a row somehow lacks them.
+  useEffect(() => {
+    if (tab !== "receive" || !canReceive) {
+      setReceiveHydrating(false);
+      return;
+    }
+    const pending = orders.filter((po) => po.confirmed_at && !po.cancelled_at && !po.linesLoaded);
+    if (pending.length === 0) {
+      setReceiveHydrating(false);
+      return;
+    }
+    let cancelled = false;
+    setReceiveHydrating(true);
+    void mapPoolSettled(pending, 4, async (po) => {
+      if (cancelled) return;
+      await loadOrderDetail(po.id);
+    })
+      .then((results) => {
+        if (cancelled) return;
+        const firstReject = results.find((r) => r.status === "rejected");
+        if (firstReject && firstReject.status === "rejected") {
+          setError(formatApiError(firstReject.reason));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setReceiveHydrating(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hydrate when receive tab or pending set changes
+  }, [
+    tab,
+    canReceive,
+    loadOrderDetail,
+    orders
+      .filter((po) => po.confirmed_at && !po.cancelled_at && !po.linesLoaded)
+      .map((po) => po.id)
+      .join(","),
+  ]);
 
   function selectedReceipts(form: FormData): File[] {
     return form.getAll("receipts").filter((entry): entry is File => entry instanceof File && entry.size > 0);
@@ -906,7 +1104,7 @@ export default function ProcurementClient() {
         idempotencyKey: newIdempotencyKey(),
         body: { invoice_date: invoiceDate },
       });
-      await reloadOrdersAndCatalog();
+      await refreshAffectedPo(poId);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -922,7 +1120,7 @@ export default function ProcurementClient() {
         body: {},
       });
       setMessage(p.provisionCatalogDone);
-      await reloadOrdersAndCatalog();
+      await refreshAffectedPo(poId);
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -949,7 +1147,8 @@ export default function ProcurementClient() {
       });
       setMessage(p.poConfirmed);
       closeOrderDetail();
-      await reload();
+      await refreshAffectedPo(poId);
+      await reloadRequests().catch(() => undefined);
     } catch (err) {
       setError(formatApiError(err));
       await reloadOrdersAndCatalog().catch(() => undefined);
@@ -968,7 +1167,7 @@ export default function ProcurementClient() {
       });
       setMessage(p.poCancelled);
       closeOrderDetail();
-      await reload();
+      await refreshAffectedPo(poId);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -983,7 +1182,7 @@ export default function ProcurementClient() {
         body: {},
       });
       setMessage(p.poLineCancelled);
-      await reload();
+      await refreshAffectedPo(poId);
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -1026,7 +1225,11 @@ export default function ProcurementClient() {
         setMessage(txnMsg);
       }
       formEl.reset();
-      await reload();
+      if (selected) {
+        await refreshAffectedPo(selected.po.id);
+      } else {
+        await reload();
+      }
     } catch (err) {
       setError(formatApiError(err));
     }
@@ -1047,7 +1250,7 @@ export default function ProcurementClient() {
       </header>
 
       {!requestsEnabled && !ordersEnabled && !receiveEnabled ? (
-        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.procurementModuleDisabled} />
+        <ModuleDisabledNotice guidance={t.admin.procurementModuleDisabled} />
       ) : (
       <>
 
@@ -1503,7 +1706,10 @@ export default function ProcurementClient() {
                                 if (col.id === "status") {
                                   return (
                                     <td key={col.id} className="px-3 py-2 text-ink">
-                                      {p.poStatus[po.status] ?? po.status}
+                                      <PoStatusBadge
+                                        status={po.status}
+                                        label={p.poStatus[po.status] ?? po.status}
+                                      />
                                     </td>
                                   );
                                 }
@@ -1516,19 +1722,25 @@ export default function ProcurementClient() {
                                 }
                                 if (col.id === "date") {
                                   return (
-                                    <td key={col.id} className="px-3 py-2">
-                                      {po.invoice_date ? (
-                                        <span className="code text-ink">{po.invoice_date}</span>
-                                      ) : (
-                                        <span className="text-ink-muted">—</span>
-                                      )}
+                                    <td
+                                      key={col.id}
+                                      className={`px-3 py-2 whitespace-nowrap tabular-nums ${po.invoice_date ? "text-ink" : "text-ink-muted"}`}
+                                    >
+                                      {formatDate(po.invoice_date, locale)}
                                     </td>
                                   );
                                 }
                                 if (col.id === "lines") {
+                                  const count = po.linesLoaded
+                                    ? po.lines.length
+                                    : typeof po.line_count === "number"
+                                      ? po.line_count
+                                      : null;
                                   return (
                                     <td key={col.id} className="px-3 py-2 text-ink">
-                                      {p.linesCount.replace("{count}", String(po.lines.length))}
+                                      {count === null
+                                        ? "—"
+                                        : p.linesCount.replace("{count}", String(count))}
                                     </td>
                                   );
                                 }
@@ -1586,13 +1798,13 @@ export default function ProcurementClient() {
       ) : null}
 
       <DetailDialog
-        open={openOrder !== null}
+        open={openOrderId !== null}
         title={p.orderDetailTitle}
         onClose={closeOrderDetail}
         closeLabel={c.close}
         wide
       >
-        {openOrder ? (
+        {openOrder?.linesLoaded ? (
           <OrderDetail
             po={openOrder}
             supplierName={
@@ -1611,12 +1823,12 @@ export default function ProcurementClient() {
             onError={setError}
             receiptBacked={isShaPoNumber(openOrder.po_number)}
             onProvisionCatalog={
-              catalogBusy
-                ? undefined
-                : () => void provisionPoCatalog(openOrder.id)
+              catalogBusy ? undefined : () => void provisionPoCatalog(openOrder.id)
             }
           />
-        ) : null}
+        ) : (
+          <p className="text-sm text-ink-muted">{c.loading}</p>
+        )}
       </DetailDialog>
 
       {tab === "receive" && canReceive ? (
@@ -1642,11 +1854,15 @@ export default function ProcurementClient() {
               <select
                 name="purchase_order_line_id"
                 required
-                disabled={receivableLines.length === 0}
+                disabled={receiveHydrating || receivableLines.length === 0}
                 className="w-full border border-line px-2.5 py-2 disabled:opacity-40"
               >
                 <option value="">
-                  {receivableLines.length === 0 ? p.noReceivableLines : p.confirmedPoLine}
+                  {receiveHydrating
+                    ? p.loadingReceivableLines
+                    : receivableLines.length === 0
+                      ? p.noReceivableLines
+                      : p.confirmedPoLine}
                 </option>
                 {receivableLines.map(({ line, label }) => (
                   <option key={line.line_id} value={line.line_id}>

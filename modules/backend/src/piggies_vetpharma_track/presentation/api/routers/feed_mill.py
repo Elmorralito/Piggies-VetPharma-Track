@@ -89,6 +89,14 @@ def list_rations(
                 name=item.name,
                 version=item.version,
                 target_stage=item.target_stage,
+                lines=[
+                    RationLineResponse(
+                        line_id=line.line_id,
+                        item_id=line.item_id,
+                        pct_inclusion=line.pct_inclusion,
+                    )
+                    for line in item.lines
+                ],
             )
             for item in result.items
         ],

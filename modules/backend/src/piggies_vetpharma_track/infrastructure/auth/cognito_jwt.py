@@ -8,6 +8,7 @@ from functools import lru_cache
 import jwt
 from jwt import PyJWKClient
 
+from piggies_vetpharma_track.domain.identity.display_name import is_usable_display_name
 from piggies_vetpharma_track.domain.identity.errors import ExternalLoginRejectedError
 from piggies_vetpharma_track.domain.identity.external_login import (
     COGNITO_PROVIDER,
@@ -75,10 +76,21 @@ class CognitoIdTokenVerifier:
 
 
 def _profile_name(claims: dict[str, object]) -> str | None:
-    for key in ("name", "preferred_username", "cognito:username"):
+    """Pick a human name from Cognito claims; never adopt ``Google_<sub>`` usernames."""
+    for key in ("name", "preferred_username"):
         raw = claims.get(key)
-        if isinstance(raw, str) and raw.strip() and "@" not in raw.strip():
+        if isinstance(raw, str) and is_usable_display_name(raw):
             return raw.strip()[:255]
+    given = claims.get("given_name")
+    family = claims.get("family_name")
+    if isinstance(given, str) or isinstance(family, str):
+        composed = f"{str(given or '').strip()} {str(family or '').strip()}".strip()
+        if is_usable_display_name(composed):
+            return composed[:255]
+    # ``cognito:username`` for Google federation is almost always ``Google_<sub>``.
+    raw_username = claims.get("cognito:username")
+    if isinstance(raw_username, str) and is_usable_display_name(raw_username):
+        return raw_username.strip()[:255]
     return None
 
 

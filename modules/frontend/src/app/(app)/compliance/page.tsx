@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { CustomCodeField } from "@/components/CustomCodeField";
 import { saveCustomCode } from "@/lib/customCodes";
 import { FormField } from "@/components/FormField";
@@ -11,6 +12,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
 type AnimalGroup = { id: string; code: string; name: string; site_id: string };
@@ -40,7 +42,7 @@ export default function CompliancePage() {
     try {
       const siteId = sites[0]?.id;
       const [i, g, v] = await Promise.all([
-        apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+        getInventoryItems(),
         siteId
           ? apiFetch<{ items: AnimalGroup[] }>("compliance/animal-groups", {
               searchParams: { site_id: siteId, limit: "100" },
@@ -52,7 +54,7 @@ export default function CompliancePage() {
             })
           : Promise.resolve({ items: [] as Vfd[] }),
       ]);
-      setItems(i.items ?? []);
+      setItems(i);
       setGroups(g.items ?? []);
       setVfds(v.items ?? []);
     } catch (err) {
@@ -155,10 +157,7 @@ export default function CompliancePage() {
   if (!settings.compliance_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.complianceModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.complianceModuleDisabled} />
       </div>
     );
   }

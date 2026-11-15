@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
+import { setApiGetCacheScope } from "@/lib/api";
 
 type TenantChoice = { slug: string; name: string };
 
@@ -70,6 +71,7 @@ export default function SelectTenantClient() {
       if (!response.ok || !body.next) {
         throw new Error("sign-in failed");
       }
+      setApiGetCacheScope("");
       router.replace(body.next);
       router.refresh();
     } catch {
@@ -83,6 +85,7 @@ export default function SelectTenantClient() {
     if (signingOut) return;
     setSigningOut(true);
     setError(false);
+    setApiGetCacheScope("");
     try {
       await fetch("/api/auth/logout", {
         method: "POST",

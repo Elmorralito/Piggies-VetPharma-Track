@@ -1,14 +1,16 @@
 """SQLAlchemy adapter: reference products + inventory item catalog."""
 
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 import secrets
 import uuid
 from datetime import UTC, datetime
-from typing import NoReturn
+from typing import Any, NoReturn
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -33,6 +35,8 @@ from piggies_vetpharma_track.domain.catalog import (
     STORAGE_CONDITIONS,
 )
 from piggies_vetpharma_track.domain.catalog.errors import (
+    CatalogInUseError,
+    CatalogRepointInvalidError,
     DuplicateInventoryItemCodeError,
     DuplicateReferenceProductCodeError,
     DuplicateReferenceProductNameError,
@@ -58,8 +62,58 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     ProductionStage,
     ReferenceProduct,
+    UomConversion,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.procurement import Supplier
+from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
+from piggies_vetpharma_track.infrastructure.persistence.models.counts import InventoryCountLine
+from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
+from piggies_vetpharma_track.infrastructure.persistence.models.feed_mill import RationLine
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.models.platform import LotExpiryAlert
+from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+    PurchaseOrder,
+    PurchaseOrderLine,
+    Supplier,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request import (
+    PurchaseRequest,
+    PurchaseRequestLine,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
+from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
+
+_IMPACT_SAMPLE_LIMIT = 25
+
+
+def _inventory_item_impact_label(
+    *,
+    code: str,
+    name: str | None,
+    presentation: str | None,
+    supplier_sku: str | None,
+    supplier_code: str | None,
+    supplier_name: str | None,
+) -> str:
+    """Compact identity for repoint dialogs: item + supplier + pack cues."""
+    trimmed_name = (name or "").strip()
+    primary = f"{code} — {trimmed_name}" if trimmed_name else code
+    parts = [primary]
+    supplier_name = (supplier_name or "").strip()
+    supplier_code = (supplier_code or "").strip()
+    if supplier_name and supplier_code:
+        parts.append(f"{supplier_name} ({supplier_code})")
+    elif supplier_name:
+        parts.append(supplier_name)
+    elif supplier_code:
+        parts.append(supplier_code)
+    presentation = (presentation or "").strip()
+    if presentation:
+        parts.append(presentation)
+    supplier_sku = (supplier_sku or "").strip()
+    if supplier_sku:
+        parts.append(f"SKU {supplier_sku}")
+    return " · ".join(parts)
 
 
 def _product_name(value: str) -> str:
@@ -544,6 +598,185 @@ class SqlAlchemyCatalogRepository:
         self._session.flush()
         return _to_product(row)
 
+    def delete_product(
+        self,
+        *,
+        tenant_id: UUID,
+        product_id: UUID,
+        replacement_product_id: UUID | None = None,
+    ) -> None:
+        """Hard-delete a reference product; optionally repoint dependents first."""
+        row = self._load_product(tenant_id=tenant_id, product_id=product_id)
+        if row is None:
+            raise ReferenceProductNotFoundError()
+        impact = self._product_impact(tenant_id=tenant_id, product_id=product_id)
+        if impact:
+            if replacement_product_id is None:
+                raise CatalogInUseError(
+                    "Cannot delete this product while supplier items or purchase requests still use it",
+                    details={
+                        "blockers": list(impact.keys()),
+                        "impact": impact,
+                        "repoint_kind": "product",
+                        "source_id": str(product_id),
+                    },
+                )
+            self._repoint_product_dependents(
+                tenant_id=tenant_id,
+                product_id=product_id,
+                replacement_product_id=replacement_product_id,
+            )
+        self._session.execute(
+            delete(EntityCustomCode).where(
+                EntityCustomCode.tenant_id == tenant_id,
+                EntityCustomCode.entity_type == "reference_product",
+                EntityCustomCode.entity_id == product_id,
+            )
+        )
+        self._session.delete(row)
+        self._session.flush()
+
+    def _repoint_product_dependents(
+        self,
+        *,
+        tenant_id: UUID,
+        product_id: UUID,
+        replacement_product_id: UUID,
+    ) -> None:
+        if replacement_product_id == product_id:
+            raise CatalogRepointInvalidError(
+                "Choose a different reference product as the replacement",
+                details={"reason": "self"},
+            )
+        source = self._load_product(tenant_id=tenant_id, product_id=product_id)
+        target = self._load_product(tenant_id=tenant_id, product_id=replacement_product_id)
+        if source is None or target is None:
+            raise CatalogRepointInvalidError(
+                "Replacement reference product was not found",
+                details={"reason": "not_found"},
+            )
+        # Cross-class is allowed: dependents only store the product FK; SKU item_class stays.
+        self._session.execute(
+            update(InventoryItem)
+            .where(
+                InventoryItem.tenant_id == tenant_id,
+                InventoryItem.reference_product_id == product_id,
+            )
+            .values(reference_product_id=replacement_product_id)
+        )
+        self._session.execute(
+            update(PurchaseRequestLine)
+            .where(
+                PurchaseRequestLine.tenant_id == tenant_id,
+                PurchaseRequestLine.reference_product_id == product_id,
+            )
+            .values(reference_product_id=replacement_product_id)
+        )
+        self._session.flush()
+
+    def _product_impact(self, *, tenant_id: UUID, product_id: UUID) -> dict[str, dict[str, object]]:
+        impact: dict[str, dict[str, object]] = {}
+
+        item_count = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(InventoryItem)
+                .where(
+                    InventoryItem.tenant_id == tenant_id,
+                    InventoryItem.reference_product_id == product_id,
+                )
+            )
+            or 0
+        )
+        if item_count > 0:
+            rows = self._session.execute(
+                select(
+                    InventoryItem.id,
+                    InventoryItem.code,
+                    InventoryItem.name,
+                    InventoryItem.presentation,
+                    InventoryItem.supplier_sku,
+                    Supplier.code.label("supplier_code"),
+                    Supplier.name.label("supplier_name"),
+                )
+                .outerjoin(
+                    Supplier,
+                    and_(
+                        Supplier.tenant_id == InventoryItem.tenant_id,
+                        Supplier.id == InventoryItem.supplier_id,
+                    ),
+                )
+                .where(
+                    InventoryItem.tenant_id == tenant_id,
+                    InventoryItem.reference_product_id == product_id,
+                )
+                .order_by(InventoryItem.code, InventoryItem.id)
+                .limit(_IMPACT_SAMPLE_LIMIT)
+            ).all()
+            impact["inventory_items"] = {
+                "count": item_count,
+                "entries": [
+                    {
+                        "id": str(row.id),
+                        "label": _inventory_item_impact_label(
+                            code=row.code,
+                            name=row.name,
+                            presentation=row.presentation,
+                            supplier_sku=row.supplier_sku,
+                            supplier_code=row.supplier_code,
+                            supplier_name=row.supplier_name,
+                        ),
+                    }
+                    for row in rows
+                ],
+            }
+
+        pr_count = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(PurchaseRequestLine)
+                .where(
+                    PurchaseRequestLine.tenant_id == tenant_id,
+                    PurchaseRequestLine.reference_product_id == product_id,
+                )
+            )
+            or 0
+        )
+        if pr_count > 0:
+            pr_rows = self._session.execute(
+                select(
+                    PurchaseRequestLine.id.label("line_id"),
+                    PurchaseRequestLine.line_number,
+                    PurchaseRequest.id.label("request_id"),
+                    PurchaseRequest.status,
+                )
+                .join(
+                    PurchaseRequest,
+                    and_(
+                        PurchaseRequest.tenant_id == PurchaseRequestLine.tenant_id,
+                        PurchaseRequest.id == PurchaseRequestLine.purchase_request_id,
+                    ),
+                )
+                .where(
+                    PurchaseRequestLine.tenant_id == tenant_id,
+                    PurchaseRequestLine.reference_product_id == product_id,
+                )
+                .order_by(PurchaseRequest.id, PurchaseRequestLine.line_number)
+                .limit(_IMPACT_SAMPLE_LIMIT)
+            ).all()
+            impact["purchase_request_lines"] = {
+                "count": pr_count,
+                "entries": [
+                    {
+                        "id": str(row.line_id),
+                        "label": (f"PR {str(row.request_id)[:8]} · L{row.line_number} · {row.status}"),
+                    }
+                    for row in pr_rows
+                ],
+            }
+
+        return impact
+
     def list_items(  # pylint: disable=too-many-locals
         self,
         *,
@@ -719,6 +952,353 @@ class SqlAlchemyCatalogRepository:
         self._session.flush()
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
         return _to_detail(row, authors)
+
+    def delete_item(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        replacement_item_id: UUID | None = None,
+    ) -> None:
+        """Hard-delete an item; optionally repoint dependents first."""
+        row = self._load(tenant_id=tenant_id, item_id=item_id)
+        if row is None:
+            raise InventoryItemNotFoundError()
+        impact = self._item_impact(tenant_id=tenant_id, item_id=item_id)
+        if impact:
+            if replacement_item_id is None:
+                raise CatalogInUseError(
+                    "Cannot delete this item while stock, orders, or other records still use it",
+                    details={
+                        "blockers": list(impact.keys()),
+                        "impact": impact,
+                        "repoint_kind": "item",
+                        "source_id": str(item_id),
+                    },
+                )
+            self._repoint_item_dependents(
+                tenant_id=tenant_id,
+                item_id=item_id,
+                replacement_item_id=replacement_item_id,
+            )
+        self._session.execute(
+            delete(MedicalProduct).where(
+                MedicalProduct.tenant_id == tenant_id,
+                MedicalProduct.id == item_id,
+            )
+        )
+        self._session.execute(
+            delete(FeedIngredient).where(
+                FeedIngredient.tenant_id == tenant_id,
+                FeedIngredient.id == item_id,
+            )
+        )
+        self._session.execute(
+            delete(UomConversion).where(
+                UomConversion.tenant_id == tenant_id,
+                UomConversion.item_id == item_id,
+            )
+        )
+        self._session.execute(
+            delete(EntityCustomCode).where(
+                EntityCustomCode.tenant_id == tenant_id,
+                EntityCustomCode.entity_type == "inventory_item",
+                EntityCustomCode.entity_id == item_id,
+            )
+        )
+        self._session.delete(row)
+        self._session.flush()
+
+    def _repoint_item_dependents(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        replacement_item_id: UUID,
+    ) -> None:
+        if replacement_item_id == item_id:
+            raise CatalogRepointInvalidError(
+                "Choose a different supplier item as the replacement",
+                details={"reason": "self"},
+            )
+        source = self._load(tenant_id=tenant_id, item_id=item_id)
+        target = self._load(tenant_id=tenant_id, item_id=replacement_item_id)
+        if source is None or target is None:
+            raise CatalogRepointInvalidError(
+                "Replacement supplier item was not found",
+                details={"reason": "not_found"},
+            )
+        if source.item_class != target.item_class:
+            raise CatalogRepointInvalidError(
+                "Replacement item must use the same item class",
+                details={
+                    "reason": "item_class_mismatch",
+                    "source_item_class": source.item_class,
+                    "target_item_class": target.item_class,
+                },
+            )
+        if source.base_uom != target.base_uom:
+            raise CatalogRepointInvalidError(
+                "Replacement item must use the same base unit of measure",
+                details={
+                    "reason": "base_uom_mismatch",
+                    "source_base_uom": source.base_uom,
+                    "target_base_uom": target.base_uom,
+                },
+            )
+
+        # Drop source rows that would collide on unique (tenant, item, …) keys.
+        target_policy_bins = select(StockPolicy.bin_id).where(
+            StockPolicy.tenant_id == tenant_id,
+            StockPolicy.item_id == replacement_item_id,
+        )
+        self._session.execute(
+            delete(StockPolicy).where(
+                StockPolicy.tenant_id == tenant_id,
+                StockPolicy.item_id == item_id,
+                StockPolicy.bin_id.in_(target_policy_bins),
+            )
+        )
+        target_ration_ids = select(RationLine.ration_id).where(
+            RationLine.tenant_id == tenant_id,
+            RationLine.item_id == replacement_item_id,
+        )
+        self._session.execute(
+            delete(RationLine).where(
+                RationLine.tenant_id == tenant_id,
+                RationLine.item_id == item_id,
+                RationLine.ration_id.in_(target_ration_ids),
+            )
+        )
+        target_count_ids = select(InventoryCountLine.count_id).where(
+            InventoryCountLine.tenant_id == tenant_id,
+            InventoryCountLine.item_id == replacement_item_id,
+        )
+        self._session.execute(
+            delete(InventoryCountLine).where(
+                InventoryCountLine.tenant_id == tenant_id,
+                InventoryCountLine.item_id == item_id,
+                InventoryCountLine.count_id.in_(target_count_ids),
+            )
+        )
+
+        # Avoid lot_code collisions under the replacement item.
+        colliding_codes = {
+            row[0]
+            for row in self._session.execute(
+                select(InventoryLot.lot_code).where(
+                    InventoryLot.tenant_id == tenant_id,
+                    InventoryLot.item_id == replacement_item_id,
+                    InventoryLot.lot_code.in_(
+                        select(InventoryLot.lot_code).where(
+                            InventoryLot.tenant_id == tenant_id,
+                            InventoryLot.item_id == item_id,
+                        )
+                    ),
+                )
+            ).all()
+        }
+        if colliding_codes:
+            for lot in self._session.execute(
+                select(InventoryLot).where(
+                    InventoryLot.tenant_id == tenant_id,
+                    InventoryLot.item_id == item_id,
+                    InventoryLot.lot_code.in_(colliding_codes),
+                )
+            ).scalars():
+                suffix = str(lot.id).replace("-", "")[:8]
+                lot.lot_code = f"{lot.lot_code}~{suffix}"[:64]
+
+        for model in (
+            InventoryLot,
+            InputTransaction,
+            PurchaseOrderLine,
+            PurchaseRequestLine,
+            StockTransfer,
+            InventoryCountLine,
+            RationLine,
+            StockPolicy,
+            Vfd,
+            LotExpiryAlert,
+        ):
+            self._session.execute(
+                update(model)
+                .where(model.tenant_id == tenant_id, model.item_id == item_id)
+                .values(item_id=replacement_item_id)
+            )
+        self._session.flush()
+
+    def _impact_bucket(
+        self,
+        *,
+        count_stmt: Any,
+        entry_rows: list[tuple[UUID, str]],
+    ) -> dict[str, object] | None:
+        count = int(self._session.scalar(count_stmt) or 0)
+        if count <= 0:
+            return None
+        return {
+            "count": count,
+            "entries": [{"id": str(row_id), "label": label} for row_id, label in entry_rows],
+        }
+
+    def _item_impact(self, *, tenant_id: UUID, item_id: UUID) -> dict[str, dict[str, object]]:
+        impact: dict[str, dict[str, object]] = {}
+
+        lot_rows = self._session.execute(
+            select(InventoryLot.id, InventoryLot.lot_code)
+            .where(InventoryLot.tenant_id == tenant_id, InventoryLot.item_id == item_id)
+            .order_by(InventoryLot.lot_code, InventoryLot.id)
+            .limit(_IMPACT_SAMPLE_LIMIT)
+        ).all()
+        bucket = self._impact_bucket(
+            count_stmt=select(func.count())
+            .select_from(InventoryLot)
+            .where(InventoryLot.tenant_id == tenant_id, InventoryLot.item_id == item_id),
+            entry_rows=[(row.id, row.lot_code) for row in lot_rows],
+        )
+        if bucket:
+            impact["lots"] = bucket
+
+        ledger_rows = self._session.execute(
+            select(
+                InputTransaction.id,
+                InputTransaction.movement_type,
+                InputTransaction.quantity,
+                InputTransaction.quantity_uom,
+            )
+            .where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.item_id == item_id,
+            )
+            .order_by(InputTransaction.occurred_at.desc(), InputTransaction.id)
+            .limit(_IMPACT_SAMPLE_LIMIT)
+        ).all()
+        bucket = self._impact_bucket(
+            count_stmt=select(func.count())
+            .select_from(InputTransaction)
+            .where(
+                InputTransaction.tenant_id == tenant_id,
+                InputTransaction.item_id == item_id,
+            ),
+            entry_rows=[
+                (
+                    row.id,
+                    f"{row.movement_type} · {row.quantity} {row.quantity_uom}",
+                )
+                for row in ledger_rows
+            ],
+        )
+        if bucket:
+            impact["ledger"] = bucket
+
+        po_rows = self._session.execute(
+            select(
+                PurchaseOrderLine.id.label("line_id"),
+                PurchaseOrder.po_number,
+                PurchaseOrderLine.line_number,
+            )
+            .join(
+                PurchaseOrder,
+                and_(
+                    PurchaseOrder.tenant_id == PurchaseOrderLine.tenant_id,
+                    PurchaseOrder.id == PurchaseOrderLine.purchase_order_id,
+                ),
+            )
+            .where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.item_id == item_id,
+            )
+            .order_by(PurchaseOrder.po_number, PurchaseOrderLine.line_number)
+            .limit(_IMPACT_SAMPLE_LIMIT)
+        ).all()
+        bucket = self._impact_bucket(
+            count_stmt=select(func.count())
+            .select_from(PurchaseOrderLine)
+            .where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.item_id == item_id,
+            ),
+            entry_rows=[(row.line_id, f"PO {row.po_number} · L{row.line_number}") for row in po_rows],
+        )
+        if bucket:
+            impact["purchase_order_lines"] = bucket
+
+        pr_rows = self._session.execute(
+            select(
+                PurchaseRequestLine.id.label("line_id"),
+                PurchaseRequest.id.label("request_id"),
+                PurchaseRequestLine.line_number,
+                PurchaseRequest.status,
+            )
+            .join(
+                PurchaseRequest,
+                and_(
+                    PurchaseRequest.tenant_id == PurchaseRequestLine.tenant_id,
+                    PurchaseRequest.id == PurchaseRequestLine.purchase_request_id,
+                ),
+            )
+            .where(
+                PurchaseRequestLine.tenant_id == tenant_id,
+                PurchaseRequestLine.item_id == item_id,
+            )
+            .order_by(PurchaseRequest.id, PurchaseRequestLine.line_number)
+            .limit(_IMPACT_SAMPLE_LIMIT)
+        ).all()
+        bucket = self._impact_bucket(
+            count_stmt=select(func.count())
+            .select_from(PurchaseRequestLine)
+            .where(
+                PurchaseRequestLine.tenant_id == tenant_id,
+                PurchaseRequestLine.item_id == item_id,
+            ),
+            entry_rows=[
+                (
+                    row.line_id,
+                    f"PR {str(row.request_id)[:8]} · L{row.line_number} · {row.status}",
+                )
+                for row in pr_rows
+            ],
+        )
+        if bucket:
+            impact["purchase_request_lines"] = bucket
+
+        for key, model, id_col in (
+            ("transfers", StockTransfer, StockTransfer.id),
+            ("count_lines", InventoryCountLine, InventoryCountLine.id),
+            ("ration_lines", RationLine, RationLine.id),
+            ("stock_policies", StockPolicy, StockPolicy.id),
+            ("expiry_alerts", LotExpiryAlert, LotExpiryAlert.id),
+        ):
+            id_rows = self._session.execute(
+                select(id_col)
+                .where(model.tenant_id == tenant_id, model.item_id == item_id)
+                .order_by(id_col)
+                .limit(_IMPACT_SAMPLE_LIMIT)
+            ).all()
+            bucket = self._impact_bucket(
+                count_stmt=select(func.count())
+                .select_from(model)
+                .where(model.tenant_id == tenant_id, model.item_id == item_id),
+                entry_rows=[(row[0], str(row[0])[:8]) for row in id_rows],
+            )
+            if bucket:
+                impact[key] = bucket
+
+        vfd_rows = self._session.execute(
+            select(Vfd.id, Vfd.authorization_code, Vfd.version)
+            .where(Vfd.tenant_id == tenant_id, Vfd.item_id == item_id)
+            .order_by(Vfd.authorization_code, Vfd.version)
+            .limit(_IMPACT_SAMPLE_LIMIT)
+        ).all()
+        bucket = self._impact_bucket(
+            count_stmt=select(func.count()).select_from(Vfd).where(Vfd.tenant_id == tenant_id, Vfd.item_id == item_id),
+            entry_rows=[(row.id, f"{row.authorization_code} v{row.version}") for row in vfd_rows],
+        )
+        if bucket:
+            impact["vfds"] = bucket
+
+        return impact
 
     def _load_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProduct | None:
         return self._session.execute(

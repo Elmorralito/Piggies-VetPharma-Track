@@ -6,7 +6,9 @@ import { ErrorPanel } from "@/components/ErrorPanel";
 import { WorkbenchShell } from "@/components/WorkbenchShell";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { resolveLocale } from "@/i18n/locales";
-import { apiFetch, formatApiError } from "@/lib/api";
+import { hasTenantAdmin } from "@/lib/acl";
+import { apiFetch, formatApiError, setApiGetCacheScope, setViewerIsTenantAdmin } from "@/lib/api";
+import "@/lib/referenceData";
 import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
 const BIN_KEY = "vp_selected_bin";
@@ -185,7 +187,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return;
         }
         const authBody = (await me.json()) as AuthContext;
-        setAuth(authBody);
+        setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
+        setViewerIsTenantAdmin(hasTenantAdmin(authBody));
 
         try {
           const [tree, tenantSettings] = await Promise.all([
@@ -200,8 +203,12 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         } catch {
           setSites([]);
         }
+        // Publish auth after settings so module pages do not mount with optimistic
+        // "all enabled" defaults and fire gated APIs (MODULE_DISABLED flash).
+        setAuth(authBody);
       } catch (err) {
-        setError(formatApiError(err));
+        const formatted = formatApiError(err);
+        if (formatted.title || formatted.guidance) setError(formatted);
       }
     })();
   }, []);
@@ -217,7 +224,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       window.location.href = "/login";
       return;
     }
-    setAuth((await me.json()) as AuthContext);
+    const authBody = (await me.json()) as AuthContext;
+    setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
+    setViewerIsTenantAdmin(hasTenantAdmin(authBody));
+    setAuth(authBody);
   }
 
   if (error) {

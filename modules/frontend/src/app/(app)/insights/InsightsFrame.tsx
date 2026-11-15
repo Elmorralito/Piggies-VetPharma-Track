@@ -10,6 +10,7 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
 import { apiFetch, formatApiError } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
+import { getInventoryItems, getSuppliers } from "@/lib/referenceData";
 import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
@@ -27,6 +28,7 @@ import {
   updateSavedView,
   type SavedInsightView,
 } from "@/lib/insightsAdmin";
+import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import type { ProductionStage } from "@/lib/productionStage";
@@ -276,15 +278,13 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     if (!cutBar || !canAnalyse) return;
     let live = true;
     Promise.all([
-      apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }).catch(() => null),
-      apiFetch<{ items: SupplierOption[] }>("procurement/suppliers", { searchParams: { limit: "100" } }).catch(
-        () => null,
-      ),
+      getInventoryItems().catch(() => null),
+      getSuppliers().catch(() => null),
       apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null),
     ]).then(([foundItems, foundSuppliers, foundStages]) => {
       if (!live) return;
-      setItems(foundItems?.items ?? []);
-      setSuppliers(foundSuppliers?.items ?? []);
+      setItems(foundItems ?? []);
+      setSuppliers(foundSuppliers ?? []);
       setStages(foundStages?.items ?? []);
     });
     return () => {
@@ -468,12 +468,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const activeViewId = activeView?.id ?? "";
 
   function savePdf() {
-    setPrintedAt(
-      new Intl.DateTimeFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
-        dateStyle: "long",
-        timeStyle: "short",
-      }).format(new Date()),
-    );
+    setPrintedAt(formatDateTime(new Date().toISOString(), locale));
     setPdfArchive(
       liveDashboardConfig() ?? readDashboardConfig(auth?.user_id) ?? defaultDashboardConfig(settings),
     );

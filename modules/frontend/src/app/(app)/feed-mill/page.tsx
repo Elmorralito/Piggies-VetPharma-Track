@@ -4,11 +4,13 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
 type Ration = {
@@ -40,18 +42,14 @@ export default function FeedMillPage() {
 
   async function reload() {
     try {
-      const [i, r, b] = await Promise.all([
-        apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+      const [itemsPage, r, b] = await Promise.all([
+        getInventoryItems(),
         apiFetch<{ items: Ration[] }>("feed-mill/rations", { searchParams: { limit: "50" } }),
         apiFetch<{ items: Batch[] }>("feed-mill/batches", { searchParams: { limit: "50" } }),
       ]);
-      setItems((i.items ?? []).filter((x) => x.item_class === "feed_ingredient"));
-      const details = await Promise.all(
-        (r.items ?? []).map((summary) =>
-          apiFetch<Ration>(`feed-mill/rations/${summary.id}`),
-        ),
-      );
-      setRations(details);
+      setItems(itemsPage.filter((x) => x.item_class === "feed_ingredient"));
+      // List embeds ingredient lines — no per-ration detail fan-out.
+      setRations(r.items ?? []);
       setBatches(b.items ?? []);
     } catch (err) {
       setError(formatApiError(err));
@@ -116,10 +114,7 @@ export default function FeedMillPage() {
   if (!settings.feed_mill_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.feedMillModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.feedMillModuleDisabled} />
       </div>
     );
   }

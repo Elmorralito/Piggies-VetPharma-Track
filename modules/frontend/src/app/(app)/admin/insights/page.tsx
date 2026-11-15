@@ -7,10 +7,11 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { InsightsPhase7Panel } from "./InsightsPhase7Panel";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { formatDateTime } from "@/lib/formatDate";
 import {
   formatSettingValue,
   getInsightsScope,
@@ -66,6 +67,7 @@ const fieldClass = "mt-1 w-full border border-line px-2.5 py-2 text-sm";
 export default function AdminInsightsPage() {
   const { auth, settings, refreshSettings } = useSelectedBin();
   const t = useMessages();
+  const { locale } = useLocale();
   const a = t.admin;
   const canConfigure = hasPermission(auth, "insights.configure") || hasTenantAdmin(auth);
   const canScope = hasPermission(auth, "insights.scope.assign") || hasTenantAdmin(auth);
@@ -792,7 +794,9 @@ export default function AdminInsightsPage() {
                     {entry.setting_key ?? entry.aggregate_type}
                     {entry.action ? ` · ${entry.action}` : ""}
                   </span>
-                  <span className="text-xs text-ink-muted">{new Date(entry.created_at).toLocaleString()}</span>
+                  <span className="text-xs text-ink-muted tabular-nums">
+                    {formatDateTime(entry.created_at, locale)}
+                  </span>
                 </div>
                 <p className="text-xs text-ink-muted">
                   {a.insightsAuditActor.replace(

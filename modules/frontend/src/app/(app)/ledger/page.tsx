@@ -4,10 +4,12 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { formatDateTime } from "@/lib/formatDate";
 
 type CorrectionResult = {
   correction_transaction_id: string;
@@ -32,6 +34,7 @@ type LedgerSearchHit = {
 
 export default function LedgerCorrectionsPage() {
   const t = useMessages();
+  const { locale } = useLocale();
   const lg = t.ledger;
   const { settings } = useSelectedBin();
   const listboxId = useId();
@@ -44,15 +47,28 @@ export default function LedgerCorrectionsPage() {
   const [selected, setSelected] = useState<LedgerSearchHit | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [manualTxnId, setManualTxnId] = useState("");
+  const [repointNotice, setRepointNotice] = useState<{
+    from: string;
+    to: string;
+    count: number;
+  } | null>(null);
 
   // Deep link: /ledger?txn=<uuid>, or Phase 3 seeds. Corrections search is free-text;
   // prefer item_code (searchable) over item_id (opaque UUID).
+  // Catalog eliminate+redirect: /ledger?item_code=<to>&repoint_from=<from>&repoint_count=N
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const txn = params.get("txn");
     const itemCode = params.get("item_code") ?? params.get("item_id");
     const movement = params.get("movement_type");
+    const repointFrom = params.get("repoint_from")?.trim() || "";
+    const repointTo = (params.get("repoint_to")?.trim() || itemCode || "").trim();
+    const repointCountRaw = Number(params.get("repoint_count") || "0");
+    const repointCount = Number.isFinite(repointCountRaw) ? Math.max(0, Math.floor(repointCountRaw)) : 0;
+    if (repointFrom && repointTo && repointCount > 0) {
+      setRepointNotice({ from: repointFrom, to: repointTo, count: repointCount });
+    }
     const seed = txn || [itemCode, movement].filter(Boolean).join(" ");
     if (seed) {
       setQuery(seed);
@@ -95,10 +111,7 @@ export default function LedgerCorrectionsPage() {
   if (!settings.ledger_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.ledgerModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.ledgerModuleDisabled} />
       </div>
     );
   }
@@ -107,7 +120,8 @@ export default function LedgerCorrectionsPage() {
     if (hit.already_corrected) return;
     setSelected(hit);
     setQuery(hit.transaction_id);
-    setHits([]);
+    // Keep remapped review list open after catalog redirect; otherwise collapse combobox.
+    if (!repointNotice) setHits([]);
     setManualTxnId("");
     setShowAdvanced(false);
   }
@@ -159,7 +173,7 @@ export default function LedgerCorrectionsPage() {
   }
 
   function formatHit(hit: LedgerSearchHit): string {
-    const when = hit.occurred_at ? new Date(hit.occurred_at).toLocaleString() : "";
+    const when = hit.occurred_at ? formatDateTime(hit.occurred_at, locale) : "";
     const actor = hit.actor_display_name || hit.actor_email || lg.unknownActor;
     const lot = hit.lot_code ? ` · ${lg.lotPrefix} ${hit.lot_code}` : "";
     return `${hit.movement_type} · ${hit.item_code} ${hit.item_name} · ${hit.quantity} ${hit.quantity_uom} · ${hit.bin_code}${lot} · ${actor} · ${when}`;
@@ -192,6 +206,22 @@ export default function LedgerCorrectionsPage() {
         </div>
       ) : null}
 
+      {repointNotice ? (
+        <div
+          role="status"
+          className="rounded border border-warn/50 bg-warn-soft px-4 py-3.5 text-sm text-ink shadow-[var(--shadow-soft)] space-y-1"
+        >
+          <p className="font-medium text-warn">{lg.repointBannerTitle}</p>
+          <p className="text-ink leading-relaxed">
+            {lg.repointBannerBody
+              .replace("{from}", repointNotice.from)
+              .replace("{to}", repointNotice.to)
+              .replace("{count}", String(repointNotice.count))}
+          </p>
+          <p className="text-ink-muted text-xs leading-relaxed">{lg.repointBannerHint}</p>
+        </div>
+      ) : null}
+
       <form onSubmit={submit} className="grid gap-4 vp-panel">
         <div>
           <p className="font-medium">{lg.formTitle}</p>
@@ -219,7 +249,7 @@ export default function LedgerCorrectionsPage() {
             {searching ? (
               <p className="text-xs text-ink-muted mt-1.5">{lg.searching}</p>
             ) : null}
-            {hits.length > 0 ? (
+            {hits.length > 0 && !repointNotice ? (
               <ul
                 id={listboxId}
                 role="listbox"
@@ -255,6 +285,46 @@ export default function LedgerCorrectionsPage() {
             ) : null}
           </div>
         </FormField>
+
+        {repointNotice && hits.length > 0 ? (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-ink">{lg.repointResultsTitle}</p>
+            <ul
+              id={listboxId}
+              role="listbox"
+              className="max-h-80 overflow-auto border border-line bg-surface-raised"
+            >
+              {hits.map((hit) => (
+                <li key={hit.transaction_id} role="option" aria-selected={selected?.transaction_id === hit.transaction_id}>
+                  <button
+                    type="button"
+                    disabled={hit.already_corrected}
+                    onClick={() => pickHit(hit)}
+                    className={`w-full text-left px-3 py-2.5 text-sm border-b border-line/70 last:border-0 ${
+                      selected?.transaction_id === hit.transaction_id
+                        ? "bg-teal-soft/50"
+                        : hit.already_corrected
+                          ? "opacity-50 cursor-not-allowed"
+                          : "hover:bg-teal-soft/60"
+                    }`}
+                  >
+                    <span className="font-medium block">
+                      {hit.movement_type} · {hit.item_code} — {hit.item_name}
+                    </span>
+                    <span className="text-xs text-ink-muted block mt-0.5">
+                      {formatHit(hit)}
+                    </span>
+                    {hit.already_corrected ? (
+                      <span className="text-xs text-block block mt-1">
+                        {lg.alreadyCorrectedBadge}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         {selected ? (
           <div className="rounded border border-teal/30 bg-teal-soft/30 px-3 py-2.5 text-sm space-y-1">

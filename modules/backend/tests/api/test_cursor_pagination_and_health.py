@@ -412,6 +412,8 @@ def test_health_endpoints(api_client: TestClient, db_engine: Engine) -> None:
     assert summary.status_code == 200
     body = summary.json()
     assert body["status"] == "ok"
+    assert body["version"]
+    assert "release" in body
     assert "sli" not in body  # metrics require auth
 
     seeded = _seed_catalog(db_engine, item_count=1)

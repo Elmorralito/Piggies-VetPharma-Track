@@ -183,7 +183,7 @@ class PurchaseOrderLineResponse(BaseModel):
 
 
 class PurchaseOrderSummaryResponse(BaseModel):
-    """Purchase order header without lines."""
+    """Purchase order header; ``lines`` is set only when list is called with ``include_lines=true``."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -201,6 +201,8 @@ class PurchaseOrderSummaryResponse(BaseModel):
     author_email: str | None = None
     author_display_name: str | None = None
     receipt_filename: str | None = None
+    line_count: int = 0
+    lines: list[PurchaseOrderLineResponse] | None = None
 
 
 class PurchaseOrderDetailResponse(BaseModel):

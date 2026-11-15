@@ -23,6 +23,11 @@ containerSecurityContext:
 # ---- Backing services: own DB + Redis inside the namespace (no shared prod state) ----
 postgres:
   enabled: true
+  # Match production misc-core (PostgreSQL 18); required to restore prod snapshots.
+  image:
+    repository: postgres
+    tag: "18-alpine"
+    pullPolicy: IfNotPresent
   existingSecret: piggies-vetpharma-postgres
   persistence:
     # NFS provisioner (172.16.0.100) is currently unreachable from the cluster; use emptyDir

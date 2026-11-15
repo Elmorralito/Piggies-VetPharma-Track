@@ -16,6 +16,7 @@ import {
 } from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
+import { getInventoryItems } from "@/lib/referenceData";
 import type {
   BandRules,
   ChartUnit,
@@ -235,8 +236,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   );
 
   useEffect(() => {
-    void apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } })
-      .then((list) => setCatalog(list.items ?? []))
+    void getInventoryItems()
+      .then((list) => setCatalog(list))
       .catch(() => setCatalog([]));
   }, []);
 
@@ -359,42 +360,42 @@ export default function TrackingClient({ embedded = false, framed = false, archi
 
   useEffect(() => {
     let cancelled = false;
-    apiFetch<{ items: { id: string; invoice_date: string | null; confirmed_at: string | null; destination_site_id: string; cancelled_at: string | null }[]; next_cursor?: string | null }>(
+    type PoListItem = {
+      id: string;
+      invoice_date: string | null;
+      confirmed_at: string | null;
+      destination_site_id: string;
+      cancelled_at: string | null;
+      lines?: {
+        item_id: string;
+        cancelled_at: string | null;
+        qty_ordered: string;
+        qty_uom: string;
+        unit_cost: string;
+        currency: string;
+      }[] | null;
+    };
+    apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
       "procurement/purchase-orders",
-      { searchParams: { limit: "200" } },
+      { searchParams: { limit: "200", include_lines: "true" } },
     )
       .then(async (first) => {
         const orders = [...(first.items ?? [])];
         let cursor = first.next_cursor ?? "";
         while (cursor) {
-          const page = await apiFetch<{ items: typeof orders; next_cursor?: string | null }>(
+          const page = await apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
             "procurement/purchase-orders",
-            { searchParams: { limit: "200", cursor } },
+            { searchParams: { limit: "200", cursor, include_lines: "true" } },
           );
           orders.push(...(page.items ?? []));
           cursor = page.next_cursor ?? "";
         }
-        const open = orders.filter((order) => order.confirmed_at && !order.cancelled_at && order.invoice_date);
-        const detailed = await Promise.all(
-          open.map(async (order) => {
-            const body = await apiFetch<{
-              lines: {
-                item_id: string;
-                cancelled_at: string | null;
-                qty_ordered: string;
-                qty_uom: string;
-                unit_cost: string;
-                currency: string;
-              }[];
-            }>(`procurement/purchase-orders/${order.id}`,);
-            return { order, lines: body.lines ?? [] };
-          }),
-        );
         if (cancelled) return;
         const marks: PurchaseDay[] = [];
-        for (const { order, lines } of detailed) {
-          for (const line of lines) {
-            if (line.cancelled_at || !order.invoice_date) continue;
+        for (const order of orders) {
+          if (!order.confirmed_at || order.cancelled_at || !order.invoice_date) continue;
+          for (const line of order.lines ?? []) {
+            if (line.cancelled_at) continue;
             marks.push({
               itemId: line.item_id,
               siteId: order.destination_site_id,

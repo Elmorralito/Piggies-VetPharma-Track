@@ -120,10 +120,11 @@ class ReferenceProductRepository(Protocol):
     ) -> ReferenceProductSnapshot:
         """Update mutable fields; raise when missing."""
 
-    def deactivate_product(
+    def delete_product(
         self,
         *,
         tenant_id: UUID,
         product_id: UUID,
-    ) -> ReferenceProductSnapshot:
-        """Soft-deactivate a product; raise when missing."""
+        replacement_product_id: UUID | None = None,
+    ) -> None:
+        """Hard-delete a product; optionally repoint dependents first."""

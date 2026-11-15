@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, func, inspect, or_, select
+from sqlalchemy import and_, delete, func, inspect, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -40,6 +40,7 @@ from piggies_vetpharma_track.domain.procurement.errors import (
     PurchaseOrderCancelConflictError,
     PurchaseOrderLineNotFoundError,
     PurchaseOrderNotFoundError,
+    SupplierInUseError,
     SupplierNotFoundError,
     UnknownSupplierIdentifierTypeError,
 )
@@ -50,6 +51,8 @@ from piggies_vetpharma_track.domain.procurement.purchase_order import (
     derive_po_header_status,
 )
 from piggies_vetpharma_track.infrastructure.persistence.author_lookup import author_of, load_authors
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
@@ -57,7 +60,10 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     SupplierContact,
     SupplierIdentifierType,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import ReceiptDocumentBundle
+from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
+    ReceiptDocumentBundle,
+    ReceiptImport,
+)
 
 
 def _duplicate_supplier_code(exc: IntegrityError) -> bool:
@@ -214,6 +220,7 @@ def _po_summary(
     authors: dict[UUID, tuple[str, str]] | None = None,
     *,
     receipt_filename: str | None = None,
+    include_lines: bool = False,
 ) -> PurchaseOrderSummary:
     line_views = tuple(
         PurchaseOrderLineReceiptView(
@@ -222,6 +229,11 @@ def _po_summary(
             cancelled_at=line.cancelled_at,
         )
         for line in po.lines
+    )
+    line_snaps = (
+        tuple(_line_snapshot(line) for line in sorted(po.lines, key=lambda row: row.line_number))
+        if include_lines
+        else None
     )
     return PurchaseOrderSummary(
         id=po.id,
@@ -242,6 +254,8 @@ def _po_summary(
         author_email=None if (author := author_of(authors or {}, po.created_by_user_id)) is None else author[0],
         author_display_name=None if author is None else author[1],
         receipt_filename=receipt_filename,
+        line_count=len(po.lines),
+        lines=line_snaps,
     )
 
 
@@ -473,6 +487,56 @@ class SqlAlchemyProcurementRepository:
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
         return _supplier_snapshot(row, include_profile=True, authors=authors)
 
+    def delete_supplier(self, *, tenant_id: UUID, supplier_id: UUID) -> None:
+        """Hard-delete a supplier that has no items, orders, or receipt imports."""
+        row = self._session.execute(
+            select(Supplier).where(
+                Supplier.tenant_id == tenant_id,
+                Supplier.id == supplier_id,
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise SupplierNotFoundError()
+        blockers: list[str] = []
+        if self._session.scalar(
+            select(InventoryItem.id)
+            .where(InventoryItem.tenant_id == tenant_id, InventoryItem.supplier_id == supplier_id)
+            .limit(1)
+        ):
+            blockers.append("inventory_items")
+        if self._session.scalar(
+            select(PurchaseOrder.id)
+            .where(PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.supplier_id == supplier_id)
+            .limit(1)
+        ):
+            blockers.append("purchase_orders")
+        if self._session.scalar(
+            select(ReceiptImport.id)
+            .where(ReceiptImport.tenant_id == tenant_id, ReceiptImport.supplier_id == supplier_id)
+            .limit(1)
+        ):
+            blockers.append("receipt_imports")
+        if blockers:
+            raise SupplierInUseError(
+                "Cannot delete this supplier while catalog items, orders, or receipts still use it",
+                details={"blockers": blockers},
+            )
+        self._session.execute(
+            delete(SupplierContact).where(
+                SupplierContact.tenant_id == tenant_id,
+                SupplierContact.supplier_id == supplier_id,
+            )
+        )
+        self._session.execute(
+            delete(EntityCustomCode).where(
+                EntityCustomCode.tenant_id == tenant_id,
+                EntityCustomCode.entity_type == "supplier",
+                EntityCustomCode.entity_id == supplier_id,
+            )
+        )
+        self._session.delete(row)
+        self._session.flush()
+
     def _receipt_filenames(self, tenant_id: UUID, po_numbers: list[str]) -> dict[str, str]:
         """File name of the intake PDF whose SHA-256 is the order number."""
         hashes = [number for number in po_numbers if len(number) == 64 and all(c in "0123456789abcdef" for c in number)]
@@ -491,6 +555,7 @@ class SqlAlchemyProcurementRepository:
         *,
         tenant_id: UUID,
         page: PageRequest,
+        include_lines: bool = False,
     ) -> PageResult[PurchaseOrderSummary]:
         """function list_purchase_orders."""
         limit = page.clamped_limit()
@@ -524,7 +589,15 @@ class SqlAlchemyProcurementRepository:
             user_ids=[row.created_by_user_id for row in page_rows],
         )
         filenames = self._receipt_filenames(tenant_id, [row.po_number for row in page_rows])
-        items = tuple(_po_summary(row, authors, receipt_filename=filenames.get(row.po_number)) for row in page_rows)
+        items = tuple(
+            _po_summary(
+                row,
+                authors,
+                receipt_filename=filenames.get(row.po_number),
+                include_lines=include_lines,
+            )
+            for row in page_rows
+        )
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]

@@ -2,6 +2,14 @@
 
 Yes, it is an inventory app for pig farms. No, a spreadsheet would not have been fine.
 
+<p align="center">
+  <img
+    src="docs/brand/vetpharma-track-wall-street-paranoia.jpg"
+    alt="Piggies VetPharma Track: Wall Street Paranoia for Pig Barns — append-only ledger, no writable balances, VFD compliance, and a barn full of opinions"
+    width="720"
+  />
+</p>
+
 ## What this actually is
 
 **VetPharma Track** keeps count of the drugs, vaccines, feed additives and supplies that flow through pig breeding and grow-finish operations, and it does so in a way that makes the usual spreadsheet crimes impossible:

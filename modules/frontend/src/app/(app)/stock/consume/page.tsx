@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -13,6 +14,7 @@ import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
 
 type VfdOption = { id: string; authorization_code: string; version: number };
@@ -125,10 +127,7 @@ export default function ConsumePage() {
     if (!settings.consume_module_enabled) return;
     void (async () => {
       try {
-        const data = await apiFetch<{ items: InventoryItem[] }>("items", {
-          searchParams: { limit: "200" },
-        });
-        setItems(data.items ?? []);
+        setItems(await getInventoryItems());
         try {
           const stageData = await apiFetch<{ items: ProductionStage[] }>("production-stages");
           setStages(stageData.items ?? []);
@@ -364,7 +363,7 @@ export default function ConsumePage() {
   if (!settings.consume_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel title={t.admin.moduleDisabledTitle} guidance={t.admin.consumeModuleDisabled} />
+        <ModuleDisabledNotice guidance={t.admin.consumeModuleDisabled} />
       </div>
     );
   }

@@ -192,14 +192,15 @@ class UpdateReferenceProductHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class DeactivateReferenceProductCommand:
-    """Soft-deactivate one reference product."""
+class DeleteReferenceProductCommand:
+    """Hard-delete one reference product; optional replacement for dependents."""
 
     product_id: UUID
+    replacement_product_id: UUID | None = None
 
 
-class DeactivateReferenceProductHandler:
-    """Soft-deactivate a reference product; requires catalog.manage."""
+class DeleteReferenceProductHandler:
+    """Hard-delete a reference product, optionally repointing dependents first."""
 
     def __init__(
         self,
@@ -216,17 +217,17 @@ class DeactivateReferenceProductHandler:
         self,
         *,
         context: AuthContext,
-        command: DeactivateReferenceProductCommand,
-    ) -> ReferenceProductSnapshot:
-        """function handle."""
+        command: DeleteReferenceProductCommand,
+    ) -> None:
+        """Require catalog.manage, then delete (with optional repoint)."""
         self._authorizer.assert_any_site_ledger_write(context, CATALOG_MANAGE)
         try:
-            result = self._repo.deactivate_product(
+            self._repo.delete_product(
                 tenant_id=context.tenant_id,
                 product_id=command.product_id,
+                replacement_product_id=command.replacement_product_id,
             )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
-        return result

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -98,10 +99,12 @@ def health_summary(
     context: Annotated[AuthContext | None, Depends(get_optional_auth_context)],
 ) -> dict[str, Any]:
     """Composite health. Public response omits SLI metrics; auth unlocks details."""
+    release = os.environ.get("RELEASE_TAG", "").strip()
     base: dict[str, Any] = {
         "status": "ok",
         "service": request.app.title,
         "version": request.app.version,
+        "release": release or None,
     }
     if context is None:
         return base

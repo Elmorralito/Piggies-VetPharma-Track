@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -128,8 +129,12 @@ class ReceiptImportResponse(BaseModel):
     destination_barn_id: UUID
     state: str
     created_by_user_id: UUID
+    uploaded_at: datetime
     document: ReceiptDocumentResponse | None
     extraction: ExtractionSummaryResponse | None
+    receipt_date: date | None = None
+    approved_at: datetime | None = None
+    cancelled_at: datetime | None = None
 
 
 class ReceiptDraftLineResponse(BaseModel):

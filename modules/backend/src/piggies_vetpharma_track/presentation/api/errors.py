@@ -20,10 +20,13 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_access_requests
 )
 from piggies_vetpharma_track.domain.catalog.errors import (
     CatalogDomainError,
+    CatalogInUseError,
+    CatalogRepointInvalidError,
     DuplicateInventoryItemCodeError,
     DuplicateReferenceProductCodeError,
     DuplicateReferenceProductNameError,
     InventoryItemNotFoundError,
+    ReferenceProductNotFoundError,
 )
 from piggies_vetpharma_track.domain.compliance.errors import (
     AnimalGroupNotFoundError,
@@ -101,6 +104,7 @@ from piggies_vetpharma_track.domain.procurement.errors import (
     PurchaseOrderCancelConflictError,
     PurchaseOrderLineNotFoundError,
     PurchaseOrderNotFoundError,
+    SupplierInUseError,
     SupplierNotFoundError,
 )
 from piggies_vetpharma_track.domain.purchase_request.errors import (
@@ -368,6 +372,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
             details=exc.details,
         )
 
+    @app.exception_handler(ReferenceProductNotFoundError)
+    async def handle_reference_product_not_found(
+        _request: Request,
+        exc: ReferenceProductNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
     @app.exception_handler(DuplicateInventoryItemCodeError)
     async def handle_duplicate_inventory_item_code(
         _request: Request,
@@ -402,6 +419,32 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CatalogInUseError)
+    async def handle_catalog_in_use(
+        _request: Request,
+        exc: CatalogInUseError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(CatalogRepointInvalidError)
+    async def handle_catalog_repoint_invalid(
+        _request: Request,
+        exc: CatalogRepointInvalidError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=422,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,
@@ -914,6 +957,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
         _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
         return _error_response(
             status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(SupplierInUseError)
+    async def handle_supplier_in_use(
+        _request: Request,
+        exc: SupplierInUseError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
             error_code=exc.error_code,
             message=exc.message,
             details=exc.details,

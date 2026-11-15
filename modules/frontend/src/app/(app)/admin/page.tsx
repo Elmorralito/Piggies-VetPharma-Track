@@ -195,6 +195,12 @@ function TileSection({
   );
 }
 
+function formatApiVersion(raw: string): string {
+  const value = raw.trim();
+  if (!value) return "";
+  return /^v\d/i.test(value) ? value : `v${value}`;
+}
+
 function Tile({
   children,
   className = "",
@@ -225,6 +231,9 @@ export default function AdminConsolePage() {
   const [retentionRate, setRetentionRate] = useState(settings.receipt_retention_rate_percent ?? "0");
   const [otherDeductionRate, setOtherDeductionRate] = useState(
     settings.receipt_other_deduction_rate_percent ?? "0",
+  );
+  const [platform, setPlatform] = useState<{ api: string; release: string } | "unavailable" | null>(
+    null,
   );
 
   useEffect(() => {
@@ -257,6 +266,29 @@ export default function AdminConsolePage() {
         if (!cancelled) setPendingAccessRequests(body.items?.length ?? 0);
       } catch {
         if (!cancelled) setPendingAccessRequests(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
+
+  useEffect(() => {
+    if (!hasTenantAdmin(auth)) {
+      setPlatform(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch("/api/platform", { credentials: "same-origin" });
+        if (!response.ok) throw new Error("platform");
+        const body = (await response.json()) as { api_version?: string; release?: string };
+        if (!cancelled) {
+          setPlatform({ api: body.api_version ?? "", release: body.release ?? "" });
+        }
+      } catch {
+        if (!cancelled) setPlatform("unavailable");
       }
     })();
     return () => {
@@ -423,11 +455,56 @@ export default function AdminConsolePage() {
 
   return (
     <div className="space-y-8 w-full min-w-0">
-      <header>
-        <ModuleTitle title={t.admin.consoleTitle} helpSlug="admin" helpAnchor="console" />
-        <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">
-          {t.admin.consoleSubtitle}
-        </p>
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 max-w-2xl">
+          <ModuleTitle title={t.admin.consoleTitle} helpSlug="admin" helpAnchor="console" />
+          <p className="text-ink-muted mt-1.5 leading-relaxed">
+            {t.admin.consoleSubtitle}
+          </p>
+        </div>
+        {platform === "unavailable" ? (
+          <p className="max-w-xs shrink-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-muted" role="note">
+            {t.admin.versionUnavailable}
+          </p>
+        ) : platform ? (
+          <dl
+            className="flex w-full shrink-0 items-stretch self-start overflow-hidden rounded-md border border-line bg-surface sm:w-auto"
+            role="note"
+          >
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-3 py-2">
+              <dt className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-ink">
+                {t.admin.releaseLabel}
+              </dt>
+              <dd className={platform.release ? "code text-sm text-ink" : "text-sm leading-snug text-ink-muted"}>
+                {platform.release || t.admin.releaseUnknown}
+              </dd>
+            </div>
+            <div className="w-px bg-line" aria-hidden="true" />
+            <div className="flex flex-col justify-center gap-0.5 px-3 py-2">
+              <dt className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-teal-deep">
+                {t.admin.apiVersionLabel}
+              </dt>
+              <dd>
+                {platform.api ? (
+                  <a
+                    href="/docs"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="code inline-block text-sm text-teal-deep underline underline-offset-2 hover:text-teal"
+                    aria-label={t.admin.openApiDocs}
+                    title={t.admin.openApiDocs}
+                  >
+                    {formatApiVersion(platform.api)}
+                  </a>
+                ) : (
+                  <span className="code inline-block text-sm text-ink-placeholder">
+                    {t.admin.releaseUnknown}
+                  </span>
+                )}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}

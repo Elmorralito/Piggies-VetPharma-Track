@@ -4,11 +4,13 @@ import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
 type Request = {
@@ -56,11 +58,11 @@ export default function ReplenishmentPage() {
   async function reload() {
     try {
       const [i, p, req] = await Promise.all([
-        apiFetch<{ items: InventoryItem[] }>("items", { searchParams: { limit: "200" } }),
+        getInventoryItems(),
         apiFetch<{ items: StockPolicy[] }>("replenishment/policies"),
         apiFetch<{ items: Request[] }>("replenishment/requests", { searchParams: { limit: "50" } }),
       ]);
-      setItems(i.items ?? []);
+      setItems(i);
       setPolicies(p.items ?? []);
       setRequests(req.items ?? []);
     } catch (err) {
@@ -159,10 +161,7 @@ export default function ReplenishmentPage() {
   if (!settings.replenishment_module_enabled) {
     return (
       <div className="max-w-xl">
-        <ErrorPanel
-          title={t.admin.moduleDisabledTitle}
-          guidance={t.admin.replenishmentModuleDisabled}
-        />
+        <ModuleDisabledNotice guidance={t.admin.replenishmentModuleDisabled} />
       </div>
     );
   }

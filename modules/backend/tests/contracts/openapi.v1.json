@@ -8417,7 +8417,7 @@
       },
       "PurchaseOrderSummaryResponse": {
         "additionalProperties": false,
-        "description": "Purchase order header without lines.",
+        "description": "Purchase order header; ``lines`` is set only when list is called with ``include_lines=true``.",
         "properties": {
           "author_display_name": {
             "anyOf": [
@@ -8498,6 +8498,25 @@
               }
             ],
             "title": "Invoice Date"
+          },
+          "line_count": {
+            "default": 0,
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PurchaseOrderLineResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
           },
           "po_number": {
             "title": "Po Number",
@@ -9035,12 +9054,19 @@
       },
       "RationSummaryResponse": {
         "additionalProperties": false,
-        "description": "Feed mill ration header without lines.",
+        "description": "Feed mill ration header with ingredient lines (list embeds lines to avoid N+1).",
         "properties": {
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/RationLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -24394,21 +24420,9 @@
     },
     "/api/v1/procurement/purchase-orders": {
       "get": {
-        "description": "List purchase order summaries, cursor-paginated.",
+        "description": "List purchase order summaries, cursor-paginated.\n\nPass ``include_lines=true`` to embed line rows (one round-trip for charts / receive).",
         "operationId": "list_purchase_orders_api_v1_procurement_purchase_orders_get",
         "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
           {
             "in": "query",
             "name": "cursor",
@@ -24423,6 +24437,28 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_lines",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Lines",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
             }
           }
         ],

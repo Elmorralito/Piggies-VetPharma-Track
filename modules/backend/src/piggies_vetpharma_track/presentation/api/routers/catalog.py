@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from piggies_vetpharma_track.application.ports.catalog_query import InventoryItemDetail
 from piggies_vetpharma_track.application.ports.reference_product import (
@@ -17,9 +18,9 @@ from piggies_vetpharma_track.application.use_cases.create_inventory_item import 
     CreateInventoryItemCommand,
     CreateInventoryItemHandler,
 )
-from piggies_vetpharma_track.application.use_cases.deactivate_inventory_item import (
-    DeactivateInventoryItemCommand,
-    DeactivateInventoryItemHandler,
+from piggies_vetpharma_track.application.use_cases.delete_inventory_item import (
+    DeleteInventoryItemCommand,
+    DeleteInventoryItemHandler,
 )
 from piggies_vetpharma_track.application.use_cases.get_inventory_item import (
     GetInventoryItemCommand,
@@ -32,8 +33,8 @@ from piggies_vetpharma_track.application.use_cases.list_inventory_items import (
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
     CreateReferenceProductCommand,
     CreateReferenceProductHandler,
-    DeactivateReferenceProductCommand,
-    DeactivateReferenceProductHandler,
+    DeleteReferenceProductCommand,
+    DeleteReferenceProductHandler,
     ListReferenceProductsCommand,
     ListReferenceProductsHandler,
     UpdateReferenceProductCommand,
@@ -44,8 +45,8 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_create_inventory_item_handler,
     get_create_reference_product_handler,
-    get_deactivate_inventory_item_handler,
-    get_deactivate_reference_product_handler,
+    get_delete_inventory_item_handler,
+    get_delete_reference_product_handler,
     get_get_inventory_item_handler,
     get_idempotency_gate,
     get_list_inventory_items_handler,
@@ -68,6 +69,12 @@ from piggies_vetpharma_track.presentation.api.schemas.catalog import (
 router = APIRouter(tags=["catalog"])
 products_router = APIRouter(prefix="/v1/products", tags=["catalog"])
 items_router = APIRouter(prefix="/v1/items", tags=["catalog"])
+
+
+class DeletedCatalogResourceResponse(BaseModel):
+    """Id of a hard-deleted catalog row."""
+
+    deleted: UUID
 
 
 def _medical_response(medical: object | None) -> MedicalProductAttributesResponse | None:
@@ -238,26 +245,33 @@ def update_reference_product(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
-@products_router.post(
-    "/{product_id}/deactivate",
-    response_model=ReferenceProductResponse,
-)
-def deactivate_reference_product(
+@products_router.delete("/{product_id}", response_model=DeletedCatalogResourceResponse)
+def delete_reference_product(
     product_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
-    handler: Annotated[DeactivateReferenceProductHandler, Depends(get_deactivate_reference_product_handler)],
+    handler: Annotated[DeleteReferenceProductHandler, Depends(get_delete_reference_product_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> ReferenceProductResponse | JSONResponse:
-    """Soft-deactivate a reference product (Idempotency-Key required)."""
+    replacement_id: Annotated[UUID | None, Query()] = None,
+) -> DeletedCatalogResourceResponse | JSONResponse:
+    """Hard-delete a reference product; optional replacement_id repoints dependents first."""
 
-    def execute() -> tuple[int, ReferenceProductResponse]:
-        result = handler.handle(
+    def execute() -> tuple[int, DeletedCatalogResourceResponse]:
+        handler.handle(
             context=context,
-            command=DeactivateReferenceProductCommand(product_id=product_id),
+            command=DeleteReferenceProductCommand(
+                product_id=product_id,
+                replacement_product_id=replacement_id,
+            ),
         )
-        return status.HTTP_200_OK, _product_response(result)
+        return status.HTTP_200_OK, DeletedCatalogResourceResponse(deleted=product_id)
 
-    return gate.run(payload={"product_id": str(product_id)}, execute=execute)
+    return gate.run(
+        payload={
+            "product_id": str(product_id),
+            "replacement_id": str(replacement_id) if replacement_id else None,
+        },
+        execute=execute,
+    )
 
 
 @items_router.get("", response_model=InventoryItemListResponse)
@@ -351,26 +365,33 @@ def create_inventory_item(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
-@items_router.post(
-    "/{item_id}/deactivate",
-    response_model=InventoryItemDetailResponse,
-)
-def deactivate_inventory_item(
+@items_router.delete("/{item_id}", response_model=DeletedCatalogResourceResponse)
+def delete_inventory_item(
     item_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
-    handler: Annotated[DeactivateInventoryItemHandler, Depends(get_deactivate_inventory_item_handler)],
+    handler: Annotated[DeleteInventoryItemHandler, Depends(get_delete_inventory_item_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-) -> InventoryItemDetailResponse | JSONResponse:
-    """Deactivate an inventory item (Idempotency-Key required)."""
+    replacement_id: Annotated[UUID | None, Query()] = None,
+) -> DeletedCatalogResourceResponse | JSONResponse:
+    """Hard-delete an inventory item; optional replacement_id repoints dependents first."""
 
-    def execute() -> tuple[int, InventoryItemDetailResponse]:
-        result = handler.handle(
+    def execute() -> tuple[int, DeletedCatalogResourceResponse]:
+        handler.handle(
             context=context,
-            command=DeactivateInventoryItemCommand(item_id=item_id),
+            command=DeleteInventoryItemCommand(
+                item_id=item_id,
+                replacement_item_id=replacement_id,
+            ),
         )
-        return status.HTTP_200_OK, _detail_response(result)
+        return status.HTTP_200_OK, DeletedCatalogResourceResponse(deleted=item_id)
 
-    return gate.run(payload={"item_id": str(item_id)}, execute=execute)
+    return gate.run(
+        payload={
+            "item_id": str(item_id),
+            "replacement_id": str(replacement_id) if replacement_id else None,
+        },
+        execute=execute,
+    )
 
 
 router.include_router(products_router)

@@ -37,8 +37,10 @@ spec:
             - secretRef:
                 name: {{ .Values.backend.existingSecret }}
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
-          {{- if $env }}
           env:
+            - name: RELEASE_TAG
+              value: {{ .Values.backend.image.tag | quote }}
+          {{- if $env }}
             {{- $env | trim | nindent 12 }}
           {{- end }}
           {{- $containerSecurity := include "piggies.containerSecurity" . }}

@@ -233,11 +233,47 @@ class UpdateSupplierHandler:
 
 
 @dataclass(frozen=True, slots=True)
+class DeleteSupplierCommand:
+    """Hard-delete one unused supplier."""
+
+    supplier_id: UUID
+
+
+class DeleteSupplierHandler:
+    """Hard-delete a supplier with no dependents; requires suppliers.manage."""
+
+    def __init__(
+        self,
+        *,
+        repo: ProcurementRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(self, *, context: AuthContext, command: DeleteSupplierCommand) -> None:
+        """Require suppliers.manage, then delete when no blockers exist."""
+        self._authorizer.assert_any_permission_any_site(context, (SUPPLIERS_MANAGE,))
+        try:
+            self._repo.delete_supplier(
+                tenant_id=context.tenant_id,
+                supplier_id=command.supplier_id,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+
+
+@dataclass(frozen=True, slots=True)
 class ListPurchaseOrdersCommand:
     """class ListPurchaseOrdersCommand."""
 
     limit: int = 50
     cursor: str | None = None
+    include_lines: bool = False
 
 
 class ListPurchaseOrdersHandler:
@@ -258,6 +294,7 @@ class ListPurchaseOrdersHandler:
         return self._repo.list_purchase_orders(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
+            include_lines=command.include_lines,
         )
 
 
