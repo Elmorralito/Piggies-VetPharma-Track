@@ -92,6 +92,9 @@ class SqlAlchemyPurchaseOrderAttachmentRepository:
             attachment_id=attachment_id,
             with_content=True,
         )
+        if row.content is None:
+            # S3-only row; use S3BackedPurchaseOrderAttachmentRepository when backend=s3.
+            raise AttachmentNotFoundError()
         return AttachmentContent(metadata=_metadata(row), content=bytes(row.content))
 
     def delete(self, *, tenant_id: UUID, purchase_order_id: UUID, attachment_id: UUID) -> None:

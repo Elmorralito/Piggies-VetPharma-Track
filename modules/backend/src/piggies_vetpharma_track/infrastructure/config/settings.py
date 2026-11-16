@@ -92,7 +92,7 @@ class Settings(BaseSettings):
     # Piggies still renders the portal UI (locale / email-first / socials → Cognito).
     public_direct_auth: bool = True
 
-    # Receipt PDF DocumentStore: sql (Postgres bytea) or s3 (object store + metadata only).
+    # Receipt PDF + PO attachment DocumentStore: sql (Postgres bytea) or s3 (object store + metadata only).
     document_store_backend: str = "sql"
     document_s3_bucket: str = ""
     document_s3_region: str = "us-east-2"

@@ -477,5 +477,6 @@ class PurchaseOrderAttachment(TimestampMixin, Base):
     content_type: Mapped[str] = mapped_column(String(64), nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    content: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+    # NULL when DOCUMENT_STORE_BACKEND=s3 (bytes in object storage under po/{tenant}/{id}).
+    content: Mapped[bytes | None] = deferred(mapped_column(LargeBinary, nullable=True))
     uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
