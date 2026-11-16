@@ -21,6 +21,18 @@ workerOutbox:
     SESSION_REQUIRE_REDIS: "true"
     # Comma-separated tenant slugs that may receive AdminCreateUser on identity.user_created.
     COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb"
+# Receipt intake queues PDF extraction runs; without this worker imports stay in
+# "extracting" / UI "reading" forever (seen 2026-11-15: 33 pending runs).
+workers:
+  receiptExtract:
+    enabled: true
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
 backend:
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"

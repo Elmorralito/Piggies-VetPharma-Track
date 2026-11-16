@@ -185,6 +185,7 @@ def _wipe_marker_pack(conn: Connection, *, tenant_id: uuid.UUID) -> None:
         ),
         {"t": tenant_id},
     )
+    # 0091 removed trg_inventory_item_no_hard_delete; unused rows may DELETE.
     conn.execute(
         text("DELETE FROM inventory_item WHERE tenant_id = :t AND id = :item"),
         {"t": tenant_id, "item": item_id},

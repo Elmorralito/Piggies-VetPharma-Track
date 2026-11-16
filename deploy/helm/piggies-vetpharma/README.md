@@ -135,7 +135,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | workers.scans.replicas | int | `1` |  |
 | workers.scans.env.WORKER_SCANS_INTERVAL_SECONDS | string | `"3600"` |  |
 | workers.scans.resources | object | `{}` |  |
-| workers.receiptExtract.enabled | bool | `false` | Supplier receipt PDF extraction (`receipt-extract`). |
+| workers.receiptExtract.enabled | bool | `false` | Supplier receipt PDF extraction (`receipt-extract`). Required for receipt intake. |
 | workers.receiptExtract.replicas | int | `1` |  |
 | workers.receiptExtract.env.RECEIPT_EXTRACT_POLL_SECONDS | string | `"2"` |  |
 | workers.receiptExtract.resources | object | `{}` |  |

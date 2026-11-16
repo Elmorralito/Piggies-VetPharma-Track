@@ -22,12 +22,11 @@ internet and is reachable only from the PVE/k8s LAN and the tailnet.
 | worker `outbox`          | on                                 | on                            |
 | worker `projector`       | **on**                             | **not deployed by the chart** |
 | worker `scans`           | **on**                             | **not deployed by the chart** |
-| worker `receipt-extract` | **on**                             | **not deployed by the chart** |
+| worker `receipt-extract` | **on**                             | **on** (`values.public.yaml`) |
 | migrate Job (alembic)    | on (post-install on first install) | on (pre-install/pre-upgrade)  |
 
-> The three extra workers exist in `compose.yaml` but had no Helm template. If prod relies on stock
-> projection, expiry scans or receipt extraction, confirm where they run today — the prod chart does
-> not start them (they are `enabled: false` by default so the prod render is unchanged).
+> Projector and scans stay off in prod (`enabled: false` by default). Receipt extraction is on via
+> `values.public.yaml` — without it, intake imports stay in `extracting` / UI “reading”.
 
 ## Isolation model (attacker perspective)
 

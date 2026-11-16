@@ -135,7 +135,8 @@ workerOutbox:
   resources: {}
 
 # Remaining background workers (same backend image, `docker-entrypoint.sh <role>`).
-# Prod chart does not run these today; pre-prod enables them for feature parity with Compose.
+# Defaults stay off; values.public.yaml enables receiptExtract (intake otherwise sticks
+# in extracting). Pre-prod enables the full set for Compose parity.
 workers:
   projector:
     # -- Stock read-model projector (`projector`).
@@ -152,7 +153,7 @@ workers:
       WORKER_SCANS_INTERVAL_SECONDS: "3600"
     resources: {}
   receiptExtract:
-    # -- Supplier receipt PDF extraction (`receipt-extract`).
+    # -- Supplier receipt PDF extraction (`receipt-extract`). Required for receipt intake.
     enabled: false
     replicas: 1
     env:
