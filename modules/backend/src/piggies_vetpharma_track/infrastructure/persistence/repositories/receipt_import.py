@@ -211,6 +211,8 @@ class SqlAlchemyReceiptDocumentStore:
 
     def open(self, *, tenant_id: UUID, storage_key: str) -> bytes:
         """Return original PDF bytes for a server-generated key."""
+        if not storage_key.startswith(f"ri/{tenant_id}/"):
+            raise ReceiptImportNotFoundError("Receipt document not found")
         row = self._session.scalar(
             select(ReceiptDocumentBundle)
             .where(

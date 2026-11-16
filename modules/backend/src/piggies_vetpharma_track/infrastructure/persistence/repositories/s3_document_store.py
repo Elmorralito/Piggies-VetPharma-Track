@@ -98,11 +98,15 @@ class S3ObjectBlobStore:
             if code in {"NoSuchKey", "404", "NotFound"}:
                 raise ReceiptImportNotFoundError("Receipt document not found") from exc
             raise
+        # Decompression follows object metadata, not DOCUMENT_S3_COMPRESS (put-only).
         raw = response["Body"].read()
         encoding = (response.get("ContentEncoding") or "").lower()
         meta = response.get("Metadata") or {}
         if encoding == "gzip" or meta.get(_META_COMPRESSED) == _COMPRESS_GZIP:
-            return gzip.decompress(raw)
+            try:
+                return gzip.decompress(raw)
+            except OSError as exc:
+                raise ReceiptImportNotFoundError("Receipt document not found") from exc
         return bytes(raw)
 
     def delete(self, *, key: str) -> None:
@@ -157,7 +161,10 @@ class InMemoryObjectBlobStore:
         except KeyError as exc:
             raise ReceiptImportNotFoundError("Receipt document not found") from exc
         if meta.get(_META_COMPRESSED) == _COMPRESS_GZIP:
-            return gzip.decompress(payload)
+            try:
+                return gzip.decompress(payload)
+            except OSError as exc:
+                raise ReceiptImportNotFoundError("Receipt document not found") from exc
         return payload
 
     def delete(self, *, key: str) -> None:
@@ -301,6 +308,9 @@ class S3BackedReceiptDocumentStore:
         self._blobs.delete(key=storage_key)
 
 
+_s3_client_cache: dict[tuple[str, str, str, str], Any] = {}
+
+
 def build_s3_client(
     *,
     region: str,
@@ -308,7 +318,16 @@ def build_s3_client(
     access_key_id: str = "",
     secret_access_key: str = "",
 ) -> Any:
-    """Build a boto3 S3 client. Blank keys use the default credential chain."""
+    """Return a process-cached boto3 S3 client. Blank keys use the default credential chain."""
+    cache_key = (
+        region.strip(),
+        endpoint_url.strip(),
+        access_key_id.strip(),
+        secret_access_key.strip(),
+    )
+    cached = _s3_client_cache.get(cache_key)
+    if cached is not None:
+        return cached
     import boto3  # type: ignore[import-untyped]  # local import keeps API light when unused
 
     kwargs: dict[str, Any] = {"region_name": region}
@@ -317,4 +336,11 @@ def build_s3_client(
     if access_key_id.strip() and secret_access_key.strip():
         kwargs["aws_access_key_id"] = access_key_id.strip()
         kwargs["aws_secret_access_key"] = secret_access_key.strip()
-    return boto3.client("s3", **kwargs)
+    client = boto3.client("s3", **kwargs)
+    _s3_client_cache[cache_key] = client
+    return client
+
+
+def clear_s3_client_cache() -> None:
+    """Drop cached S3 clients (call after credential rotation / settings reload)."""
+    _s3_client_cache.clear()

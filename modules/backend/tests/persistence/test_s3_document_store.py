@@ -114,6 +114,48 @@ def test_gzip_round_trip() -> None:
     assert blobs.get(key="ri/t/b") == body
 
 
+def test_get_ignores_store_compress_flag() -> None:
+    """Objects written with gzip stay readable when a later store has compress=false."""
+    writer = InMemoryObjectBlobStore(compress=True)
+    body = b"%PDF-1.4 compress-flag"
+    sha = hashlib.sha256(body).hexdigest()
+    writer.put(key="ri/t/b", body=body, content_type="application/pdf", sha256=sha)
+    reader = InMemoryObjectBlobStore(compress=False)
+    reader._objects = writer._objects  # noqa: SLF001 — share backing store
+    assert reader.get(key="ri/t/b") == body
+
+
+def test_s3_client_cache_reuses_instance(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from piggies_vetpharma_track.infrastructure.persistence.repositories import s3_document_store as mod
+
+    mod.clear_s3_client_cache()
+    created: list[object] = []
+
+    def _fake_client(service: str, **kwargs: object) -> object:
+        assert service == "s3"
+        client = object()
+        created.append(client)
+        return client
+
+    monkeypatch.setattr(
+        "boto3.client",
+        _fake_client,
+        raising=False,
+    )
+    # build_s3_client imports boto3 locally — patch the module after first import path.
+    import boto3
+
+    monkeypatch.setattr(boto3, "client", _fake_client)
+    a = mod.build_s3_client(region="us-east-2", access_key_id="AKIA", secret_access_key="secret")
+    b = mod.build_s3_client(region="us-east-2", access_key_id="AKIA", secret_access_key="secret")
+    assert a is b
+    assert len(created) == 1
+    mod.clear_s3_client_cache()
+    c = mod.build_s3_client(region="us-east-2", access_key_id="AKIA", secret_access_key="secret")
+    assert c is not a
+    assert len(created) == 2
+
+
 def test_delete_pdf_removes_blob() -> None:
     session = MagicMock()
     blobs = InMemoryObjectBlobStore()

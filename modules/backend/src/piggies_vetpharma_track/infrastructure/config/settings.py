@@ -90,7 +90,9 @@ class Settings(BaseSettings):
     document_s3_endpoint_url: str = ""
     document_s3_access_key_id: str = ""
     document_s3_secret_access_key: str = ""
-    # PDFs are already compressed; leave false unless a benchmark justifies gzip.
+    # Put-path only: PDFs are already compressed; leave false unless a benchmark
+    # justifies gzip. Gets always honor object ContentEncoding / metadata, so flipping
+    # this does not break reads of previously stored objects.
     document_s3_compress: bool = False
 
     @field_validator("jwt_secret_key")
@@ -237,3 +239,9 @@ def get_settings() -> Settings:
 def clear_settings_cache() -> None:
     """Drop the cached Settings so the next :func:`get_settings` reloads env (rotation)."""
     get_settings.cache_clear()
+    # Local import avoids a settings↔s3 cycle at module import time.
+    from piggies_vetpharma_track.infrastructure.persistence.repositories.s3_document_store import (
+        clear_s3_client_cache,
+    )
+
+    clear_s3_client_cache()
