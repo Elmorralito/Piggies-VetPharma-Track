@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -40,6 +41,23 @@ type EvaluateResult = {
   drafts_created: Array<{ request_id: string }>;
 };
 
+type PrioritizedDraftItem = {
+  request_id: string;
+  item_id: string;
+  bin_id: string;
+  urgency_score: string;
+  recommended_disposition: string;
+  disposition_confidence: string;
+  peer_excess_available: boolean;
+};
+
+type AiPrioritizeResponse = {
+  source: string;
+  degraded: boolean;
+  drafts_evaluated: number;
+  items: PrioritizedDraftItem[];
+};
+
 export default function ReplenishmentPage() {
   const t = useMessages();
   const c = t.common;
@@ -51,6 +69,9 @@ export default function ReplenishmentPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [seedItem, setSeedItem] = useState("");
+  const [aiPriorities, setAiPriorities] = useState<Record<string, PrioritizedDraftItem>>({});
+  const [aiDegraded, setAiDegraded] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
   useEffect(() => {
     setSeedItem(new URLSearchParams(window.location.search).get("item_id") ?? "");
   }, []);
@@ -166,6 +187,26 @@ export default function ReplenishmentPage() {
     );
   }
 
+  async function prioritizeDraftsAi() {
+    setAiLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<AiPrioritizeResponse>("replenishment/requests/ai-prioritize", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: { limit: 20 },
+      });
+      const mapped: Record<string, PrioritizedDraftItem> = {};
+      for (const item of res.items) mapped[item.request_id] = item;
+      setAiPriorities(mapped);
+      setAiDegraded(res.degraded);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
@@ -233,30 +274,65 @@ export default function ReplenishmentPage() {
 
       <div className="vp-panel flex flex-wrap gap-3 items-center justify-between">
         <p className="text-sm text-ink-muted">{r.evaluateHint}</p>
-        <button
-          type="button"
-          className="bg-teal text-surface-raised px-4 py-2"
-          onClick={() => void evaluatePolicies()}
-        >
-          {r.evaluatePolicies}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {requests.some((req) => req.status === "draft") ? (
+            <button
+              type="button"
+              disabled={aiLoading}
+              className="border border-teal/60 bg-teal-soft/40 px-3 py-2 text-sm font-medium text-teal-deep disabled:opacity-50"
+              onClick={() => void prioritizeDraftsAi()}
+            >
+              {aiLoading ? r.prioritizingDraftsAi : r.prioritizeDraftsAi}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="bg-teal text-surface-raised px-4 py-2"
+            onClick={() => void evaluatePolicies()}
+          >
+            {r.evaluatePolicies}
+          </button>
+        </div>
       </div>
+
+      {aiDegraded && Object.keys(aiPriorities).length > 0 ? (
+        <p className="text-xs text-ink-muted border border-line px-3 py-1.5 w-fit">
+          {r.aiPrioritizeFallbackBadge}
+        </p>
+      ) : null}
 
       <ul className="vp-list divide-y divide-line">
         {requests.length === 0 ? (
           <li className="px-4 py-6 text-sm text-ink-muted">{r.noRequests}</li>
         ) : (
-          requests.map((req) => (
-            <li key={req.request_id} className="px-4 py-3 text-sm space-y-2">
-              <div className="flex justify-between gap-3">
-                <span className="code text-xs">
-                  {req.request_id.slice(0, 8)} · {r.status[req.status] ?? req.status} · v{req.version}
-                </span>
-                <span>
-                  {r.suggestPrefix} {req.suggested_qty}
-                </span>
-              </div>
-              {req.status === "draft" ? (
+          requests.map((req) => {
+            const aiHint = aiPriorities[req.request_id];
+            return (
+              <li key={req.request_id} className="px-4 py-3 text-sm space-y-2">
+                <div className="flex flex-wrap justify-between gap-3">
+                  <span className="code text-xs">
+                    {req.request_id.slice(0, 8)} · {r.status[req.status] ?? req.status} · v{req.version}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {aiHint ? (
+                      <span className="border border-teal/50 bg-teal-soft/40 px-2 py-0.5 text-xs font-medium text-teal-deep">
+                        {r.aiUrgencyLabel.replace("{pct}", String(Math.round(Number(aiHint.urgency_score) * 100)))} ·{" "}
+                        {aiHint.recommended_disposition.replace(/_/g, " ")}
+                      </span>
+                    ) : null}
+                    <span>
+                      {r.suggestPrefix} {req.suggested_qty}
+                    </span>
+                  </div>
+                </div>
+                {aiHint && aiHint.recommended_disposition === "transfer_from_excess_site" ? (
+                  <div>
+                    <Link href={`/transfers?item_id=${req.item_id}`} className="text-xs underline text-teal">
+                      {r.aiTransferLink}
+                    </Link>
+                  </div>
+                ) : null}
+                {req.status === "draft" ? (
                 <div className="flex gap-3">
                   <button
                     type="button"
@@ -284,7 +360,8 @@ export default function ReplenishmentPage() {
                 </button>
               ) : null}
             </li>
-          ))
+            );
+          })
         )}
       </ul>
     </div>

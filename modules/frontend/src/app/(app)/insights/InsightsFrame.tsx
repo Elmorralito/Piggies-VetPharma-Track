@@ -8,13 +8,14 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
-import { apiFetch, formatApiError } from "@/lib/api";
+import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import { getInventoryItems, getSuppliers } from "@/lib/referenceData";
 import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
   INSIGHTS_SCENARIO_KEYS,
+  filterPayloadFromSearchParams,
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
@@ -34,7 +35,12 @@ import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import type { ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
 
+import { AiTriagePanel, type AiTriagePayload } from "./AiTriagePanel";
 import { DashboardReport } from "./DashboardReport";
+import {
+  DeepFinancialAnalysisPanel,
+  type DeepFinancialAnalysisPayload,
+} from "./DeepFinancialAnalysisPanel";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
 import type { ChartArchive } from "./balance/TrackingClient";
 import { defaultDashboardConfig, liveDashboardConfig, readDashboardConfig } from "./dashboardConfig";
@@ -226,8 +232,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const searchParams = useSearchParams();
   const { sites, auth, settings } = useSelectedBin();
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
+  const canSeeCost = hasPermission(auth, "insights.cost.view");
   const canConfigure = hasPermission(auth, "insights.configure");
   const canExport = hasPermission(auth, "insights.export");
+  const [aiTriage, setAiTriage] = useState<AiTriagePayload | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<DeepFinancialAnalysisPayload | null>(null);
+  const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const aiReqSeq = useRef(0);
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
   const onStock = pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
@@ -236,6 +249,12 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
+  useEffect(() => {
+    aiReqSeq.current += 1;
+    setAiTriage(null);
+    setAiAnalysis(null);
+    setAiError(null);
+  }, [pathname, query]);
   const [views, setViews] = useState<SavedInsightView[]>([]);
   const [name, setName] = useState("");
   const [shareView, setShareView] = useState(false);
@@ -513,6 +532,66 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             onClick={() => void downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString()).catch((err) => setScenarioError(formatApiError(err).guidance))}
           >
             {copy.exportCsv}
+          </button>
+        ) : null}
+        {canAnalyse ? (
+          <button
+            type="button"
+            className="vp-print-hide min-h-10 border border-teal/60 bg-teal-soft/40 px-3 text-sm font-medium text-teal-deep disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={aiLoading}
+            aria-busy={aiLoading}
+            onClick={() => {
+              const seq = ++aiReqSeq.current;
+              setAiLoading(true);
+              setAiError(null);
+              void apiFetch<AiTriagePayload>("insights/ai-triage", {
+                method: "POST",
+                idempotencyKey: newIdempotencyKey(),
+                body: filterPayloadFromSearchParams(new URLSearchParams(searchParams.toString())),
+              })
+                .then((res) => {
+                  if (aiReqSeq.current === seq) setAiTriage(res);
+                })
+                .catch((err) => {
+                  if (aiReqSeq.current === seq) {
+                    const formatted = formatApiError(err);
+                    setAiError(formatted.guidance || copy.aiUnavailableError);
+                  }
+                })
+                .finally(() => setAiLoading(false));
+            }}
+          >
+            {aiLoading ? copy.runningAiTriage : copy.runAiTriage}
+          </button>
+        ) : null}
+        {canAnalyse && canSeeCost ? (
+          <button
+            type="button"
+            className="vp-print-hide min-h-10 border border-line px-3 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={aiAnalysisLoading}
+            aria-busy={aiAnalysisLoading}
+            onClick={() => {
+              const seq = ++aiReqSeq.current;
+              setAiAnalysisLoading(true);
+              setAiError(null);
+              void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
+                method: "POST",
+                idempotencyKey: newIdempotencyKey(),
+                body: filterPayloadFromSearchParams(new URLSearchParams(searchParams.toString())),
+              })
+                .then((res) => {
+                  if (aiReqSeq.current === seq) setAiAnalysis(res);
+                })
+                .catch((err) => {
+                  if (aiReqSeq.current === seq) {
+                    const formatted = formatApiError(err);
+                    setAiError(formatted.guidance || copy.aiUnavailableError);
+                  }
+                })
+                .finally(() => setAiAnalysisLoading(false));
+            }}
+          >
+            {aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
           </button>
         ) : null}
       </header>
@@ -807,6 +886,22 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           ) : null}
         </form>
       )}
+
+      {aiError ? (
+        <div
+          role="alert"
+          className="vp-print-hide flex items-center justify-between gap-3 border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
+        >
+          <span>{aiError}</span>
+          <button type="button" className="text-xs underline" onClick={() => setAiError(null)}>
+            {copy.aiDismiss}
+          </button>
+        </div>
+      ) : null}
+      {aiTriage ? <AiTriagePanel data={aiTriage} onDismiss={() => setAiTriage(null)} /> : null}
+      {aiAnalysis ? (
+        <DeepFinancialAnalysisPanel data={aiAnalysis} onDismiss={() => setAiAnalysis(null)} />
+      ) : null}
 
       <div className={canAnalyse ? "vp-print-live contents" : "contents"}>{children}</div>
     </div>

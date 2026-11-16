@@ -200,3 +200,30 @@ class ReceiptImportListResponse(BaseModel):
     """Stored receipt imports, newest first. Extraction is loaded on the detail route."""
 
     items: list[ReceiptImportResponse]
+
+
+class ReceiptAiAssistLineResponse(BaseModel):
+    """Advisory classification & candidate match for one extracted receipt line."""
+
+    line_index: int
+    page_number: int
+    raw_text: str
+    kind: str
+    kind_confidence: Decimal
+    suggested_item_id: UUID | None = None
+    suggested_item_name: str | None = None
+    match_confidence: Decimal
+    requires_medical_compliance_review: bool
+    medical_compliance_score: Decimal
+
+
+class ReceiptAiAssistResponse(BaseModel):
+    """``POST /v1/procurement/receipt-imports/{receipt_import_id}/ai-assist``."""
+
+    receipt_import_id: UUID
+    source: str
+    degraded: bool
+    degraded_reason: str | None = None
+    lines_evaluated: int
+    lines: list[ReceiptAiAssistLineResponse]
+    latency_ms: int

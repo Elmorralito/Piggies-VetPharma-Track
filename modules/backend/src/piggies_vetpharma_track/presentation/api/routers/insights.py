@@ -11,8 +11,15 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import JSONResponse
 
+from piggies_vetpharma_track.application.use_cases.insights_ai_triage import (
+    EvaluateInsightsAiTriageHandler,
+)
+from piggies_vetpharma_track.application.use_cases.insights_deep_financial_analysis import (
+    RunDeepFinancialAnalysisHandler,
+)
 from piggies_vetpharma_track.application.use_cases.insights_reads import (
     ExpiryHandler,
     OverviewHandler,
@@ -26,6 +33,9 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.insights import InsightsFilters, InsightsInvalidQueryError
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
+    get_deep_financial_analysis_handler,
+    get_idempotency_gate,
+    get_insights_ai_triage_handler,
     get_insights_expiry_handler,
     get_insights_overview_handler,
     get_insights_purchasing_handler,
@@ -33,12 +43,24 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_insights_stock_handler,
     get_insights_waste_handler,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.insights import (
+    AiTriageAspectScoreResponse,
+    AiTriageDeepLinkResponse,
+    AiTriageResponse,
+    AspectScoreResponse,
     ExpiryInsightsResponse,
+    FinancialInsightItemResponse,
+    InferredAlertResponse,
+    InsightsAiRequestBody,
+    LocationAnalysisSliceResponse,
+    MetaResponse,
+    MoneyResponse,
     MonthlyPurchasingResponse,
     OverviewInsightsResponse,
     PurchasingInsightsResponse,
     StockInsightsResponse,
+    TenantLocationFinancialAnalysisResponse,
     WasteInsightsResponse,
 )
 
@@ -197,3 +219,162 @@ def expiry(
     except ValueError as exc:
         raise _invalid(exc) from exc
     return ExpiryInsightsResponse.model_validate(result)
+
+
+def _body_to_command(body: InsightsAiRequestBody) -> InsightsReadCommand:
+    return InsightsReadCommand(
+        scenario=CoverScenario(
+            min_days=body.cover_min_days,
+            max_days=body.cover_max_days,
+            basis=body.cover_basis,
+        ),
+        filters=InsightsFilters(
+            site_ids=frozenset(body.site_id),
+            barn_ids=frozenset(body.barn_id),
+            item_ids=frozenset(body.item_id),
+            item_classes=frozenset(body.item_class),
+            reference_product_ids=frozenset(body.reference_product_id),
+            supplier_ids=frozenset(body.supplier_id),
+            stage_ids=frozenset(body.stage_id),
+            currency=body.currency,
+        ),
+        start=body.from_date,
+        end=body.to_date,
+        group_by="none",
+        bucket=body.bucket,
+        limit=body.limit,
+    )
+
+
+@router.post("/ai-triage", response_model=AiTriageResponse, response_model_exclude_none=True)
+def ai_triage(
+    body: InsightsAiRequestBody,
+    context: Context,
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    handler: Annotated[EvaluateInsightsAiTriageHandler, Depends(get_insights_ai_triage_handler)],
+) -> AiTriageResponse | JSONResponse:
+    """User-triggered on-demand Kev-0.8B triage over the filtered Insights horizon."""
+
+    def execute() -> tuple[int, AiTriageResponse]:
+        try:
+            result = handler.handle(
+                tenant_id=context.tenant_id,
+                user_id=context.user_id,
+                command=_body_to_command(body),
+                force_refresh=body.force_refresh,
+            )
+        except ValueError as exc:
+            raise _invalid(exc) from exc
+        assessment = result.assessment
+        return status.HTTP_200_OK, AiTriageResponse(
+            meta=MetaResponse.model_validate(result.meta),
+            source=assessment.source,
+            degraded=assessment.degraded,
+            degraded_reason=assessment.degraded_reason,
+            overall_health=assessment.overall_health,
+            primary_bottleneck=assessment.primary_bottleneck,
+            bottleneck_confidence=assessment.bottleneck_confidence,
+            recommended_disposition=assessment.recommended_disposition,
+            escalate_noul=assessment.escalate_noul,
+            aspects=[
+                AiTriageAspectScoreResponse(aspect=a.aspect, score=a.score, label=a.label) for a in assessment.aspects
+            ],
+            deep_links=[AiTriageDeepLinkResponse(href=d.href, label_key=d.label_key) for d in assessment.deep_links],
+            cached=result.cached,
+            latency_ms=result.latency_ms,
+        )
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+def _aspect_response(a: object) -> AspectScoreResponse:
+    return AspectScoreResponse.model_validate(a)
+
+
+def _slice_response(s: object) -> LocationAnalysisSliceResponse:
+    return LocationAnalysisSliceResponse.model_validate(s)
+
+
+@router.post("/ai-analysis", response_model=TenantLocationFinancialAnalysisResponse, response_model_exclude_none=True)
+def ai_analysis(
+    body: InsightsAiRequestBody,
+    context: Context,
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    handler: Annotated[RunDeepFinancialAnalysisHandler, Depends(get_deep_financial_analysis_handler)],
+) -> TenantLocationFinancialAnalysisResponse | JSONResponse:
+    """User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``)."""
+
+    def execute() -> tuple[int, TenantLocationFinancialAnalysisResponse]:
+        try:
+            result = handler.handle(
+                tenant_id=context.tenant_id,
+                user_id=context.user_id,
+                command=_body_to_command(body),
+                force_refresh=body.force_refresh,
+            )
+        except ValueError as exc:
+            raise _invalid(exc) from exc
+        an = result.analysis
+        return status.HTTP_200_OK, TenantLocationFinancialAnalysisResponse(
+            meta=MetaResponse.model_validate(result.meta),
+            source=an.source,
+            degraded=an.degraded,
+            degraded_reason=an.degraded_reason,
+            consensus_status=an.consensus_status,
+            ensemble_risk_score=an.ensemble_risk_score,
+            primary_bottleneck=an.primary_bottleneck,
+            recommended_disposition=an.recommended_disposition,
+            escalate_noul=an.escalate_noul,
+            envelope_sha256=an.envelope_sha256,
+            tenant_analysis=_slice_response(an.tenant_analysis),
+            site_analyses=[_slice_response(s) for s in an.site_analyses],
+            insights=[
+                FinancialInsightItemResponse(
+                    insight_id=i.insight_id,
+                    category=i.category,
+                    aspect=i.aspect,
+                    sentiment=i.sentiment,
+                    confidence=i.confidence,
+                    site_id=i.site_id,
+                    site_code=i.site_code,
+                    headline=i.headline,
+                    narrative=i.narrative,
+                    impact_money=(
+                        [MoneyResponse(currency=m.currency, amount=m.amount) for m in i.impact_money]
+                        if i.impact_money is not None
+                        else None
+                    ),
+                    supporting_metrics=dict(i.supporting_metrics),
+                )
+                for i in an.insights
+            ],
+            alerts=[
+                InferredAlertResponse(
+                    alert_id=a.alert_id,
+                    severity=a.severity,
+                    category=a.category,
+                    guidance_key=a.guidance_key,
+                    aspect=a.aspect,
+                    aspect_prob_negative=a.aspect_prob_negative,
+                    confidence=a.confidence,
+                    site_id=a.site_id,
+                    site_code=a.site_code,
+                    item_id=a.item_id,
+                    item_code=a.item_code,
+                    title=a.title,
+                    explanation=a.explanation,
+                    recommended_action=a.recommended_action,
+                    exposure_money=(
+                        [MoneyResponse(currency=m.currency, amount=m.amount) for m in a.exposure_money]
+                        if a.exposure_money is not None
+                        else None
+                    ),
+                    deep_links=[AiTriageDeepLinkResponse(href=d.href, label_key=d.label_key) for d in a.deep_links],
+                )
+                for a in an.alerts
+            ],
+            cached=result.cached,
+            latency_ms=result.latency_ms,
+        )
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)

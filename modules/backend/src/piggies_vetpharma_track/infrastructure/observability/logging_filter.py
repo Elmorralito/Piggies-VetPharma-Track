@@ -22,6 +22,8 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"(selection_token\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(\bnonce\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(\bcode\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(kev[_-]?api[_-]?key\s*[=:]\s*)(\S+)", re.IGNORECASE),
+    re.compile(r"(finsentqwen[_-]?api[_-]?key\s*[=:]\s*)(\S+)", re.IGNORECASE),
     re.compile(r"(postgresql(?:\+\w+)?://[^:\s]+):([^@\s]+)@", re.IGNORECASE),
 )
 

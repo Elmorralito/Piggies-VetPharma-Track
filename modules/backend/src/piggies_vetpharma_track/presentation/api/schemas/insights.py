@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -481,3 +482,140 @@ class OverviewInsightsResponse(_Out):
     comparison_total: int
     turnover: list[TurnoverResponse] | None = None
     reported: ReportedMoneyResponse | None = None
+
+
+class InsightsAiRequestBody(BaseModel):
+    """JSON filter body for on-demand ``POST /v1/insights/ai-triage`` and ``/ai-analysis``."""
+
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+
+    site_id: list[UUID] = Field(default_factory=list)
+    barn_id: list[UUID] = Field(default_factory=list)
+    item_id: list[UUID] = Field(default_factory=list)
+    item_class: list[str] = Field(default_factory=list)
+    reference_product_id: list[UUID] = Field(default_factory=list)
+    supplier_id: list[UUID] = Field(default_factory=list)
+    stage_id: list[UUID] = Field(default_factory=list)
+    currency: str | None = None
+    from_date: date | None = Field(default=None, alias="from")
+    to_date: date | None = Field(default=None, alias="to")
+    bucket: str | None = None
+    limit: int = Field(default=50, ge=1, le=500)
+    cover_min_days: int | None = None
+    cover_max_days: int | None = None
+    cover_basis: str | None = None
+    force_refresh: bool = False
+
+
+class AiTriageAspectScoreResponse(_Out):
+    """Calibrated aspect score for Phase 1 triage."""
+
+    aspect: str
+    score: Decimal
+    label: str
+
+
+class AiTriageDeepLinkResponse(_Out):
+    """Actionable link aligned with ``insightsTriage.ts``."""
+
+    href: str
+    label_key: Literal["primary", "secondary", "replenishment", "admin"]
+
+
+class AiTriageResponse(_Out):
+    """``POST /v1/insights/ai-triage``."""
+
+    meta: MetaResponse
+    source: str
+    degraded: bool
+    degraded_reason: str | None = None
+    overall_health: Literal["critical", "watch", "healthy"]
+    primary_bottleneck: str
+    bottleneck_confidence: Decimal
+    recommended_disposition: str
+    escalate_noul: Decimal
+    aspects: list[AiTriageAspectScoreResponse]
+    deep_links: list[AiTriageDeepLinkResponse]
+    cached: bool
+    latency_ms: int
+
+
+class AspectScoreResponse(_Out):
+    """Calibrated 3-class probabilities from FinSentQwen-14B or deterministic fallback."""
+
+    aspect: str
+    label: Literal["positive", "negative", "no signal"]
+    prob_positive: Decimal
+    prob_negative: Decimal
+    prob_no_signal: Decimal
+    confidence: Decimal
+
+
+class LocationAnalysisSliceResponse(_Out):
+    """Tenant or per-site 5-aspect financial sentiment assessment."""
+
+    site_id: UUID | None = None
+    site_code: str | None = None
+    site_name: str | None = None
+    health_status: Literal["critical", "watch", "healthy"]
+    overall_sentiment: AspectScoreResponse
+    aspects: list[AspectScoreResponse]
+    executive_summary: str
+
+
+class FinancialInsightItemResponse(_Out):
+    """Grounded financial or operational insight."""
+
+    insight_id: str
+    category: str
+    aspect: str
+    sentiment: Literal["positive", "negative", "no signal"]
+    confidence: Decimal
+    site_id: UUID | None = None
+    site_code: str | None = None
+    headline: str
+    narrative: str
+    impact_money: list[MoneyResponse] | None = None
+    supporting_metrics: dict[str, str] = Field(default_factory=dict)
+
+
+class InferredAlertResponse(_Out):
+    """Actionable alert corroborated by domain thresholds and ensemble consensus."""
+
+    alert_id: str
+    severity: Literal["info", "warning", "critical"]
+    category: str
+    guidance_key: str
+    aspect: str
+    aspect_prob_negative: Decimal
+    confidence: Decimal
+    site_id: UUID | None = None
+    site_code: str | None = None
+    item_id: UUID | None = None
+    item_code: str | None = None
+    title: str
+    explanation: str
+    recommended_action: str
+    exposure_money: list[MoneyResponse] | None = None
+    deep_links: list[AiTriageDeepLinkResponse] = Field(default_factory=list)
+
+
+class TenantLocationFinancialAnalysisResponse(_Out):
+    """``POST /v1/insights/ai-analysis``."""
+
+    meta: MetaResponse
+    source: str
+    degraded: bool
+    degraded_reason: str | None = None
+    consensus_status: Literal["confirmed_critical", "confirmed_warning", "divergent_watch", "healthy"]
+    ensemble_risk_score: Decimal
+    primary_bottleneck: str
+    recommended_disposition: str
+    escalate_noul: Decimal
+    envelope_sha256: str
+    tenant_analysis: LocationAnalysisSliceResponse
+    site_analyses: list[LocationAnalysisSliceResponse]
+    insights: list[FinancialInsightItemResponse]
+    alerts: list[InferredAlertResponse]
+    cached: bool
+    latency_ms: int

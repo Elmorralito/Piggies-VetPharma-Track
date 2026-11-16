@@ -32,6 +32,9 @@ from piggies_vetpharma_track.application.use_cases.list_collection_reads import 
     ListStockPoliciesCommand,
     ListStockPoliciesHandler,
 )
+from piggies_vetpharma_track.application.use_cases.prioritize_replenishment_drafts import (
+    PrioritizeReplenishmentDraftsHandler,
+)
 from piggies_vetpharma_track.application.use_cases.reject_replenishment_request import (
     RejectReplenishmentRequestCommand,
     RejectReplenishmentRequestHandler,
@@ -50,6 +53,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_replenishment_requests_handler,
     get_list_stock_policies_handler,
+    get_prioritize_replenishment_drafts_handler,
     get_reject_replenishment_request_handler,
     get_upsert_stock_policy_handler,
     require_replenishment_module,
@@ -62,6 +66,9 @@ from piggies_vetpharma_track.presentation.api.schemas.replenishment import (
     DraftRequestEventResponse,
     EvaluateReorderPoliciesRequestBody,
     EvaluateReorderPoliciesResponse,
+    PrioritizedDraftItemResponse,
+    PrioritizeDraftsRequestBody,
+    ReplenishmentAiPrioritizeResponse,
     ReplenishmentRequestListResponse,
     ReplenishmentRequestResponse,
     StockPolicyListResponse,
@@ -317,3 +324,41 @@ def evaluate_reorder_policies(
         return status.HTTP_200_OK, response
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.post("/requests/ai-prioritize", response_model=ReplenishmentAiPrioritizeResponse)
+def ai_prioritize_replenishment_drafts(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        PrioritizeReplenishmentDraftsHandler,
+        Depends(get_prioritize_replenishment_drafts_handler),
+    ],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    body: PrioritizeDraftsRequestBody | None = None,
+) -> ReplenishmentAiPrioritizeResponse | JSONResponse:
+    """User-triggered Kev-0.8B urgency scoring over pending drafts (never auto-approves; FR-7.3)."""
+    effective_body = body or PrioritizeDraftsRequestBody()
+
+    def execute() -> tuple[int, ReplenishmentAiPrioritizeResponse]:
+        result = handler.handle(context=context, limit=effective_body.limit)
+        return status.HTTP_200_OK, ReplenishmentAiPrioritizeResponse(
+            source=result.source,
+            degraded=result.degraded,
+            degraded_reason=result.degraded_reason,
+            drafts_evaluated=result.drafts_evaluated,
+            items=[
+                PrioritizedDraftItemResponse(
+                    request_id=item.request_id,
+                    item_id=item.item_id,
+                    bin_id=item.bin_id,
+                    urgency_score=item.urgency_score,
+                    recommended_disposition=item.recommended_disposition,
+                    disposition_confidence=item.disposition_confidence,
+                    peer_excess_available=item.peer_excess_available,
+                )
+                for item in result.items
+            ],
+            latency_ms=result.latency_ms,
+        )
+
+    return gate.run(payload=effective_body.model_dump(mode="json"), execute=execute)

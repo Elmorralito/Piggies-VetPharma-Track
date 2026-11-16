@@ -1,0 +1,117 @@
+"""Unit tests for Kev-0.8B System One HTTP client, circuit breaker, and null adapter."""
+
+from __future__ import annotations
+
+import io
+import json
+from decimal import Decimal
+from typing import Any
+from urllib.error import URLError
+
+from piggies_vetpharma_track.application.ports.decision_model import (
+    ChoiceAnswer,
+    ChoiceQuestion,
+    NoulAnswer,
+    NoulQuestion,
+    ScoreAnswer,
+    ScoreQuestion,
+)
+from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import (
+    HttpKevDecisionClient,
+    NullDecisionClient,
+    build_decision_model_port,
+)
+
+
+class _FakeHttpResponse(io.BytesIO):
+    def __enter__(self) -> _FakeHttpResponse:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+
+def test_http_kev_client_posts_systemone_and_parses_answers(monkeypatch: Any) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        captured["url"] = req.full_url
+        captured["auth"] = req.get_header("Authorization")
+        captured["timeout"] = timeout
+        captured["body"] = json.loads(req.data.decode("utf-8"))
+        return _FakeHttpResponse(
+            json.dumps(
+                {
+                    "model": "kev-0.8b",
+                    "answers": {
+                        "bottleneck": {
+                            "choice": "stock_out",
+                            "confidence": 0.91,
+                            "probabilities": {"stock_out": 0.91, "none": 0.09},
+                        },
+                        "escalate": {"noul": 0.77},
+                        "health": {"score": 0.34},
+                    },
+                }
+            ).encode("utf-8")
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    client = HttpKevDecisionClient(base_url="http://172.16.0.105:8009", api_key="secret-kev", timeout_seconds=6.5)
+    resp = client.evaluate(
+        state="Window summary",
+        questions={
+            "bottleneck": ChoiceQuestion(instructions="Pick", criteria={"stock_out": "OOS", "none": "OK"}),
+            "escalate": NoulQuestion(instructions="Escalate?"),
+            "health": ScoreQuestion(instructions="Score"),
+        },
+    )
+    assert captured["url"] == "http://172.16.0.105:8009/v1/systemone"
+    assert captured["auth"] == "Bearer secret-kev"
+    assert captured["timeout"] == 6.5
+    assert captured["body"]["model"] == "kev-latest"
+    assert resp is not None
+    assert isinstance(resp.answers["bottleneck"], ChoiceAnswer)
+    assert resp.answers["bottleneck"].choice == "stock_out"
+    assert isinstance(resp.answers["escalate"], NoulAnswer)
+    assert resp.answers["escalate"].noul == Decimal("0.77")
+    assert isinstance(resp.answers["health"], ScoreAnswer)
+    assert resp.answers["health"].score == Decimal("0.34")
+
+
+def test_http_kev_client_circuit_breaker_trips_on_url_error(monkeypatch: Any) -> None:
+    calls = 0
+
+    def failing_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        raise URLError("connection refused")
+
+    monkeypatch.setattr("urllib.request.urlopen", failing_urlopen)
+    client = HttpKevDecisionClient(base_url="http://127.0.0.1:8009", circuit_cooldown_seconds=60.0)
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    assert client.evaluate(state="s", questions=questions) is None
+    # Second call short-circuits without hitting urlopen again.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert calls == 1
+
+
+def test_build_decision_model_port_binds_null_when_unconfigured() -> None:
+    port = build_decision_model_port(base_url="", api_key="", timeout_seconds=8.0)
+    assert isinstance(port, NullDecisionClient)
+    assert port.evaluate(state="s", questions={"q": NoulQuestion(instructions="x")}) is None
+    # Non-http(s) scheme must fail safe to NullDecisionClient instead of opening file:// URIs.
+    bad_scheme = build_decision_model_port(base_url="file:///etc/passwd", api_key="", timeout_seconds=8.0)
+    assert isinstance(bad_scheme, NullDecisionClient)
+
+
+def test_http_kev_client_rejects_non_finite_numbers(monkeypatch: Any) -> None:
+    def nan_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        del req, timeout
+        return _FakeHttpResponse(json.dumps({"answers": {"escalate": {"noul": "NaN"}}}).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", nan_urlopen)
+    client = HttpKevDecisionClient(base_url="http://172.16.0.105:8009")
+    assert client.evaluate(state="s", questions={"escalate": NoulQuestion(instructions="?")}) is None
