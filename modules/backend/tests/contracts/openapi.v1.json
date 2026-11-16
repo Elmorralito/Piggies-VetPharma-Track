@@ -4202,6 +4202,21 @@
         "title": "DecideTenantAccessRequestBody",
         "type": "object"
       },
+      "DeletedCatalogResourceResponse": {
+        "description": "Id of a hard-deleted catalog row.",
+        "properties": {
+          "deleted": {
+            "format": "uuid",
+            "title": "Deleted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedCatalogResourceResponse",
+        "type": "object"
+      },
       "DeletedSavedViewResponse": {
         "description": "The view that was removed. The idempotency gate stores this body and replays it.",
         "properties": {
@@ -4215,6 +4230,21 @@
           "deleted"
         ],
         "title": "DeletedSavedViewResponse",
+        "type": "object"
+      },
+      "DeletedSupplierResponse": {
+        "description": "Id of a hard-deleted supplier.",
+        "properties": {
+          "deleted": {
+            "format": "uuid",
+            "title": "Deleted",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedSupplierResponse",
         "type": "object"
       },
       "DispatchReplenishmentRequestBody": {
@@ -9327,6 +9357,30 @@
       "ReceiptImportResponse": {
         "description": "Import draft, optional PDF metadata, and the latest extraction.",
         "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
           "created_by_user_id": {
             "format": "uuid",
             "title": "Created By User Id",
@@ -9367,6 +9421,18 @@
             "title": "Id",
             "type": "string"
           },
+          "receipt_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Date"
+          },
           "state": {
             "title": "State",
             "type": "string"
@@ -9374,6 +9440,11 @@
           "supplier_id": {
             "format": "uuid",
             "title": "Supplier Id",
+            "type": "string"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "title": "Uploaded At",
             "type": "string"
           }
         },
@@ -9384,6 +9455,7 @@
           "destination_barn_id",
           "state",
           "created_by_user_id",
+          "uploaded_at",
           "document",
           "extraction"
         ],
@@ -23296,6 +23368,71 @@
       }
     },
     "/api/v1/items/{item_id}": {
+      "delete": {
+        "description": "Hard-delete an inventory item; optional replacement_id repoints dependents first.",
+        "operationId": "delete_inventory_item_api_v1_items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replacement_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replacement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedCatalogResourceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Inventory Item",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      },
       "get": {
         "description": "Get an inventory item with medical and feed-ingredient attributes.",
         "operationId": "get_inventory_item_api_v1_items__item_id__get",
@@ -23339,56 +23476,6 @@
           }
         ],
         "summary": "Get Inventory Item",
-        "tags": [
-          "catalog",
-          "catalog"
-        ]
-      }
-    },
-    "/api/v1/items/{item_id}/deactivate": {
-      "post": {
-        "description": "Deactivate an inventory item (Idempotency-Key required).",
-        "operationId": "deactivate_inventory_item_api_v1_items__item_id__deactivate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Item Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InventoryItemDetailResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Deactivate Inventory Item",
         "tags": [
           "catalog",
           "catalog"
@@ -24425,6 +24512,18 @@
         "parameters": [
           {
             "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -24447,18 +24546,6 @@
               "default": false,
               "title": "Include Lines",
               "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
             }
           }
         ],
@@ -25895,6 +25982,53 @@
       }
     },
     "/api/v1/procurement/suppliers/{supplier_id}": {
+      "delete": {
+        "description": "Hard-delete an unused supplier (Idempotency-Key required).",
+        "operationId": "delete_supplier_api_v1_procurement_suppliers__supplier_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "supplier_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Supplier Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedSupplierResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Supplier",
+        "tags": [
+          "procurement"
+        ]
+      },
       "patch": {
         "description": "Update a supplier. Omitted profile fields stay unchanged (Idempotency-Key required).",
         "operationId": "update_supplier_api_v1_procurement_suppliers__supplier_id__patch",
@@ -26122,6 +26256,71 @@
       }
     },
     "/api/v1/products/{product_id}": {
+      "delete": {
+        "description": "Hard-delete a reference product; optional replacement_id repoints dependents first.",
+        "operationId": "delete_reference_product_api_v1_products__product_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "product_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Product Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "replacement_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Replacement Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedCatalogResourceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Reference Product",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      },
       "patch": {
         "description": "Update mutable reference-product fields (Idempotency-Key required).",
         "operationId": "update_reference_product_api_v1_products__product_id__patch",
@@ -26175,56 +26374,6 @@
           }
         ],
         "summary": "Update Reference Product",
-        "tags": [
-          "catalog",
-          "catalog"
-        ]
-      }
-    },
-    "/api/v1/products/{product_id}/deactivate": {
-      "post": {
-        "description": "Soft-deactivate a reference product (Idempotency-Key required).",
-        "operationId": "deactivate_reference_product_api_v1_products__product_id__deactivate_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "product_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Product Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReferenceProductResponse"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "summary": "Deactivate Reference Product",
         "tags": [
           "catalog",
           "catalog"
