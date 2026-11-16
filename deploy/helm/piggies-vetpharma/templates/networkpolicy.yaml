@@ -150,7 +150,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: ["backend", "worker-outbox", "worker-receipt-extract"]
+        values: ["backend", "worker-outbox", "worker-receipt-extract", "worker-realtime"]
   policyTypes: [Egress]
   egress:
     - to:
@@ -218,9 +218,9 @@ spec:
         - protocol: TCP
           port: 5432
 {{- end }}
-{{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.heavy.enabled }}
+{{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.heavy.enabled .Values.orchestrator.realtime.enabled }}
 ---
-# Hatchet gRPC to shared orchestrator control plane (#171).
+# Hatchet gRPC to shared orchestrator control plane (#171/#173/#174).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -234,7 +234,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: ["backend", "worker-heavy"]
+        values: ["backend", "worker-heavy", "worker-realtime"]
   policyTypes: [Egress]
   egress:
     - to:

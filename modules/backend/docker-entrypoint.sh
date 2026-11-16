@@ -30,6 +30,9 @@ case "$role" in
   orchestrator-heavy)
     exec python -m piggies_vetpharma_track.infrastructure.workers orchestrator-heavy "$@"
     ;;
+  orchestrator-realtime)
+    exec python -m piggies_vetpharma_track.infrastructure.workers orchestrator-realtime "$@"
+    ;;
   *)
     exec "$role" "$@"
     ;;

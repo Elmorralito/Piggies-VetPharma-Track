@@ -90,7 +90,7 @@ Call with: (dict "root" $ "extra" .Values.<component>.env); add "noRedis" true t
 
 {{/* Components that talk to PostgreSQL/Redis (JSON list, valid as a YAML flow sequence). */}}
 {{- define "piggies.datastoreClients" -}}
-{{- toJson (list "backend" "worker-outbox" "worker-projector" "worker-scans" "worker-receipt-extract" "worker-heavy" "migrate") -}}
+{{- toJson (list "backend" "worker-outbox" "worker-projector" "worker-scans" "worker-receipt-extract" "worker-heavy" "worker-realtime" "migrate") -}}
 {{- end -}}
 
 {{/* Release-scoped pod selector labels. */}}

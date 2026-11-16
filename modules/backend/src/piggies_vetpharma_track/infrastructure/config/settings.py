@@ -54,11 +54,21 @@ class Settings(BaseSettings):
     vfd_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
     reorder_policy_eval_interval_seconds: int = Field(default=86400, ge=60)
 
+    # Hatchet cron expressions for #173/#174 (5- or 6-field). Defaults match interval semantics.
+    lot_expiry_scan_cron: str = "0 * * * *"
+    vfd_expiry_scan_cron: str = "5 * * * *"
+    reorder_policy_eval_cron: str = "0 6 * * *"
+    # Sub-minute (6-field) so outbox/projector lag stays near the legacy 2s pollers.
+    outbox_relay_cron: str = "*/2 * * * * *"
+    stock_projector_cron: str = "*/2 * * * * *"
+
     # When true, API fire-and-forgets receipt extraction to Hatchet after queue_extraction
     # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Legacy poller may dual-run.
     orchestrator_receipt_extract_enabled: bool = False
     # Slots for the heavy Hatchet worker (PDF/OCR). Keep 1–2 so realtime workers stay safe.
     orchestrator_heavy_worker_slots: int = Field(default=1, ge=1, le=4)
+    # Slots for the realtime Hatchet worker (scans + outbox/projector).
+    orchestrator_realtime_worker_slots: int = Field(default=2, ge=1, le=8)
 
     # Social login stays off until client id, secret, and redirect allowlist are all set.
     google_oauth_client_id: str = ""

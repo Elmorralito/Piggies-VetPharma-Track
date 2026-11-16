@@ -187,6 +187,17 @@ def run_orchestrator_heavy(*, once: bool) -> int:
     return run_orchestrator_heavy_worker(slots=settings.orchestrator_heavy_worker_slots)
 
 
+def run_orchestrator_realtime(*, once: bool) -> int:
+    """Hatchet worker for cron scans + outbox/projector (#173/#174). Ignores ``--once``."""
+    del once
+    from piggies_vetpharma_track.infrastructure.orchestrator.realtime import (
+        run_orchestrator_realtime_worker,
+    )
+
+    settings = get_settings()
+    return run_orchestrator_realtime_worker(slots=settings.orchestrator_realtime_worker_slots)
+
+
 def main(argv: list[str] | None = None) -> int:
     """function main."""
     logging.basicConfig(
@@ -196,7 +207,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="VetPharma Track background workers")
     parser.add_argument(
         "role",
-        choices=("outbox", "projector", "scans", "receipt-extract", "orchestrator-heavy"),
+        choices=(
+            "outbox",
+            "projector",
+            "scans",
+            "receipt-extract",
+            "orchestrator-heavy",
+            "orchestrator-realtime",
+        ),
         help="Worker role to run",
     )
     parser.add_argument(
@@ -211,6 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         "scans": run_scans,
         "receipt-extract": run_receipt_extract,
         "orchestrator-heavy": run_orchestrator_heavy,
+        "orchestrator-realtime": run_orchestrator_realtime,
     }
     return runners[args.role](once=args.once)
 
