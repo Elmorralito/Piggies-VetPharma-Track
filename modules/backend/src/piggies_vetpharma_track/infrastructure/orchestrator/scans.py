@@ -13,7 +13,6 @@ from datetime import timedelta
 from typing import Any
 
 from hatchet_sdk import Context, EmptyModel
-from hatchet_sdk.types.labels import DesiredWorkerLabel
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
@@ -32,8 +31,6 @@ from piggies_vetpharma_track.infrastructure.workers.vfd_expiry_scan import (
 )
 
 logger = logging.getLogger(__name__)
-
-_REALTIME_LABEL = DesiredWorkerLabel(key="workload", value="realtime", required=True)
 
 
 def _session_factory(settings: Settings) -> sessionmaker[Session]:
@@ -56,7 +53,6 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         execution_timeout=timedelta(minutes=30),
         schedule_timeout=timedelta(minutes=10),
         retries=1,
-        desired_worker_labels=[_REALTIME_LABEL],
     )
     def lot_expiry_scan(payload: EmptyModel, ctx: Context) -> dict[str, int]:
         del payload, ctx
@@ -76,7 +72,6 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         execution_timeout=timedelta(minutes=30),
         schedule_timeout=timedelta(minutes=10),
         retries=1,
-        desired_worker_labels=[_REALTIME_LABEL],
     )
     def vfd_expiry_scan(payload: EmptyModel, ctx: Context) -> dict[str, int]:
         del payload, ctx
@@ -96,7 +91,6 @@ def build_scan_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[
         execution_timeout=timedelta(minutes=45),
         schedule_timeout=timedelta(minutes=15),
         retries=1,
-        desired_worker_labels=[_REALTIME_LABEL],
     )
     def reorder_policy_eval(payload: EmptyModel, ctx: Context) -> dict[str, int]:
         del payload, ctx

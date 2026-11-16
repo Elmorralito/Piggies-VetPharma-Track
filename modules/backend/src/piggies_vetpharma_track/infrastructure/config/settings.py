@@ -58,9 +58,11 @@ class Settings(BaseSettings):
     lot_expiry_scan_cron: str = "0 * * * *"
     vfd_expiry_scan_cron: str = "5 * * * *"
     reorder_policy_eval_cron: str = "0 6 * * *"
-    # Sub-minute (6-field) so outbox/projector lag stays near the legacy 2s pollers.
-    outbox_relay_cron: str = "*/2 * * * * *"
-    stock_projector_cron: str = "*/2 * * * * *"
+    # Sub-minute (6-field). Keep ≥10s on Hatchet Lite: */2 flooded the metadata DB
+    # (lease timeouts → REQUEUED_NO_WORKER / SCHEDULING_TIMED_OUT). Dual-run legacy
+    # pollers still cover ~2s lag until cutover.
+    outbox_relay_cron: str = "*/15 * * * * *"
+    stock_projector_cron: str = "*/15 * * * * *"
 
     # When true, API fire-and-forgets receipt extraction to Hatchet after queue_extraction
     # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Legacy poller may dual-run.
