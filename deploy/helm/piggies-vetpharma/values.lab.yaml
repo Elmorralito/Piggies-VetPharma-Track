@@ -20,6 +20,8 @@ backend:
   env:
     SESSION_REQUIRE_REDIS: "true"
     # REDIS_URL is injected by the chart when redis.enabled=true.
+    # Object store (papita-terraform-proxmox-lab#94): put DOCUMENT_STORE_BACKEND=s3 and
+    # DOCUMENT_S3_* into backend.existingSecret (piggies-vetpharma-app), not git.
 
 frontend:
   replicas: 1

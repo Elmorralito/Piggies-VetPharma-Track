@@ -135,8 +135,8 @@ spec:
     {{- end }}
 {{- if $np.external.httpsEnabled }}
 ---
-# Only the backend (OIDC JWKS/token) and the outbox worker (Cognito admin API) may reach the internet,
-# on 443 only, and never private/LAN/tailnet ranges (no lateral movement into PVE or misc-core).
+# Backend (OIDC JWKS/token + S3 DocumentStore), outbox worker (Cognito admin), and
+# receipt-extract (S3 PDF open) may reach the internet on 443 only — never private/LAN/tailnet.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -150,7 +150,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/component
         operator: In
-        values: ["backend", "worker-outbox"]
+        values: ["backend", "worker-outbox", "worker-receipt-extract"]
   policyTypes: [Egress]
   egress:
     - to:

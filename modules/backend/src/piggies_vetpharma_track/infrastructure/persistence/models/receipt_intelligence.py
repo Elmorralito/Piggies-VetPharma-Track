@@ -34,7 +34,11 @@ _STATE_LIST = ", ".join(f"'{state}'" for state in sorted(IMPORT_STATES))
 
 
 class ReceiptDocumentBundle(Base):
-    """Immutable original PDF for one tenant. Bytes stay in Postgres under RLS."""
+    """Immutable original PDF metadata for one tenant.
+
+    Payload bytes live in object storage when ``DOCUMENT_STORE_BACKEND=s3``;
+    ``content`` remains for the SQL backend and for dual-read during migration.
+    """
 
     __tablename__ = "receipt_document_bundle"
     __table_args__ = (
@@ -73,7 +77,7 @@ class ReceiptDocumentBundle(Base):
     byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
     page_count: Mapped[int] = mapped_column(Integer, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
-    content: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+    content: Mapped[bytes | None] = deferred(mapped_column(LargeBinary, nullable=True))
     uploaded_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

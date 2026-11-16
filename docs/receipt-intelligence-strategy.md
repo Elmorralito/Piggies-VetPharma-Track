@@ -16,7 +16,11 @@ A supplier invoice is an external document. It is not a purchase order and it is
 
 ## Where v1 storage differs from the architecture note
 
-The architecture allows object storage or a local volume behind `DocumentStore`. This codebase already stores purchase-order files as `bytea` on `purchase_order_attachment` so RLS and backups cover the bytes. Increment 1 does the same for `receipt_document_bundle.content`. `storage_key` is still server-generated (`ri/{tenant_id}/{bundle_id}`) and is not client input. A later adapter can move bytes out of Postgres without changing handlers.
+The architecture allows object storage or a local volume behind `DocumentStore`. `storage_key` is server-generated (`ri/{tenant_id}/{bundle_id}`) and is not client input.
+
+- **Default / tests:** `DOCUMENT_STORE_BACKEND=sql` keeps PDF bytes in `receipt_document_bundle.content`.
+- **Lab / public (DEC with papita-terraform-proxmox-lab#94):** `DOCUMENT_STORE_BACKEND=s3` writes zero new `bytea` payloads; Postgres keeps metadata + `sha256` only. Bucket encryption is SSE-S3. Optional gzip is off by default (PDFs are already compressed). Dual-read serves legacy `content` until `python -m piggies_vetpharma_track.infrastructure.persistence.migrate_receipt_blobs` copies rows and nulls them.
+- **Same cut:** receipt bundles only. `purchase_order_attachment` stays `bytea` until a follow-up.
 
 Increment 1 left the import in `uploaded`. Increment 2 queues extraction when the PDF is attached. The import moves to `extracting`. A worker reads embedded text, asks an OCR port when that text is thin, stores page artifacts, and stops in `needs_review`. It does not post stock. Ambiguous page or invoice boundaries set `submission_blocked` and do not create a child import.
 

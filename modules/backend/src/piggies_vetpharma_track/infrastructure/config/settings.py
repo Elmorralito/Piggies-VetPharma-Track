@@ -82,6 +82,17 @@ class Settings(BaseSettings):
     # Piggies still renders the portal UI (locale / email-first / socials → Cognito).
     public_direct_auth: bool = True
 
+    # Receipt PDF DocumentStore: sql (Postgres bytea) or s3 (object store + metadata only).
+    document_store_backend: str = "sql"
+    document_s3_bucket: str = ""
+    document_s3_region: str = "us-east-2"
+    # Blank = AWS default endpoint; set for S3-compatible LAN (MinIO/TrueNAS) later.
+    document_s3_endpoint_url: str = ""
+    document_s3_access_key_id: str = ""
+    document_s3_secret_access_key: str = ""
+    # PDFs are already compressed; leave false unless a benchmark justifies gzip.
+    document_s3_compress: bool = False
+
     @field_validator("jwt_secret_key")
     @classmethod
     def require_strong_secret(cls, value: str) -> str:
@@ -121,6 +132,24 @@ class Settings(BaseSettings):
             require_exact_redirect_uri("Cognito", uri)
             if urlsplit(uri).path != _COGNITO_CALLBACK_PATH:
                 msg = f"Cognito redirect URI path must be {_COGNITO_CALLBACK_PATH}"
+                raise ValueError(msg)
+        backend = self.document_store_backend.strip().lower()
+        if backend not in {"", "sql", "s3"}:
+            msg = "DOCUMENT_STORE_BACKEND must be sql or s3"
+            raise ValueError(msg)
+        if backend == "s3":
+            if not self.document_s3_bucket.strip():
+                msg = "DOCUMENT_S3_BUCKET is required when DOCUMENT_STORE_BACKEND=s3"
+                raise ValueError(msg)
+            if not self.document_s3_region.strip():
+                msg = "DOCUMENT_S3_REGION is required when DOCUMENT_STORE_BACKEND=s3"
+                raise ValueError(msg)
+            key_parts = (
+                self.document_s3_access_key_id.strip(),
+                self.document_s3_secret_access_key.strip(),
+            )
+            if any(key_parts) and not all(key_parts):
+                msg = "DOCUMENT_S3_ACCESS_KEY_ID and DOCUMENT_S3_SECRET_ACCESS_KEY must be set together"
                 raise ValueError(msg)
         if self.session_require_redis and not self.redis_url.strip():
             msg = "SESSION_REQUIRE_REDIS=true requires REDIS_URL"

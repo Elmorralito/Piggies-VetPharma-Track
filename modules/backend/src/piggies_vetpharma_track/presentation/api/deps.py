@@ -306,6 +306,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.consumption
 from piggies_vetpharma_track.infrastructure.persistence.repositories.custom_code import (
     SqlAlchemyCustomCodeRepository,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.document_store_factory import (
+    build_receipt_document_store,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.external_identity_repository import (
     SqlAlchemyExternalIdentityRepository,
 )
@@ -373,7 +376,6 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_re
     SqlAlchemyPurchaseRequestRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
-    SqlAlchemyReceiptDocumentStore,
     SqlAlchemyReceiptImportRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.reorder_policy_evaluator import (
@@ -2085,6 +2087,7 @@ def get_create_receipt_import_handler(
 
 def get_draft_receipt_purchase_order_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> DraftReceiptPurchaseOrderHandler:
     """Compose receipt parsing with draft purchase-order create. No stock receive."""
     authorizer = _authorizer(session)
@@ -2100,7 +2103,7 @@ def get_draft_receipt_purchase_order_handler(
             uow=uow,
         ),
         authorizer=authorizer,
-        documents=SqlAlchemyReceiptDocumentStore(session),
+        documents=build_receipt_document_store(session, settings),
         attachments=attachments,
         settings=SqlAlchemyTenantSettingsRepository(session),
         uploader=UploadPurchaseOrderAttachmentHandler(
@@ -2190,11 +2193,12 @@ def _receipt_extraction_dispatcher(
 def get_attach_receipt_document_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
     extraction_dispatcher: Annotated[ReceiptExtractionDispatcher, Depends(_receipt_extraction_dispatcher)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> AttachReceiptDocumentHandler:
     """Compose PDF attach. Queues extraction and does not receive stock."""
     return AttachReceiptDocumentHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
-        documents=SqlAlchemyReceiptDocumentStore(session),
+        documents=build_receipt_document_store(session, settings),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
         extraction_dispatcher=extraction_dispatcher,
@@ -2238,11 +2242,12 @@ def get_change_receipt_supplier_handler(
 
 def get_get_receipt_document_content_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> GetReceiptDocumentContentHandler:
     """Compose an authorized read of the original PDF bytes."""
     return GetReceiptDocumentContentHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
-        documents=SqlAlchemyReceiptDocumentStore(session),
+        documents=build_receipt_document_store(session, settings),
         authorizer=_authorizer(session),
     )
 
