@@ -126,6 +126,7 @@ workers:
         cpu: 250m
         memory: 256Mi
   receiptExtract:
+    # Keep enabled during dual-run with Hatchet; set false after orchestrator.heavy is healthy.
     enabled: true
     resources:
       requests:
@@ -135,6 +136,13 @@ workers:
         cpu: 500m
         # PDF parsing; size up if extraction OOMs
         memory: 512Mi
+
+# Hatchet offload (#171) — dual-run with legacy receiptExtract until cutover verified.
+orchestrator:
+  existingSecret: piggies-hatchet
+  receiptExtractEnabled: true
+  heavy:
+    enabled: true
 
 # ---- Private entry: PVE LAN + tailnet only (no public DNS, no CloudFront/Envoy edge) ----
 ingress:

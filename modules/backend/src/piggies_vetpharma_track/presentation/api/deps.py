@@ -13,6 +13,10 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.ports.orchestrator import (
+    NoOpReceiptExtractionDispatcher,
+    ReceiptExtractionDispatcher,
+)
 from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.use_cases.adjust_inventory_count_line import (
     AdjustInventoryCountLineHandler,
@@ -284,6 +288,9 @@ from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import J
 from piggies_vetpharma_track.infrastructure.cache.redis_session_store import build_session_store
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
+    HatchetReceiptExtractionDispatcher,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.api_access_token_repository import (
     SqlAlchemyApiAccessTokenRepository,
 )
@@ -2171,8 +2178,18 @@ def get_get_receipt_import_handler(
     )
 
 
+def _receipt_extraction_dispatcher(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ReceiptExtractionDispatcher:
+    """Hatchet dispatcher when offload is enabled; otherwise no-op (legacy poller)."""
+    if not settings.orchestrator_receipt_extract_enabled:
+        return NoOpReceiptExtractionDispatcher()
+    return HatchetReceiptExtractionDispatcher()
+
+
 def get_attach_receipt_document_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    extraction_dispatcher: Annotated[ReceiptExtractionDispatcher, Depends(_receipt_extraction_dispatcher)],
 ) -> AttachReceiptDocumentHandler:
     """Compose PDF attach. Queues extraction and does not receive stock."""
     return AttachReceiptDocumentHandler(
@@ -2180,17 +2197,20 @@ def get_attach_receipt_document_handler(
         documents=SqlAlchemyReceiptDocumentStore(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        extraction_dispatcher=extraction_dispatcher,
     )
 
 
 def get_request_receipt_extraction_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    extraction_dispatcher: Annotated[ReceiptExtractionDispatcher, Depends(_receipt_extraction_dispatcher)],
 ) -> RequestExtractionHandler:
     """Compose a re-queue of extraction. Does not receive stock."""
     return RequestExtractionHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        extraction_dispatcher=extraction_dispatcher,
     )
 
 

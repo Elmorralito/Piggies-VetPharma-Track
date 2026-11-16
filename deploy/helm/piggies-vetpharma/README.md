@@ -139,6 +139,18 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | workers.receiptExtract.replicas | int | `1` |  |
 | workers.receiptExtract.env.RECEIPT_EXTRACT_POLL_SECONDS | string | `"2"` |  |
 | workers.receiptExtract.resources | object | `{}` |  |
+| orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
+| orchestrator.receiptExtractEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet. |
+| orchestrator.heavy.enabled | bool | `false` | Hatchet worker for PDF/OCR (`orchestrator-heavy`). Isolate from realtime workers. |
+| orchestrator.heavy.replicas | int | `1` |  |
+| orchestrator.heavy.env.ORCHESTRATOR_HEAVY_WORKER_SLOTS | string | `"1"` |  |
+| orchestrator.heavy.env.HATCHET_CLIENT_HOST_PORT | string | `"hatchet-lite-grpc.orchestrator.svc.cluster.local:7070"` |  |
+| orchestrator.heavy.env.HATCHET_CLIENT_TLS_STRATEGY | string | `"none"` |  |
+| orchestrator.heavy.env.HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED | string | `"true"` |  |
+| orchestrator.heavy.resources.requests.cpu | string | `"100m"` |  |
+| orchestrator.heavy.resources.requests.memory | string | `"256Mi"` |  |
+| orchestrator.heavy.resources.limits.cpu | string | `"1500m"` |  |
+| orchestrator.heavy.resources.limits.memory | string | `"1536Mi"` |  |
 | networkPolicy.enabled | bool | `false` | Render NetworkPolicies (default-deny + allow rules). |
 | networkPolicy.ingressFrom | list | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]` | Namespaces allowed to reach the frontend (ingress controller, Tailscale operator proxies). |
 | networkPolicy.dnsNamespaceSelector | object | `{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}}` | Namespace selector for cluster DNS egress. |

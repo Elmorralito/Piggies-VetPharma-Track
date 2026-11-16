@@ -160,6 +160,31 @@ workers:
       RECEIPT_EXTRACT_POLL_SECONDS: "2"
     resources: {}
 
+# Hatchet offload (#171). Requires lab addon `stacks/k8s-ha/addons/orchestrator/` and a
+# Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep receiptExtract enabled
+# during dual-run cutover; disable it once heavy worker is healthy in the environment.
+orchestrator:
+  # -- Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values).
+  existingSecret: ""
+  # -- When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet.
+  receiptExtractEnabled: false
+  heavy:
+    # -- Hatchet worker for PDF/OCR (`orchestrator-heavy`). Isolate from realtime workers.
+    enabled: false
+    replicas: 1
+    env:
+      ORCHESTRATOR_HEAVY_WORKER_SLOTS: "1"
+      HATCHET_CLIENT_HOST_PORT: "hatchet-lite-grpc.orchestrator.svc.cluster.local:7070"
+      HATCHET_CLIENT_TLS_STRATEGY: "none"
+      HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED: "true"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 1500m
+        memory: 1536Mi
+
 # Default-deny isolation for every pod of this release plus least-privilege allow rules.
 # Requires a CNI that enforces NetworkPolicy (Calico, Cilium, ...). kubelet probes and
 # `kubectl exec/port-forward` (API-server path) are not affected by these policies.

@@ -7,6 +7,10 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.orchestrator import (
+    NoOpReceiptExtractionDispatcher,
+    ReceiptExtractionDispatcher,
+)
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     DocumentMetadata,
     DocumentStore,
@@ -159,11 +163,13 @@ class AttachReceiptDocumentHandler:
         documents: DocumentStore,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        extraction_dispatcher: ReceiptExtractionDispatcher | None = None,
     ) -> None:
         self._repo = repo
         self._documents = documents
         self._authorizer = authorizer
         self._uow = uow
+        self._extraction_dispatcher = extraction_dispatcher or NoOpReceiptExtractionDispatcher()
 
     def handle(self, *, context: AuthContext, command: AttachReceiptDocumentCommand) -> ReceiptImportSnapshot:
         """Validate the PDF, persist bytes, and queue a pending extraction run."""
@@ -216,6 +222,10 @@ class AttachReceiptDocumentHandler:
                 user_id=context.user_id,
             )
             raise
+        self._extraction_dispatcher.enqueue_receipt_extraction(
+            tenant_id=context.tenant_id,
+            receipt_import_id=command.receipt_import_id,
+        )
         return result
 
     def _cancel_empty_draft(self, *, tenant_id: UUID, receipt_import_id: UUID, user_id: UUID) -> None:
@@ -346,13 +356,16 @@ class RequestExtractionHandler:
         repo: ReceiptImportRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        extraction_dispatcher: ReceiptExtractionDispatcher | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
+        self._extraction_dispatcher = extraction_dispatcher or NoOpReceiptExtractionDispatcher()
 
     def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
         """Re-queue from review or failure. An in-flight run returns the current snapshot."""
+        queued = False
         try:
             current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             self._authorizer.assert_ledger_write(
@@ -371,7 +384,13 @@ class RequestExtractionHandler:
             self._repo.queue_extraction(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             self._uow.commit()
+            queued = True
         except Exception:
             self._uow.rollback()
             raise
+        if queued:
+            self._extraction_dispatcher.enqueue_receipt_extraction(
+                tenant_id=context.tenant_id,
+                receipt_import_id=receipt_import_id,
+            )
         return result

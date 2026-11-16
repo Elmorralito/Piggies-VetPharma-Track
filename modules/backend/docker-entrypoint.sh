@@ -27,6 +27,9 @@ case "$role" in
   receipt-extract)
     exec python -m piggies_vetpharma_track.infrastructure.workers receipt-extract "$@"
     ;;
+  orchestrator-heavy)
+    exec python -m piggies_vetpharma_track.infrastructure.workers orchestrator-heavy "$@"
+    ;;
   *)
     exec "$role" "$@"
     ;;
