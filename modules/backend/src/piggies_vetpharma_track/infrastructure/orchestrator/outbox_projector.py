@@ -11,8 +11,7 @@ import logging
 from datetime import timedelta
 from typing import Any
 
-from hatchet_sdk import Context, EmptyModel
-from hatchet_sdk.types.labels import DesiredWorkerLabel
+from hatchet_sdk import ConcurrencyExpression, ConcurrencyLimitStrategy, Context, EmptyModel
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
@@ -29,7 +28,14 @@ from piggies_vetpharma_track.infrastructure.workers.stock_projector import (
 
 logger = logging.getLogger(__name__)
 
-_REALTIME_LABEL = DesiredWorkerLabel(key="workload", value="realtime", required=True)
+# Cancel the prior run when a new cron tick arrives instead of queueing behind
+# concurrency=1 (GROUP_ROUND_ROBIN), which piled up SCHEDULING_TIMED_OUT failures
+# under Lite. Action registration already isolates realtime vs heavy workers.
+_RELAY_CONCURRENCY = ConcurrencyExpression(
+    expression="'constant'",
+    max_runs=1,
+    limit_strategy=ConcurrencyLimitStrategy.CANCEL_IN_PROGRESS,
+)
 
 
 def _session_factory(settings: Settings) -> sessionmaker[Session]:
@@ -61,11 +67,10 @@ def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = No
     @hatchet.task(  # type: ignore[untyped-decorator]
         name="outbox-relay",
         on_crons=[cfg.outbox_relay_cron],
-        concurrency=1,
+        concurrency=_RELAY_CONCURRENCY,
         execution_timeout=timedelta(seconds=90),
-        schedule_timeout=timedelta(seconds=30),
+        schedule_timeout=timedelta(minutes=2),
         retries=1,
-        desired_worker_labels=[_REALTIME_LABEL],
     )
     def outbox_relay(payload: EmptyModel, ctx: Context) -> dict[str, int]:
         del payload, ctx
@@ -93,11 +98,10 @@ def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = No
     @hatchet.task(  # type: ignore[untyped-decorator]
         name="stock-projector",
         on_crons=[cfg.stock_projector_cron],
-        concurrency=1,
+        concurrency=_RELAY_CONCURRENCY,
         execution_timeout=timedelta(seconds=90),
-        schedule_timeout=timedelta(seconds=30),
+        schedule_timeout=timedelta(minutes=2),
         retries=1,
-        desired_worker_labels=[_REALTIME_LABEL],
     )
     def stock_projector(payload: EmptyModel, ctx: Context) -> dict[str, int]:
         del payload, ctx
