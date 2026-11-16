@@ -19,10 +19,13 @@ from piggies_vetpharma_track.application.use_cases.extract_receipt_document impo
     ReceiptPageReader,
     extract_document,
 )
+from piggies_vetpharma_track.infrastructure.config.settings import get_settings
 from piggies_vetpharma_track.infrastructure.pdf.receipt_pages import PypdfReceiptPageReader
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
+from piggies_vetpharma_track.infrastructure.persistence.repositories.document_store_factory import (
+    build_receipt_document_store,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
-    SqlAlchemyReceiptDocumentStore,
     SqlAlchemyReceiptImportRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.session import set_tenant_rls_context
@@ -46,7 +49,7 @@ def run_receipt_extraction_for_tenant(
     """
     set_tenant_rls_context(session, tenant_id)
     repo = SqlAlchemyReceiptImportRepository(session)
-    documents = SqlAlchemyReceiptDocumentStore(session)
+    documents = build_receipt_document_store(session, get_settings())
     leased = repo.lease_next(tenant_id=tenant_id)
     if leased.run is None:
         if leased.abandoned:

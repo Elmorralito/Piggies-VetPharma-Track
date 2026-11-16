@@ -1,9 +1,12 @@
 """SQLAlchemy receipt-import repository and Postgres PDF store.
 
-v1 keeps PDF bytes in ``receipt_document_bundle.content`` (same RLS boundary as
-purchase-order attachments). ``storage_key`` is server-generated so a later
-object-store adapter can replace the bytea column without changing handlers.
+Default ``DocumentStore`` keeps PDF bytes in ``receipt_document_bundle.content``.
+``storage_key`` is server-generated (``ri/{tenant_id}/{bundle_id}``). When
+``DOCUMENT_STORE_BACKEND=s3``, use ``S3BackedReceiptDocumentStore`` instead —
+Postgres keeps metadata only.
 """
+
+# pylint: disable=too-many-lines
 
 from __future__ import annotations
 
@@ -208,6 +211,8 @@ class SqlAlchemyReceiptDocumentStore:
 
     def open(self, *, tenant_id: UUID, storage_key: str) -> bytes:
         """Return original PDF bytes for a server-generated key."""
+        if not storage_key.startswith(f"ri/{tenant_id}/"):
+            raise ReceiptImportNotFoundError("Receipt document not found")
         row = self._session.scalar(
             select(ReceiptDocumentBundle)
             .where(
@@ -216,9 +221,13 @@ class SqlAlchemyReceiptDocumentStore:
             )
             .options(undefer(ReceiptDocumentBundle.content))
         )
-        if row is None:
+        if row is None or row.content is None:
             raise ReceiptImportNotFoundError("Receipt document not found")
         return bytes(row.content)
+
+    def delete_pdf(self, *, tenant_id: UUID, storage_key: str) -> None:
+        """No-op: SQL-backed payloads are removed with the ``receipt_document_bundle`` row."""
+        _ = (tenant_id, storage_key)
 
 
 class SqlAlchemyReceiptImportRepository:

@@ -154,7 +154,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | networkPolicy.enabled | bool | `false` | Render NetworkPolicies (default-deny + allow rules). |
 | networkPolicy.ingressFrom | list | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]` | Namespaces allowed to reach the frontend (ingress controller, Tailscale operator proxies). |
 | networkPolicy.dnsNamespaceSelector | object | `{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}}` | Namespace selector for cluster DNS egress. |
-| networkPolicy.external.httpsEnabled | bool | `true` | Allow HTTPS (443) egress from backend + outbox worker to the public internet (Cognito JWKS/token/admin APIs). |
+| networkPolicy.external.httpsEnabled | bool | `true` | Allow HTTPS (443) egress from backend, outbox worker, and receipt-extract    (Cognito JWKS/token/admin + public AWS S3 DocumentStore when DOCUMENT_STORE_BACKEND=s3).    LAN DOCUMENT_S3_ENDPOINT_URL (MinIO/TrueNAS) needs a separate egress rule; these    exceptCidrs block RFC1918/tailnet by design. |
 | networkPolicy.external.exceptCidrs | list | `["10.0.0.0/8","172.16.0.0/12","192.168.0.0/16","100.64.0.0/10","169.254.0.0/16"]` | Private ranges excluded from that egress so a compromised pod cannot reach the LAN, PVE hosts or tailnet. |
 | networkPolicy.externalDatabaseCidr | string | `""` | External PostgreSQL egress (only when `postgres.enabled=false`), e.g. misc-core. Defaults to `postgres.hostHint/32`. |
 | access.rbac.enabled | bool | `false` | Create namespaced Roles/RoleBindings. The identity running helm needs `admin` (not `edit`) in the namespace to create them. |

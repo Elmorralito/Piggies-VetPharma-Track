@@ -163,6 +163,9 @@ class DocumentStore(Protocol):
     def open(self, *, tenant_id: UUID, storage_key: str) -> bytes:
         """Return the original bytes for ``storage_key``."""
 
+    def delete_pdf(self, *, tenant_id: UUID, storage_key: str) -> None:
+        """Best-effort remove payload bytes for ``storage_key`` (no-op when bytes lived only in Postgres)."""
+
 
 class ReceiptImportRepository(Protocol):
     """Receipt-import workflow rows. Not a purchase order or a ledger."""

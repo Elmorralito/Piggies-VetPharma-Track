@@ -201,7 +201,10 @@ networkPolicy:
     matchLabels:
       kubernetes.io/metadata.name: kube-system
   external:
-    # -- Allow HTTPS (443) egress from backend + outbox worker to the public internet (Cognito JWKS/token/admin APIs).
+    # -- Allow HTTPS (443) egress from backend, outbox worker, and receipt-extract
+    #    (Cognito JWKS/token/admin + public AWS S3 DocumentStore when DOCUMENT_STORE_BACKEND=s3).
+    #    LAN DOCUMENT_S3_ENDPOINT_URL (MinIO/TrueNAS) needs a separate egress rule; these
+    #    exceptCidrs block RFC1918/tailnet by design.
     httpsEnabled: true
     # -- Private ranges excluded from that egress so a compromised pod cannot reach the LAN, PVE hosts or tailnet.
     exceptCidrs:
