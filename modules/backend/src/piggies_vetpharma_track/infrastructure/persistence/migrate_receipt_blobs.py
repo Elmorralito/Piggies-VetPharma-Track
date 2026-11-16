@@ -2,7 +2,7 @@
 
 Cutover order (fail closed if skipped):
 
-1. Apply Alembic ``0092_receipt_doc_content_nullable`` (content may be NULL).
+1. Apply Alembic ``0092_receipt_doc_content_null`` (content may be NULL).
 2. Set ``DOCUMENT_STORE_BACKEND=s3`` + ``DOCUMENT_S3_*`` on backend and
    ``worker-receipt-extract`` (same ``backend.existingSecret``).
 3. Deploy so new uploads skip ``bytea``.

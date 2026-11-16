@@ -1,6 +1,6 @@
 """Allow null receipt_document_bundle.content after object-store offload.
 
-Revision ID: 0092_receipt_doc_content_nullable
+Revision ID: 0092_receipt_doc_content_null
 Revises: 0091_unused_catalog_delete
 Create Date: 2026-11-16 18:00:00.000000
 
@@ -16,7 +16,7 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0092_receipt_doc_content_nullable"
+revision: str = "0092_receipt_doc_content_null"
 down_revision: str | None = "0091_unused_catalog_delete"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
