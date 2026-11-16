@@ -580,7 +580,7 @@ def test_catalog_invariant_triggers_exist_after_upgrade(db_engine: Engine) -> No
     triggers = _catalog_triggers(db_engine)
     assert IMMUTABLE_CLASS_TRIGGER in triggers
     assert REQUIRE_SUBTYPE_TRIGGER in triggers
-    # 0091 dropped the hard-delete ban so unused catalog rows can be removed.
+    # 0091 drops the blanket hard-delete block; unused rows may DELETE (app + FKs).
     assert NO_HARD_DELETE_TRIGGER not in triggers
     assert "trg_feed_ingredient_retained" in triggers
     assert "trg_medical_product_retained" in triggers
