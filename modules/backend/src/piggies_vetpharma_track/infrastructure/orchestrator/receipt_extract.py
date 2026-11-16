@@ -12,6 +12,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from hatchet_sdk import Context, Hatchet
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -40,7 +41,6 @@ def _session_factory(settings: Settings) -> sessionmaker[Session]:
 
 def build_receipt_extract_task(hatchet: Any) -> Any:
     """Register the standalone extract task on a Hatchet client."""
-    from hatchet_sdk import Context
 
     @hatchet.task(  # type: ignore[untyped-decorator]
         name="receipt-extract",
@@ -104,16 +104,12 @@ class HatchetReceiptExtractionDispatcher:
 
 def _default_task() -> Any:
     if _TaskHolder.task is None:
-        from hatchet_sdk import Hatchet
-
         _TaskHolder.task = build_receipt_extract_task(Hatchet())
     return _TaskHolder.task
 
 
 def run_orchestrator_heavy_worker(*, slots: int = 1) -> int:
     """Block as a Hatchet worker for CPU-heavy flows (PDF/OCR, later Insights)."""
-    from hatchet_sdk import Hatchet
-
     hatchet = Hatchet()
     task = build_receipt_extract_task(hatchet)
     worker = hatchet.worker(
