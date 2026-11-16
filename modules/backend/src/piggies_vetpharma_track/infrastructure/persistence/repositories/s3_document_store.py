@@ -271,7 +271,17 @@ class S3BackedReceiptDocumentStore:
         if row is None:
             raise ReceiptImportNotFoundError("Receipt document not found")
         if row.content is not None:
-            return bytes(row.content)
+            body = bytes(row.content)
+            digest = hashlib.sha256(body).hexdigest()
+            if digest != row.sha256:
+                logger.error(
+                    "legacy bytea sha256 mismatch storage_key=%s expected=%s actual=%s",
+                    storage_key,
+                    row.sha256,
+                    digest,
+                )
+                raise ReceiptImportNotFoundError("Receipt document not found")
+            return body
         body = self._blobs.get(key=storage_key)
         digest = hashlib.sha256(body).hexdigest()
         if digest != row.sha256:

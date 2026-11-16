@@ -32,6 +32,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Destructive: S3-only rows become empty bytea and are not restored from the bucket.
     op.execute(sa.text("UPDATE receipt_document_bundle SET content = decode('', 'hex') WHERE content IS NULL"))
     op.alter_column(
         "receipt_document_bundle",

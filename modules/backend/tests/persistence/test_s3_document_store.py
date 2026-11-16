@@ -92,6 +92,20 @@ def test_legacy_bytea_dual_read() -> None:
     assert documents.open(tenant_id=tenant_id, storage_key=key) == pdf
 
 
+def test_legacy_bytea_sha256_mismatch_fails_closed() -> None:
+    session = MagicMock()
+    tenant_id = uuid4()
+    key = f"ri/{tenant_id}/{uuid4()}"
+    row = MagicMock()
+    row.content = b"%PDF-tampered-legacy"
+    row.sha256 = "0" * 64
+    row.storage_key = key
+    session.scalar.return_value = row
+    documents = S3BackedReceiptDocumentStore(session, InMemoryObjectBlobStore())
+    with pytest.raises(ReceiptImportNotFoundError):
+        documents.open(tenant_id=tenant_id, storage_key=key)
+
+
 def test_gzip_round_trip() -> None:
     blobs = InMemoryObjectBlobStore(compress=True)
     body = b"%PDF-1.4 compressed-ish"
