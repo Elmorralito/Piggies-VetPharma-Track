@@ -580,7 +580,8 @@ def test_catalog_invariant_triggers_exist_after_upgrade(db_engine: Engine) -> No
     triggers = _catalog_triggers(db_engine)
     assert IMMUTABLE_CLASS_TRIGGER in triggers
     assert REQUIRE_SUBTYPE_TRIGGER in triggers
-    assert NO_HARD_DELETE_TRIGGER in triggers
+    # 0091 dropped the hard-delete ban so unused catalog rows can be removed.
+    assert NO_HARD_DELETE_TRIGGER not in triggers
     assert "trg_feed_ingredient_retained" in triggers
     assert "trg_medical_product_retained" in triggers
 
@@ -609,7 +610,7 @@ def test_alembic_downgrade_and_upgrade_preserves_catalog_tables() -> None:
             triggers_after_reupgrade = _catalog_triggers(engine)
             assert IMMUTABLE_CLASS_TRIGGER in triggers_after_reupgrade
             assert REQUIRE_SUBTYPE_TRIGGER in triggers_after_reupgrade
-            assert NO_HARD_DELETE_TRIGGER in triggers_after_reupgrade
+            assert NO_HARD_DELETE_TRIGGER not in triggers_after_reupgrade
             assert "trg_feed_ingredient_retained" in triggers_after_reupgrade
             assert "trg_medical_product_retained" in triggers_after_reupgrade
         finally:

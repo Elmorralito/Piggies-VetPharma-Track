@@ -165,7 +165,7 @@ Because `FinSentQwen-14B` outputs calibrated softmax probabilities $p = [p_{\tex
 
 1. **Majority Vote Classification (`thresholds.json`)**:
    $$\hat{y}_{a} = \arg\max_{c \in \{\text{positive}, \text{negative}, \text{no signal}\}} p_{a, c}$$
-2. **Directional Signal Margin ($\Delta_{a}$)**:
+2. **Directional Signal Margin ($\Delta\_{a}$)**:
    $$\Delta_{a} = p_{a, \text{neg}} - \max(p_{a, \text{pos}},\, p_{a, \text{none}})$$
 3. **Alert Severity & Confidence Grading**:
    - **`critical`**: Domain metric breaches a hard invariant/threshold (e.g., `status == "stock_out"`, `expired.lots > 0`, `ppv.flagged == True` with `variance_pct >= 2 * ppv_tolerance_pct`, or `waste.above_target == True` by `> 25%`) **AND** the corresponding aspect has $p_{a, \text{neg}} \ge 0.70$.

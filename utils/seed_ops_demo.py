@@ -185,14 +185,10 @@ def _wipe_marker_pack(conn: Connection, *, tenant_id: uuid.UUID) -> None:
         ),
         {"t": tenant_id},
     )
-    conn.execute(text("ALTER TABLE inventory_item DISABLE TRIGGER trg_inventory_item_no_hard_delete"))
-    try:
-        conn.execute(
-            text("DELETE FROM inventory_item WHERE tenant_id = :t AND id = :item"),
-            {"t": tenant_id, "item": item_id},
-        )
-    finally:
-        conn.execute(text("ALTER TABLE inventory_item ENABLE TRIGGER trg_inventory_item_no_hard_delete"))
+    conn.execute(
+        text("DELETE FROM inventory_item WHERE tenant_id = :t AND id = :item"),
+        {"t": tenant_id, "item": item_id},
+    )
     conn.execute(
         text("DELETE FROM reference_product WHERE tenant_id = :t AND id = :product"),
         {"t": tenant_id, "product": product_id},
