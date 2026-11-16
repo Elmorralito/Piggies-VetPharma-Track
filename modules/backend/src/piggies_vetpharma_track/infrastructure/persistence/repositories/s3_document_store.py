@@ -15,8 +15,8 @@ from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from botocore.exceptions import ClientError  # type: ignore[import-untyped]
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import event, select
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.orm import Session, undefer
 
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
@@ -40,6 +40,9 @@ logger = logging.getLogger(__name__)
 _META_SHA256 = "sha256"
 _META_COMPRESSED = "piggies-compressed"
 _COMPRESS_GZIP = "gzip"
+_SESSION_ROLLBACK_KEYS = "_piggies_s3_rollback_keys"
+_SESSION_BLOBS = "_piggies_s3_blobs"
+_SESSION_HOOKS = "_piggies_s3_hooks"
 
 
 class ObjectBlobStore(Protocol):
@@ -103,8 +106,32 @@ class S3ObjectBlobStore:
         return bytes(raw)
 
     def delete(self, *, key: str) -> None:
+        """Remove the object and all versions/delete markers (versioned buckets)."""
         try:
-            self._client.delete_object(Bucket=self._bucket, Key=key)
+            to_delete: list[dict[str, str]] = []
+            kwargs: dict[str, str] = {"Bucket": self._bucket, "Prefix": key}
+            while True:
+                response = self._client.list_object_versions(**kwargs)
+                for entry in response.get("Versions", []):
+                    if entry.get("Key") == key:
+                        to_delete.append({"Key": key, "VersionId": entry["VersionId"]})
+                for entry in response.get("DeleteMarkers", []):
+                    if entry.get("Key") == key:
+                        to_delete.append({"Key": key, "VersionId": entry["VersionId"]})
+                if not response.get("IsTruncated"):
+                    break
+                kwargs["KeyMarker"] = response.get("NextKeyMarker", "")
+                kwargs["VersionIdMarker"] = response.get("NextVersionIdMarker", "")
+            if to_delete:
+                # delete_objects caps at 1000; receipt keys are single-object.
+                for offset in range(0, len(to_delete), 1000):
+                    chunk = to_delete[offset : offset + 1000]
+                    self._client.delete_objects(
+                        Bucket=self._bucket,
+                        Delete={"Objects": chunk, "Quiet": True},
+                    )
+            else:
+                self._client.delete_object(Bucket=self._bucket, Key=key)
         except ClientError:
             logger.warning("s3 delete failed key=%s", key, exc_info=True)
 
@@ -135,6 +162,34 @@ class InMemoryObjectBlobStore:
 
     def delete(self, *, key: str) -> None:
         self._objects.pop(key, None)
+
+
+def _ensure_s3_session_hooks(session: Session, blobs: ObjectBlobStore) -> None:
+    """On rollback, delete keys put in this transaction; clear the set on commit."""
+    session.info[_SESSION_BLOBS] = blobs
+    session.info.setdefault(_SESSION_ROLLBACK_KEYS, set())
+    if session.info.get(_SESSION_HOOKS):
+        return
+
+    def _after_rollback(sess: Session) -> None:
+        pending = set(sess.info.get(_SESSION_ROLLBACK_KEYS) or ())
+        sess.info[_SESSION_ROLLBACK_KEYS] = set()
+        store = sess.info.get(_SESSION_BLOBS)
+        if store is None:
+            return
+        for key in pending:
+            store.delete(key=key)
+
+    def _after_commit(sess: Session) -> None:
+        sess.info[_SESSION_ROLLBACK_KEYS] = set()
+
+    # MagicMock / non-Session doubles cannot register SQLAlchemy events.
+    try:
+        event.listen(session, "after_rollback", _after_rollback)
+        event.listen(session, "after_commit", _after_commit)
+    except AttributeError, TypeError, ValueError, InvalidRequestError:
+        return
+    session.info[_SESSION_HOOKS] = True
 
 
 class S3BackedReceiptDocumentStore:
@@ -173,6 +228,9 @@ class S3BackedReceiptDocumentStore:
             content_type=metadata.mime_type,
             sha256=metadata.sha256,
         )
+        _ensure_s3_session_hooks(self._session, self._blobs)
+        pending: set[str] = self._session.info[_SESSION_ROLLBACK_KEYS]
+        pending.add(storage_key)
         row = ReceiptDocumentBundle(
             tenant_id=tenant_id,
             id=bundle_id,
@@ -190,7 +248,12 @@ class S3BackedReceiptDocumentStore:
             self._session.flush()
         except IntegrityError as exc:
             self._blobs.delete(key=storage_key)
+            pending.discard(storage_key)
             raise DuplicateReceiptDocumentError(details={"sha256": metadata.sha256}) from exc
+        except Exception:
+            self._blobs.delete(key=storage_key)
+            pending.discard(storage_key)
+            raise
         return _stored(row)
 
     def open(self, *, tenant_id: UUID, storage_key: str) -> bytes:
@@ -220,6 +283,12 @@ class S3BackedReceiptDocumentStore:
             )
             raise ReceiptImportNotFoundError("Receipt document not found")
         return body
+
+    def delete_pdf(self, *, tenant_id: UUID, storage_key: str) -> None:
+        """Best-effort object delete after DB purge. Cross-tenant keys are ignored."""
+        if not storage_key.startswith(f"ri/{tenant_id}/"):
+            return
+        self._blobs.delete(key=storage_key)
 
 
 def build_s3_client(

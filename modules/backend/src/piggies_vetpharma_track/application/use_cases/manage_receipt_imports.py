@@ -252,15 +252,18 @@ class CancelReceiptImportHandler:
         self,
         *,
         repo: ReceiptImportRepository,
+        documents: DocumentStore,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
     ) -> None:
         self._repo = repo
+        self._documents = documents
         self._authorizer = authorizer
         self._uow = uow
 
     def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
         """Delete the import and its file when the state machine allows cancellation."""
+        storage_key: str | None = None
         try:
             current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
             self._authorizer.assert_ledger_write(
@@ -268,6 +271,8 @@ class CancelReceiptImportHandler:
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
                 RECEIPTS_INTAKE,
             )
+            if current.document is not None:
+                storage_key = current.document.storage_key
             try:
                 self._repo.cancel(
                     tenant_id=context.tenant_id,
@@ -281,6 +286,9 @@ class CancelReceiptImportHandler:
         except Exception:
             self._uow.rollback()
             raise
+        # After durable DB purge: best-effort object delete (orphan is preferable to missing bytes).
+        if storage_key is not None:
+            self._documents.delete_pdf(tenant_id=context.tenant_id, storage_key=storage_key)
         return result
 
 

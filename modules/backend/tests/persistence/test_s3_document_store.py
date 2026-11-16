@@ -100,6 +100,43 @@ def test_gzip_round_trip() -> None:
     assert blobs.get(key="ri/t/b") == body
 
 
+def test_delete_pdf_removes_blob() -> None:
+    session = MagicMock()
+    blobs = InMemoryObjectBlobStore()
+    documents = S3BackedReceiptDocumentStore(session, blobs)
+    tenant_id = uuid4()
+    key = f"ri/{tenant_id}/{uuid4()}"
+    blobs.put(key=key, body=b"%PDF-x", content_type="application/pdf", sha256="ab")
+    documents.delete_pdf(tenant_id=tenant_id, storage_key=key)
+    with pytest.raises(ReceiptImportNotFoundError):
+        blobs.get(key=key)
+
+
+def test_delete_pdf_ignores_cross_tenant_key() -> None:
+    blobs = InMemoryObjectBlobStore()
+    tenant_id = uuid4()
+    key = f"ri/{tenant_id}/{uuid4()}"
+    blobs.put(key=key, body=b"%PDF-x", content_type="application/pdf", sha256="ab")
+    S3BackedReceiptDocumentStore(MagicMock(), blobs).delete_pdf(tenant_id=uuid4(), storage_key=key)
+    assert blobs.get(key=key) == b"%PDF-x"
+
+
+def test_put_registers_rollback_cleanup() -> None:
+    """Flush failure deletes the object and drops the rollback key."""
+    session = MagicMock()
+    session.info = {}
+    session.scalar.return_value = None
+    session.flush.side_effect = RuntimeError("db down")
+    blobs = InMemoryObjectBlobStore()
+    documents = S3BackedReceiptDocumentStore(session, blobs)
+    tenant_id = uuid4()
+    pdf = b"%PDF-1.4 orphan-guard"
+    with pytest.raises(RuntimeError, match="db down"):
+        documents.put_pdf(tenant_id=tenant_id, content=pdf, metadata=_meta(user_id=uuid4(), pdf=pdf))
+    assert blobs._objects == {}  # noqa: SLF001 — intentional store inspection
+    assert session.info.get("_piggies_s3_rollback_keys") == set()
+
+
 def test_open_sha256_mismatch_fails_closed() -> None:
     session = MagicMock()
     blobs = InMemoryObjectBlobStore()

@@ -6,6 +6,8 @@ Default ``DocumentStore`` keeps PDF bytes in ``receipt_document_bundle.content``
 Postgres keeps metadata only.
 """
 
+# pylint: disable=too-many-lines
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -220,6 +222,10 @@ class SqlAlchemyReceiptDocumentStore:
         if row is None or row.content is None:
             raise ReceiptImportNotFoundError("Receipt document not found")
         return bytes(row.content)
+
+    def delete_pdf(self, *, tenant_id: UUID, storage_key: str) -> None:
+        """No-op: SQL-backed payloads are removed with the ``receipt_document_bundle`` row."""
+        _ = (tenant_id, storage_key)
 
 
 class SqlAlchemyReceiptImportRepository:

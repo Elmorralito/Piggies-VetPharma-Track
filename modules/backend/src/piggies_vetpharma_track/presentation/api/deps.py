@@ -2220,10 +2220,12 @@ def get_request_receipt_extraction_handler(
 
 def get_cancel_receipt_import_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> CancelReceiptImportHandler:
     """Compose import cancellation. Does not receive stock."""
     return CancelReceiptImportHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
+        documents=build_receipt_document_store(session, settings),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
