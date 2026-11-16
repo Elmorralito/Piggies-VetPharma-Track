@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     vfd_expiry_scan_interval_seconds: int = Field(default=3600, ge=60)
     reorder_policy_eval_interval_seconds: int = Field(default=86400, ge=60)
 
+    # When true, API fire-and-forgets receipt extraction to Hatchet after queue_extraction
+    # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Legacy poller may dual-run.
+    orchestrator_receipt_extract_enabled: bool = False
+    # Slots for the heavy Hatchet worker (PDF/OCR). Keep 1–2 so realtime workers stay safe.
+    orchestrator_heavy_worker_slots: int = Field(default=1, ge=1, le=4)
+
     # Social login stays off until client id, secret, and redirect allowlist are all set.
     google_oauth_client_id: str = ""
     google_oauth_client_secret: str = ""

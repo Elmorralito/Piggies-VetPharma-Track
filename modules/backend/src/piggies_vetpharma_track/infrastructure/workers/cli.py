@@ -176,6 +176,17 @@ def run_receipt_extract(*, once: bool) -> int:
     return _run_loop(name="receipt-extract", once=once, interval_seconds=interval, tick=tick)
 
 
+def run_orchestrator_heavy(*, once: bool) -> int:
+    """Hatchet worker for PDF/OCR (and later Insights). Ignores ``--once``."""
+    del once
+    from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
+        run_orchestrator_heavy_worker,
+    )
+
+    settings = get_settings()
+    return run_orchestrator_heavy_worker(slots=settings.orchestrator_heavy_worker_slots)
+
+
 def main(argv: list[str] | None = None) -> int:
     """function main."""
     logging.basicConfig(
@@ -185,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="VetPharma Track background workers")
     parser.add_argument(
         "role",
-        choices=("outbox", "projector", "scans", "receipt-extract"),
+        choices=("outbox", "projector", "scans", "receipt-extract", "orchestrator-heavy"),
         help="Worker role to run",
     )
     parser.add_argument(
@@ -199,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         "projector": run_projector,
         "scans": run_scans,
         "receipt-extract": run_receipt_extract,
+        "orchestrator-heavy": run_orchestrator_heavy,
     }
     return runners[args.role](once=args.once)
 

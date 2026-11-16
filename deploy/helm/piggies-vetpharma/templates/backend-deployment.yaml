@@ -36,10 +36,22 @@ spec:
           envFrom:
             - secretRef:
                 name: {{ .Values.backend.existingSecret }}
+            {{- if .Values.orchestrator.existingSecret }}
+            - secretRef:
+                name: {{ .Values.orchestrator.existingSecret }}
+            {{- end }}
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
           env:
             - name: RELEASE_TAG
               value: {{ .Values.backend.image.tag | quote }}
+            {{- if .Values.orchestrator.receiptExtractEnabled }}
+            - name: ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED
+              value: "true"
+            - name: HATCHET_CLIENT_HOST_PORT
+              value: {{ .Values.orchestrator.heavy.env.HATCHET_CLIENT_HOST_PORT | quote }}
+            - name: HATCHET_CLIENT_TLS_STRATEGY
+              value: {{ .Values.orchestrator.heavy.env.HATCHET_CLIENT_TLS_STRATEGY | default "none" | quote }}
+            {{- end }}
           {{- if $env }}
             {{- $env | trim | nindent 12 }}
           {{- end }}

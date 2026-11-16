@@ -218,4 +218,31 @@ spec:
         - protocol: TCP
           port: 5432
 {{- end }}
+{{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.heavy.enabled }}
+---
+# Hatchet gRPC to shared orchestrator control plane (#171).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-orchestrator-egress
+  labels:
+    {{- include "piggies.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "piggies.instanceSelector" . | nindent 6 }}
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: ["backend", "worker-heavy"]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: orchestrator
+      ports:
+        - protocol: TCP
+          port: 7070
+{{- end }}
 {{- end }}
