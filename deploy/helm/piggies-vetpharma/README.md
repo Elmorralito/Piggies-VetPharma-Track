@@ -151,6 +151,21 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | orchestrator.heavy.resources.requests.memory | string | `"256Mi"` |  |
 | orchestrator.heavy.resources.limits.cpu | string | `"1500m"` |  |
 | orchestrator.heavy.resources.limits.memory | string | `"1536Mi"` |  |
+| orchestrator.realtime.enabled | bool | `false` | Hatchet worker for cron scans + outbox/projector (`orchestrator-realtime`). |
+| orchestrator.realtime.replicas | int | `1` |  |
+| orchestrator.realtime.env.ORCHESTRATOR_REALTIME_WORKER_SLOTS | string | `"2"` |  |
+| orchestrator.realtime.env.HATCHET_CLIENT_HOST_PORT | string | `"hatchet-lite-grpc.orchestrator.svc.cluster.local:7070"` |  |
+| orchestrator.realtime.env.HATCHET_CLIENT_TLS_STRATEGY | string | `"none"` |  |
+| orchestrator.realtime.env.HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED | string | `"true"` |  |
+| orchestrator.realtime.env.LOT_EXPIRY_SCAN_CRON | string | `"0 * * * *"` |  |
+| orchestrator.realtime.env.VFD_EXPIRY_SCAN_CRON | string | `"5 * * * *"` |  |
+| orchestrator.realtime.env.REORDER_POLICY_EVAL_CRON | string | `"0 6 * * *"` |  |
+| orchestrator.realtime.env.OUTBOX_RELAY_CRON | string | `"*/2 * * * * *"` |  |
+| orchestrator.realtime.env.STOCK_PROJECTOR_CRON | string | `"*/2 * * * * *"` |  |
+| orchestrator.realtime.resources.requests.cpu | string | `"50m"` |  |
+| orchestrator.realtime.resources.requests.memory | string | `"256Mi"` |  |
+| orchestrator.realtime.resources.limits.cpu | string | `"500m"` |  |
+| orchestrator.realtime.resources.limits.memory | string | `"512Mi"` |  |
 | networkPolicy.enabled | bool | `false` | Render NetworkPolicies (default-deny + allow rules). |
 | networkPolicy.ingressFrom | list | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"ingress-nginx"}}}]` | Namespaces allowed to reach the frontend (ingress controller, Tailscale operator proxies). |
 | networkPolicy.dnsNamespaceSelector | object | `{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}}` | Namespace selector for cluster DNS egress. |

@@ -1,0 +1,56 @@
+{{- if .Values.orchestrator.realtime.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "piggies.fullname" . }}-worker-realtime
+  labels:
+    {{- include "piggies.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker-realtime
+spec:
+  replicas: {{ .Values.orchestrator.realtime.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: worker-realtime
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: worker-realtime
+    spec:
+      {{- $podSecurity := include "piggies.podSecurity" . }}
+      {{- if $podSecurity }}
+      {{- $podSecurity | trim | nindent 6 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: orchestrator-realtime
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          args: ["orchestrator-realtime"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.backend.existingSecret }}
+            {{- if .Values.orchestrator.existingSecret }}
+            - secretRef:
+                name: {{ .Values.orchestrator.existingSecret }}
+            {{- end }}
+            {{- if .Values.workerOutbox.existingSecret }}
+            - secretRef:
+                name: {{ .Values.workerOutbox.existingSecret }}
+            {{- end }}
+          {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.orchestrator.realtime.env) }}
+          {{- if $env }}
+          env:
+            {{- $env | trim | nindent 12 }}
+          {{- end }}
+          {{- $containerSecurity := include "piggies.containerSecurity" . }}
+          {{- if $containerSecurity }}
+          {{- $containerSecurity | trim | nindent 10 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.orchestrator.realtime.resources | nindent 12 }}
+{{- end }}

@@ -137,11 +137,13 @@ workers:
         # PDF parsing; size up if extraction OOMs
         memory: 512Mi
 
-# Hatchet offload (#171) — dual-run with legacy receiptExtract until cutover verified.
+# Hatchet offload (#171/#173/#174) — dual-run with legacy workers until cutover verified.
 orchestrator:
   existingSecret: piggies-hatchet
   receiptExtractEnabled: true
   heavy:
+    enabled: true
+  realtime:
     enabled: true
 
 # ---- Private entry: PVE LAN + tailnet only (no public DNS, no CloudFront/Envoy edge) ----

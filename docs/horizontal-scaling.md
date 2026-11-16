@@ -29,10 +29,15 @@
   neither skip nor double-apply (covered by
   `test_concurrent_projectors_do_not_double_process`).
 - Scheduled scans open one short-lived DB session per tenant and commit/close
-  before the next tenant — no in-memory cross-request sessions.
-- Receipt extraction (`worker-receipt-extract`, command `receipt-extract`)
-  leases one pending run with `FOR UPDATE SKIP LOCKED`. A missing PDF fails
-  that run so the queue moves on. Replicas do not share an in-memory job.
+  before the next tenant — no in-memory cross-request sessions. Alert tables
+  are the operational dedupe store (safe under dual-run).
+- Receipt extraction leases one pending run with `FOR UPDATE SKIP LOCKED`. A
+  missing PDF fails that run so the queue moves on. Replicas do not share an
+  in-memory job.
+
+Task names, crons, and which Hatchet worker runs them:
+[orchestrator-tasks.md](orchestrator-tasks.md). Shared lab control plane:
+Papita `docs/ORCHESTRATOR.md`.
 
 ## Withdrawal clearance exception
 

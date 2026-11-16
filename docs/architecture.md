@@ -2,7 +2,7 @@
 
 How the running system is shaped: processes, layers, tenancy, the ledger, the workbench, and the operational paths around them.
 
-This document is the structural map. Canonical vocabulary, functional requirements, and non-negotiable invariants live in [context.md](context.md). Physical tables live in [erd.md](erd.md). Milestone order and architecture rules live in [strategy.md](strategy.md). Requirement IDs live in [github-backlog.md](github-backlog.md). Latency and availability targets live in [slo.md](slo.md). Replica behavior lives in [horizontal-scaling.md](horizontal-scaling.md). Lab deploy lives in [multi-repo-helm-deploy.md](multi-repo-helm-deploy.md).
+This document is the structural map. Canonical vocabulary, functional requirements, and non-negotiable invariants live in [context.md](context.md). Physical tables live in [erd.md](erd.md). Milestone order and architecture rules live in [strategy.md](strategy.md). Requirement IDs live in [github-backlog.md](github-backlog.md). Latency and availability targets live in [slo.md](slo.md). Replica behavior lives in [horizontal-scaling.md](horizontal-scaling.md). Lab deploy lives in [multi-repo-helm-deploy.md](multi-repo-helm-deploy.md). Hatchet task names live in [orchestrator-tasks.md](orchestrator-tasks.md); shared control-plane setup lives in the Papita lab `docs/ORCHESTRATOR.md`.
 
 ## 1. What the system is
 
@@ -17,21 +17,18 @@ Two deployable applications share one PostgreSQL database:
 | API       | `modules/backend`  | Hexagonal FastAPI service. Owns schema, authz, ledger writes, and workers.     |
 | Workbench | `modules/frontend` | Next.js App Router UI. Browser never holds the JWT; a BFF proxies `/api/v1/*`. |
 
-Background work (outbox relay, stock projector, expiry and reorder scans, receipt extraction) runs as separate processes against the same database. Redis and a message broker are not required. See [strategy.md](strategy.md) (v1 non-goals) and [horizontal-scaling.md](horizontal-scaling.md).
+Background work (outbox relay, stock projector, expiry and reorder scans, receipt extraction) runs as separate processes against the same database — either legacy CLI roles or Hatchet tasks on app-scoped workers. Redis is optional (sessions). The shared Hatchet control plane is lab infrastructure; this repo only defines tasks. See [orchestrator-tasks.md](orchestrator-tasks.md), [strategy.md](strategy.md) (v1 non-goals), and [horizontal-scaling.md](horizontal-scaling.md).
 
 ```text
 Browser
   │  cookie session (httpOnly JWT)
   ▼
-Next.js BFF  ──HTTP──►  FastAPI  /api/v1/*
-                            │
-                            │  one Unit of Work per command
-                            ▼
-                       PostgreSQL
-                     (RLS + append-only ledger)
-                            ▲
-                            │
-              workers: outbox · projector · scans · receipt-extract
+Next.js BFF  ──HTTP──►  FastAPI  /api/v1/*  ──enqueue──►  lab Hatchet (shared)
+                            │                                    │
+                            │  one Unit of Work per command      │ gRPC
+                            ▼                                    ▼
+                       PostgreSQL                    app workers (heavy / realtime)
+                     (RLS + append-only ledger)◄──── domain entrypoints
 ```
 
 Local Compose brings up Postgres, migrate, API, workers, and the frontend. Lab Helm is a push from this repo’s chart through the Papita hub; this repo does not hold kubeconfig. See the root [README](../README.md) and [multi-repo-helm-deploy.md](multi-repo-helm-deploy.md).
@@ -186,14 +183,14 @@ Concurrency controls:
 
 Workers are short-lived sessions, one tenant at a time. They do not hold request-scoped state.
 
-| Worker             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Outbox relay       | Publishes pending `outbox_event` rows; marks published only after delivery. Consumers dedupe on event id.                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Stock projector    | Folds outbox facts into `read_model_stock_on_hand` behind `projector_checkpoint`.                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Lot expiry scan    | Lots with positive on-hand inside the window → `lot_expiry_alert`.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| VFD expiry scan    | Deduped `vfd_expiry_alert` rows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Reorder evaluation | Compares derived on-hand to `demand × lead_time + safety_stock` and inserts at most one **draft** replenishment request. Never auto-approves.                                                                                                                                                                                                                                                                                                                                                                |
-| Receipt extraction | Leases one pending `receipt_extraction_run` (`FOR UPDATE SKIP LOCKED`), reads the PDF with pypdf, stores page text and tokens, and stops the import at `needs_review` or `failed`. Legacy: Compose/Helm `worker-receipt-extract` (`receipt-extract`). Offload (#171): API sets `ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED` and enqueues a Hatchet `receipt-extract` task after commit; Helm `orchestrator.heavy` runs `orchestrator-heavy`. Never writes PO, lot, or ledger rows. Dual-run is safe (SKIP LOCKED). |
+| Worker             | What it does                                                                                                                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Outbox relay       | Publishes pending `outbox_event` rows; marks published only after delivery. Consumers dedupe on event id. Task: `outbox-relay` ([orchestrator-tasks.md](orchestrator-tasks.md)).                                                                  |
+| Stock projector    | Folds outbox facts into `read_model_stock_on_hand` behind `projector_checkpoint`. Task: `stock-projector`.                                                                                                                                        |
+| Lot expiry scan    | Lots with positive on-hand inside the window → `lot_expiry_alert`. Task: `lot-expiry-scan`.                                                                                                                                                       |
+| VFD expiry scan    | Deduped `vfd_expiry_alert` rows. Task: `vfd-expiry-scan`.                                                                                                                                                                                         |
+| Reorder evaluation | Compares derived on-hand to `demand × lead_time + safety_stock` and inserts at most one **draft** replenishment request. Never auto-approves. Task: `reorder-policy-eval`.                                                                        |
+| Receipt extraction | Leases one pending `receipt_extraction_run` (`FOR UPDATE SKIP LOCKED`), reads the PDF with pypdf, stores page text and tokens, and stops the import at `needs_review` or `failed`. Task: `receipt-extract`. Never writes PO, lot, or ledger rows. |
 
 Alert tables are the operational dedupe store. Durable cross-process delivery is the outbox. Ledger writes succeed even if the relay is down; events stay `pending`. `/health/ready` checks Postgres only.
 
