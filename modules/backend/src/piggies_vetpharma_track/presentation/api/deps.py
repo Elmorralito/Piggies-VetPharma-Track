@@ -307,6 +307,7 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.custom_code
     SqlAlchemyCustomCodeRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.document_store_factory import (
+    build_purchase_order_attachment_repository,
     build_receipt_document_store,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.external_identity_repository import (
@@ -362,9 +363,6 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.production_stage import (
     SqlAlchemyProductionStageRepository,
-)
-from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_attachment import (
-    SqlAlchemyPurchaseOrderAttachmentRepository,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_auto_receiver import (
     SqlAlchemyPurchaseOrderAutoReceiver,
@@ -1527,10 +1525,11 @@ def get_update_draft_purchase_order_handler(
 
 def get_upload_purchase_order_attachment_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> UploadPurchaseOrderAttachmentHandler:
     """Compose PO receipt upload with site authZ + flush-only UoW."""
     return UploadPurchaseOrderAttachmentHandler(
-        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        attachments=build_purchase_order_attachment_repository(session, settings),
         procurement=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -1539,10 +1538,11 @@ def get_upload_purchase_order_attachment_handler(
 
 def get_delete_purchase_order_attachment_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> DeletePurchaseOrderAttachmentHandler:
     """Compose PO receipt removal with site authZ + flush-only UoW."""
     return DeletePurchaseOrderAttachmentHandler(
-        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        attachments=build_purchase_order_attachment_repository(session, settings),
         procurement=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -1551,10 +1551,11 @@ def get_delete_purchase_order_attachment_handler(
 
 def get_list_purchase_order_attachments_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> ListPurchaseOrderAttachmentsHandler:
     """Compose PO receipt listing."""
     return ListPurchaseOrderAttachmentsHandler(
-        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        attachments=build_purchase_order_attachment_repository(session, settings),
         procurement=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
     )
@@ -1562,10 +1563,11 @@ def get_list_purchase_order_attachments_handler(
 
 def get_get_purchase_order_attachment_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> GetPurchaseOrderAttachmentHandler:
     """Compose PO receipt download."""
     return GetPurchaseOrderAttachmentHandler(
-        attachments=SqlAlchemyPurchaseOrderAttachmentRepository(session),
+        attachments=build_purchase_order_attachment_repository(session, settings),
         procurement=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
     )
@@ -2092,7 +2094,7 @@ def get_draft_receipt_purchase_order_handler(
     """Compose receipt parsing with draft purchase-order create. No stock receive."""
     authorizer = _authorizer(session)
     procurement = SqlAlchemyProcurementRepository(session)
-    attachments = SqlAlchemyPurchaseOrderAttachmentRepository(session)
+    attachments = build_purchase_order_attachment_repository(session, settings)
     uow = _http_uow(session)
     return DraftReceiptPurchaseOrderHandler(
         imports=SqlAlchemyReceiptImportRepository(session),
