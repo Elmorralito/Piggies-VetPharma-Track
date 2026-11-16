@@ -90,9 +90,9 @@ class Settings(BaseSettings):
     document_s3_endpoint_url: str = ""
     document_s3_access_key_id: str = ""
     document_s3_secret_access_key: str = ""
-    # Put-path only: PDFs are already compressed; leave false unless a benchmark
-    # justifies gzip. Gets always honor object ContentEncoding / metadata, so flipping
-    # this does not break reads of previously stored objects.
+    # Put-path only. Lab sets DOCUMENT_S3_COMPRESS=true (gzip body + SSE-S3 AES256).
+    # Default false for local/tests. Gets always honor object ContentEncoding /
+    # metadata, so flipping this does not break reads of previously stored objects.
     document_s3_compress: bool = False
 
     @field_validator("jwt_secret_key")
