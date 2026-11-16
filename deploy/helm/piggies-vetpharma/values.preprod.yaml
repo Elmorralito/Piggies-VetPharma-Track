@@ -138,14 +138,14 @@ workers:
         memory: 512Mi
 
 # Hatchet offload (#171/#173/#174) — dual-run with legacy workers until cutover verified.
-# realtime disabled: 1.21.0 image has no `orchestrator-realtime` console script (CrashLoop).
+# Requires backend image ≥ v1.22.0 (entrypoint includes orchestrator-realtime).
 orchestrator:
   existingSecret: piggies-hatchet
   receiptExtractEnabled: true
   heavy:
     enabled: true
   realtime:
-    enabled: false
+    enabled: true
 
 # ---- Private entry: PVE LAN + tailnet only (no public DNS, no CloudFront/Envoy edge) ----
 ingress:
