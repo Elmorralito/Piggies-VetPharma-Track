@@ -6095,6 +6095,100 @@
         "title": "IssueVfdRequestBody",
         "type": "object"
       },
+      "JobCreated": {
+        "description": "Enqueue acknowledgment \u2014 poll ``GET /{job_id}`` then fetch artifact.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status"
+        ],
+        "title": "JobCreated",
+        "type": "object"
+      },
+      "JobStatus": {
+        "description": "Job progress for the polling client.",
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "row_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Count"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status"
+        ],
+        "title": "JobStatus",
+        "type": "object"
+      },
       "JsonValue": {},
       "LedgerTransactionSearchHitResponse": {
         "additionalProperties": false,
@@ -10498,6 +10592,33 @@
           "overrides"
         ],
         "title": "SettingResponse",
+        "type": "object"
+      },
+      "SettingsImportBody": {
+        "description": "Same shape as sync ``POST /settings/import``.",
+        "properties": {
+          "overrides": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Overrides",
+            "type": "array"
+          },
+          "tenant_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tenant Id"
+          }
+        },
+        "title": "SettingsImportBody",
         "type": "object"
       },
       "SettingsResponse": {
@@ -19091,6 +19212,524 @@
         "summary": "Append Fx Rate",
         "tags": [
           "insights-phase7"
+        ]
+      }
+    },
+    "/api/v1/insights/jobs/export/{kind}": {
+      "post": {
+        "description": "Queue a CSV (or settings JSON) export; poll status then download artifact.",
+        "operationId": "enqueue_export_api_v1_insights_jobs_export__kind__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "export_overview",
+                "export_stock",
+                "export_waste",
+                "export_purchasing",
+                "export_purchasing_monthly",
+                "export_expiry",
+                "export_settings"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Site Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Barn Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "item_class",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Item Class"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "reference_product_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Reference Product Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "supplier_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Supplier Id"
+            }
+          },
+          {
+            "description": "Repeat the parameter to pass several values.",
+            "in": "query",
+            "name": "stage_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat the parameter to pass several values.",
+              "title": "Stage Id"
+            }
+          },
+          {
+            "description": "Keep money KPIs in this currency only.",
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Keep money KPIs in this currency only.",
+              "title": "Currency"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "none",
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bucket",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Bucket"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Stock only: cover statuses to list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Stock only: cover statuses to list.",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Scenario for this view only: at-risk limit in days (never saved).",
+            "in": "query",
+            "name": "cover_min_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: at-risk limit in days (never saved).",
+              "title": "Cover Min Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: excess limit in days (never saved).",
+            "in": "query",
+            "name": "cover_max_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: excess limit in days (never saved).",
+              "title": "Cover Max Days"
+            }
+          },
+          {
+            "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+            "in": "query",
+            "name": "cover_basis",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scenario for this view only: trailing_days, tracking_window, or stock_policy.",
+              "title": "Cover Basis"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue Export",
+        "tags": [
+          "insights-jobs"
+        ]
+      }
+    },
+    "/api/v1/insights/jobs/import/settings": {
+      "post": {
+        "description": "Queue a settings import; poll status for applied count in the artifact.",
+        "operationId": "enqueue_settings_import_api_v1_insights_jobs_import_settings_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Enqueue Settings Import",
+        "tags": [
+          "insights-jobs"
+        ]
+      }
+    },
+    "/api/v1/insights/jobs/{job_id}": {
+      "get": {
+        "description": "Poll job status (tenant-scoped).",
+        "operationId": "get_job_api_v1_insights_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Job",
+        "tags": [
+          "insights-jobs"
+        ]
+      }
+    },
+    "/api/v1/insights/jobs/{job_id}/artifact": {
+      "get": {
+        "description": "Download the job artifact when status is ``succeeded``.",
+        "operationId": "get_artifact_api_v1_insights_jobs__job_id__artifact_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Artifact",
+        "tags": [
+          "insights-jobs"
         ]
       }
     },
