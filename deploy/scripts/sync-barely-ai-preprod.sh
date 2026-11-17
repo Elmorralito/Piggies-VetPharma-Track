@@ -32,14 +32,16 @@ assert all(isinstance(r, list) and len(r) == 5120 for r in w), "each score_weigh
 print("OK score-head shape 3x5120")
 PY
 
+# Server-side apply avoids last-applied-configuration annotation (score head ~284KiB
+# exceeds the 256KiB annotation limit on client-side apply).
 kubectl -n "$NS" create configmap "$CM_NAME" \
   --from-file=finsentqwen-score-head.json="$SCORE_HEAD_FILE" \
-  --dry-run=client -o yaml | kubectl apply -f -
+  --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
 
 kubectl -n "$NS" create secret generic "$SECRET_NAME" \
   --from-literal=KEV_API_KEY="$KEV_API_KEY" \
   --from-literal=FINSENTQWEN_API_KEY="$FINSENTQWEN_API_KEY" \
-  --dry-run=client -o yaml | kubectl apply -f -
+  --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
 
 echo "OK ConfigMap/$CM_NAME and Secret/$SECRET_NAME in $NS"
 echo "Next: helm upgrade with barelyAi.enabled=true (see values.preprod.yaml)"

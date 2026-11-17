@@ -63,16 +63,18 @@ def _project(vec: list[float], weight: list[list[float]], bias: list[float]) -> 
 
 
 def _fetch_embeddings(*, base: str, key: str, prefixes: list[str]) -> list[dict[str, Any]]:
-    body = json.dumps({"input": prefixes, "model": "FinSentQwen-14B", "embd_normalize": -1}).encode("utf-8")
+    # Native /embeddings (not OAI /v1/embeddings): lab --pooling none is rejected by OAI route.
+    body = json.dumps({"content": prefixes, "embd_normalize": -1}).encode("utf-8")
     req = urllib.request.Request(
-        f"{base.rstrip('/')}/v1/embeddings",
+        f"{base.rstrip('/')}/embeddings",
         data=body,
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=90) as resp:
         payload = json.loads(resp.read().decode("utf-8"))
-    rows = sorted(payload["data"], key=lambda row: int(row["index"]))
+    data = payload["data"] if isinstance(payload, dict) else payload
+    rows = sorted(data, key=lambda row: int(row["index"]))
     if len(rows) != 5:
         raise RuntimeError(f"expected 5 embeddings, got {len(rows)}")
     return rows
