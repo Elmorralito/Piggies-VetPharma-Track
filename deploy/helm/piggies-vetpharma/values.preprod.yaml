@@ -114,6 +114,16 @@ workers:
   receiptExtract:
     enabled: false
 
+# barely-ai (#169): keep disabled until agent uses --pooling last and score-head ConfigMap exists.
+# Example enable (do not commit secrets):
+# barelyAi:
+#   enabled: true
+#   kevBaseUrl: "http://172.16.0.105:8009"
+#   finsentqwenBaseUrl: "http://172.16.0.105:8080"
+#   scoreHeadConfigMap: piggies-finsentqwen-score-head
+#   existingSecret: piggies-barely-ai
+#   agentCidrs: ["172.16.0.105/32"]
+
 # Hatchet offload (#171/#173/#174/#175). Token Secret must be tenant-scoped (piggies-preprod).
 # Requires backend image ≥ v1.22.0 (entrypoint includes orchestrator-realtime).
 orchestrator:

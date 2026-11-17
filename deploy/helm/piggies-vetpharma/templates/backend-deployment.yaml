@@ -40,6 +40,10 @@ spec:
             - secretRef:
                 name: {{ .Values.orchestrator.existingSecret }}
             {{- end }}
+            {{- if and .Values.barelyAi.enabled .Values.barelyAi.existingSecret }}
+            - secretRef:
+                name: {{ .Values.barelyAi.existingSecret }}
+            {{- end }}
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
           env:
             - name: RELEASE_TAG
@@ -58,8 +62,28 @@ spec:
             - name: HATCHET_CLIENT_TLS_STRATEGY
               value: {{ .Values.orchestrator.heavy.env.HATCHET_CLIENT_TLS_STRATEGY | default "none" | quote }}
             {{- end }}
+            {{- if .Values.barelyAi.enabled }}
+            {{- if .Values.barelyAi.kevBaseUrl }}
+            - name: KEV_BASE_URL
+              value: {{ .Values.barelyAi.kevBaseUrl | quote }}
+            {{- end }}
+            {{- if .Values.barelyAi.finsentqwenBaseUrl }}
+            - name: FINSENTQWEN_BASE_URL
+              value: {{ .Values.barelyAi.finsentqwenBaseUrl | quote }}
+            {{- end }}
+            {{- if .Values.barelyAi.scoreHeadPath }}
+            - name: FINSENTQWEN_SCORE_HEAD_PATH
+              value: {{ .Values.barelyAi.scoreHeadPath | quote }}
+            {{- end }}
+            {{- end }}
           {{- if $env }}
             {{- $env | trim | nindent 12 }}
+          {{- end }}
+          {{- if and .Values.barelyAi.enabled .Values.barelyAi.scoreHeadConfigMap }}
+          volumeMounts:
+            - name: finsentqwen-score-head
+              mountPath: {{ .Values.barelyAi.scoreHeadPath | dir | quote }}
+              readOnly: true
           {{- end }}
           {{- $containerSecurity := include "piggies.containerSecurity" . }}
           {{- if $containerSecurity }}
@@ -79,3 +103,9 @@ spec:
             periodSeconds: 20
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
+      {{- if and .Values.barelyAi.enabled .Values.barelyAi.scoreHeadConfigMap }}
+      volumes:
+        - name: finsentqwen-score-head
+          configMap:
+            name: {{ .Values.barelyAi.scoreHeadConfigMap | quote }}
+      {{- end }}

@@ -160,6 +160,27 @@ workers:
       RECEIPT_EXTRACT_POLL_SECONDS: "2"
     resources: {}
 
+# Optional barely-ai-agent wiring (#169). Off by default — NullDecisionClient /
+# NullFinancialAspectClient keep Insights/receipts/replenishment fully usable.
+# Enable only after NetworkPolicy can reach the agent and FinSent uses
+# `--embedding --pooling last` (plus score-head ConfigMap). See docs/barely-ai-implementation-strategy.md.
+barelyAi:
+  # -- Inject KEV_* / FINSENTQWEN_* into the backend and open LAN egress to the agent.
+  enabled: false
+  # -- Non-secret base URLs (http://172.16.0.105:8009 / :8080 on lab).
+  kevBaseUrl: ""
+  finsentqwenBaseUrl: ""
+  # -- Absolute path inside the backend container for finsentqwen-score-head.json.
+  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
+  # -- Optional ConfigMap with key `finsentqwen-score-head.json` mounted read-only.
+  scoreHeadConfigMap: ""
+  # -- Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys).
+  existingSecret: ""
+  # -- Agent host IPs/CIDRs allowed for backend egress (TCP 8009 + 8080).
+  agentCidrs: []
+  # -- TCP ports on the agent (Kev System One + llama-server embeddings).
+  agentPorts: [8009, 8080]
+
 # Hatchet offload (#171/#173/#174). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
 # and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers enabled
 # during dual-run cutover; disable them once the matching Hatchet worker is healthy.

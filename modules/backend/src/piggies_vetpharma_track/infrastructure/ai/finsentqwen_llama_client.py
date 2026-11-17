@@ -180,7 +180,16 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
             return None
 
         prefixes = build_5_aspect_prefixes(company, passage_text)
-        body = json.dumps({"input": prefixes, "model": _DEFAULT_LLAMA_MODEL}).encode("utf-8")
+        # embd_normalize=-1: keep raw last-token hidden states so the unnormalized
+        # 3x5120 score head stays calibrated (llama.cpp defaults to L2 normalize=2).
+        # Requires llama-server --embedding --pooling last (not pooling=none).
+        body = json.dumps(
+            {
+                "input": prefixes,
+                "model": _DEFAULT_LLAMA_MODEL,
+                "embd_normalize": -1,
+            }
+        ).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
