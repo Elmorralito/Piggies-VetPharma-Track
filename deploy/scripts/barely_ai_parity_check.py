@@ -62,21 +62,38 @@ def _project(vec: list[float], weight: list[list[float]], bias: list[float]) -> 
     return _softmax(logits)
 
 
-def _fetch_embeddings(*, base: str, key: str, prefixes: list[str]) -> list[dict[str, Any]]:
-    # Native /embeddings (not OAI /v1/embeddings): lab --pooling none is rejected by OAI route.
-    body = json.dumps({"content": prefixes, "embd_normalize": -1}).encode("utf-8")
+def _post(url: str, key: str, payload: dict[str, Any]) -> Any:
     req = urllib.request.Request(
-        f"{base.rstrip('/')}/embeddings",
-        data=body,
+        url,
+        data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"},
         method="POST",
     )
     with urllib.request.urlopen(req, timeout=90) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
-    data = payload["data"] if isinstance(payload, dict) else payload
-    rows = sorted(data, key=lambda row: int(row["index"]))
-    if len(rows) != 5:
-        raise RuntimeError(f"expected 5 embeddings, got {len(rows)}")
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _fetch_embeddings(*, base: str, key: str, prefixes: list[str]) -> list[dict[str, Any]]:
+    # Native /embeddings + output_indices=[last] (OAI /v1/embeddings rejects pooling=none;
+    # full per-token payloads are multi-MB and OOM the app).
+    root = base.rstrip("/")
+    rows: list[dict[str, Any]] = []
+    for idx, prefix in enumerate(prefixes):
+        tokens = _post(f"{root}/tokenize", key, {"content": prefix}).get("tokens") or []
+        if not tokens:
+            raise RuntimeError(f"tokenize empty for prefix {idx}")
+        last = len(tokens) - 1
+        payload = _post(
+            f"{root}/embeddings",
+            key,
+            {"content": [prefix], "embd_normalize": -1, "output_indices": [last]},
+        )
+        data = payload["data"] if isinstance(payload, dict) else payload
+        if not isinstance(data, list) or len(data) != 1:
+            raise RuntimeError(f"expected 1 embedding for prefix {idx}")
+        row = dict(data[0])
+        row["index"] = idx
+        rows.append(row)
     return rows
 
 

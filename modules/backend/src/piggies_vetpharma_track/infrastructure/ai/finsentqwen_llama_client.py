@@ -154,13 +154,52 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         timeout_seconds: float = 20.0,
         circuit_cooldown_seconds: float = _CIRCUIT_COOLDOWN_SECONDS,
     ) -> None:
-        self._endpoint = f"{base_url.rstrip('/')}/embeddings"
+        root = base_url.rstrip("/")
+        self._embeddings_url = f"{root}/embeddings"
+        self._tokenize_url = f"{root}/tokenize"
         self._api_key = api_key.strip()
         self._timeout = timeout_seconds
         self._cooldown = circuit_cooldown_seconds
         self._score_weight, self._score_bias = _load_score_head(score_head_path)
         self._lock = threading.Lock()
         self._open_until = 0.0
+
+    def _auth_headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        return headers
+
+    def _post_json(self, url: str, payload: dict[str, Any]) -> Any:
+        body = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(url, data=body, headers=self._auth_headers(), method="POST")
+        with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    def _last_token_index(self, text: str) -> int:
+        decoded = self._post_json(self._tokenize_url, {"content": text})
+        tokens = decoded.get("tokens") if isinstance(decoded, dict) else None
+        if not isinstance(tokens, list) or not tokens:
+            raise ValueError("tokenize returned no tokens")
+        return len(tokens) - 1
+
+    def _embed_last_token(self, text: str) -> list[float]:
+        # pooling=none + no output_indices returns every token vector (MBs) and OOMs
+        # the backend; output_indices=[last] matches coerce_embedding_vector(full)[-1].
+        last_idx = self._last_token_index(text)
+        rows = _embedding_rows(
+            self._post_json(
+                self._embeddings_url,
+                {
+                    "content": [text],
+                    "embd_normalize": -1,
+                    "output_indices": [last_idx],
+                },
+            )
+        )
+        if len(rows) != 1:
+            raise ValueError("Expected 1 embedding entry")
+        return coerce_embedding_vector(rows[0]["embedding"])
 
     def _circuit_is_open(self) -> bool:
         with self._lock:
@@ -175,30 +214,22 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         with self._lock:
             self._open_until = 0.0
 
-    def _decode_aspect_scores(self, raw_body: str) -> dict[str, AspectScore]:
-        data = _embedding_rows(json.loads(raw_body))
-        if len(data) != len(ASPECTS):
-            raise ValueError("Expected 5 embedding entries")
-        ordered = sorted(data, key=lambda row: int(row["index"]))
-        out: dict[str, AspectScore] = {}
-        for aspect, row in zip(ASPECTS, ordered, strict=True):
-            vec = coerce_embedding_vector(row["embedding"])
-            p_pos, p_neg, p_none = project_score_head(vec, self._score_weight, self._score_bias)
-            triples: tuple[tuple[Literal["positive", "negative", "no signal"], Decimal], ...] = (
-                (SENTIMENT_CLASSES[0], p_pos),
-                (SENTIMENT_CLASSES[1], p_neg),
-                (SENTIMENT_CLASSES[2], p_none),
-            )
-            winner, conf = max(triples, key=lambda pair: pair[1])
-            out[aspect] = AspectScore(
-                aspect=aspect,
-                label=winner,
-                prob_positive=p_pos,
-                prob_negative=p_neg,
-                prob_no_signal=p_none,
-                confidence=conf,
-            )
-        return out
+    def _score_vector(self, aspect: str, vec: list[float]) -> AspectScore:
+        p_pos, p_neg, p_none = project_score_head(vec, self._score_weight, self._score_bias)
+        triples: tuple[tuple[Literal["positive", "negative", "no signal"], Decimal], ...] = (
+            (SENTIMENT_CLASSES[0], p_pos),
+            (SENTIMENT_CLASSES[1], p_neg),
+            (SENTIMENT_CLASSES[2], p_none),
+        )
+        winner, conf = max(triples, key=lambda pair: pair[1])
+        return AspectScore(
+            aspect=aspect,
+            label=winner,
+            prob_positive=p_pos,
+            prob_negative=p_neg,
+            prob_no_signal=p_none,
+            confidence=conf,
+        )
 
     def score_passage(
         self,
@@ -206,27 +237,16 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         company: str,
         passage_text: str,
     ) -> Mapping[str, AspectScore] | None:
-        """Send 5 progressive aspect prefixes in one native ``/embeddings`` call."""
+        """Score 5 progressive prefixes via tokenize + last-token ``/embeddings``."""
         if self._circuit_is_open():
             return None
 
         prefixes = build_5_aspect_prefixes(company, passage_text)
-        # Native ``content`` + embd_normalize=-1: raw hidden states for the
-        # unnormalized 3x5120 score head (llama.cpp defaults to L2 normalize=2).
-        body = json.dumps(
-            {
-                "content": prefixes,
-                "embd_normalize": -1,
-            }
-        ).encode("utf-8")
-        headers = {"Content-Type": "application/json"}
-        if self._api_key:
-            headers["Authorization"] = f"Bearer {self._api_key}"
-
-        req = urllib.request.Request(self._endpoint, data=body, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                raw_body = resp.read().decode("utf-8")
+            out: dict[str, AspectScore] = {}
+            for aspect, prefix in zip(ASPECTS, prefixes, strict=True):
+                vec = self._embed_last_token(prefix)
+                out[aspect] = self._score_vector(aspect, vec)
         except HTTPError as exc:
             if exc.code >= 500:
                 self._trip_circuit(f"http_{exc.code}")
@@ -236,9 +256,6 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         except (URLError, TimeoutError, OSError) as exc:
             self._trip_circuit(type(exc).__name__)
             return None
-
-        try:
-            out = self._decode_aspect_scores(raw_body)
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             logger.warning("FinSentQwen-14B returned invalid embedding payload; degrading: %s", exc)
             return None
