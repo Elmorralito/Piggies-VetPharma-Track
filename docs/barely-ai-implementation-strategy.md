@@ -134,10 +134,10 @@ Provide user-triggered `Kev-0.8B` decision assistance on two operational workben
 > [!WARNING]
 > **Mandatory Before Enabling Live Phase 3 (Helm `barelyAi.enabled`)**:
 >
-> 1. Piggies' `HttpFinSentQwenLlamaClient` expects **one 5120-dim vector per aspect prefix** from `POST /v1/embeddings` and sends `embd_normalize: -1` so the unnormalized `3 × 5120` score head stays calibrated. That matches `llama-server --embedding --pooling last` (not `--pooling none`).
-> 2. Lab VRAM docs currently favor `--pooling none` + an `output_indices` patch. **Do not point Piggies at that mode** until a follow-up teaches the client to request last-token indices. For live Piggies Phase 3, set `LLAMA_POOLING=last` on the agent (or run a dedicated last-pooling profile), keep `embd_normalize=-1` (request and/or server), and verify `:8080/v1/embeddings` + `finsentqwen-score-head.json` vs PyTorch `predict.py` within `<= 0.01`.
-> 3. Copy `finsentqwen-score-head.json` into a ConfigMap and set Helm `barelyAi.scoreHeadConfigMap` / `scoreHeadPath`.
-> 4. Set Helm `barelyAi.enabled=true` with `kevBaseUrl` / `finsentqwenBaseUrl`, `agentCidrs` (e.g. `172.16.0.105/32`), and optional `existingSecret` for Bearer keys. Default NetworkPolicy HTTPS egress **blocks** RFC1918; the chart's `egress-barely-ai` rule is required.
+> 1. Piggies' `HttpFinSentQwenLlamaClient` sends `embd_normalize: -1` and accepts both `--pooling last` (flat 5120 vectors) and lab `--pooling none` (per-token nested vectors → last token). Prefer server-side `LLAMA_EMBD_NORMALIZE=-1` as well when available.
+> 2. Verify `:8080/v1/embeddings` + `finsentqwen-score-head.json` vs PyTorch `predict.py` within `<= 0.01` (see `deploy/scripts/barely_ai_parity_check.py`).
+> 3. Create ConfigMap + Secret via `deploy/scripts/sync-barely-ai-preprod.sh` (score head + Bearer keys), then set Helm `barelyAi.enabled=true`.
+> 4. Default NetworkPolicy HTTPS egress **blocks** RFC1918; the chart's `egress-barely-ai` rule (from `barelyAi.agentCidrs`) is required for `172.16.0.105:8009` / `:8080`.
 
 ### Goal
 

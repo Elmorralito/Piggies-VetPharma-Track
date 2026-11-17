@@ -18,6 +18,7 @@ from piggies_vetpharma_track.infrastructure.ai.finsentqwen_llama_client import (
     NullFinancialAspectClient,
     build_5_aspect_prefixes,
     build_financial_aspect_model_port,
+    coerce_embedding_vector,
     project_score_head,
 )
 
@@ -40,6 +41,16 @@ def _write_score_head(tmp_path: Path) -> Path:
     target = tmp_path / "finsentqwen-score-head.json"
     target.write_text(json.dumps({"score_weight": weight, "score_bias": bias}), encoding="utf-8")
     return target
+
+
+def test_coerce_embedding_vector_flat_and_pooling_none() -> None:
+    flat = [0.0] * 5120
+    flat[3] = 1.5
+    assert coerce_embedding_vector(flat)[3] == 1.5
+    nested = [[0.0] * 5120, flat]
+    assert coerce_embedding_vector(nested)[3] == 1.5
+    with pytest.raises(ValueError, match="non-empty"):
+        coerce_embedding_vector([])
 
 
 def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch: Any) -> None:
@@ -66,8 +77,12 @@ def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch
     def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
         del timeout
         assert req.get_header("Authorization") == "Bearer fq-secret"
+        payload = json.loads(req.data.decode("utf-8"))
+        assert payload.get("embd_normalize") == -1
+        # Simulate lab --pooling none (per-token nested vectors); client takes last.
+        nested = [[0.0] * 5120, vec]
         return _FakeHttpResponse(
-            json.dumps({"data": [{"index": idx, "embedding": vec} for idx in reversed(range(len(ASPECTS)))]}).encode(
+            json.dumps({"data": [{"index": idx, "embedding": nested} for idx in reversed(range(len(ASPECTS)))]}).encode(
                 "utf-8"
             )
         )
