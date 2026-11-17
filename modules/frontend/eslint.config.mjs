@@ -18,6 +18,7 @@ const eslintConfig = [
       "out/**",
       "build/**",
       "next-env.d.ts",
+      // Vendored OpenAPI UI (third-party bundles; not app source).
       "public/swagger-ui/**",
     ],
   },
