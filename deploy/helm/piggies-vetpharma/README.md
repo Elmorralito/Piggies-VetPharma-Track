@@ -147,6 +147,8 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | barelyAi.existingSecret | string | `""` | Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys). |
 | barelyAi.agentCidrs | list | `[]` | Agent host IPs/CIDRs allowed for backend egress (TCP 8009 + 8080). |
 | barelyAi.agentPorts | list | `[8009,8080]` | TCP ports on the agent (Kev System One + llama-server embeddings). |
+| barelyAi.kevTimeoutSeconds | string | `""` | Optional overrides for Settings kev_timeout_seconds / finsentqwen_timeout_seconds. Multi-question System One on CPU often needs >8s; leave empty to keep app defaults. |
+| barelyAi.finsentqwenTimeoutSeconds | string | `""` |  |
 | orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
 | orchestrator.receiptExtractEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet. |
 | orchestrator.insightsJobsEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_INSIGHTS_JOBS_ENABLED and enqueues Insights jobs (#175). |

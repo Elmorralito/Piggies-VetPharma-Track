@@ -122,6 +122,9 @@ barelyAi:
   scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
   scoreHeadConfigMap: piggies-finsentqwen-score-head
   existingSecret: piggies-barely-ai
+  # Multi-question System One on 2 CPU threads is ~9s; default 8s trips the circuit.
+  kevTimeoutSeconds: "45"
+  finsentqwenTimeoutSeconds: "60"
   agentCidrs:
     - 172.16.0.105/32
 

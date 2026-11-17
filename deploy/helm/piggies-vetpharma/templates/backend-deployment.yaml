@@ -75,6 +75,14 @@ spec:
             - name: FINSENTQWEN_SCORE_HEAD_PATH
               value: {{ .Values.barelyAi.scoreHeadPath | quote }}
             {{- end }}
+            {{- if .Values.barelyAi.kevTimeoutSeconds }}
+            - name: KEV_TIMEOUT_SECONDS
+              value: {{ .Values.barelyAi.kevTimeoutSeconds | quote }}
+            {{- end }}
+            {{- if .Values.barelyAi.finsentqwenTimeoutSeconds }}
+            - name: FINSENTQWEN_TIMEOUT_SECONDS
+              value: {{ .Values.barelyAi.finsentqwenTimeoutSeconds | quote }}
+            {{- end }}
             {{- end }}
           {{- if $env }}
             {{- $env | trim | nindent 12 }}
