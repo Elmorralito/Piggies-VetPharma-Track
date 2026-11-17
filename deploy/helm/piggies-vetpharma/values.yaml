@@ -180,6 +180,10 @@ barelyAi:
   agentCidrs: []
   # -- TCP ports on the agent (Kev System One + llama-server embeddings).
   agentPorts: [8009, 8080]
+  # -- Optional overrides for Settings kev_timeout_seconds / finsentqwen_timeout_seconds.
+  # Multi-question System One on CPU often needs >8s; leave empty to keep app defaults.
+  kevTimeoutSeconds: ""
+  finsentqwenTimeoutSeconds: ""
 
 # Hatchet offload (#171/#173/#174). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
 # and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers enabled
