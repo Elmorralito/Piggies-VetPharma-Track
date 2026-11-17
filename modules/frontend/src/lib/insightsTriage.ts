@@ -22,7 +22,8 @@ export type GuidanceKey =
   | "ppv"
   | "lead_time"
   | "waste_rate"
-  | "expiring";
+  | "expiring"
+  | "bought_ahead";
 
 export type AlertKind =
   | `ordered.${"above" | "below"}`
@@ -35,6 +36,7 @@ export type AlertKind =
   | "lead_time"
   | "waste_rate"
   | "expiring"
+  | "bought_ahead"
   | "insufficient_history";
 
 export type DeepLink = { href: string; labelKey: "primary" | "secondary" | "replenishment" | "admin" };

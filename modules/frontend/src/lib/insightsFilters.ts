@@ -54,3 +54,48 @@ export function roundTripFilters(
 ): URLSearchParams {
   return searchParamsFromFilters(filtersFromSearchParams(params, keys), keys);
 }
+
+const MULTI_UUID_KEYS = [
+  "site_id",
+  "barn_id",
+  "item_id",
+  "item_class",
+  "reference_product_id",
+  "supplier_id",
+  "stage_id",
+] as const;
+
+/** Build JSON request payload matching backend ``InsightsAiRequestBody`` from URL search params. */
+export function filterPayloadFromSearchParams(
+  params: URLSearchParams,
+  options: { forceRefresh?: boolean } = {},
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  for (const key of MULTI_UUID_KEYS) {
+    const values = params
+      .getAll(key)
+      .map((v) => v.trim())
+      .filter(Boolean);
+    if (values.length > 0) payload[key] = values;
+  }
+  const currency = params.get("currency")?.trim();
+  if (currency) payload.currency = currency;
+  const from = params.get("from")?.trim();
+  if (from) payload.from = from;
+  const to = params.get("to")?.trim();
+  if (to) payload.to = to;
+  const bucket = params.get("bucket")?.trim();
+  if (bucket) payload.bucket = bucket;
+  const minDays = Number(params.get("cover_min_days"));
+  if (params.get("cover_min_days")?.trim() && Number.isFinite(minDays)) {
+    payload.cover_min_days = Math.trunc(minDays);
+  }
+  const maxDays = Number(params.get("cover_max_days"));
+  if (params.get("cover_max_days")?.trim() && Number.isFinite(maxDays)) {
+    payload.cover_max_days = Math.trunc(maxDays);
+  }
+  const basis = params.get("cover_basis")?.trim();
+  if (basis) payload.cover_basis = basis;
+  if (options.forceRefresh) payload.force_refresh = true;
+  return payload;
+}

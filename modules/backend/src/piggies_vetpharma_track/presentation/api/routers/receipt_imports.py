@@ -34,6 +34,9 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
     ProvisionReceiptCatalogHandler,
 )
+from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
+    TriageReceiptImportHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import InvalidReceiptPdfError
 from piggies_vetpharma_track.presentation.api.deps import (
@@ -49,6 +52,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_list_receipt_imports_handler,
     get_provision_receipt_catalog_handler,
     get_request_receipt_extraction_handler,
+    get_triage_receipt_import_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
@@ -61,6 +65,8 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     PageArtifactResponse,
     ProvisionReceiptCatalogRequestBody,
     ProvisionReceiptCatalogResponse,
+    ReceiptAiAssistLineResponse,
+    ReceiptAiAssistResponse,
     ReceiptDocumentContentResponse,
     ReceiptDocumentResponse,
     ReceiptDraftLineResponse,
@@ -414,5 +420,46 @@ def change_receipt_supplier(
 
     return gate.run(
         payload={"receipt_import_id": str(receipt_import_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
+
+
+@router.post("/receipt-imports/{receipt_import_id}/ai-assist", response_model=ReceiptAiAssistResponse)
+def ai_assist_receipt_import(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[TriageReceiptImportHandler, Depends(get_triage_receipt_import_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptAiAssistResponse | JSONResponse:
+    """User-triggered Kev-0.8B line classification & DEC-RI-5 review hints (never finalizes)."""
+
+    def execute() -> tuple[int, ReceiptAiAssistResponse]:
+        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        return status.HTTP_200_OK, ReceiptAiAssistResponse(
+            receipt_import_id=result.receipt_import_id,
+            source=result.source,
+            degraded=result.degraded,
+            degraded_reason=result.degraded_reason,
+            lines_evaluated=result.lines_evaluated,
+            lines=[
+                ReceiptAiAssistLineResponse(
+                    line_index=line.line_index,
+                    page_number=line.page_number,
+                    raw_text=line.raw_text,
+                    kind=line.kind,
+                    kind_confidence=line.kind_confidence,
+                    suggested_item_id=line.suggested_item_id,
+                    suggested_item_name=line.suggested_item_name,
+                    match_confidence=line.match_confidence,
+                    requires_medical_compliance_review=line.requires_medical_compliance_review,
+                    medical_compliance_score=line.medical_compliance_score,
+                )
+                for line in result.lines
+            ],
+            latency_ms=result.latency_ms,
+        )
+
+    return gate.run(
+        payload={"receipt_import_id": str(receipt_import_id), "action": "ai_assist"},
         execute=execute,
     )

@@ -122,3 +122,38 @@ class StockPolicyListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[StockPolicyResponse]
+
+
+class PrioritizeDraftsRequestBody(BaseModel):
+    """Optional parameters for on-demand draft replenishment prioritization."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    limit: int = Field(default=20, ge=1, le=20)
+
+
+class PrioritizedDraftItemResponse(BaseModel):
+    """Advisory urgency & human disposition recommendation for one draft request."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    item_id: UUID
+    bin_id: UUID
+    urgency_score: Decimal
+    recommended_disposition: str
+    disposition_confidence: Decimal
+    peer_excess_available: bool
+
+
+class ReplenishmentAiPrioritizeResponse(BaseModel):
+    """``POST /v1/replenishment/requests/ai-prioritize``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    degraded: bool
+    degraded_reason: str | None = None
+    drafts_evaluated: int
+    items: list[PrioritizedDraftItemResponse]
+    latency_ms: int

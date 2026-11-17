@@ -94,6 +94,145 @@
         "title": "AdjustInventoryCountLineResponse",
         "type": "object"
       },
+      "AiTriageAspectScoreResponse": {
+        "description": "Calibrated aspect score for Phase 1 triage.",
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspect",
+          "score",
+          "label"
+        ],
+        "title": "AiTriageAspectScoreResponse",
+        "type": "object"
+      },
+      "AiTriageDeepLinkResponse": {
+        "description": "Actionable link aligned with ``insightsTriage.ts``.",
+        "properties": {
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "label_key": {
+            "enum": [
+              "primary",
+              "secondary",
+              "replenishment",
+              "admin"
+            ],
+            "title": "Label Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "href",
+          "label_key"
+        ],
+        "title": "AiTriageDeepLinkResponse",
+        "type": "object"
+      },
+      "AiTriageResponse": {
+        "description": "``POST /v1/insights/ai-triage``.",
+        "properties": {
+          "aspects": {
+            "items": {
+              "$ref": "#/components/schemas/AiTriageAspectScoreResponse"
+            },
+            "title": "Aspects",
+            "type": "array"
+          },
+          "bottleneck_confidence": {
+            "title": "Bottleneck Confidence",
+            "type": "string"
+          },
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "deep_links": {
+            "items": {
+              "$ref": "#/components/schemas/AiTriageDeepLinkResponse"
+            },
+            "title": "Deep Links",
+            "type": "array"
+          },
+          "degraded": {
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "escalate_noul": {
+            "title": "Escalate Noul",
+            "type": "string"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "overall_health": {
+            "enum": [
+              "critical",
+              "watch",
+              "healthy"
+            ],
+            "title": "Overall Health",
+            "type": "string"
+          },
+          "primary_bottleneck": {
+            "title": "Primary Bottleneck",
+            "type": "string"
+          },
+          "recommended_disposition": {
+            "title": "Recommended Disposition",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "meta",
+          "source",
+          "degraded",
+          "overall_health",
+          "primary_bottleneck",
+          "bottleneck_confidence",
+          "recommended_disposition",
+          "escalate_noul",
+          "aspects",
+          "deep_links",
+          "cached",
+          "latency_ms"
+        ],
+        "title": "AiTriageResponse",
+        "type": "object"
+      },
       "AnimalGroupListResponse": {
         "additionalProperties": false,
         "description": "Animal groups for a site.",
@@ -253,6 +392,50 @@
           "owner_display_name"
         ],
         "title": "ApiAccessTokenResponse",
+        "type": "object"
+      },
+      "AspectScoreResponse": {
+        "description": "Calibrated 3-class probabilities from FinSentQwen-14B or deterministic fallback.",
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "label": {
+            "enum": [
+              "positive",
+              "negative",
+              "no signal"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "prob_negative": {
+            "title": "Prob Negative",
+            "type": "string"
+          },
+          "prob_no_signal": {
+            "title": "Prob No Signal",
+            "type": "string"
+          },
+          "prob_positive": {
+            "title": "Prob Positive",
+            "type": "string"
+          }
+        },
+        "required": [
+          "aspect",
+          "label",
+          "prob_positive",
+          "prob_negative",
+          "prob_no_signal",
+          "confidence"
+        ],
+        "title": "AspectScoreResponse",
         "type": "object"
       },
       "AssignSiteRoleGrantRequest": {
@@ -4851,6 +5034,99 @@
         "title": "FeedBatchResponse",
         "type": "object"
       },
+      "FinancialInsightItemResponse": {
+        "description": "Grounded financial or operational insight.",
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "impact_money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impact Money"
+          },
+          "insight_id": {
+            "title": "Insight Id",
+            "type": "string"
+          },
+          "narrative": {
+            "title": "Narrative",
+            "type": "string"
+          },
+          "sentiment": {
+            "enum": [
+              "positive",
+              "negative",
+              "no signal"
+            ],
+            "title": "Sentiment",
+            "type": "string"
+          },
+          "site_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Code"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          },
+          "supporting_metrics": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Supporting Metrics",
+            "type": "object"
+          }
+        },
+        "required": [
+          "insight_id",
+          "category",
+          "aspect",
+          "sentiment",
+          "confidence",
+          "headline",
+          "narrative"
+        ],
+        "title": "FinancialInsightItemResponse",
+        "type": "object"
+      },
       "FlowRowResponse": {
         "description": "Bought against used over the range for one item at one site.",
         "properties": {
@@ -5283,6 +5559,137 @@
         "title": "ImportResult",
         "type": "object"
       },
+      "InferredAlertResponse": {
+        "description": "Actionable alert corroborated by domain thresholds and ensemble consensus.",
+        "properties": {
+          "alert_id": {
+            "title": "Alert Id",
+            "type": "string"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "string"
+          },
+          "aspect_prob_negative": {
+            "title": "Aspect Prob Negative",
+            "type": "string"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "deep_links": {
+            "items": {
+              "$ref": "#/components/schemas/AiTriageDeepLinkResponse"
+            },
+            "title": "Deep Links",
+            "type": "array"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "exposure_money": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exposure Money"
+          },
+          "guidance_key": {
+            "title": "Guidance Key",
+            "type": "string"
+          },
+          "item_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Code"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "recommended_action": {
+            "title": "Recommended Action",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "site_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Code"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alert_id",
+          "severity",
+          "category",
+          "guidance_key",
+          "aspect",
+          "aspect_prob_negative",
+          "confidence",
+          "title",
+          "explanation",
+          "recommended_action"
+        ],
+        "title": "InferredAlertResponse",
+        "type": "object"
+      },
       "InitiateStockTransferRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/transfers body.",
@@ -5346,6 +5753,160 @@
           "quantity_uom"
         ],
         "title": "InitiateStockTransferRequestBody",
+        "type": "object"
+      },
+      "InsightsAiRequestBody": {
+        "additionalProperties": false,
+        "description": "JSON filter body for on-demand ``POST /v1/insights/ai-triage`` and ``/ai-analysis``.",
+        "properties": {
+          "barn_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Barn Id",
+            "type": "array"
+          },
+          "bucket": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bucket"
+          },
+          "cover_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Basis"
+          },
+          "cover_max_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Max Days"
+          },
+          "cover_min_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Min Days"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "force_refresh": {
+            "default": false,
+            "title": "Force Refresh",
+            "type": "boolean"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "item_class": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Item Class",
+            "type": "array"
+          },
+          "item_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Item Id",
+            "type": "array"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "reference_product_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Reference Product Id",
+            "type": "array"
+          },
+          "site_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Site Id",
+            "type": "array"
+          },
+          "stage_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Stage Id",
+            "type": "array"
+          },
+          "supplier_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Supplier Id",
+            "type": "array"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          }
+        },
+        "title": "InsightsAiRequestBody",
         "type": "object"
       },
       "InventoryCountListResponse": {
@@ -6370,6 +6931,76 @@
           "continuation"
         ],
         "title": "LineFragmentResponse",
+        "type": "object"
+      },
+      "LocationAnalysisSliceResponse": {
+        "description": "Tenant or per-site 5-aspect financial sentiment assessment.",
+        "properties": {
+          "aspects": {
+            "items": {
+              "$ref": "#/components/schemas/AspectScoreResponse"
+            },
+            "title": "Aspects",
+            "type": "array"
+          },
+          "executive_summary": {
+            "title": "Executive Summary",
+            "type": "string"
+          },
+          "health_status": {
+            "enum": [
+              "critical",
+              "watch",
+              "healthy"
+            ],
+            "title": "Health Status",
+            "type": "string"
+          },
+          "overall_sentiment": {
+            "$ref": "#/components/schemas/AspectScoreResponse"
+          },
+          "site_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Code"
+          },
+          "site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id"
+          },
+          "site_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Name"
+          }
+        },
+        "required": [
+          "health_status",
+          "overall_sentiment",
+          "aspects",
+          "executive_summary"
+        ],
+        "title": "LocationAnalysisSliceResponse",
         "type": "object"
       },
       "LocationScopeRequest": {
@@ -7918,6 +8549,69 @@
         "title": "PriceSeriesResponse",
         "type": "object"
       },
+      "PrioritizeDraftsRequestBody": {
+        "additionalProperties": false,
+        "description": "Optional parameters for on-demand draft replenishment prioritization.",
+        "properties": {
+          "limit": {
+            "default": 20,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "PrioritizeDraftsRequestBody",
+        "type": "object"
+      },
+      "PrioritizedDraftItemResponse": {
+        "additionalProperties": false,
+        "description": "Advisory urgency & human disposition recommendation for one draft request.",
+        "properties": {
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "disposition_confidence": {
+            "title": "Disposition Confidence",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "peer_excess_available": {
+            "title": "Peer Excess Available",
+            "type": "boolean"
+          },
+          "recommended_disposition": {
+            "title": "Recommended Disposition",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "urgency_score": {
+            "title": "Urgency Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "item_id",
+          "bin_id",
+          "urgency_score",
+          "recommended_disposition",
+          "disposition_confidence",
+          "peer_excess_available"
+        ],
+        "title": "PrioritizedDraftItemResponse",
+        "type": "object"
+      },
       "ProductionStageListResponse": {
         "additionalProperties": false,
         "description": "GET production stages.",
@@ -9258,6 +9952,132 @@
         "title": "ReasonTotalResponse",
         "type": "object"
       },
+      "ReceiptAiAssistLineResponse": {
+        "description": "Advisory classification & candidate match for one extracted receipt line.",
+        "properties": {
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "kind_confidence": {
+            "title": "Kind Confidence",
+            "type": "string"
+          },
+          "line_index": {
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "match_confidence": {
+            "title": "Match Confidence",
+            "type": "string"
+          },
+          "medical_compliance_score": {
+            "title": "Medical Compliance Score",
+            "type": "string"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "requires_medical_compliance_review": {
+            "title": "Requires Medical Compliance Review",
+            "type": "boolean"
+          },
+          "suggested_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Item Id"
+          },
+          "suggested_item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Item Name"
+          }
+        },
+        "required": [
+          "line_index",
+          "page_number",
+          "raw_text",
+          "kind",
+          "kind_confidence",
+          "match_confidence",
+          "requires_medical_compliance_review",
+          "medical_compliance_score"
+        ],
+        "title": "ReceiptAiAssistLineResponse",
+        "type": "object"
+      },
+      "ReceiptAiAssistResponse": {
+        "description": "``POST /v1/procurement/receipt-imports/{receipt_import_id}/ai-assist``.",
+        "properties": {
+          "degraded": {
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAiAssistLineResponse"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "lines_evaluated": {
+            "title": "Lines Evaluated",
+            "type": "integer"
+          },
+          "receipt_import_id": {
+            "format": "uuid",
+            "title": "Receipt Import Id",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_import_id",
+          "source",
+          "degraded",
+          "lines_evaluated",
+          "lines",
+          "latency_ms"
+        ],
+        "title": "ReceiptAiAssistResponse",
+        "type": "object"
+      },
       "ReceiptDocumentContentResponse": {
         "description": "Original PDF for an authorized reviewer. Not a storage URL.",
         "properties": {
@@ -9889,6 +10709,55 @@
           "expected_version"
         ],
         "title": "ReplaceScopeRequest",
+        "type": "object"
+      },
+      "ReplenishmentAiPrioritizeResponse": {
+        "additionalProperties": false,
+        "description": "``POST /v1/replenishment/requests/ai-prioritize``.",
+        "properties": {
+          "degraded": {
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "drafts_evaluated": {
+            "title": "Drafts Evaluated",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PrioritizedDraftItemResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "degraded",
+          "drafts_evaluated",
+          "items",
+          "latency_ms"
+        ],
+        "title": "ReplenishmentAiPrioritizeResponse",
         "type": "object"
       },
       "ReplenishmentRequestListResponse": {
@@ -12113,6 +12982,114 @@
           "name"
         ],
         "title": "TenantChoiceResponse",
+        "type": "object"
+      },
+      "TenantLocationFinancialAnalysisResponse": {
+        "description": "``POST /v1/insights/ai-analysis``.",
+        "properties": {
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/InferredAlertResponse"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
+          },
+          "consensus_status": {
+            "enum": [
+              "confirmed_critical",
+              "confirmed_warning",
+              "divergent_watch",
+              "healthy"
+            ],
+            "title": "Consensus Status",
+            "type": "string"
+          },
+          "degraded": {
+            "title": "Degraded",
+            "type": "boolean"
+          },
+          "degraded_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded Reason"
+          },
+          "ensemble_risk_score": {
+            "title": "Ensemble Risk Score",
+            "type": "string"
+          },
+          "envelope_sha256": {
+            "title": "Envelope Sha256",
+            "type": "string"
+          },
+          "escalate_noul": {
+            "title": "Escalate Noul",
+            "type": "string"
+          },
+          "insights": {
+            "items": {
+              "$ref": "#/components/schemas/FinancialInsightItemResponse"
+            },
+            "title": "Insights",
+            "type": "array"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/MetaResponse"
+          },
+          "primary_bottleneck": {
+            "title": "Primary Bottleneck",
+            "type": "string"
+          },
+          "recommended_disposition": {
+            "title": "Recommended Disposition",
+            "type": "string"
+          },
+          "site_analyses": {
+            "items": {
+              "$ref": "#/components/schemas/LocationAnalysisSliceResponse"
+            },
+            "title": "Site Analyses",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "tenant_analysis": {
+            "$ref": "#/components/schemas/LocationAnalysisSliceResponse"
+          }
+        },
+        "required": [
+          "meta",
+          "source",
+          "degraded",
+          "consensus_status",
+          "ensemble_risk_score",
+          "primary_bottleneck",
+          "recommended_disposition",
+          "escalate_noul",
+          "envelope_sha256",
+          "tenant_analysis",
+          "site_analyses",
+          "insights",
+          "alerts",
+          "cached",
+          "latency_ms"
+        ],
+        "title": "TenantLocationFinancialAnalysisResponse",
         "type": "object"
       },
       "TenantSelectionResponse": {
@@ -18331,6 +19308,100 @@
         "summary": "Get Ration",
         "tags": [
           "feed-mill"
+        ]
+      }
+    },
+    "/api/v1/insights/ai-analysis": {
+      "post": {
+        "description": "User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``).",
+        "operationId": "ai_analysis_api_v1_insights_ai_analysis_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsAiRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantLocationFinancialAnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ai Analysis",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/ai-triage": {
+      "post": {
+        "description": "User-triggered on-demand Kev-0.8B triage over the filtered Insights horizon.",
+        "operationId": "ai_triage_api_v1_insights_ai_triage_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsightsAiRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTriageResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ai Triage",
+        "tags": [
+          "insights"
         ]
       }
     },
@@ -26024,6 +27095,55 @@
         ]
       }
     },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/ai-assist": {
+      "post": {
+        "description": "User-triggered Kev-0.8B line classification & DEC-RI-5 review hints (never finalizes).",
+        "operationId": "ai_assist_receipt_import_api_v1_procurement_receipt_imports__receipt_import_id__ai_assist_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAiAssistResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ai Assist Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/cancel": {
       "post": {
         "description": "Cancel an import that has not been finalized (Idempotency-Key required).",
@@ -27675,6 +28795,60 @@
           }
         ],
         "summary": "List Replenishment Requests",
+        "tags": [
+          "replenishment"
+        ]
+      }
+    },
+    "/api/v1/replenishment/requests/ai-prioritize": {
+      "post": {
+        "description": "User-triggered Kev-0.8B urgency scoring over pending drafts (never auto-approves; FR-7.3).",
+        "operationId": "ai_prioritize_replenishment_drafts_api_v1_replenishment_requests_ai_prioritize_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PrioritizeDraftsRequestBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplenishmentAiPrioritizeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ai Prioritize Replenishment Drafts",
         "tags": [
           "replenishment"
         ]

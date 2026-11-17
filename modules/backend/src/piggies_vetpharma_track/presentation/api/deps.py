@@ -13,6 +13,9 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
+from piggies_vetpharma_track.application.ports.ai_cache import AiAnalysisCachePort
+from piggies_vetpharma_track.application.ports.decision_model import DecisionModelPort
+from piggies_vetpharma_track.application.ports.financial_aspect_model import FinancialAspectModelPort
 from piggies_vetpharma_track.application.ports.orchestrator import (
     InsightsJobDispatcher,
     NoOpInsightsJobDispatcher,
@@ -76,6 +79,12 @@ from piggies_vetpharma_track.application.use_cases.insights_admin import (
     ReplaceInsightsScopeHandler,
     RevokeInsightsOverrideHandler,
     SaveInsightsOverrideHandler,
+)
+from piggies_vetpharma_track.application.use_cases.insights_ai_triage import (
+    EvaluateInsightsAiTriageHandler,
+)
+from piggies_vetpharma_track.application.use_cases.insights_deep_financial_analysis import (
+    RunDeepFinancialAnalysisHandler,
 )
 from piggies_vetpharma_track.application.use_cases.insights_phase7 import (
     DeleteSavedViewHandler,
@@ -230,6 +239,9 @@ from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import (
     UpdateUomUnitHandler,
 )
 from piggies_vetpharma_track.application.use_cases.open_inventory_count import OpenInventoryCountHandler
+from piggies_vetpharma_track.application.use_cases.prioritize_replenishment_drafts import (
+    PrioritizeReplenishmentDraftsHandler,
+)
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
     ProvisionReceiptCatalogHandler,
 )
@@ -267,6 +279,9 @@ from piggies_vetpharma_track.application.use_cases.select_external_tenant import
     SelectExternalTenantHandler,
 )
 from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
+from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
+    TriageReceiptImportHandler,
+)
 from piggies_vetpharma_track.application.use_cases.update_my_profile import UpdateMyProfileHandler
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
     UpdateStockTransferHandler,
@@ -1891,6 +1906,158 @@ def get_insights_expiry_handler(
 ) -> ExpiryHandler:
     """Compose the expiry exposure read."""
     return ExpiryHandler(access=_insights_access(session), query=SqlAlchemyInsightsQuery(session))
+
+
+@lru_cache(maxsize=1)
+def _ai_cache_singleton(redis_url: str) -> AiAnalysisCachePort:
+    from piggies_vetpharma_track.infrastructure.cache.ai_analysis_cache import build_ai_cache
+
+    return build_ai_cache(redis_url)
+
+
+def get_ai_analysis_cache(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> AiAnalysisCachePort:
+    """Redis AI analysis cache when configured; bounded in-memory LRU fallback otherwise."""
+    return _ai_cache_singleton(settings.redis_url.strip())
+
+
+@lru_cache(maxsize=1)
+def _decision_model_singleton(base_url: str, api_key: str, timeout_seconds: float) -> DecisionModelPort:
+    from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import build_decision_model_port
+
+    return build_decision_model_port(
+        base_url=base_url,
+        api_key=api_key,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def get_decision_model_port(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> DecisionModelPort:
+    """Bind Kev-0.8B HTTP client when configured; non-fatal null client otherwise."""
+    return _decision_model_singleton(
+        settings.kev_base_url.strip(),
+        settings.kev_api_key,
+        settings.kev_timeout_seconds,
+    )
+
+
+@lru_cache(maxsize=1)
+def _financial_aspect_model_singleton(
+    base_url: str,
+    api_key: str,
+    score_head_path: str,
+    timeout_seconds: float,
+) -> FinancialAspectModelPort:
+    from piggies_vetpharma_track.infrastructure.ai.finsentqwen_llama_client import (
+        build_financial_aspect_model_port,
+    )
+
+    return build_financial_aspect_model_port(
+        base_url=base_url,
+        api_key=api_key,
+        score_head_path=score_head_path,
+        timeout_seconds=timeout_seconds,
+    )
+
+
+def get_financial_aspect_model_port(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> FinancialAspectModelPort:
+    """Bind FinSentQwen-14B client when URL & score head exist; non-fatal null client otherwise."""
+    return _financial_aspect_model_singleton(
+        settings.finsentqwen_base_url.strip(),
+        settings.finsentqwen_api_key,
+        settings.finsentqwen_score_head_path.strip(),
+        settings.finsentqwen_timeout_seconds,
+    )
+
+
+def get_deep_financial_analysis_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
+    financial_model: Annotated[FinancialAspectModelPort, Depends(get_financial_aspect_model_port)],
+    cache: Annotated[AiAnalysisCachePort, Depends(get_ai_analysis_cache)],
+) -> RunDeepFinancialAnalysisHandler:
+    """Compose Phase 3 dual-model financial analysis."""
+    query = SqlAlchemyInsightsQuery(session)
+    access = _insights_access(session)
+    fx = FxPolicyHandler(
+        repo=SqlAlchemyInsightsPhase7Repository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+    expiry = ExpiryHandler(access=access, query=query)
+    return RunDeepFinancialAnalysisHandler(
+        access=access,
+        overview=OverviewHandler(access=access, query=query, expiry=expiry, fx=fx),
+        stock=StockHandler(access=access, query=query),
+        purchasing=PurchasingHandler(access=access, query=query),
+        waste=WasteHandler(access=access, query=query),
+        expiry=expiry,
+        decision_model=decision_model,
+        financial_model=financial_model,
+        cache=cache,
+        cache_ttl_seconds=settings.ai_cache_ttl_seconds,
+    )
+
+
+def get_insights_ai_triage_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
+    cache: Annotated[AiAnalysisCachePort, Depends(get_ai_analysis_cache)],
+) -> EvaluateInsightsAiTriageHandler:
+    """Compose on-demand Phase 1 Insights AI triage."""
+    query = SqlAlchemyInsightsQuery(session)
+    access = _insights_access(session)
+    fx = FxPolicyHandler(
+        repo=SqlAlchemyInsightsPhase7Repository(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        uow=_http_uow(session),
+    )
+    expiry = ExpiryHandler(access=access, query=query)
+    return EvaluateInsightsAiTriageHandler(
+        access=access,
+        overview=OverviewHandler(access=access, query=query, expiry=expiry, fx=fx),
+        stock=StockHandler(access=access, query=query),
+        purchasing=PurchasingHandler(access=access, query=query),
+        waste=WasteHandler(access=access, query=query),
+        expiry=expiry,
+        decision_model=decision_model,
+        cache=cache,
+        cache_ttl_seconds=settings.ai_cache_ttl_seconds,
+    )
+
+
+def get_triage_receipt_import_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
+) -> TriageReceiptImportHandler:
+    """Compose on-demand Phase 2 Receipt Intelligence line triage."""
+    return TriageReceiptImportHandler(
+        imports=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        decision_model=decision_model,
+    )
+
+
+def get_prioritize_replenishment_drafts_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
+) -> PrioritizeReplenishmentDraftsHandler:
+    """Compose on-demand Phase 2 Replenishment draft prioritization."""
+    return PrioritizeReplenishmentDraftsHandler(
+        requests=SqlAlchemyReplenishmentRequestWriter(session),
+        policies=SqlAlchemyStockPolicyWriter(session),
+        stock=SqlAlchemyStockQuery(session),
+        locations=SqlAlchemyLocationSiteResolver(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+        decision_model=decision_model,
+    )
 
 
 def get_list_consumption_tracking_handler(

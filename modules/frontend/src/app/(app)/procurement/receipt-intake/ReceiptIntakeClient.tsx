@@ -53,6 +53,28 @@ type ExtractionSummary = {
 
 type DocumentContent = { content_base64: string; mime_type: string };
 
+type ReceiptAiLineSuggestion = {
+  line_index: number;
+  page_number: number;
+  raw_text: string;
+  kind: string;
+  kind_confidence: string;
+  suggested_item_id: string | null;
+  suggested_item_name: string | null;
+  match_confidence: string;
+  requires_medical_compliance_review: boolean;
+  medical_compliance_score: string;
+};
+
+type ReceiptAiAssistPayload = {
+  receipt_import_id: string;
+  source: string;
+  degraded: boolean;
+  degraded_reason?: string | null;
+  lines_evaluated: number;
+  lines: ReceiptAiLineSuggestion[];
+};
+
 const CANCELLABLE = new Set(["uploaded", "needs_review", "pending_approval", "failed"]);
 
 type ReceiptImport = {
@@ -158,6 +180,8 @@ export function ReceiptIntakeClient() {
   const [cancelling, setCancelling] = useState(false);
   const [changingSupplier, setChangingSupplier] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
+  const [aiAssist, setAiAssist] = useState<ReceiptAiAssistPayload | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [lineProduct, setLineProduct] = useState<Record<number, string>>({});
   const [lineName, setLineName] = useState<Record<number, string>>({});
@@ -393,6 +417,27 @@ export function ReceiptIntakeClient() {
 
   const canProvision = result?.state === "needs_review" || result?.state === "pending_approval";
   const hasUnmatchedLines = draftOrder?.lines.some((line) => line.reason === "unmatched") ?? false;
+
+  useEffect(() => {
+    setAiAssist(null);
+  }, [result?.id, result?.state]);
+
+  async function runReceiptAiAssist() {
+    if (!result || result.state !== "needs_review") return;
+    setAiLoading(true);
+    setError(null);
+    try {
+      const payload = await apiFetch<ReceiptAiAssistPayload>(
+        `procurement/receipt-imports/${result.id}/ai-assist`,
+        { method: "POST", idempotencyKey: newIdempotencyKey() },
+      );
+      setAiAssist(payload);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!hasUnmatchedLines || products.length) return;
@@ -878,7 +923,77 @@ export function ReceiptIntakeClient() {
             ) : null}
             {result.extraction?.lines?.length ? (
               <div>
-                <p className="font-medium">{p.receiptIntakeLines}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">{p.receiptIntakeLines}</p>
+                  {result.state === "needs_review" ? (
+                    <button
+                      type="button"
+                      disabled={aiLoading || busy}
+                      className="min-h-8 border border-teal/60 bg-teal-soft/40 px-2.5 py-1 text-xs font-medium text-teal-deep disabled:opacity-40"
+                      onClick={() => void runReceiptAiAssist()}
+                    >
+                      {aiLoading ? p.receiptAiAssistWorking : p.receiptAiAssistButton}
+                    </button>
+                  ) : null}
+                </div>
+                {aiAssist ? (
+                  <div className="mt-2 space-y-2 border border-line bg-surface-subtle/50 p-2.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-ink">{p.receiptAiAssistTitle}</span>
+                      {aiAssist.degraded ? (
+                        <span className="border border-line px-2 py-0.5 text-ink-muted">
+                          {p.receiptAiFallbackBadge}
+                        </span>
+                      ) : null}
+                    </div>
+                    {aiAssist.lines.some((row) => row.requires_medical_compliance_review) ? (
+                      <p className="border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-amber-900 dark:text-amber-200">
+                        {p.receiptAiMedicalWarning}
+                      </p>
+                    ) : null}
+                    <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+                      {aiAssist.lines.map((row) => (
+                        <li key={`${row.page_number}-${row.line_index}`} className="border-b border-line/60 pb-1.5 last:border-b-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-ink-muted">L{row.line_index}</span>
+                            <span className="border border-line px-1.5 py-0.5 font-medium">{row.kind}</span>
+                            {row.requires_medical_compliance_review ? (
+                              <span className="border border-amber-500/50 px-1.5 py-0.5 text-amber-800 dark:text-amber-200">
+                                DEC-RI-5
+                              </span>
+                            ) : null}
+                            {row.suggested_item_name ? (
+                              <button
+                                type="button"
+                                className="border border-teal/50 bg-teal-soft/50 px-2 py-0.5 text-teal-deep hover:bg-teal-soft"
+                                onClick={() => {
+                                  const unmatched = (draftOrder?.lines ?? [])
+                                    .map((d, idx) => ({ d, idx }))
+                                    .filter(({ d }) => d.reason === "unmatched");
+                                  if (unmatched.length === 0) return;
+                                  const tokens = row.raw_text
+                                    .toLowerCase()
+                                    .split(/\s+/)
+                                    .filter((tok) => tok.length >= 4 && !/^\d+$/.test(tok));
+                                  const match =
+                                    unmatched.find(({ d }) =>
+                                      tokens.some((tok) => d.description.toLowerCase().includes(tok)),
+                                    ) ?? (unmatched.length === 1 ? unmatched[0] : undefined);
+                                  if (match) {
+                                    setLineName((cur) => ({ ...cur, [match.idx]: row.suggested_item_name ?? "" }));
+                                  }
+                                }}
+                              >
+                                {p.receiptAiApplyChip.replace("{name}", row.suggested_item_name)}
+                              </button>
+                            ) : null}
+                          </div>
+                          <p className="font-mono text-ink-muted truncate">{row.raw_text}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
                 <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto border border-line p-2">
                   {result.extraction.lines.map((line) => (
                     <li key={`${line.page_number}-${line.line_index}`} className="font-mono text-xs">
