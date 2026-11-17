@@ -23,6 +23,19 @@ Code: `modules/backend/src/piggies_vetpharma_track/infrastructure/orchestrator/`
 ## Invariants (app-side)
 
 - API stays enqueue-only / UoW + outbox emit; no full-tenant scans or OCR on the request path.
-- Dual-run with legacy CLI roles (`receipt-extract`, `scans`, `outbox`, `projector`) is safe via `FOR UPDATE SKIP LOCKED`, alert-table dedupe, and projector advisory locks.
+- Legacy CLI Deployments (`workerOutbox`, `workers.projector|scans|receiptExtract`) are **off** in preprod/public values after hub cutover; Hatchet owns those roles. SKIP LOCKED / alert dedupe / projector advisory locks still make a temporary dual-run safe if re-enabled.
 - Reorder eval still inserts at most one **draft** replenishment request (never auto-approves).
 - Cron expressions and slot counts are Settings / Helm env; see `Settings` and `deploy/helm/piggies-vetpharma/values.yaml`.
+
+## Insights async jobs (#175)
+
+| Concern        | Detail                                                                                                                                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enqueue        | `POST /v1/insights/jobs/export/{kind}` or `POST /v1/insights/jobs/import/settings` with `Idempotency-Key`                                                                                                                                         |
+| Poll           | `GET /v1/insights/jobs/{id}` → `queued` / `running` / `succeeded` / `failed`                                                                                                                                                                      |
+| Artifact       | `GET /v1/insights/jobs/{id}/artifact` (CSV or JSON text; tenant + permission scoped)                                                                                                                                                              |
+| Worker         | `insights-async-job` on `orchestrator-heavy` when `orchestrator.insightsJobsEnabled`                                                                                                                                                              |
+| Fallback       | If the flag is off, the API runs the job inline in the request session (labs without Hatchet)                                                                                                                                                     |
+| Size / timeout | Artifact stored as text on the job row; keep exports within normal Insights `limit` (≤500). UI polls up to 5 minutes. Heavy worker slots default to 1 — queue behind receipt extract if both are busy.                                            |
+| Retry          | Failed jobs stay `failed`. Retry = new enqueue (new `Idempotency-Key`). Identical key + payload replays the stored response without a second side effect. Settings import uses expected versions so a fresh key re-applies only when still valid. |
+| Sync routes    | `GET …/export` and sync settings import/export remain for unmigrated clients but are **deprecated**; the web UI uses the jobs API.                                                                                                                |

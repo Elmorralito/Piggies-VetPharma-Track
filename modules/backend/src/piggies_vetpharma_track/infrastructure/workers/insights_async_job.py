@@ -234,6 +234,8 @@ def _run_settings_export(session: Session, job: InsightsAsyncJob) -> tuple[str, 
         grants=SqlAlchemySiteRoleGrantRepository(session),
     ).handle(tenant_id=job.tenant_id, user_id=job.requested_by_user_id)
     payload = {
+        "kind": "insights-configuration",
+        "format_version": 1,
         "tenant_id": str(template.tenant_id) if template.tenant_id else None,
         "overrides": [
             {

@@ -371,12 +371,12 @@ def append_fx_rate(
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
-@router.get("/settings/export", response_model=TemplateFile)
+@router.get("/settings/export", response_model=TemplateFile, deprecated=True)
 def export_configuration(
     context: Context,
     handler: Annotated[ExportConfigurationHandler, Depends(get_insights_export_configuration_handler)],
 ) -> TemplateFile:
-    """Download the stored Insights overrides for this organization."""
+    """Sync settings export (deprecated). Prefer ``POST /v1/insights/jobs/export/export_settings``."""
     template = handler.handle(tenant_id=context.tenant_id, user_id=context.user_id)
     return TemplateFile(
         tenant_id=template.tenant_id,
@@ -393,14 +393,14 @@ def export_configuration(
     )
 
 
-@router.post("/settings/import", response_model=ImportResult)
+@router.post("/settings/import", response_model=ImportResult, deprecated=True)
 def import_configuration(
     body: TemplateFile,
     context: Context,
     handler: Annotated[ImportConfigurationHandler, Depends(get_insights_import_configuration_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ImportResult | JSONResponse:
-    """Apply a configuration file. A file from another organization is rejected."""
+    """Sync settings import (deprecated). Prefer ``POST /v1/insights/jobs/import/settings``."""
 
     def execute() -> tuple[int, ImportResult]:
         applied = handler.handle(
@@ -470,7 +470,7 @@ def _invalid(exc: ValueError) -> InsightsInvalidQueryError:
     return InsightsInvalidQueryError(str(exc))
 
 
-@router.get("/overview/export", response_model=CsvFile)
+@router.get("/overview/export", response_model=CsvFile, deprecated=True)
 def export_overview(
     context: Context,
     command: Command,
@@ -491,7 +491,7 @@ def export_overview(
     )
 
 
-@router.get("/stock/export", response_model=CsvFile)
+@router.get("/stock/export", response_model=CsvFile, deprecated=True)
 def export_stock(
     context: Context,
     command: Command,
@@ -512,7 +512,7 @@ def export_stock(
     )
 
 
-@router.get("/waste/export", response_model=CsvFile)
+@router.get("/waste/export", response_model=CsvFile, deprecated=True)
 def export_waste(
     context: Context,
     command: Command,
@@ -533,7 +533,7 @@ def export_waste(
     )
 
 
-@router.get("/purchasing/export", response_model=CsvFile)
+@router.get("/purchasing/export", response_model=CsvFile, deprecated=True)
 def export_purchasing(
     context: Context,
     command: Command,
@@ -554,7 +554,7 @@ def export_purchasing(
     )
 
 
-@router.get("/purchasing/monthly/export", response_model=CsvFile)
+@router.get("/purchasing/monthly/export", response_model=CsvFile, deprecated=True)
 def export_monthly(
     context: Context,
     command: Command,
@@ -575,7 +575,7 @@ def export_monthly(
     )
 
 
-@router.get("/expiry/export", response_model=CsvFile)
+@router.get("/expiry/export", response_model=CsvFile, deprecated=True)
 def export_expiry(
     context: Context,
     command: Command,

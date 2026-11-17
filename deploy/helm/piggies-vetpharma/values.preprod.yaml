@@ -91,10 +91,10 @@ frontend:
   env:
     SESSION_COOKIE_SECURE: "true"
 
-# ---- Background workers: same set as Compose (prod chart runs only outbox today) ----
+# ---- Legacy pollers retired (hub #88 / app #171–#174). Hatchet workers own these roles. ----
 workerOutbox:
-  enabled: true
-  replicas: 1
+  enabled: false
+  replicas: 0
   env:
     OUTBOX_RELAY_POLL_SECONDS: "2"
     SESSION_REQUIRE_REDIS: "true"
@@ -108,36 +108,13 @@ workerOutbox:
 
 workers:
   projector:
-    enabled: true
-    resources:
-      requests:
-        cpu: 50m
-        memory: 128Mi
-      limits:
-        cpu: 250m
-        memory: 256Mi
+    enabled: false
   scans:
-    enabled: true
-    resources:
-      requests:
-        cpu: 25m
-        memory: 128Mi
-      limits:
-        cpu: 250m
-        memory: 256Mi
+    enabled: false
   receiptExtract:
-    # Keep enabled during dual-run with Hatchet; set false after orchestrator.heavy is healthy.
-    enabled: true
-    resources:
-      requests:
-        cpu: 100m
-        memory: 256Mi
-      limits:
-        cpu: 500m
-        # PDF parsing; size up if extraction OOMs
-        memory: 512Mi
+    enabled: false
 
-# Hatchet offload (#171/#173/#174) — dual-run with legacy workers until cutover verified.
+# Hatchet offload (#171/#173/#174/#175). Token Secret must be tenant-scoped (piggies-preprod).
 # Requires backend image ≥ v1.22.0 (entrypoint includes orchestrator-realtime).
 orchestrator:
   existingSecret: piggies-hatchet

@@ -19810,6 +19810,7 @@
     },
     "/api/v1/insights/expiry/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the expiry table the caller is allowed to see.",
         "operationId": "export_expiry_api_v1_insights_expiry_export_get",
         "parameters": [
@@ -21163,6 +21164,7 @@
     },
     "/api/v1/insights/overview/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the overview the caller is allowed to see.",
         "operationId": "export_overview_api_v1_insights_overview_export_get",
         "parameters": [
@@ -21877,6 +21879,7 @@
     },
     "/api/v1/insights/purchasing/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the purchasing table the caller is allowed to see.",
         "operationId": "export_purchasing_api_v1_insights_purchasing_export_get",
         "parameters": [
@@ -22591,6 +22594,7 @@
     },
     "/api/v1/insights/purchasing/monthly/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the monthly purchasing table. Money columns follow ``insights.cost.view``.",
         "operationId": "export_monthly_api_v1_insights_purchasing_monthly_export_get",
         "parameters": [
@@ -23330,7 +23334,8 @@
     },
     "/api/v1/insights/settings/export": {
       "get": {
-        "description": "Download the stored Insights overrides for this organization.",
+        "deprecated": true,
+        "description": "Sync settings export (deprecated). Prefer ``POST /v1/insights/jobs/export/export_settings``.",
         "operationId": "export_configuration_api_v1_insights_settings_export_get",
         "responses": {
           "200": {
@@ -23357,7 +23362,8 @@
     },
     "/api/v1/insights/settings/import": {
       "post": {
-        "description": "Apply a configuration file. A file from another organization is rejected.",
+        "deprecated": true,
+        "description": "Sync settings import (deprecated). Prefer ``POST /v1/insights/jobs/import/settings``.",
         "operationId": "import_configuration_api_v1_insights_settings_import_post",
         "requestBody": {
           "content": {
@@ -23867,6 +23873,7 @@
     },
     "/api/v1/insights/stock/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the stock table the caller is allowed to see.",
         "operationId": "export_stock_api_v1_insights_stock_export_get",
         "parameters": [
@@ -24581,6 +24588,7 @@
     },
     "/api/v1/insights/waste/export": {
       "get": {
+        "deprecated": true,
         "description": "CSV of the waste table the caller is allowed to see.",
         "operationId": "export_waste_api_v1_insights_waste_export_get",
         "parameters": [
