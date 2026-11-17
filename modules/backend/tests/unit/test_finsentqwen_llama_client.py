@@ -74,18 +74,23 @@ def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch
     exp_probs = [Decimal(f"{(e / sum(exps)):.4f}") for e in exps]
     assert (p_pos, p_neg, p_none) == tuple(exp_probs)
 
+    calls: list[str] = []
+
     def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
         del timeout
-        assert req.full_url.endswith("/embeddings")
         assert req.get_header("Authorization") == "Bearer fq-secret"
         payload = json.loads(req.data.decode("utf-8"))
+        if req.full_url.endswith("/tokenize"):
+            calls.append("tokenize")
+            # Five tokens → last index 4
+            return _FakeHttpResponse(json.dumps({"tokens": [1, 2, 3, 4, 5]}).encode("utf-8"))
+        assert req.full_url.endswith("/embeddings")
+        calls.append("embeddings")
         assert payload.get("embd_normalize") == -1
-        assert isinstance(payload.get("content"), list) and len(payload["content"]) == 5
-        # Simulate lab --pooling none (per-token nested vectors); client takes last.
-        nested = [[0.0] * 5120, vec]
-        return _FakeHttpResponse(
-            json.dumps([{"index": idx, "embedding": nested} for idx in reversed(range(len(ASPECTS)))]).encode("utf-8")
-        )
+        assert payload.get("output_indices") == [4]
+        assert isinstance(payload.get("content"), list) and len(payload["content"]) == 1
+        # Last-token-only response (flat or single nested row).
+        return _FakeHttpResponse(json.dumps([{"index": 0, "embedding": vec}]).encode("utf-8"))
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     client = HttpFinSentQwenLlamaClient(
@@ -97,6 +102,8 @@ def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch
     assert scores is not None
     assert set(scores.keys()) == set(ASPECTS)
     assert scores["financial performance"].label == "negative"
+    assert calls.count("tokenize") == 5
+    assert calls.count("embeddings") == 5
 
 
 def test_finsentqwen_rejects_bad_dimension_and_trips_circuit(tmp_path: Path, monkeypatch: Any) -> None:
