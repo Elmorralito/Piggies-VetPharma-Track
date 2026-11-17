@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -29,9 +30,11 @@ from piggies_vetpharma_track.infrastructure.workers.insights_async_job import (
 )
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
+    get_idempotency_gate,
     get_insights_job_dispatcher,
     get_tenant_db_session,
 )
+from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.routers.insights import Command
 
 router = APIRouter(prefix="/v1/insights/jobs", tags=["insights-jobs"])
@@ -117,13 +120,14 @@ def _create_and_dispatch(
 
 
 @router.post("/export/{kind}", response_model=JobCreated, status_code=status.HTTP_202_ACCEPTED)
-def enqueue_export(
+def enqueue_export(  # pylint: disable=too-many-positional-arguments
     kind: ExportKind,
     context: Context,
     command: Command,
     session: Annotated[Session, Depends(get_tenant_db_session)],
     dispatcher: Annotated[InsightsJobDispatcher, Depends(get_insights_job_dispatcher)],
-) -> JobCreated:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> JobCreated | JSONResponse:
     """Queue a CSV (or settings JSON) export; poll status then download artifact."""
     if kind == "export_settings":
         _require(
@@ -141,13 +145,18 @@ def enqueue_export(
             "Exporting Insights needs the insights.export permission",
         )
         params = command_to_params(command)
-    return _create_and_dispatch(
-        session=session,
-        context=context,
-        kind=kind,
-        params=params,
-        dispatcher=dispatcher,
-    )
+
+    def execute() -> tuple[int, JobCreated]:
+        created = _create_and_dispatch(
+            session=session,
+            context=context,
+            kind=kind,
+            params=params,
+            dispatcher=dispatcher,
+        )
+        return status.HTTP_202_ACCEPTED, created
+
+    return gate.run(payload={"kind": kind, "params": params}, execute=execute)
 
 
 @router.post("/import/settings", response_model=JobCreated, status_code=status.HTTP_202_ACCEPTED)
@@ -156,7 +165,8 @@ def enqueue_settings_import(
     context: Context,
     session: Annotated[Session, Depends(get_tenant_db_session)],
     dispatcher: Annotated[InsightsJobDispatcher, Depends(get_insights_job_dispatcher)],
-) -> JobCreated:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> JobCreated | JSONResponse:
     """Queue a settings import; poll status for applied count in the artifact."""
     _require(
         session,
@@ -164,16 +174,22 @@ def enqueue_settings_import(
         INSIGHTS_CONFIGURE,
         "Importing Insights settings needs the insights.configure permission",
     )
-    return _create_and_dispatch(
-        session=session,
-        context=context,
-        kind="import_settings",
-        params={
-            "tenant_id": str(body.tenant_id) if body.tenant_id else None,
-            "overrides": body.overrides,
-        },
-        dispatcher=dispatcher,
-    )
+    params = {
+        "tenant_id": str(body.tenant_id) if body.tenant_id else None,
+        "overrides": body.overrides,
+    }
+
+    def execute() -> tuple[int, JobCreated]:
+        created = _create_and_dispatch(
+            session=session,
+            context=context,
+            kind="import_settings",
+            params=params,
+            dispatcher=dispatcher,
+        )
+        return status.HTTP_202_ACCEPTED, created
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
 @router.get("/{job_id}", response_model=JobStatus)
