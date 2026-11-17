@@ -33,6 +33,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.identity import (
 from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
     ConfigurationOverride,
     FxRate,
+    InsightsAsyncJob,
     InsightsFxPolicy,
     InsightsSavedView,
     InsightsScopeRule,
@@ -88,6 +89,7 @@ __all__ = [
     "ApiAccessToken",
     "AnimalGroup",
     "ConfigurationOverride",
+    "InsightsAsyncJob",
     "InsightsFxPolicy",
     "InsightsSavedView",
     "InsightsScopeRule",

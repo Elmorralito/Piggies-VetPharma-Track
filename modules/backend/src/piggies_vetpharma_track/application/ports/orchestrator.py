@@ -22,3 +22,17 @@ class NoOpReceiptExtractionDispatcher:
 
     def enqueue_receipt_extraction(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         return None
+
+
+class InsightsJobDispatcher(Protocol):
+    """Enqueue Insights export/import after the API persists ``insights_async_job``."""
+
+    def enqueue_insights_job(self, *, tenant_id: UUID, job_id: UUID) -> None:
+        """Schedule processing for a queued job id (tenant-scoped)."""
+
+
+class NoOpInsightsJobDispatcher:
+    """Default when Insights async jobs are disabled."""
+
+    def enqueue_insights_job(self, *, tenant_id: UUID, job_id: UUID) -> None:
+        return None

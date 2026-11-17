@@ -218,7 +218,7 @@ spec:
         - protocol: TCP
           port: 5432
 {{- end }}
-{{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.heavy.enabled .Values.orchestrator.realtime.enabled }}
+{{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.insightsJobsEnabled .Values.orchestrator.heavy.enabled .Values.orchestrator.realtime.enabled }}
 ---
 # Hatchet gRPC to shared orchestrator control plane (#171/#173/#174).
 apiVersion: networking.k8s.io/v1

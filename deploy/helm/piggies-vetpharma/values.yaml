@@ -168,6 +168,8 @@ orchestrator:
   existingSecret: ""
   # -- When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet.
   receiptExtractEnabled: false
+  # -- When true, backend sets ORCHESTRATOR_INSIGHTS_JOBS_ENABLED and enqueues Insights jobs (#175).
+  insightsJobsEnabled: false
   heavy:
     # -- Hatchet worker for PDF/OCR (`orchestrator-heavy`). Isolate from realtime workers.
     enabled: false

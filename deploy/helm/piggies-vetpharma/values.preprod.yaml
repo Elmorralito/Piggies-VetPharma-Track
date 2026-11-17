@@ -142,6 +142,7 @@ workers:
 orchestrator:
   existingSecret: piggies-hatchet
   receiptExtractEnabled: true
+  insightsJobsEnabled: true
   heavy:
     enabled: true
   realtime:

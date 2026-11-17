@@ -10,15 +10,15 @@ Code: `modules/backend/src/piggies_vetpharma_track/infrastructure/orchestrator/`
 
 ## Task catalog
 
-| Task name                 | Trigger                                                    | Worker                  | Issue | Domain entrypoint                             |
-| ------------------------- | ---------------------------------------------------------- | ----------------------- | ----- | --------------------------------------------- |
-| `receipt-extract`         | API enqueue after `queue_extraction` commit                | `orchestrator-heavy`    | #171  | `run_receipt_extraction_for_tenant`           |
-| `lot-expiry-scan`         | Cron (`LOT_EXPIRY_SCAN_CRON`, default hourly)              | `orchestrator-realtime` | #173  | `run_lot_expiry_scan_all_tenants`             |
-| `vfd-expiry-scan`         | Cron (`VFD_EXPIRY_SCAN_CRON`, default `:05` hourly)        | `orchestrator-realtime` | #173  | `run_vfd_expiry_scan_all_tenants`             |
-| `reorder-policy-eval`     | Cron (`REORDER_POLICY_EVAL_CRON`, default daily 06:00)     | `orchestrator-realtime` | #173  | `run_reorder_policy_eval_all_tenants`         |
-| `outbox-relay`            | Cron (`OUTBOX_RELAY_CRON`, default every 15s / 6-field)    | `orchestrator-realtime` | #174  | `run_outbox_relay_all_tenants` + Cognito sink |
-| `stock-projector`         | Cron (`STOCK_PROJECTOR_CRON`, default every 15s / 6-field) | `orchestrator-realtime` | #174  | `run_stock_projector_all_tenants`             |
-| _(planned)_ export/import | API enqueue + artifact                                     | `orchestrator-heavy`    | #175  | Insights bulk I/O                             |
+| Task name             | Trigger                                                    | Worker                  | Issue | Domain entrypoint                             |
+| --------------------- | ---------------------------------------------------------- | ----------------------- | ----- | --------------------------------------------- |
+| `receipt-extract`     | API enqueue after `queue_extraction` commit                | `orchestrator-heavy`    | #171  | `run_receipt_extraction_for_tenant`           |
+| `lot-expiry-scan`     | Cron (`LOT_EXPIRY_SCAN_CRON`, default hourly)              | `orchestrator-realtime` | #173  | `run_lot_expiry_scan_all_tenants`             |
+| `vfd-expiry-scan`     | Cron (`VFD_EXPIRY_SCAN_CRON`, default `:05` hourly)        | `orchestrator-realtime` | #173  | `run_vfd_expiry_scan_all_tenants`             |
+| `reorder-policy-eval` | Cron (`REORDER_POLICY_EVAL_CRON`, default daily 06:00)     | `orchestrator-realtime` | #173  | `run_reorder_policy_eval_all_tenants`         |
+| `outbox-relay`        | Cron (`OUTBOX_RELAY_CRON`, default every 15s / 6-field)    | `orchestrator-realtime` | #174  | `run_outbox_relay_all_tenants` + Cognito sink |
+| `stock-projector`     | Cron (`STOCK_PROJECTOR_CRON`, default every 15s / 6-field) | `orchestrator-realtime` | #174  | `run_stock_projector_all_tenants`             |
+| `insights-async-job`  | API enqueue (`POST /v1/insights/jobs/...`) + poll/artifact | `orchestrator-heavy`    | #175  | Insights CSV/settings I/O                     |
 
 ## Invariants (app-side)
 

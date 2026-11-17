@@ -67,7 +67,10 @@ class Settings(BaseSettings):
     # When true, API fire-and-forgets receipt extraction to Hatchet after queue_extraction
     # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Legacy poller may dual-run.
     orchestrator_receipt_extract_enabled: bool = False
-    # Slots for the heavy Hatchet worker (PDF/OCR). Keep 1–2 so realtime workers stay safe.
+    # When true, Insights export/import job create enqueues to Hatchet heavy (#175).
+    # Sync /export routes remain for clients that have not migrated.
+    orchestrator_insights_jobs_enabled: bool = False
+    # Slots for the heavy Hatchet worker (PDF/OCR + Insights jobs). Keep 1–2 so realtime stays safe.
     orchestrator_heavy_worker_slots: int = Field(default=1, ge=1, le=4)
     # Slots for the realtime Hatchet worker (scans + outbox/projector).
     orchestrator_realtime_worker_slots: int = Field(default=2, ge=1, le=8)

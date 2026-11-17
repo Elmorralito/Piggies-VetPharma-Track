@@ -44,9 +44,15 @@ spec:
           env:
             - name: RELEASE_TAG
               value: {{ .Values.backend.image.tag | quote }}
+            {{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.insightsJobsEnabled }}
             {{- if .Values.orchestrator.receiptExtractEnabled }}
             - name: ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED
               value: "true"
+            {{- end }}
+            {{- if .Values.orchestrator.insightsJobsEnabled }}
+            - name: ORCHESTRATOR_INSIGHTS_JOBS_ENABLED
+              value: "true"
+            {{- end }}
             - name: HATCHET_CLIENT_HOST_PORT
               value: {{ .Values.orchestrator.heavy.env.HATCHET_CLIENT_HOST_PORT | quote }}
             - name: HATCHET_CLIENT_TLS_STRATEGY
