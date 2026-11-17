@@ -86,6 +86,21 @@ def build_5_aspect_prefixes(company: str, passage_text: str) -> list[str]:
     return prefixes
 
 
+def coerce_embedding_vector(raw: Any) -> list[float]:
+    """Normalize llama.cpp embedding payloads to one 5120-dim vector.
+
+    ``--pooling last`` returns a flat ``list[float]``. ``--pooling none`` (lab VRAM
+    profile) returns ``list[list[float]]`` (per-token); use the last token so the
+    FinSentQwen score head sees the same hidden state as training.
+    """
+    if isinstance(raw, list) and raw and isinstance(raw[0], (list, tuple)):
+        raw = raw[-1]
+    if not isinstance(raw, list) or not raw:
+        msg = "embedding must be a non-empty vector"
+        raise ValueError(msg)
+    return [float(x) for x in raw]
+
+
 def project_score_head(
     hidden_vec: list[float],
     score_weight: list[list[float]],
@@ -151,7 +166,7 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         ordered = sorted(data, key=lambda row: int(row["index"]))
         out: dict[str, AspectScore] = {}
         for aspect, row in zip(ASPECTS, ordered, strict=True):
-            vec = [float(x) for x in row["embedding"]]
+            vec = coerce_embedding_vector(row["embedding"])
             p_pos, p_neg, p_none = project_score_head(vec, self._score_weight, self._score_bias)
             triples: tuple[tuple[Literal["positive", "negative", "no signal"], Decimal], ...] = (
                 (SENTIMENT_CLASSES[0], p_pos),
@@ -180,7 +195,16 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
             return None
 
         prefixes = build_5_aspect_prefixes(company, passage_text)
-        body = json.dumps({"input": prefixes, "model": _DEFAULT_LLAMA_MODEL}).encode("utf-8")
+        # embd_normalize=-1: keep raw hidden states so the unnormalized 3x5120 score
+        # head stays calibrated (llama.cpp defaults to L2 normalize=2). Works with
+        # --pooling last (flat vectors) or --pooling none (last-token coerced).
+        body = json.dumps(
+            {
+                "input": prefixes,
+                "model": _DEFAULT_LLAMA_MODEL,
+                "embd_normalize": -1,
+            }
+        ).encode("utf-8")
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"

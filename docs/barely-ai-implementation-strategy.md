@@ -132,11 +132,12 @@ Provide user-triggered `Kev-0.8B` decision assistance on two operational workben
 ### Pre-Flight Infrastructure Prerequisite on `barely-ai-agent` (`172.16.0.105`)
 
 > [!WARNING]
-> **Mandatory Before Deploying Phase 3**:
+> **Mandatory Before Enabling Live Phase 3 (Helm `barelyAi.enabled`)**:
 >
-> 1. In [`papita-proxmox-lab/deploy/setup/misc/barely-ai/bin/run-server.sh`](file:///home/nkwn/Projects/papita-projects/papita-proxmox-lab/deploy/setup/misc/barely-ai/bin/run-server.sh#L15-L36), `llama-server` runs `--embedding --pooling last` **without** `--embd-normalize -1`. Because `llama.cpp` defaults to L2 unit normalization (`--embd-normalize 2`), passing normalized vectors into `finsentqwen-score-head.json`'s unnormalized `3 × 5120` `score_weight` + `score_bias` shrinks $W h$ by $1/\|h\|_2$ and flattens softmax calibration.
-> 2. Update `llama-env` / `run-server.sh` on `barely-ai-agent` to pass `--embd-normalize -1`, then run a one-time parity check verifying `:8080/v1/embeddings` + `finsentqwen-score-head.json` reproduces PyTorch `predict.py` class probabilities within `<= 0.01`.
-> 3. Copy `finsentqwen-score-head.json` to Piggies' config path configured by `settings.finsentqwen_score_head_path`.
+> 1. Piggies' `HttpFinSentQwenLlamaClient` sends `embd_normalize: -1` and accepts both `--pooling last` (flat 5120 vectors) and lab `--pooling none` (per-token nested vectors → last token). Prefer server-side `LLAMA_EMBD_NORMALIZE=-1` as well when available.
+> 2. Verify `:8080/v1/embeddings` + `finsentqwen-score-head.json` vs PyTorch `predict.py` within `<= 0.01` (see `deploy/scripts/barely_ai_parity_check.py`).
+> 3. Create ConfigMap + Secret via `deploy/scripts/sync-barely-ai-preprod.sh` (score head + Bearer keys), then set Helm `barelyAi.enabled=true`.
+> 4. Default NetworkPolicy HTTPS egress **blocks** RFC1918; the chart's `egress-barely-ai` rule (from `barelyAi.agentCidrs`) is required for `172.16.0.105:8009` / `:8080`.
 
 ### Goal
 

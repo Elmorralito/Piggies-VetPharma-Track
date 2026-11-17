@@ -139,6 +139,14 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | workers.receiptExtract.replicas | int | `1` |  |
 | workers.receiptExtract.env.RECEIPT_EXTRACT_POLL_SECONDS | string | `"2"` |  |
 | workers.receiptExtract.resources | object | `{}` |  |
+| barelyAi.enabled | bool | `false` | Inject KEV_* / FINSENTQWEN_* into the backend and open LAN egress to the agent. |
+| barelyAi.kevBaseUrl | string | `""` | Non-secret base URLs (http://172.16.0.105:8009 / :8080 on lab). |
+| barelyAi.finsentqwenBaseUrl | string | `""` |  |
+| barelyAi.scoreHeadPath | string | `"/etc/piggies/ai/finsentqwen-score-head.json"` | Absolute path inside the backend container for finsentqwen-score-head.json. |
+| barelyAi.scoreHeadConfigMap | string | `""` | Optional ConfigMap with key `finsentqwen-score-head.json` mounted read-only. |
+| barelyAi.existingSecret | string | `""` | Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys). |
+| barelyAi.agentCidrs | list | `[]` | Agent host IPs/CIDRs allowed for backend egress (TCP 8009 + 8080). |
+| barelyAi.agentPorts | list | `[8009,8080]` | TCP ports on the agent (Kev System One + llama-server embeddings). |
 | orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
 | orchestrator.receiptExtractEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet. |
 | orchestrator.insightsJobsEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_INSIGHTS_JOBS_ENABLED and enqueues Insights jobs (#175). |

@@ -114,6 +114,19 @@ workers:
   receiptExtract:
     enabled: false
 
+# barely-ai (#169/#194): URLs + LAN egress ready. Create ConfigMap/Secret first:
+#   SCORE_HEAD_FILE=… KEV_API_KEY=… FINSENTQWEN_API_KEY=… ./deploy/scripts/sync-barely-ai-preprod.sh
+# Leave enabled=false until those objects exist (missing ConfigMap blocks the mount).
+barelyAi:
+  enabled: false
+  kevBaseUrl: "http://172.16.0.105:8009"
+  finsentqwenBaseUrl: "http://172.16.0.105:8080"
+  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
+  scoreHeadConfigMap: piggies-finsentqwen-score-head
+  existingSecret: piggies-barely-ai
+  agentCidrs:
+    - 172.16.0.105/32
+
 # Hatchet offload (#171/#173/#174/#175). Token Secret must be tenant-scoped (piggies-preprod).
 # Requires backend image ≥ v1.22.0 (entrypoint includes orchestrator-realtime).
 orchestrator:
