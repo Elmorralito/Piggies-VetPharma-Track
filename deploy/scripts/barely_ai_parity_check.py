@@ -24,11 +24,11 @@ from pathlib import Path
 from typing import Any
 
 ASPECTS = (
-    "corporate performance",
     "financial performance",
-    "market environment",
-    "economy environment",
-    "political environment",
+    "demand and commercial traction",
+    "operations, supply, and capacity",
+    "outlook and expectations",
+    "overall company sentiment",
 )
 LABELS = ("positive", "negative", "no signal")
 
