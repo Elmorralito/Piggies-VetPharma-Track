@@ -85,6 +85,8 @@ def build_replenishment_triage_questions(
         questions[f"req_{idx}_urgency"] = {
             "type": "score",
             "instructions": f"Score 0 (low) to 1 (critical) urgency for replenishment draft R{idx}.",
+            # Kev Score schema requires ordered scale anchors (unit interval).
+            "criteria": ["0", "1"],
         }
         questions[f"req_{idx}_disposition"] = {
             "type": "choice",

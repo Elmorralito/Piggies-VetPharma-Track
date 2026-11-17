@@ -228,7 +228,10 @@ class PrioritizeReplenishmentDraftsHandler:
             key: (
                 ChoiceQuestion(instructions=spec["instructions"], criteria=spec["criteria"])
                 if spec["type"] == "choice"
-                else ScoreQuestion(instructions=spec["instructions"])
+                else ScoreQuestion(
+                    instructions=spec["instructions"],
+                    criteria=tuple(spec["criteria"]),
+                )
             )
             for key, spec in raw_questions.items()
         }

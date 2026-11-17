@@ -33,9 +33,14 @@ class DomainNoulQuestion:
 
 @dataclass(frozen=True, slots=True)
 class DomainScoreQuestion:
-    """Domain-level scalar score question specification."""
+    """Domain-level scalar score question specification.
+
+    ``criteria`` is the ordered unit-interval anchors Kev requires on the wire
+    (``["0", "1"]``). Instructions keep the per-KPI meaning of each endpoint.
+    """
 
     instructions: str
+    criteria: Sequence[str] = ("0", "1")
 
 
 DomainQuestionSpec = DomainChoiceQuestion | DomainNoulQuestion | DomainScoreQuestion

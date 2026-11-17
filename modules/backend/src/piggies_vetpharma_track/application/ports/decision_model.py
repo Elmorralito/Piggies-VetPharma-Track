@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Protocol
+
+# Kev System One ``Score.criteria`` is a required ordered array of scale anchors
+# (OpenAPI: minItems=1). KPI questions stay on the unit interval; instructions
+# define what 0 and 1 mean for each metric.
+UNIT_INTERVAL_SCORE_CRITERIA: tuple[str, str] = ("0", "1")
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +33,7 @@ class ScoreQuestion:
     """Scalar score question returning a calibrated value in ``[0, 1]``."""
 
     instructions: str
+    criteria: Sequence[str] = UNIT_INTERVAL_SCORE_CRITERIA
 
 
 SystemOneQuestion = ChoiceQuestion | NoulQuestion | ScoreQuestion
