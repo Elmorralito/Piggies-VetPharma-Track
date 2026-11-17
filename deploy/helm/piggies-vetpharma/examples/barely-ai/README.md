@@ -25,8 +25,12 @@ python3 deploy/scripts/barely_ai_parity_check.py
 
 ## 3. Helm
 
+Backend uses native `POST /embeddings` (not OAI `/v1/embeddings`) because lab
+`--pooling none` is rejected by the OAI route.
+
 `values.preprod.yaml` enables `barelyAi` against `172.16.0.105` once the ConfigMap/Secret
-exist. Redeploy:
+exist (`sync-barely-ai-preprod.sh` uses server-side apply for the large score-head ConfigMap).
+Redeploy:
 
 ```bash
 S=.agents/skills/preprod-deploy/scripts/deploy-preprod.sh

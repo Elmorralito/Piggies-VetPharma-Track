@@ -114,11 +114,9 @@ workers:
   receiptExtract:
     enabled: false
 
-# barely-ai (#169/#194): URLs + LAN egress ready. Create ConfigMap/Secret first:
-#   SCORE_HEAD_FILE=… KEV_API_KEY=… FINSENTQWEN_API_KEY=… ./deploy/scripts/sync-barely-ai-preprod.sh
-# Leave enabled=false until those objects exist (missing ConfigMap blocks the mount).
+# barely-ai (#169/#194): ConfigMap/Secret synced via deploy/scripts/sync-barely-ai-preprod.sh
 barelyAi:
-  enabled: false
+  enabled: true
   kevBaseUrl: "http://172.16.0.105:8009"
   finsentqwenBaseUrl: "http://172.16.0.105:8080"
   scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"

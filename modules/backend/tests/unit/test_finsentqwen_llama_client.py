@@ -76,15 +76,15 @@ def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch
 
     def fake_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
         del timeout
+        assert req.full_url.endswith("/embeddings")
         assert req.get_header("Authorization") == "Bearer fq-secret"
         payload = json.loads(req.data.decode("utf-8"))
         assert payload.get("embd_normalize") == -1
+        assert isinstance(payload.get("content"), list) and len(payload["content"]) == 5
         # Simulate lab --pooling none (per-token nested vectors); client takes last.
         nested = [[0.0] * 5120, vec]
         return _FakeHttpResponse(
-            json.dumps({"data": [{"index": idx, "embedding": nested} for idx in reversed(range(len(ASPECTS)))]}).encode(
-                "utf-8"
-            )
+            json.dumps([{"index": idx, "embedding": nested} for idx in reversed(range(len(ASPECTS)))]).encode("utf-8")
         )
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)

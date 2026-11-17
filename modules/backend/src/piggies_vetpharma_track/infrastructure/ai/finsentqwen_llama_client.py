@@ -28,7 +28,6 @@ _EXPECTED_HIDDEN_DIM = 5120
 _EXPECTED_CLASSES = 3
 _MAX_PASSAGE_CHARS = 2600
 _CIRCUIT_COOLDOWN_SECONDS = 60.0
-_DEFAULT_LLAMA_MODEL = "FinSentQwen-14B"
 
 
 class NullFinancialAspectClient:
@@ -125,8 +124,26 @@ def project_score_head(
     return probs[0], probs[1], probs[2]
 
 
+def _embedding_rows(decoded: Any) -> list[dict[str, Any]]:
+    """Accept native ``/embeddings`` array or OAI ``{\"data\": [...]}`` wrapper."""
+    if isinstance(decoded, dict):
+        decoded = decoded.get("data", decoded)
+    if not isinstance(decoded, list):
+        raise ValueError("Expected embedding list")
+    rows: list[dict[str, Any]] = []
+    for item in decoded:
+        if not isinstance(item, dict):
+            raise ValueError("Expected embedding objects")
+        rows.append(item)
+    return rows
+
+
 class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attributes
-    """Stdlib ``urllib`` client for ``POST /v1/embeddings`` + exported ``3x5120`` score head."""
+    """Stdlib ``urllib`` client for native ``POST /embeddings`` + exported ``3x5120`` score head.
+
+    Lab llama.cpp uses ``--pooling none`` (GTX 1050). OpenAI-compat ``/v1/embeddings``
+    rejects that mode; native ``/embeddings`` returns per-token vectors.
+    """
 
     def __init__(
         self,
@@ -137,7 +154,7 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         timeout_seconds: float = 20.0,
         circuit_cooldown_seconds: float = _CIRCUIT_COOLDOWN_SECONDS,
     ) -> None:
-        self._endpoint = f"{base_url.rstrip('/')}/v1/embeddings"
+        self._endpoint = f"{base_url.rstrip('/')}/embeddings"
         self._api_key = api_key.strip()
         self._timeout = timeout_seconds
         self._cooldown = circuit_cooldown_seconds
@@ -159,9 +176,8 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
             self._open_until = 0.0
 
     def _decode_aspect_scores(self, raw_body: str) -> dict[str, AspectScore]:
-        decoded: dict[str, Any] = json.loads(raw_body)
-        data = decoded["data"]
-        if not isinstance(data, list) or len(data) != len(ASPECTS):
+        data = _embedding_rows(json.loads(raw_body))
+        if len(data) != len(ASPECTS):
             raise ValueError("Expected 5 embedding entries")
         ordered = sorted(data, key=lambda row: int(row["index"]))
         out: dict[str, AspectScore] = {}
@@ -190,18 +206,16 @@ class HttpFinSentQwenLlamaClient:  # pylint: disable=too-many-instance-attribute
         company: str,
         passage_text: str,
     ) -> Mapping[str, AspectScore] | None:
-        """Send 5 progressive aspect prefixes in one ``/v1/embeddings`` call."""
+        """Send 5 progressive aspect prefixes in one native ``/embeddings`` call."""
         if self._circuit_is_open():
             return None
 
         prefixes = build_5_aspect_prefixes(company, passage_text)
-        # embd_normalize=-1: keep raw hidden states so the unnormalized 3x5120 score
-        # head stays calibrated (llama.cpp defaults to L2 normalize=2). Works with
-        # --pooling last (flat vectors) or --pooling none (last-token coerced).
+        # Native ``content`` + embd_normalize=-1: raw hidden states for the
+        # unnormalized 3x5120 score head (llama.cpp defaults to L2 normalize=2).
         body = json.dumps(
             {
-                "input": prefixes,
-                "model": _DEFAULT_LLAMA_MODEL,
+                "content": prefixes,
                 "embd_normalize": -1,
             }
         ).encode("utf-8")
