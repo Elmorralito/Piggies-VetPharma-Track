@@ -197,8 +197,9 @@ orchestrator:
       LOT_EXPIRY_SCAN_CRON: "0 * * * *"
       VFD_EXPIRY_SCAN_CRON: "5 * * * *"
       REORDER_POLICY_EVAL_CRON: "0 6 * * *"
-      OUTBOX_RELAY_CRON: "*/2 * * * * *"
-      STOCK_PROJECTOR_CRON: "*/2 * * * * *"
+      # Match Settings defaults (#188): */15 + CANCEL_IN_PROGRESS; */2 floods Lite assign.
+      OUTBOX_RELAY_CRON: "*/15 * * * * *"
+      STOCK_PROJECTOR_CRON: "*/15 * * * * *"
     resources:
       requests:
         cpu: 50m

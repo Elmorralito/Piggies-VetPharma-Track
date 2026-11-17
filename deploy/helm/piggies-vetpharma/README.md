@@ -160,8 +160,8 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | orchestrator.realtime.env.LOT_EXPIRY_SCAN_CRON | string | `"0 * * * *"` |  |
 | orchestrator.realtime.env.VFD_EXPIRY_SCAN_CRON | string | `"5 * * * *"` |  |
 | orchestrator.realtime.env.REORDER_POLICY_EVAL_CRON | string | `"0 6 * * *"` |  |
-| orchestrator.realtime.env.OUTBOX_RELAY_CRON | string | `"*/2 * * * * *"` |  |
-| orchestrator.realtime.env.STOCK_PROJECTOR_CRON | string | `"*/2 * * * * *"` |  |
+| orchestrator.realtime.env.OUTBOX_RELAY_CRON | string | `"*/15 * * * * *"` |  |
+| orchestrator.realtime.env.STOCK_PROJECTOR_CRON | string | `"*/15 * * * * *"` |  |
 | orchestrator.realtime.resources.requests.cpu | string | `"50m"` |  |
 | orchestrator.realtime.resources.requests.memory | string | `"256Mi"` |  |
 | orchestrator.realtime.resources.limits.cpu | string | `"500m"` |  |
