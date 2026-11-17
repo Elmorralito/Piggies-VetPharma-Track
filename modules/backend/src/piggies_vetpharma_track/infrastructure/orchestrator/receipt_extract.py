@@ -109,14 +109,19 @@ def _default_task() -> Any:
 
 
 def run_orchestrator_heavy_worker(*, slots: int = 1) -> int:
-    """Block as a Hatchet worker for CPU-heavy flows (PDF/OCR, later Insights)."""
+    """Block as a Hatchet worker for CPU-heavy flows (PDF/OCR + Insights jobs)."""
+    from piggies_vetpharma_track.infrastructure.orchestrator.insights_jobs import (
+        build_insights_job_task,
+    )
+
     hatchet = Hatchet()
-    task = build_receipt_extract_task(hatchet)
+    receipt = build_receipt_extract_task(hatchet)
+    insights = build_insights_job_task(hatchet)
     worker = hatchet.worker(
         name="piggies-worker-heavy",
         slots=slots,
         labels={"workload": "heavy", "app": "piggies-vetpharma-track"},
-        workflows=[task],
+        workflows=[receipt, insights],
     )
     worker.start()
     return 0

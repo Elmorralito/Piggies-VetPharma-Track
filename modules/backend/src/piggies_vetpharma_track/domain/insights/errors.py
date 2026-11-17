@@ -65,6 +65,13 @@ class InsightsConfigNotFoundError(InsightsConfigError):
     http_status = 404
 
 
+class InsightsJobNotFoundError(InsightsConfigError):
+    """An async Insights job id is unknown or its artifact is not ready yet."""
+
+    error_code = "INSIGHTS_JOB_NOT_FOUND"
+    http_status = 404
+
+
 class StaleInsightsConfigError(InsightsConfigError):
     """Someone else changed the row since the caller read it. Reload and retry."""
 

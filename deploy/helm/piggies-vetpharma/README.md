@@ -141,6 +141,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | workers.receiptExtract.resources | object | `{}` |  |
 | orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
 | orchestrator.receiptExtractEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet. |
+| orchestrator.insightsJobsEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_INSIGHTS_JOBS_ENABLED and enqueues Insights jobs (#175). |
 | orchestrator.heavy.enabled | bool | `false` | Hatchet worker for PDF/OCR (`orchestrator-heavy`). Isolate from realtime workers. |
 | orchestrator.heavy.replicas | int | `1` |  |
 | orchestrator.heavy.env.ORCHESTRATOR_HEAVY_WORKER_SLOTS | string | `"1"` |  |

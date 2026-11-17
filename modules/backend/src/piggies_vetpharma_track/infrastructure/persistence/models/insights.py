@@ -20,6 +20,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     Uuid,
     func,
     text,
@@ -161,6 +162,55 @@ class InsightsSavedView(TimestampMixin, Base):
     shared_with_tenant: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("1"))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, onupdate=func.now())
+
+
+INSIGHTS_ASYNC_JOB_KINDS = (
+    "export_overview",
+    "export_stock",
+    "export_waste",
+    "export_purchasing",
+    "export_purchasing_monthly",
+    "export_expiry",
+    "export_settings",
+    "import_settings",
+)
+INSIGHTS_ASYNC_JOB_STATUSES = ("queued", "running", "succeeded", "failed")
+
+
+class InsightsAsyncJob(TimestampMixin, Base):
+    """Queued Insights CSV/settings I/O for orchestrator-heavy (#175)."""
+
+    __tablename__ = "insights_async_job"
+    __table_args__ = (
+        CheckConstraint(_in_list("kind", INSIGHTS_ASYNC_JOB_KINDS), name="ck_insights_async_job_kind"),
+        CheckConstraint(_in_list("status", INSIGHTS_ASYNC_JOB_STATUSES), name="ck_insights_async_job_status"),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        _user_fk("requested_by_user_id", "fk_insights_async_job_requester"),
+        Index("ix_insights_async_job_tenant_id_status", "tenant_id", "status"),
+        Index("ix_insights_async_job_tenant_id_created_at", "tenant_id", "created_at"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    requested_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    params: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+    )
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    content_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    artifact_text: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    row_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text(), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class InsightsFxPolicy(Base):

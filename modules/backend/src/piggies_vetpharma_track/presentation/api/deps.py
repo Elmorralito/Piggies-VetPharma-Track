@@ -14,6 +14,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
 from piggies_vetpharma_track.application.ports.orchestrator import (
+    InsightsJobDispatcher,
+    NoOpInsightsJobDispatcher,
     NoOpReceiptExtractionDispatcher,
     ReceiptExtractionDispatcher,
 )
@@ -288,6 +290,9 @@ from piggies_vetpharma_track.infrastructure.auth.tenant_selection_token import J
 from piggies_vetpharma_track.infrastructure.cache.redis_session_store import build_session_store
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
+from piggies_vetpharma_track.infrastructure.orchestrator.insights_jobs import (
+    HatchetInsightsJobDispatcher,
+)
 from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
     HatchetReceiptExtractionDispatcher,
 )
@@ -2190,6 +2195,15 @@ def _receipt_extraction_dispatcher(
     if not settings.orchestrator_receipt_extract_enabled:
         return NoOpReceiptExtractionDispatcher()
     return HatchetReceiptExtractionDispatcher()
+
+
+def get_insights_job_dispatcher(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> InsightsJobDispatcher:
+    """Hatchet Insights job dispatcher when enabled; otherwise inline worker fallback uses no-op enqueue."""
+    if not settings.orchestrator_insights_jobs_enabled:
+        return NoOpInsightsJobDispatcher()
+    return HatchetInsightsJobDispatcher()
 
 
 def get_attach_receipt_document_handler(
