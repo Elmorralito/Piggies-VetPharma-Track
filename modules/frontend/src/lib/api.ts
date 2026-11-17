@@ -45,6 +45,7 @@ const UNCACHED_GET_PREFIXES = [
   "/api/proxy/auth/",
   "/api/proxy/insights/settings",
   "/api/proxy/insights/fx",
+  "/api/proxy/insights/jobs",
   "/api/auth/",
 ];
 
@@ -306,4 +307,75 @@ export function formatApiError(
 
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
+}
+
+function filenameFromContentDisposition(header: string | null): string | null {
+  if (!header) return null;
+  const utf = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (utf?.[1]) {
+    try {
+      return decodeURIComponent(utf[1].trim());
+    } catch {
+      return utf[1].trim();
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1]?.trim() || null;
+}
+
+/** Browser → BFF proxy for non-JSON bodies (Insights job artifacts). */
+export async function apiFetchBlob(
+  path: string,
+  options: ClientOptions = {},
+): Promise<{ blob: Blob; filename: string | null; contentType: string | null }> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers: Record<string, string> = { Accept: "*/*" };
+  if (method !== "GET" && method !== "HEAD") {
+    headers["Content-Type"] = "application/json";
+    if (options.idempotencyKey) {
+      headers["Idempotency-Key"] = options.idempotencyKey;
+    }
+  }
+  const proxyPath = path.startsWith("/api/")
+    ? path
+    : `/api/proxy/${path.replace(/^\//, "")}`;
+  const requestUrl = buildUrl(proxyPath, options.searchParams);
+  const response = await fetch(requestUrl, {
+    method,
+    headers,
+    body:
+      method === "GET" || method === "HEAD" || options.body === undefined
+        ? undefined
+        : JSON.stringify(options.body),
+    credentials: "same-origin",
+    signal: options.signal,
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let parsed: unknown = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as unknown;
+      } catch {
+        parsed = null;
+      }
+    }
+    const errBody = parsed as ApiErrorBody | null;
+    if (errBody?.error?.error_code) {
+      throw new ApiClientError(response.status, errBody);
+    }
+    const { common } = getActiveMessages();
+    throw new ApiClientError(response.status, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: text || common.requestFailed.replace("{status}", String(response.status)),
+      },
+    });
+  }
+  const blob = await response.blob();
+  return {
+    blob,
+    filename: filenameFromContentDisposition(response.headers.get("content-disposition")),
+    contentType: response.headers.get("content-type"),
+  };
 }

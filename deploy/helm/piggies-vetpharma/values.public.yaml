@@ -11,8 +11,11 @@ frontend:
     COGNITO_LOGOUT_URI: "/logged-out"
 redis:
   enabled: true
+# Cognito invite principal still required on the outbox path; with Hatchet realtime
+# owning outbox-relay, keep the Secret wired via orchestrator.realtime + app env.
+# Legacy Deployments stay off after hub #88 prod cutover (dual-run completed on preprod).
 workerOutbox:
-  enabled: true
+  enabled: false
   # Invite principal keys: Secret from AWS SM `papita/cognito-invite` (not on API Deployment).
   existingSecret: piggies-cognito-invite
   env:
@@ -21,18 +24,23 @@ workerOutbox:
     SESSION_REQUIRE_REDIS: "true"
     # Comma-separated tenant slugs that may receive AdminCreateUser on identity.user_created.
     COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb"
-# Receipt intake queues PDF extraction runs; without this worker imports stay in
-# "extracting" / UI "reading" forever (seen 2026-11-15: 33 pending runs).
 workers:
   receiptExtract:
+    enabled: false
+# Hatchet workers (tenant slug piggies-prod). Secret piggies-hatchet must exist in-ns.
+orchestrator:
+  existingSecret: piggies-hatchet
+  receiptExtractEnabled: true
+  insightsJobsEnabled: true
+  heavy:
     enabled: true
-    resources:
-      requests:
-        cpu: 100m
-        memory: 256Mi
-      limits:
-        cpu: 500m
-        memory: 512Mi
+  realtime:
+    enabled: true
+    env:
+      # Cognito offboard side effects previously on legacy workerOutbox.
+      COGNITO_USER_POOL_ID: "us-east-2_4Sn5f2nrL"
+      COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb"
+      SESSION_REQUIRE_REDIS: "true"
 backend:
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"

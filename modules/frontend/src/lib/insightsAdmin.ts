@@ -1,6 +1,91 @@
 /** Insights admin API: settings catalog, overrides, and per-user scope (#149 Phase 4). */
 
-import { apiFetch, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, apiFetchBlob, newIdempotencyKey } from "@/lib/api";
+import { ApiClientError } from "@/lib/errors";
+
+/** Sync export paths → async job kinds (#175). */
+const EXPORT_JOB_KIND_BY_PATH: Record<string, string> = {
+  "insights/overview/export": "export_overview",
+  "insights/stock/export": "export_stock",
+  "insights/waste/export": "export_waste",
+  "insights/purchasing/export": "export_purchasing",
+  "insights/purchasing/monthly/export": "export_purchasing_monthly",
+  "insights/expiry/export": "export_expiry",
+};
+
+type InsightsJobCreated = { id: string; kind: string; status: string };
+type InsightsJobStatus = {
+  id: string;
+  kind: string;
+  status: string;
+  filename?: string | null;
+  content_type?: string | null;
+  row_count?: number | null;
+  error_message?: string | null;
+};
+
+const JOB_POLL_MS = 500;
+const JOB_TIMEOUT_MS = 5 * 60_000;
+
+function searchParamsFromQuery(search: string): Record<string, string | string[]> {
+  const params = new URLSearchParams(search);
+  const searchParams: Record<string, string | string[]> = {};
+  for (const key of new Set(params.keys())) {
+    const values = params.getAll(key).filter(Boolean);
+    if (values.length === 1) searchParams[key] = values[0];
+    else if (values.length > 1) searchParams[key] = values;
+  }
+  return searchParams;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = window.setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        window.clearTimeout(timer);
+        reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      },
+      { once: true },
+    );
+  });
+}
+
+async function pollInsightsJob(jobId: string, signal?: AbortSignal): Promise<InsightsJobStatus> {
+  const deadline = Date.now() + JOB_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const status = await apiFetch<InsightsJobStatus>(`insights/jobs/${jobId}`, {
+      bypassCache: true,
+      signal,
+    });
+    if (status.status === "succeeded" || status.status === "failed") {
+      return status;
+    }
+    await sleep(JOB_POLL_MS, signal);
+  }
+  throw new ApiClientError(408, {
+    error: {
+      error_code: "CLIENT_ERROR",
+      message: "Insights job timed out waiting for the orchestrator",
+      details: { job_id: jobId },
+    },
+  });
+}
+
+async function downloadInsightsJobArtifact(jobId: string, fallbackName: string): Promise<void> {
+  const { blob, filename } = await apiFetchBlob(`insights/jobs/${jobId}/artifact`);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename || fallbackName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
 
 export type OverrideRow = {
   id: string;
@@ -247,21 +332,31 @@ export function updateSavedView(
 }
 
 export async function downloadInsightsCsv(path: string, search: string): Promise<void> {
-  const params = new URLSearchParams(search);
-  const searchParams: Record<string, string | string[]> = {};
-  for (const key of new Set(params.keys())) {
-    const values = params.getAll(key).filter(Boolean);
-    if (values.length === 1) searchParams[key] = values[0];
-    else if (values.length > 1) searchParams[key] = values;
+  const kind = EXPORT_JOB_KIND_BY_PATH[path];
+  if (!kind) {
+    throw new ApiClientError(400, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: `Unknown Insights export path: ${path}`,
+      },
+    });
   }
-  const file = await apiFetch<{ filename: string; csv: string }>(path, { searchParams });
-  const blob = new Blob([file.csv], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.filename;
-  link.click();
-  URL.revokeObjectURL(url);
+  const created = await apiFetch<InsightsJobCreated>(`insights/jobs/export/${kind}`, {
+    method: "POST",
+    idempotencyKey: newIdempotencyKey(),
+    searchParams: searchParamsFromQuery(search),
+  });
+  const done = await pollInsightsJob(created.id);
+  if (done.status === "failed") {
+    throw new ApiClientError(500, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: done.error_message || "Insights export job failed",
+        details: { job_id: done.id, kind: done.kind },
+      },
+    });
+  }
+  await downloadInsightsJobArtifact(done.id, done.filename || `${kind}.csv`);
 }
 
 export type FxPolicy = {
@@ -302,14 +397,46 @@ export type ConfigTemplate = {
   overrides: { key: string; level: string; subject: string; value: unknown; expected_version: number | null }[];
 };
 
-export function exportInsightsConfig() {
-  return apiFetch<ConfigTemplate>("insights/settings/export");
-}
-
-export function importInsightsConfig(body: ConfigTemplate) {
-  return apiFetch<{ applied: number }>("insights/settings/import", {
+export async function exportInsightsConfig(): Promise<ConfigTemplate> {
+  const created = await apiFetch<InsightsJobCreated>("insights/jobs/export/export_settings", {
     method: "POST",
     idempotencyKey: newIdempotencyKey(),
-    body,
   });
+  const done = await pollInsightsJob(created.id);
+  if (done.status === "failed") {
+    throw new ApiClientError(500, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: done.error_message || "Insights settings export job failed",
+        details: { job_id: done.id },
+      },
+    });
+  }
+  const { blob } = await apiFetchBlob(`insights/jobs/${done.id}/artifact`);
+  const text = await blob.text();
+  return JSON.parse(text) as ConfigTemplate;
+}
+
+export async function importInsightsConfig(body: ConfigTemplate): Promise<{ applied: number }> {
+  const created = await apiFetch<InsightsJobCreated>("insights/jobs/import/settings", {
+    method: "POST",
+    idempotencyKey: newIdempotencyKey(),
+    body: {
+      tenant_id: body.tenant_id ?? null,
+      overrides: body.overrides,
+    },
+  });
+  const done = await pollInsightsJob(created.id);
+  if (done.status === "failed") {
+    throw new ApiClientError(500, {
+      error: {
+        error_code: "CLIENT_ERROR",
+        message: done.error_message || "Insights settings import job failed",
+        details: { job_id: done.id },
+      },
+    });
+  }
+  const { blob } = await apiFetchBlob(`insights/jobs/${done.id}/artifact`);
+  const text = await blob.text();
+  return JSON.parse(text) as { applied: number };
 }
