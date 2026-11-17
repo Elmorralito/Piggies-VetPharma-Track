@@ -167,7 +167,7 @@ def to_port_questions(questions: Mapping[str, DomainQuestionSpec]) -> dict[str, 
         elif isinstance(spec, DomainNoulQuestion):
             out[key] = NoulQuestion(instructions=spec.instructions)
         else:
-            out[key] = ScoreQuestion(instructions=spec.instructions)
+            out[key] = ScoreQuestion(instructions=spec.instructions, criteria=spec.criteria)
     return out
 
 

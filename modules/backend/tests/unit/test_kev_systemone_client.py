@@ -70,6 +70,11 @@ def test_http_kev_client_posts_systemone_and_parses_answers(monkeypatch: Any) ->
     assert captured["auth"] == "Bearer secret-kev"
     assert captured["timeout"] == 6.5
     assert captured["body"]["model"] == "kev-latest"
+    assert captured["body"]["questions"]["health"] == {
+        "type": "score",
+        "instructions": "Score",
+        "criteria": ["0", "1"],
+    }
     assert resp is not None
     assert isinstance(resp.answers["bottleneck"], ChoiceAnswer)
     assert resp.answers["bottleneck"].choice == "stock_out"

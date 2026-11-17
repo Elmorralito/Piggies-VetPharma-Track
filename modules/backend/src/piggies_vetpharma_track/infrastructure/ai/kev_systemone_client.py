@@ -55,7 +55,12 @@ def _serialize_question(question: SystemOneQuestion) -> dict[str, Any]:
         }
     if isinstance(question, NoulQuestion):
         return {"type": "noul", "instructions": question.instructions}
-    return {"type": "score", "instructions": question.instructions}
+    # Score requires criteria as an ordered array (Kev OpenAPI Score schema).
+    return {
+        "type": "score",
+        "instructions": question.instructions,
+        "criteria": list(question.criteria),
+    }
 
 
 def _to_decimal(value: Any) -> Decimal:
