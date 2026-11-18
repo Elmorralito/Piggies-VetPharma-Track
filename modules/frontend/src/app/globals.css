@@ -722,6 +722,23 @@ main button.underline:active:not(:disabled) {
   border-radius: var(--radius);
 }
 
+/* Compact status chip — Label role + warn tokens (AA on --warn-soft). */
+.vp-badge-warn {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  white-space: normal;
+}
+
 /* Flat warning note — warn ink only, no side-tab border */
 .vp-inline-warn {
   color: color-mix(in srgb, var(--ink) 72%, var(--warn));
