@@ -11,8 +11,9 @@ def test_scan_and_relay_cron_defaults_match_legacy_intervals() -> None:
     assert fields["lot_expiry_scan_cron"].default == "0 * * * *"
     assert fields["vfd_expiry_scan_cron"].default == "5 * * * *"
     assert fields["reorder_policy_eval_cron"].default == "0 6 * * *"
-    assert fields["outbox_relay_cron"].default == "*/15 * * * * *"
-    assert fields["stock_projector_cron"].default == "*/15 * * * * *"
+    assert fields["outbox_relay_cron"].default == "*/60 * * * * *"
+    assert fields["stock_projector_cron"].default == "*/60 * * * * *"
+    assert fields["receipt_extract_reconcile_cron"].default == "*/5 * * * *"
     assert fields["orchestrator_realtime_worker_slots"].default == 2
 
 

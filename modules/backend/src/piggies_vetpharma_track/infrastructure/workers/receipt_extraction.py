@@ -39,18 +39,20 @@ def run_receipt_extraction_for_tenant(
     *,
     session: Session,
     tenant_id: UUID,
+    receipt_import_id: UUID | None = None,
     ocr: ReceiptPageOcr | None = None,
     extract: ExtractFn = extract_document,
 ) -> int:
     """Lease one pending run, store artifacts, and stop at ``needs_review``.
 
+    When ``receipt_import_id`` is set, only that import is leased (API/Hatchet handoff).
     Returns 1 when a run finishes, including a failed run. Returns 0 when the
     tenant has nothing pending. Failure writes no purchase order, lot, or ledger row.
     """
     set_tenant_rls_context(session, tenant_id)
     repo = SqlAlchemyReceiptImportRepository(session)
     documents = build_receipt_document_store(session, get_settings())
-    leased = repo.lease_next(tenant_id=tenant_id)
+    leased = repo.lease_next(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
     if leased.run is None:
         if leased.abandoned:
             session.commit()

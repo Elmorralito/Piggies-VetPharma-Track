@@ -158,6 +158,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | orchestrator.heavy.env.HATCHET_CLIENT_HOST_PORT | string | `"hatchet-lite-grpc.orchestrator.svc.cluster.local:7070"` |  |
 | orchestrator.heavy.env.HATCHET_CLIENT_TLS_STRATEGY | string | `"none"` |  |
 | orchestrator.heavy.env.HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED | string | `"true"` |  |
+| orchestrator.heavy.env.RECEIPT_EXTRACT_RECONCILE_CRON | string | `"*/5 * * * *"` |  |
 | orchestrator.heavy.resources.requests.cpu | string | `"100m"` |  |
 | orchestrator.heavy.resources.requests.memory | string | `"256Mi"` |  |
 | orchestrator.heavy.resources.limits.cpu | string | `"1500m"` |  |
@@ -171,8 +172,8 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | orchestrator.realtime.env.LOT_EXPIRY_SCAN_CRON | string | `"0 * * * *"` |  |
 | orchestrator.realtime.env.VFD_EXPIRY_SCAN_CRON | string | `"5 * * * *"` |  |
 | orchestrator.realtime.env.REORDER_POLICY_EVAL_CRON | string | `"0 6 * * *"` |  |
-| orchestrator.realtime.env.OUTBOX_RELAY_CRON | string | `"*/15 * * * * *"` |  |
-| orchestrator.realtime.env.STOCK_PROJECTOR_CRON | string | `"*/15 * * * * *"` |  |
+| orchestrator.realtime.env.OUTBOX_RELAY_CRON | string | `"*/60 * * * * *"` |  |
+| orchestrator.realtime.env.STOCK_PROJECTOR_CRON | string | `"*/60 * * * * *"` |  |
 | orchestrator.realtime.resources.requests.cpu | string | `"50m"` |  |
 | orchestrator.realtime.resources.requests.memory | string | `"256Mi"` |  |
 | orchestrator.realtime.resources.limits.cpu | string | `"500m"` |  |

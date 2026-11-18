@@ -28,13 +28,13 @@ from piggies_vetpharma_track.infrastructure.workers.stock_projector import (
 
 logger = logging.getLogger(__name__)
 
-# Cancel the prior run when a new cron tick arrives instead of queueing behind
-# concurrency=1 (GROUP_ROUND_ROBIN), which piled up SCHEDULING_TIMED_OUT failures
-# under Lite. Action registration already isolates realtime vs heavy workers.
+# Skip a new tick while one is running. CANCEL_IN_PROGRESS + */30 cancelled work
+# still inside the 90s execution window and recreated cancel storms under Lite.
+# GROUP_ROUND_ROBIN previously piled SCHEDULING_TIMED_OUT behind concurrency=1.
 _RELAY_CONCURRENCY = ConcurrencyExpression(
     expression="'constant'",
     max_runs=1,
-    limit_strategy=ConcurrencyLimitStrategy.CANCEL_IN_PROGRESS,
+    limit_strategy=ConcurrencyLimitStrategy.CANCEL_NEWEST,
 )
 
 
@@ -61,7 +61,7 @@ def _compose_outbox_sink(settings: Settings, factory: sessionmaker[Session]) -> 
 
 
 def build_outbox_projector_tasks(hatchet: Any, *, settings: Settings | None = None) -> list[Any]:
-    """Register outbox + projector cron tasks (6-field sub-minute cron)."""
+    """Register outbox + projector cron tasks (6-field; default */60)."""
     cfg = settings or get_settings()
 
     @hatchet.task(  # type: ignore[untyped-decorator]

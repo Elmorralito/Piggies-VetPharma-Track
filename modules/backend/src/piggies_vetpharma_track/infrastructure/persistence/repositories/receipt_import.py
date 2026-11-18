@@ -728,17 +728,22 @@ class SqlAlchemyReceiptImportRepository:
         )
         self._session.flush()
 
-    def lease_next(self, *, tenant_id: UUID) -> LeaseResult:
+    def lease_next(self, *, tenant_id: UUID, receipt_import_id: UUID | None = None) -> LeaseResult:
         """Lock one pending run with ``FOR UPDATE SKIP LOCKED`` and mark it running.
 
+        When ``receipt_import_id`` is set, only that import's pending run is eligible
+        (Hatchet event path). Omitting it drains oldest-first (reconciler / poller).
         A pending run whose PDF is missing is marked failed so the queue moves on.
         """
+        filters = [
+            ReceiptExtractionRun.tenant_id == tenant_id,
+            ReceiptExtractionRun.status == "pending",
+        ]
+        if receipt_import_id is not None:
+            filters.append(ReceiptExtractionRun.receipt_import_id == receipt_import_id)
         run = self._session.scalar(
             select(ReceiptExtractionRun)
-            .where(
-                ReceiptExtractionRun.tenant_id == tenant_id,
-                ReceiptExtractionRun.status == "pending",
-            )
+            .where(*filters)
             .order_by(ReceiptExtractionRun.created_at)
             .limit(1)
             .with_for_update(skip_locked=True)
