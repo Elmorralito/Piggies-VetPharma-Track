@@ -12,6 +12,7 @@ from piggies_vetpharma_track.infrastructure.orchestrator.realtime import (
 )
 from piggies_vetpharma_track.infrastructure.orchestrator.receipt_extract import (
     HatchetReceiptExtractionDispatcher,
+    build_receipt_extract_reconcile_task,
     build_receipt_extract_task,
     run_orchestrator_heavy_worker,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "HatchetReceiptExtractionDispatcher",
     "build_insights_job_task",
     "build_outbox_projector_tasks",
+    "build_receipt_extract_reconcile_task",
     "build_receipt_extract_task",
     "build_scan_tasks",
     "run_orchestrator_heavy_worker",

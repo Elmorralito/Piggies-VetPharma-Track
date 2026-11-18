@@ -204,6 +204,8 @@ orchestrator:
       HATCHET_CLIENT_HOST_PORT: "hatchet-lite-grpc.orchestrator.svc.cluster.local:7070"
       HATCHET_CLIENT_TLS_STRATEGY: "none"
       HATCHET_CLIENT_WORKER_HEALTHCHECK_ENABLED: "true"
+      # Drain stranded pending runs if enqueue fails (legacy receiptExtract is off).
+      RECEIPT_EXTRACT_RECONCILE_CRON: "*/5 * * * *"
     resources:
       requests:
         cpu: 100m
@@ -224,9 +226,9 @@ orchestrator:
       LOT_EXPIRY_SCAN_CRON: "0 * * * *"
       VFD_EXPIRY_SCAN_CRON: "5 * * * *"
       REORDER_POLICY_EVAL_CRON: "0 6 * * *"
-      # Match Settings defaults (#188): */15 + CANCEL_IN_PROGRESS; */2 floods Lite assign.
-      OUTBOX_RELAY_CRON: "*/15 * * * * *"
-      STOCK_PROJECTOR_CRON: "*/15 * * * * *"
+      # Match Settings defaults: */60 + CANCEL_NEWEST; */30 still multi-second flushes.
+      OUTBOX_RELAY_CRON: "*/60 * * * * *"
+      STOCK_PROJECTOR_CRON: "*/60 * * * * *"
     resources:
       requests:
         cpu: 50m

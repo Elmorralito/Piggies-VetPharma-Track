@@ -58,14 +58,16 @@ class Settings(BaseSettings):
     lot_expiry_scan_cron: str = "0 * * * *"
     vfd_expiry_scan_cron: str = "5 * * * *"
     reorder_policy_eval_cron: str = "0 6 * * *"
-    # Sub-minute (6-field). Keep ≥10s on Hatchet Lite: */2 flooded the metadata DB
-    # (lease timeouts → REQUEUED_NO_WORKER / SCHEDULING_TIMED_OUT). Dual-run legacy
-    # pollers still cover ~2s lag until cutover.
-    outbox_relay_cron: str = "*/15 * * * * *"
-    stock_projector_cron: str = "*/15 * * * * *"
+    # Sub-minute (6-field). Shared Lite+misc-core: */15/*/30 still drove statement
+    # timeouts, lease deadlines, and multi-second queue flushes under dual-env load.
+    # */60 + CANCEL_NEWEST keeps invite/projection lag acceptable without pegging PG.
+    outbox_relay_cron: str = "*/60 * * * * *"
+    stock_projector_cron: str = "*/60 * * * * *"
+    # Safety drain when API enqueue to Hatchet fails (legacy receiptExtract off).
+    receipt_extract_reconcile_cron: str = "*/5 * * * *"
 
     # When true, API fire-and-forgets receipt extraction to Hatchet after queue_extraction
-    # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Legacy poller may dual-run.
+    # commits. Requires HATCHET_CLIENT_TOKEN (+ HOST_PORT). Reconcile cron covers miss.
     orchestrator_receipt_extract_enabled: bool = False
     # When true, Insights export/import job create enqueues to Hatchet heavy (#175).
     # Sync /export routes remain for clients that have not migrated.
