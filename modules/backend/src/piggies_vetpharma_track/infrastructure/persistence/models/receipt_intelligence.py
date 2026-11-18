@@ -192,6 +192,7 @@ class ReceiptExtractionRun(TimestampMixin, Base):
         nullable=False,
         server_default=text("false"),
     )
+    ai_assist: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
 
 class ReceiptPageArtifact(Base):
@@ -351,3 +352,61 @@ class ReceiptTotalComponent(Base):
     label: Mapped[str] = mapped_column(String(64), nullable=False)
     scope: Mapped[str] = mapped_column(String(32), nullable=False)
     amount_text: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class ReceiptAiAssistFeedback(TimestampMixin, Base):
+    """Store-and-review thumbs vote on one AI-assist line (never mutates stock)."""
+
+    __tablename__ = "receipt_ai_assist_feedback"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "receipt_import_id"],
+            ["receipt_import.tenant_id", "receipt_import.id"],
+            name="fk_receipt_ai_assist_feedback_import",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_receipt_ai_assist_feedback_user",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "receipt_import_id",
+            "line_index",
+            "created_by_user_id",
+            name="uq_receipt_ai_assist_feedback_user_line",
+        ),
+        CheckConstraint("vote IN ('up', 'down')", name="vote_known"),
+        CheckConstraint(
+            "reason IS NULL OR reason IN ('should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other')",
+            name="reason_known",
+        ),
+        CheckConstraint("line_index >= 0", name="line_index_nonneg"),
+        CheckConstraint("page_number >= 1", name="page_number_positive"),
+        CheckConstraint("char_length(trim(raw_text)) > 0", name="raw_text_nonempty"),
+        Index("ix_receipt_ai_assist_feedback_tenant_import", "tenant_id", "receipt_import_id"),
+        Index("ix_receipt_ai_assist_feedback_tenant_vote", "tenant_id", "vote"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    receipt_import_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    line_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    kind_shown: Mapped[str] = mapped_column(String(64), nullable=False)
+    vote: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    assist_source: Mapped[str] = mapped_column(String(64), nullable=False)
+    parser_miss: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )

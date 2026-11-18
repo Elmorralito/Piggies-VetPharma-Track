@@ -10,6 +10,7 @@ Postgres keeps metadata only.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -129,6 +130,7 @@ def _summary(
         tables=tables,
         lines=lines,
         totals=totals,
+        ai_assist=dict(run.ai_assist) if run.ai_assist else None,
     )
 
 
@@ -793,6 +795,7 @@ class SqlAlchemyReceiptImportRepository:
         run.blocking_codes = list(extraction.blocking_codes)
         run.invoice_numbers = list(extraction.invoice_numbers)
         run.submission_blocked = extraction.submission_blocked
+        run.ai_assist = dict(extraction.ai_assist) if extraction.ai_assist else None
         run.finished_at = datetime.now(tz=UTC)
         for page in extraction.pages:
             self._session.add(
@@ -887,6 +890,28 @@ class SqlAlchemyReceiptImportRepository:
         if document is not None:
             linked = self._linked_orders(tenant_id=tenant_id, po_numbers={document.sha256}).get(document.sha256)
         return _snapshot(row, document, self._latest_extraction(tenant_id, row.id), linked=linked)
+
+    def update_ai_assist(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        ai_assist: Mapping[str, object],
+    ) -> None:
+        """Overwrite ``ai_assist`` on the newest extraction run for this import."""
+        run = self._session.scalar(
+            select(ReceiptExtractionRun)
+            .where(
+                ReceiptExtractionRun.tenant_id == tenant_id,
+                ReceiptExtractionRun.receipt_import_id == receipt_import_id,
+            )
+            .order_by(ReceiptExtractionRun.created_at.desc())
+            .limit(1)
+        )
+        if run is None:
+            raise ReceiptImportNotFoundError()
+        run.ai_assist = dict(ai_assist)
+        self._session.flush()
 
     def _latest_extraction(self, tenant_id: UUID, receipt_import_id: UUID) -> ExtractionSummary | None:
         run = self._session.scalar(

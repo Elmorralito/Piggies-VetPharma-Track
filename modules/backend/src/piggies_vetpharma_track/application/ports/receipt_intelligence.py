@@ -50,6 +50,7 @@ class ExtractionSummary:  # pylint: disable=too-many-instance-attributes
     tables: tuple[TableSegmentWrite, ...] = ()
     lines: tuple[LineFragmentWrite, ...] = ()
     totals: tuple[TotalComponentWrite, ...] = ()
+    ai_assist: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,6 +117,7 @@ class CompletedExtraction:  # pylint: disable=too-many-instance-attributes
     tables: tuple[TableSegmentWrite, ...]
     lines: tuple[LineFragmentWrite, ...]
     totals: tuple[TotalComponentWrite, ...]
+    ai_assist: Mapping[str, object] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +244,15 @@ class ReceiptImportRepository(Protocol):
 
     def set_line_name(self, *, tenant_id: UUID, receipt_import_id: UUID, key: str, name: str) -> None:
         """Keep the reviewed product name for the parsed row ``key`` (``page:line``)."""
+
+    def update_ai_assist(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        ai_assist: Mapping[str, object],
+    ) -> None:
+        """Overwrite ``ai_assist`` on the latest extraction run (on-demand re-triage)."""
 
     def note_order_opened(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         """Move a reviewed import to ``pending_approval`` once its draft order exists."""

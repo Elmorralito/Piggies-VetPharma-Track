@@ -61,6 +61,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.purchase_request 
     PurchaseRequestLine,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
+    ReceiptAiAssistFeedback,
     ReceiptDocumentBundle,
     ReceiptExtractionRun,
     ReceiptImport,
@@ -124,6 +125,7 @@ __all__ = [
     "Ration",
     "RationLine",
     "ReadModelStockOnHand",
+    "ReceiptAiAssistFeedback",
     "ReceiptDocumentBundle",
     "ReceiptExtractionRun",
     "ReceiptImport",

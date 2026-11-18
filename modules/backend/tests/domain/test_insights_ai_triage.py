@@ -21,10 +21,12 @@ from piggies_vetpharma_track.domain.insights.triage_verbalizer import (
     synthesize_kev_triage,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
+    PriorFeedbackHint,
     ReceiptCandidateInput,
     ReceiptLineInput,
     build_receipt_line_triage_questions,
     deterministic_receipt_line_fallback,
+    select_receipt_lines_for_triage,
 )
 from piggies_vetpharma_track.domain.replenishment.kev_prioritizer import (
     DraftTriageContext,
@@ -220,6 +222,23 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     assert "line_0_requires_medical_compliance_review" in questions
     assert ordinals[0]["C1"].item_id == item_id
 
+    hints = (
+        PriorFeedbackHint(
+            line_index=0,
+            raw_text=lines[0].raw_text,
+            vote="down",
+            reason="should_be_noise",
+            kind_shown="merchandise_item",
+        ),
+    )
+    hinted_state, hinted_questions, _ = build_receipt_line_triage_questions(
+        lines=lines,
+        candidates=candidates,
+        feedback_hints=hints,
+    )
+    assert "Prior reviewer feedback" in hinted_state
+    assert "thumbs-down" in hinted_questions["line_0_kind"]["instructions"]
+
     fallback = deterministic_receipt_line_fallback(
         receipt_import_id=import_id,
         lines=lines,
@@ -231,6 +250,194 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     assert fallback.lines[0].suggested_item_id == item_id
     assert fallback.lines[1].kind == "non_inventory_charge"
     assert fallback.lines[2].kind == "tax_or_retention"
+
+    soft = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=lines[:1],
+        candidates=candidates,
+        feedback_hints=hints,
+    )
+    assert soft.lines[0].kind == "noise"
+
+    # Address / bank OCR noise must never default to merchandise_item.
+    noise_lines = [
+        ReceiptLineInput(line_index=10, page_number=1, raw_text="Carrera 43A No. 11B - 145"),
+        ReceiptLineInput(
+            line_index=11,
+            page_number=1,
+            raw_text="BANCOLOMBIA Aho 00500000650 - CONVENIO 87596 A NOMBRE DE AGRO",
+        ),
+    ]
+    noise_fallback = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=noise_lines,
+        candidates=candidates,
+    )
+    assert noise_fallback.lines[0].kind == "noise"
+    assert noise_fallback.lines[1].kind == "noise"
+
+    # Prefer parse_merchandise product rows over raw OCR (address/bank) lines.
+    mixed = [
+        ReceiptLineInput(line_index=0, page_number=1, raw_text="Carrera 43A No. 11B - 145"),
+        ReceiptLineInput(
+            line_index=1,
+            page_number=1,
+            raw_text="1 PORCILIS GLASSER INY FCO X 50 ML (25 DOSIS) 4,00 73150,00 292600,00",
+        ),
+        ReceiptLineInput(
+            line_index=2,
+            page_number=1,
+            raw_text="BANCOLOMBIA Aho 00500000650 - CONVENIO 87596 A NOMBRE DE",
+        ),
+    ]
+    scoped = select_receipt_lines_for_triage(mixed)
+    assert len(scoped) == 1
+    assert "PORCILIS" in scoped[0].raw_text.upper()
+    assert scoped[0].parser_miss is False
+    assert "Carrera" not in scoped[0].raw_text
+    assert "BANCOLOMBIA" not in scoped[0].raw_text
+
+    # Rescue OCR product-like rows the merchandise parser missed; keep address/bank out.
+    catalog_candidates = (ReceiptCandidateInput(item_id=item_id, name="BUTAZINOL NF INY FCO X 50 ML", base_uom="ml"),)
+    with_miss = [
+        ReceiptLineInput(line_index=0, page_number=1, raw_text="Carrera 43A No. 11B - 145"),
+        ReceiptLineInput(
+            line_index=1,
+            page_number=1,
+            raw_text="1 PORCILIS GLASSER INY FCO X 50 ML (25 DOSIS) 4,00 73150,00 292600,00",
+        ),
+        ReceiptLineInput(
+            line_index=3,
+            page_number=1,
+            raw_text="BUTAZINOL NF inyeccion frasco 50ml lote 4421",
+        ),
+        ReceiptLineInput(
+            line_index=4,
+            page_number=1,
+            raw_text="BANCOLOMBIA Aho 00500000650 - CONVENIO 87596 A NOMBRE DE",
+        ),
+    ]
+    rescued = select_receipt_lines_for_triage(with_miss, candidates=catalog_candidates)
+    assert len(rescued) >= 2
+    assert any(not row.parser_miss and "PORCILIS" in row.raw_text.upper() for row in rescued)
+    miss_rows = [row for row in rescued if row.parser_miss]
+    assert len(miss_rows) == 1
+    assert "BUTAZINOL" in miss_rows[0].raw_text.upper()
+    assert all("Carrera" not in row.raw_text and "BANCOLOMBIA" not in row.raw_text for row in rescued)
+
+    # Colombian invoice headers (PBX / factura # / buyer NIT) must not crowd out SKU rows.
+    dense_colombian = [
+        ReceiptLineInput(line_index=0, page_number=1, raw_text="PBX: 3167700:"),
+        ReceiptLineInput(
+            line_index=1,
+            page_number=1,
+            raw_text="FACTURA ELECTRONICA DE VENTA No: FERI---- 1876663",
+        ),
+        ReceiptLineInput(
+            line_index=2,
+            page_number=1,
+            raw_text="AGROINVERSIONES RB S.A.S 901907649-1 2026 06 02",
+        ),
+        ReceiptLineInput(
+            line_index=3,
+            page_number=1,
+            raw_text="11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL BLLA X 3.6 LT- UNIDAD",
+        ),
+    ]
+    colombian_scoped = select_receipt_lines_for_triage(dense_colombian)
+    assert len(colombian_scoped) == 1
+    # Dense SKU rows are now parsed as merchandise (not only Kev-rescued).
+    assert colombian_scoped[0].parser_miss is False
+    assert "ALCOHOL" in colombian_scoped[0].raw_text.upper()
+    assert all(token not in colombian_scoped[0].raw_text.upper() for token in ("PBX", "FACTURA", "AGROINVERSIONES"))
+    colombian_fb = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=colombian_scoped,
+        candidates=(),
+    )
+    assert colombian_fb.lines[0].kind == "merchandise_item"
+    header_noise_fb = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=dense_colombian[:3],
+        candidates=(),
+    )
+    assert all(row.kind == "noise" for row in header_noise_fb.lines)
+
+    # Mid-line supplier SKU + weak "cr N" address abbrev must still rescue as product.
+    tricky = [
+        ReceiptLineInput(line_index=0, page_number=1, raw_text="Contacto: 6015551212"),
+        ReceiptLineInput(
+            line_index=1,
+            page_number=1,
+            raw_text="Producto codigo 11-11-136-0007 ALCOHOL BLLA X 3.6 LT",
+        ),
+        ReceiptLineInput(
+            line_index=2,
+            page_number=1,
+            raw_text="cr 50 tabletas amoxicilina 500 mg",
+        ),
+        ReceiptLineInput(line_index=3, page_number=1, raw_text="IVA 19% 12300"),
+        ReceiptLineInput(line_index=4, page_number=1, raw_text="FLETE NACIONAL 25000"),
+    ]
+    tricky_scoped = select_receipt_lines_for_triage(tricky)
+    assert len(tricky_scoped) == 2
+    assert all(row.parser_miss for row in tricky_scoped)
+    assert any("ALCOHOL" in row.raw_text.upper() for row in tricky_scoped)
+    assert any("AMOXICILINA" in row.raw_text.upper() for row in tricky_scoped)
+    assert all("IVA" not in row.raw_text.upper() and "FLETE" not in row.raw_text.upper() for row in tricky_scoped)
+    assert all("Contacto" not in row.raw_text for row in tricky_scoped)
+
+    # Name-only product residual: rescue via product-name hints (no qty/SKU required).
+    name_only = [
+        ReceiptLineInput(line_index=0, page_number=1, raw_text="PBX: 3001112233"),
+        ReceiptLineInput(line_index=1, page_number=1, raw_text="ALCOHOL ANTISEPTICO"),
+        ReceiptLineInput(line_index=2, page_number=1, raw_text="Carrera 10 No. 20-30"),
+    ]
+    name_scoped = select_receipt_lines_for_triage(name_only)
+    assert len(name_scoped) == 1
+    assert name_scoped[0].parser_miss is True
+    assert "ALCOHOL ANTISEPTICO" in name_scoped[0].raw_text.upper()
+
+    # Low-confidence Kev "noise" on a strong product row is coerced back to merchandise.
+    from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (  # noqa: PLC0415
+        synthesize_receipt_kev_triage,
+    )
+
+    coerced = synthesize_receipt_kev_triage(
+        receipt_import_id=import_id,
+        lines=[
+            ReceiptLineInput(
+                line_index=7,
+                page_number=1,
+                raw_text="11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL BLLA X 3.6 LT UNIDAD",
+                parser_miss=True,
+            )
+        ],
+        candidates=(),
+        candidate_ordinals_by_line={},
+        choice_answers={
+            "line_7_kind": ("noise", Decimal("0.6200")),
+            "line_7_catalog_match": ("unmatched", Decimal("0.1000")),
+        },
+        noul_answers={},
+    )
+    assert coerced.lines[0].kind == "merchandise_item"
+
+    # Enrichment surfaces catalog near-matches and pending-new when unmatched.
+    pending_line = ReceiptLineInput(
+        line_index=9,
+        page_number=1,
+        raw_text="NUEVO PRODUCTO XYZ INY 100 ML",
+        parser_miss=True,
+    )
+    pending_fb = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=[pending_line],
+        candidates=catalog_candidates,
+    )
+    assert pending_fb.lines[0].pending_new_product is True
+    assert pending_fb.lines[0].parser_miss is True
+    assert pending_fb.lines[0].near_matches  # fuzzy neighbors still listed for comparison
 
     d1 = DraftTriageContext(
         request_id=uuid.uuid4(),

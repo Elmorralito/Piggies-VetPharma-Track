@@ -13,6 +13,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptSubmissionBlockedError
+from piggies_vetpharma_track.domain.receipt_intelligence.text_extract import merge_wrapped_receipt_lines
 
 SEGMENT_BOUNDARY_AMBIGUOUS = "SEGMENT_BOUNDARY_AMBIGUOUS"
 TABLE_BOUNDARY_AMBIGUOUS = "TABLE_BOUNDARY_AMBIGUOUS"
@@ -390,7 +391,8 @@ def _is_header_line(line: str) -> bool:
 
 
 def _lines(text: str) -> tuple[str, ...]:
-    return tuple(line.strip() for line in text.splitlines() if line.strip())
+    """Physical lines with OCR cleanup and hyphen/unit wrap merging."""
+    return merge_wrapped_receipt_lines(tuple(text.splitlines()))
 
 
 def _invoice_ids(text: str) -> tuple[str, ...]:

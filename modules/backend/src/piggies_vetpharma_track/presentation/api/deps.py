@@ -249,6 +249,10 @@ from piggies_vetpharma_track.application.use_cases.query_stock import QueryStock
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceHandler,
 )
+from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
+    ListReceiptAiAssistFeedbackHandler,
+    SubmitReceiptAiAssistFeedbackHandler,
+)
 from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
     ReceivePurchaseOrderLineHandler,
 )
@@ -2038,10 +2042,39 @@ def get_triage_receipt_import_handler(
     decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
 ) -> TriageReceiptImportHandler:
     """Compose on-demand Phase 2 Receipt Intelligence line triage."""
+    authorizer = _authorizer(session)
+    imports = SqlAlchemyReceiptImportRepository(session)
     return TriageReceiptImportHandler(
+        imports=imports,
+        authorizer=authorizer,
+        decision_model=decision_model,
+        feedback=ListReceiptAiAssistFeedbackHandler(
+            session=session,
+            imports=imports,
+            authorizer=authorizer,
+        ),
+    )
+
+
+def get_submit_receipt_ai_assist_feedback_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SubmitReceiptAiAssistFeedbackHandler:
+    """Compose store-and-review thumbs feedback for AI assist lines."""
+    return SubmitReceiptAiAssistFeedbackHandler(
+        session=session,
         imports=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
-        decision_model=decision_model,
+    )
+
+
+def get_list_receipt_ai_assist_feedback_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListReceiptAiAssistFeedbackHandler:
+    """Compose review listing of AI assist thumbs feedback."""
+    return ListReceiptAiAssistFeedbackHandler(
+        session=session,
+        imports=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
