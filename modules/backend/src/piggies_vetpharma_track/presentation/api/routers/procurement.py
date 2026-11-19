@@ -495,6 +495,9 @@ def provision_purchase_order_catalog(
             products_reused=result.products_reused,
             items_reused=result.items_reused,
             lines_registered=result.lines_registered,
+            registered_names=list(result.names.registered),
+            created_product_names=list(result.names.created_products),
+            reused_product_names=list(result.names.reused_products),
         )
         return status.HTTP_200_OK, body
 

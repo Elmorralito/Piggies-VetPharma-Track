@@ -56,6 +56,15 @@ _SHA256_PO_NUMBER = re.compile(r"^[a-f0-9]{64}$")
 
 
 @dataclass(frozen=True, slots=True)
+class ProvisionReceiptCatalogNames:
+    """Human-readable names touched while registering unmatched receipt lines."""
+
+    registered: tuple[str, ...] = ()
+    created_products: tuple[str, ...] = ()
+    reused_products: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class ProvisionReceiptCatalogResult:
     """Counts from registering unmatched merchandise on the import supplier."""
 
@@ -64,6 +73,7 @@ class ProvisionReceiptCatalogResult:
     products_reused: int
     items_reused: int
     lines_registered: int
+    names: ProvisionReceiptCatalogNames = ProvisionReceiptCatalogNames()
 
 
 class ProvisionReceiptCatalogHandler:
@@ -154,10 +164,8 @@ class ProvisionReceiptCatalogHandler:
                 details={"state": snapshot.state},
             )
         extraction = snapshot.extraction
-        if extraction is not None and extraction.submission_blocked:
-            raise ReceiptImportStateConflictError(
-                message="Catalog registration is blocked until extraction boundaries are clear",
-            )
+        # Catalog registration does not open a PO or receive stock (DEC-RI-6). Allow it
+        # while assembly is still blocked so operators can create missing supplier items.
         parsed = _parsed_lines(
             extraction.lines if extraction is not None else (),
             tax_rates=_tax_rates(self._settings, context.tenant_id),
@@ -190,7 +198,7 @@ class ProvisionReceiptCatalogHandler:
             )
         candidates = tuple(
             SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
                 tenant_id=context.tenant_id,
                 supplier_id=supplier_id,
             )
@@ -203,6 +211,9 @@ class ProvisionReceiptCatalogHandler:
         products_reused = 0
         items_reused = 0
         lines_registered = 0
+        registered_names: list[str] = []
+        created_product_names: list[str] = []
+        reused_product_names: list[str] = []
 
         try:
             for index, line in enumerate(parsed):
@@ -236,8 +247,10 @@ class ProvisionReceiptCatalogHandler:
                         index=index,
                     )
                     products_created += 1
+                    created_product_names.append(product.name)
                 else:
                     products_reused += 1
+                    reused_product_names.append(product.name)
                 existing_item = self._catalog.find_active_supplier_item_for_product(
                     tenant_id=context.tenant_id,
                     supplier_id=supplier_id,
@@ -259,6 +272,7 @@ class ProvisionReceiptCatalogHandler:
                 else:
                     items_reused += 1
                 lines_registered += 1
+                registered_names.append(name)
             if lines_registered:
                 self._extend_open_order(context=context, snapshot=snapshot, parsed=parsed)
             self._uow.commit()
@@ -271,6 +285,11 @@ class ProvisionReceiptCatalogHandler:
             products_reused=products_reused,
             items_reused=items_reused,
             lines_registered=lines_registered,
+            names=ProvisionReceiptCatalogNames(
+                registered=tuple(registered_names),
+                created_products=tuple(created_product_names),
+                reused_products=tuple(reused_product_names),
+            ),
         )
 
     def _extend_open_order(
@@ -291,7 +310,7 @@ class ProvisionReceiptCatalogHandler:
             return
         candidates = tuple(
             SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )

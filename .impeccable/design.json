@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-17T23:50:00Z",
+  "generatedAt": "2026-11-19T03:04:05Z",
   "title": "Design System: VetPharma Track",
   "extensions": {
     "colorMeta": {
@@ -333,6 +333,36 @@
           "#a3bfbc",
           "#d1dfde"
         ]
+      },
+      "chart-fresh": {
+        "role": "secondary",
+        "displayName": "Chart Fresh",
+        "canonical": "#1e8a56",
+        "tonalRamp": [
+          "#061a10",
+          "#0c3320",
+          "#124d30",
+          "#1e8a56",
+          "#4ba578",
+          "#78bf9a",
+          "#a5d9bb",
+          "#d2ecdd"
+        ]
+      },
+      "chart-hot": {
+        "role": "secondary",
+        "displayName": "Chart Hot",
+        "canonical": "#d24b2c",
+        "tonalRamp": [
+          "#2a0f09",
+          "#541e12",
+          "#7e2d1b",
+          "#d24b2c",
+          "#db795c",
+          "#e4a68d",
+          "#edd4bd",
+          "#f6e9de"
+        ]
       }
     },
     "typographyMeta": {
@@ -358,7 +388,7 @@
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Codes, SKUs, lot IDs (.code) — typeface only."
+        "purpose": "Codes, SKUs, lot IDs (.code) \u2014 typeface only."
       }
     },
     "shadows": [
@@ -393,6 +423,21 @@
         "name": "fade-in",
         "value": "280ms ease-out",
         "purpose": "Page enter (.vp-page) and help-section target."
+      },
+      {
+        "name": "vote-settle",
+        "value": "280ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "AI assist vote selected settle (.vp-ai-vote-btn[aria-pressed=true])."
+      },
+      {
+        "name": "draft-in",
+        "value": "240ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Down-vote reason draft entrance (.vp-ai-feedback-draft)."
+      },
+      {
+        "name": "notice-in",
+        "value": "220ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "AI assist feedback notice fade (.vp-ai-assist-notice)."
       }
     ],
     "breakpoints": [
@@ -407,6 +452,11 @@
       {
         "name": "lg",
         "value": "1024px"
+      },
+      {
+        "name": "channel-wide",
+        "value": "100rem",
+        "purpose": ".vp-main-channel max-width steps from 96rem to 112rem."
       }
     ]
   },
@@ -487,7 +537,7 @@
       "name": "Warn Badge",
       "kind": "chip",
       "refersTo": "badge-warn",
-      "description": "Compact caution status chip (.vp-badge-warn) — Label role on warn-soft; AA warn ink.",
+      "description": "Compact caution status chip (.vp-badge-warn) \u2014 Label role on warn-soft; AA warn ink.",
       "html": "<span class=\"ds-badge-warn\">Pending product (no catalog)</span>",
       "css": ".ds-badge-warn{display:inline-flex;align-items:center;max-width:100%;border:1px solid color-mix(in srgb,var(--warn,#805c0e) 50%,var(--line,#a8b5a6));background:var(--warn-soft,#f3e8c8);color:var(--warn,#805c0e);border-radius:var(--radius-sm,2px);padding:0.125rem 0.4rem;font:600 0.6875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.03em;white-space:normal}"
     },
@@ -503,27 +553,43 @@
       "name": "Code Identifier",
       "kind": "chip",
       "refersTo": "label",
-      "description": "Mono identifier for location/product codes (.code) — typeface only.",
+      "description": "Mono identifier for location/product codes (.code) \u2014 typeface only.",
       "html": "<span class=\"ds-code\">HQ</span>",
       "css": ".ds-code{font:400 0.875rem/1.4 IBM Plex Mono,ui-monospace,monospace;letter-spacing:0.02em;color:var(--ink-muted,#3a4a43)}"
+    },
+    {
+      "name": "AI Assist Vote Group",
+      "kind": "button",
+      "refersTo": "ai-vote-up",
+      "description": "Receipt AI helpful/not-helpful stroke thumbs (.vp-ai-vote-btn). Teal = up, warn = down; aria-pressed settle.",
+      "html": "<span class=\"ds-ai-vote-group\" role=\"group\" aria-label=\"Helpful / Not helpful\"><button type=\"button\" class=\"ds-ai-vote ds-ai-vote-up\" aria-pressed=\"true\" aria-label=\"Helpful\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 11v9.5H4.75A1.75 1.75 0 0 1 3 18.75v-6A1.75 1.75 0 0 1 4.75 11H7Z\"/><path d=\"M7 11.25 10.4 4.8A2.1 2.1 0 0 1 14.1 6.2L13.2 11H18a2 2 0 0 1 1.95 2.45l-1.1 6A2 2 0 0 1 16.9 21H7\"/></svg></button><button type=\"button\" class=\"ds-ai-vote ds-ai-vote-down\" aria-pressed=\"false\" aria-label=\"Not helpful\"><svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M17 13V3.5h2.25A1.75 1.75 0 0 1 21 5.25v6A1.75 1.75 0 0 1 19.25 13H17Z\"/><path d=\"M17 12.75 13.6 19.2a2.1 2.1 0 0 1-3.7-1.4L10.8 13H6a2 2 0 0 1-1.95-2.45l1.1-6A2 2 0 0 1 7.1 3H17\"/></svg></button></span>",
+      "css": ".ds-ai-vote-group{display:inline-flex;align-items:center;gap:0.3rem;padding:0.15rem;border-radius:calc(var(--radius-sm,2px) + 2px);background:color-mix(in srgb,var(--surface-raised,#f4f7f3) 70%,transparent);border:1px solid color-mix(in srgb,var(--line,#a8b5a6) 70%,transparent)}.ds-ai-vote{display:inline-flex;align-items:center;justify-content:center;min-height:1.85rem;min-width:1.85rem;padding:0.2rem 0.35rem;border:1px solid transparent;border-radius:var(--radius-sm,2px);color:var(--ink-muted,#3a4a43);background:transparent;cursor:pointer;transition:border-color 150ms ease,background-color 150ms ease,color 150ms ease,transform 120ms cubic-bezier(0.16,1,0.3,1)}.ds-ai-vote:hover{color:var(--ink,#121c18)}.ds-ai-vote:active{transform:scale(0.92)}.ds-ai-vote:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--teal,#1a5f58) 18%,transparent)}.ds-ai-vote-up[aria-pressed=true]{border-color:color-mix(in srgb,var(--teal,#1a5f58) 55%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--teal-soft,#cfe3df) 78%,var(--surface-raised,#f4f7f3));color:var(--teal-deep,#124640)}.ds-ai-vote-down[aria-pressed=true]{border-color:color-mix(in srgb,var(--warn,#805c0e) 55%,var(--line,#a8b5a6));background:var(--warn-soft,#f3e8c8);color:var(--warn,#805c0e)}"
+    },
+    {
+      "name": "AI Assist Panel",
+      "kind": "card",
+      "refersTo": "ai-assist-panel",
+      "description": "Receipt intake classification suggestions (.vp-ai-assist-panel) \u2014 soft teal paper, not nested cards.",
+      "html": "<div class=\"ds-ai-panel\"><div class=\"ds-ai-head\"><strong>AI line classification</strong><span class=\"ds-ai-notice\">Vote saved</span></div><p class=\"ds-ai-hint\">Votes are stored for review. They never finalize the import.</p></div>",
+      "css": ".ds-ai-panel{padding:0.75rem 0.85rem;border:1px solid color-mix(in srgb,var(--teal,#1a5f58) 26%,var(--line,#a8b5a6));border-radius:calc(var(--radius,4px) + 1px);background:linear-gradient(165deg,color-mix(in srgb,var(--teal-soft,#cfe3df) 42%,var(--surface-raised,#f4f7f3)),color-mix(in srgb,var(--surface,#e8eee7) 88%,var(--ground,#cfd8ce) 12%));font:400 0.75rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;color:var(--ink,#121c18)}.ds-ai-head{display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem}.ds-ai-notice{color:var(--teal-deep,#124640);font-weight:600}.ds-ai-hint{margin:0.5rem 0 0;color:var(--ink-muted,#3a4a43)}"
     }
   ],
   "narrative": {
     "northStar": "The Calm Workshop",
-    "overview": "VetPharma Track should feel like a compliance desk in a barn workshop: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth — codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta \"editorial farm\" kits outright.\n\nPersonality is accountable first, then practical, quick, and flexible. Motion is organic and short: soft-layered surfaces at rest, a light lift and teal-tint on hover/active, ~140–160ms feedback, and full respect for prefers-reduced-motion. Teach with press and focus, never theatre — the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the Wink mark (Working Teal squircle + off-white dissolving cross), the AgroRB parent eyebrow, and the VetPharma Track wordmark — assets under modules/frontend/public/brand/ and docs/brand/.",
+    "overview": "VetPharma Track should feel like a compliance desk in a barn workshop: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth \u2014 codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta \"editorial farm\" kits outright.\n\nPersonality is accountable first, then practical, quick, and flexible. Motion is organic and short: soft-layered surfaces at rest, a light lift and teal-tint on hover/active, ~140\u2013160ms feedback, and full respect for prefers-reduced-motion. Teach with press and focus, never theatre \u2014 the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the Wink mark (Working Teal squircle + off-white dissolving cross), the AgroRB parent eyebrow, and the VetPharma Track wordmark \u2014 assets under modules/frontend/public/brand/ and docs/brand/.",
     "keyCharacteristics": [
       "Wink mark + AgroRB eyebrow + VetPharma Track wordmark",
       "Moss paper ground + bark ink tools + one Working Teal accent (#1a5f58)",
       "Evidence-first hierarchy: codes, status, and commits outrank ornament",
       "Soft-layered depth (tonal panels + soft/lift shadows), not heavy Material elevation",
-      "Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)",
+      "Tight radii (2\u20134px typical; 8px only for large overlays; mark squircle ~22% corner)",
       "Tactile-and-quick controls; motion teaches, never performs",
       "Explicit anti-kits: no cream+terracotta, no purple SaaS glow"
     ],
     "rules": [
       {
         "name": "The One Teal Rule",
-        "body": "Working Teal is the only brand accent, and it marks place, focus, and sign-in. Workbench commit buttons are bark ink. Status colors (block/warn/ok) are semantic only — never decorate chrome with them.",
+        "body": "Working Teal is the only brand accent, and it marks place, focus, and sign-in. Workbench commit buttons are bark ink. Status colors (block/warn/ok) are semantic only \u2014 never decorate chrome with them.",
         "section": "colors"
       },
       {
@@ -538,7 +604,7 @@
       },
       {
         "name": "The Working Location Rule",
-        "body": "Site → barn → pen → bin context lives in the shell; page content assumes that scope rather than re-stating the whole hierarchy.",
+        "body": "Site \u2192 barn \u2192 pen \u2192 bin context lives in the shell; page content assumes that scope rather than re-stating the whole hierarchy.",
         "section": "layout"
       },
       {
@@ -548,19 +614,21 @@
       },
       {
         "name": "The Tight Corner Rule",
-        "body": "Default to 2–4px. Do not default to rounded-full pills for primary actions.",
+        "body": "Default to 2\u20134px. Do not default to rounded-full pills for primary actions.",
         "section": "shapes"
       }
     ],
     "dos": [
       "Do keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.",
       "Do use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.",
-      "Do give hover/focus/active feedback within ~140–160ms; honor prefers-reduced-motion.",
+      "Do give hover/focus/active feedback within ~140\u2013160ms; honor prefers-reduced-motion.",
       "Do use soft/lift shadows as intent feedback, not as default decoration on every box.",
-      "Do keep radii tight (2–4px) for controls and panels.",
+      "Do keep radii tight (2\u20134px) for controls and panels.",
       "Do brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from public/brand/ and favicon assets.",
       "Do keep mark fill at Working Teal; pair with live Atkinson Hyperlegible wordmark for i18n.",
-      "Do use .vp-badge-warn / .vp-callout-warn for caution status — semantic warn tokens only."
+      "Do use .vp-badge-warn / .vp-callout-warn for caution status \u2014 semantic warn tokens only.",
+      "Do use stroke thumb icons for AI assist votes (.vp-ai-vote-btn); teal = helpful, warn = not helpful.",
+      "Do let .vp-main-channel grow on wide screens (96rem / 112rem) while keeping titles at max-w-3xl."
     ],
     "donts": [
       "Don't introduce purple-indigo or cream+terracotta \"AI farm\" aesthetics.",
@@ -569,7 +637,8 @@
       "Don't recolor, stroke, or shadow the Wink mark; don't rasterize bilingual wordmarks when live type works.",
       "Don't make status colors (block/warn/ok) into decorative theme accents.",
       "Don't use raw Tailwind amber/yellow for caution UI when warn tokens exist.",
-      "Don't skip visible :focus-visible — WCAG 2.2 AA is a product commitment."
+      "Don't use emoji as vote (or other) icons when stroke SVGs exist in the icon set.",
+      "Don't skip visible :focus-visible \u2014 WCAG 2.2 AA is a product commitment."
     ]
   }
 }

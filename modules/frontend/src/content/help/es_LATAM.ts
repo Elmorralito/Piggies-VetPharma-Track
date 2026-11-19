@@ -1043,7 +1043,7 @@ export const help_es: HelpContent = {
                 {
                   name: "Tipo de identificación",
                   required: false,
-                  text: "Clase del número de identificación. La consola de administración define las opciones y el formato: alfanumérico, numérico, o numérico con dígito de verificación (de 9 a 15 dígitos, un guion y el dígito; un número de 10 dígitos usa el peso 43).",
+                  text: "Clase del número de identificación. La consola de administración define las opciones y el formato: alfanumérico, numérico, o numérico con dígito de verificación (de 9 a 15 dígitos, un guion y un dígito 0–9).",
                 },
                 {
                   name: "Número de identificación",

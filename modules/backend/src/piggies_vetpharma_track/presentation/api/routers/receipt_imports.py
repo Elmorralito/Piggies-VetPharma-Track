@@ -317,6 +317,9 @@ def provision_receipt_catalog(
             products_reused=result.products_reused,
             items_reused=result.items_reused,
             lines_registered=result.lines_registered,
+            registered_names=list(result.names.registered),
+            created_product_names=list(result.names.created_products),
+            reused_product_names=list(result.names.reused_products),
         )
         return status.HTTP_200_OK, body
 
@@ -467,13 +470,19 @@ def ai_assist_receipt_import(
                     kind_confidence=line.kind_confidence,
                     suggested_item_id=line.suggested_item_id,
                     suggested_item_name=line.suggested_item_name,
+                    suggested_reference_product_id=line.suggested_reference_product_id,
                     match_confidence=line.match_confidence,
                     requires_medical_compliance_review=line.requires_medical_compliance_review,
                     medical_compliance_score=line.medical_compliance_score,
                     parser_miss=line.parser_miss,
                     pending_new_product=line.pending_new_product,
                     near_matches=[
-                        ReceiptAiCatalogNearMatchResponse(item_id=m.item_id, name=m.name, score=m.score)
+                        ReceiptAiCatalogNearMatchResponse(
+                            item_id=m.item_id,
+                            name=m.name,
+                            score=m.score,
+                            reference_product_id=m.reference_product_id,
+                        )
                         for m in line.near_matches
                     ],
                 )

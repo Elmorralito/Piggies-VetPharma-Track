@@ -66,8 +66,13 @@ def _with_inline_ai_assist(
     )
     repo = SqlAlchemyReceiptImportRepository(session)
     candidates = tuple(
-        ReceiptCandidateInput(item_id=item_id, name=name, base_uom=base_uom)
-        for item_id, name, base_uom in repo.list_active_supplier_items(
+        ReceiptCandidateInput(
+            item_id=item_id,
+            name=name,
+            base_uom=base_uom,
+            reference_product_id=reference_product_id,
+        )
+        for item_id, name, base_uom, reference_product_id in repo.list_active_supplier_items(
             tenant_id=tenant_id,
             supplier_id=receipt_import.supplier_id,
         )

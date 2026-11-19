@@ -10,10 +10,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptSubmissionBlockedError
-from piggies_vetpharma_track.domain.receipt_intelligence.text_extract import merge_wrapped_receipt_lines
+from piggies_vetpharma_track.domain.receipt_intelligence.text_extract import (
+    METHOD_OCR_REQUIRED,
+    merge_wrapped_receipt_lines,
+)
 
 SEGMENT_BOUNDARY_AMBIGUOUS = "SEGMENT_BOUNDARY_AMBIGUOUS"
 TABLE_BOUNDARY_AMBIGUOUS = "TABLE_BOUNDARY_AMBIGUOUS"
@@ -39,13 +43,27 @@ SCOPE_PAGE_SUBTOTAL = "page_subtotal"
 SCOPE_MERCHANDISE_SUBTOTAL = "merchandise_subtotal"
 SCOPE_ADJUSTMENT = "adjustment"
 
+# OCR often inserts dashed fillers between prefix and digits (``FERI---- 1876663``).
 _LABELED_INVOICE = re.compile(
-    r"\bNo\.?\s*:?\s*([A-Za-z]{2,12})\s*(\d{4,})\b",
+    r"\bNo\.?\s*:?\s*([A-Za-z]{2,12})\s*-{0,}\s*(\d{4,})\b",
     re.IGNORECASE,
 )
+# Classic DIAN shape: Factura … PREFIX-NUMBER (one or more hyphens so dashed OCR still matches;
+# lettered prefix keeps "Resolucion 187640" out).
 _PREFIXED_INVOICE = re.compile(
     r"\bFactura(?:\s+Electr[oó]nica)?(?:\s+de\s+Venta)?\s+(?:No\.?\s*:?\s*)?"
-    r"([A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)\s*-\s*(\d{3,})\b",
+    r"([A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*)\s*-+\s*(\d{3,})\b",
+    re.IGNORECASE,
+)
+# Compact prefix glued to digits (FE123456) — short letter prefix only, no hyphen.
+_PREFIXED_INVOICE_COMPACT = re.compile(
+    r"\bFactura(?:\s+Electr[oó]nica)?(?:\s+de\s+Venta)?\s+(?:No\.?\s*:?\s*)?"
+    r"([A-Za-z]{2,4})(\d{4,})\b",
+    re.IGNORECASE,
+)
+_NUMERO_FACTURA = re.compile(
+    r"\b(?:n[uú]m(?:ero)?|nro)\.?\s+(?:de\s+)?factura\s*:?\s*"
+    r"(?:([A-Za-z]{1,12})\s*-?\s*)?(\d{4,})\b",
     re.IGNORECASE,
 )
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
@@ -182,6 +200,50 @@ def assert_submission_allowed(blocking_codes: tuple[str, ...] | list[str]) -> No
     blocked = [code for code in blocking_codes if code in BLOCKING_CODES]
     if blocked:
         raise ReceiptSubmissionBlockedError(details={"blocking_codes": blocked})
+
+
+@dataclass(frozen=True, slots=True)
+class AssemblyGateRefresh:
+    """Recomputed assembly gates for an already-stored extraction run."""
+
+    blocking_codes: tuple[str, ...]
+    submission_blocked: bool
+    invoice_numbers: tuple[str, ...]
+    invoice_segments: tuple[InvoiceSegment, ...]
+    changed: bool
+
+
+def refresh_assembly_gates(
+    *,
+    pages: Sequence[tuple[int, str, str]],
+    prior_codes: Sequence[str] = (),
+    prior_invoice_numbers: Sequence[str] = (),
+) -> AssemblyGateRefresh:
+    """Re-run assembly on stored page text so detector fixes clear stale blocks.
+
+    ``pages`` is ``(page_number, extracted_text, input_method)``. Line/table
+    evidence already written for the run is left alone; only gate fields and
+    invoice segments are refreshed.
+    """
+    page_texts = tuple(PageText(page_number=number, text=text) for number, text, _method in pages if text is not None)
+    ownership = PAGE_OWNERSHIP_UNRESOLVED in prior_codes
+    assembled = assemble(page_texts, page_ownership_unresolved=ownership)
+    codes = list(assembled.blocking_codes)
+    if any(method == METHOD_OCR_REQUIRED for _number, _text, method in pages):
+        codes.append(TEXT_NOT_EXTRACTED)
+    blocking = tuple(dict.fromkeys(codes))
+    submission_blocked = any(code == TEXT_NOT_EXTRACTED for code in blocking) or assembled.submission_blocked
+    numbers = assembled.invoice_numbers
+    prior_code_tuple = tuple(dict.fromkeys(str(code) for code in prior_codes))
+    prior_number_tuple = tuple(dict.fromkeys(str(number) for number in prior_invoice_numbers))
+    changed = blocking != prior_code_tuple or numbers != prior_number_tuple
+    return AssemblyGateRefresh(
+        blocking_codes=blocking,
+        submission_blocked=submission_blocked,
+        invoice_numbers=numbers,
+        invoice_segments=assembled.invoice_segments,
+        changed=changed,
+    )
 
 
 def _page_header_signature(text: str) -> str:
@@ -400,10 +462,12 @@ def _invoice_ids(text: str) -> tuple[str, ...]:
     if _RANGE_LINE.search(text):
         return ()
     found: list[str] = []
-    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE):
+    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE, _PREFIXED_INVOICE_COMPACT, _NUMERO_FACTURA):
         for match in pattern.finditer(text):
-            normalized = f"{match.group(1)}{match.group(2)}".upper()
-            if normalized not in found:
+            prefix = (match.group(1) or "").upper()
+            digits = match.group(2)
+            normalized = f"{prefix}{digits}".upper()
+            if normalized and normalized not in found:
                 found.append(normalized)
     return tuple(found)
 

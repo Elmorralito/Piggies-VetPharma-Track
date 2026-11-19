@@ -155,13 +155,22 @@ def serialize_receipt_ai_assist(result: ReceiptAiAssistResult) -> dict[str, Any]
                 "kind_confidence": str(line.kind_confidence),
                 "suggested_item_id": str(line.suggested_item_id) if line.suggested_item_id else None,
                 "suggested_item_name": line.suggested_item_name,
+                "suggested_reference_product_id": (
+                    str(line.suggested_reference_product_id) if line.suggested_reference_product_id else None
+                ),
                 "match_confidence": str(line.match_confidence),
                 "requires_medical_compliance_review": line.requires_medical_compliance_review,
                 "medical_compliance_score": str(line.medical_compliance_score),
                 "parser_miss": line.parser_miss,
                 "pending_new_product": line.pending_new_product,
                 "near_matches": [
-                    {"item_id": str(m.item_id), "name": m.name, "score": str(m.score)} for m in line.near_matches
+                    {
+                        "item_id": str(m.item_id),
+                        "name": m.name,
+                        "score": str(m.score),
+                        "reference_product_id": (str(m.reference_product_id) if m.reference_product_id else None),
+                    }
+                    for m in line.near_matches
                 ],
             }
             for line in result.lines
@@ -230,8 +239,13 @@ class TriageReceiptImportHandler:
             for row in raw_lines
         )
         candidates = tuple(
-            ReceiptCandidateInput(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+            ReceiptCandidateInput(
+                item_id=item_id,
+                name=name,
+                base_uom=base_uom,
+                reference_product_id=reference_product_id,
+            )
+            for item_id, name, base_uom, reference_product_id in self._imports.list_active_supplier_items(
                 tenant_id=context.tenant_id,
                 supplier_id=import_row.supplier_id,
             )

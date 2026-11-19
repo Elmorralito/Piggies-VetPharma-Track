@@ -139,13 +139,13 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | workers.receiptExtract.replicas | int | `1` |  |
 | workers.receiptExtract.env.RECEIPT_EXTRACT_POLL_SECONDS | string | `"2"` |  |
 | workers.receiptExtract.resources | object | `{}` |  |
-| barelyAi.enabled | bool | `false` | Inject KEV_* / FINSENTQWEN_* into the backend and open LAN egress to the agent. |
+| barelyAi.enabled | bool | `false` | Inject KEV_* / FINSENTQWEN_* into backend + orchestrator workers and open LAN egress to the agent. |
 | barelyAi.kevBaseUrl | string | `""` | Non-secret base URLs (http://172.16.0.105:8009 / :8080 on lab). |
 | barelyAi.finsentqwenBaseUrl | string | `""` |  |
-| barelyAi.scoreHeadPath | string | `"/etc/piggies/ai/finsentqwen-score-head.json"` | Absolute path inside the backend container for finsentqwen-score-head.json. |
+| barelyAi.scoreHeadPath | string | `"/etc/piggies/ai/finsentqwen-score-head.json"` | Absolute path inside containers for finsentqwen-score-head.json. |
 | barelyAi.scoreHeadConfigMap | string | `""` | Optional ConfigMap with key `finsentqwen-score-head.json` mounted read-only. |
 | barelyAi.existingSecret | string | `""` | Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys). |
-| barelyAi.agentCidrs | list | `[]` | Agent host IPs/CIDRs allowed for backend egress (TCP 8009 + 8080). |
+| barelyAi.agentCidrs | list | `[]` | Agent host IPs/CIDRs allowed for backend/worker egress (TCP 8009 + 8080). |
 | barelyAi.agentPorts | list | `[8009,8080]` | TCP ports on the agent (Kev System One + llama-server embeddings). |
 | barelyAi.kevTimeoutSeconds | string | `""` | Optional overrides for Settings kev_timeout_seconds / finsentqwen_timeout_seconds. Multi-question System One on CPU often needs >8s; leave empty to keep app defaults. |
 | barelyAi.finsentqwenTimeoutSeconds | string | `""` |  |

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
-import { CloseIcon, EyeIcon } from "@/components/icons/NavIcons";
+import { CloseIcon, EyeIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/icons/NavIcons";
+import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -48,6 +49,7 @@ type ReceiptAiNearMatch = {
   item_id: string;
   name: string;
   score: string;
+  reference_product_id?: string | null;
 };
 
 type ReceiptAiLineSuggestion = {
@@ -58,6 +60,7 @@ type ReceiptAiLineSuggestion = {
   kind_confidence: string;
   suggested_item_id: string | null;
   suggested_item_name: string | null;
+  suggested_reference_product_id?: string | null;
   match_confidence: string;
   requires_medical_compliance_review: boolean;
   medical_compliance_score: string;
@@ -176,6 +179,59 @@ type DraftOrder = {
   lines: DraftLine[];
 };
 
+type ProvisionCatalogResult = {
+  products_created: number;
+  items_created: number;
+  products_reused: number;
+  items_reused: number;
+  lines_registered: number;
+  registered_names?: string[];
+  created_product_names?: string[];
+  reused_product_names?: string[];
+};
+
+function formatProvisionSummary(
+  result: ProvisionCatalogResult,
+  labels: {
+    receiptProvisionDone: string;
+    receiptProvisionSummary: string;
+  },
+): string {
+  if (!result.lines_registered) return labels.receiptProvisionDone;
+  return labels.receiptProvisionSummary
+    .replace("{registered}", String(result.lines_registered))
+    .replace("{created}", String(result.products_created))
+    .replace("{reused}", String(result.products_reused))
+    .replace("{items}", String(result.items_created));
+}
+
+function aiKindLabel(
+  kind: string,
+  labels: {
+    receiptAiKindMerchandise: string;
+    receiptAiKindCharge: string;
+    receiptAiKindTax: string;
+    receiptAiKindDiscount: string;
+    receiptAiKindNoise: string;
+    receiptAiKindUnknown: string;
+  },
+): string {
+  switch (kind) {
+    case "merchandise_item":
+      return labels.receiptAiKindMerchandise;
+    case "non_inventory_charge":
+      return labels.receiptAiKindCharge;
+    case "tax_or_retention":
+      return labels.receiptAiKindTax;
+    case "discount":
+      return labels.receiptAiKindDiscount;
+    case "noise":
+      return labels.receiptAiKindNoise;
+    default:
+      return labels.receiptAiKindUnknown;
+  }
+}
+
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -191,6 +247,8 @@ function fileToBase64(file: File): Promise<string> {
 export function ReceiptIntakeClient() {
   const t = useMessages();
   const p = t.procurement;
+  const cat = t.catalog;
+  const c = t.common;
   const { locale } = useLocale();
   const { sites, auth, settings, selectedBinId } = useSelectedBin();
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -205,6 +263,8 @@ export function ReceiptIntakeClient() {
   const [notice, setNotice] = useState<string | null>(null);
   const [draftOrder, setDraftOrder] = useState<DraftOrder | null>(null);
   const draftSeq = useRef(0);
+  /** One auto-catalog pass per opened import (avoids re-provision loops on draft refresh). */
+  const autoProvisionedForId = useRef<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [changingSupplier, setChangingSupplier] = useState(false);
@@ -219,6 +279,15 @@ export function ReceiptIntakeClient() {
   );
   const [feedbackBusyLine, setFeedbackBusyLine] = useState<number | null>(null);
   const [feedbackNotice, setFeedbackNotice] = useState<string | null>(null);
+  const [pendingProductRow, setPendingProductRow] = useState<ReceiptAiLineSuggestion | null>(null);
+  const [pendingProductName, setPendingProductName] = useState("");
+  const [pendingItemClass, setPendingItemClass] = useState("supply");
+  const [pendingBaseUom, setPendingBaseUom] = useState("ea");
+  const [pendingActiveIngredient, setPendingActiveIngredient] = useState("");
+  const [pendingRequiresVfd, setPendingRequiresVfd] = useState(false);
+  const [pendingWithdrawalDays, setPendingWithdrawalDays] = useState("0");
+  const [pendingStorageCondition, setPendingStorageCondition] = useState("ambient");
+  const [pendingUnits, setPendingUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const supplierById = useMemo(() => {
@@ -351,6 +420,7 @@ export function ReceiptIntakeClient() {
 
   function dismissStored() {
     draftSeq.current += 1;
+    autoProvisionedForId.current = null;
     setResult(null);
     setDraftOrder(null);
     setLineProduct({});
@@ -374,6 +444,7 @@ export function ReceiptIntakeClient() {
 
   function cleanView() {
     draftSeq.current += 1;
+    autoProvisionedForId.current = null;
     setResult(null);
     setDraftOrder(null);
     setLineProduct({});
@@ -388,6 +459,15 @@ export function ReceiptIntakeClient() {
     setLoadingOrder(true);
     setError(null);
     try {
+      // Ensure unmatched merchandise is in the supplier catalog before opening the PO.
+      if (draftOrder?.lines.some((line) => line.reason === "unmatched")) {
+        await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: {},
+        });
+        autoProvisionedForId.current = result.id;
+      }
       const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
@@ -411,6 +491,7 @@ export function ReceiptIntakeClient() {
     setError(null);
     setNotice(null);
     draftSeq.current += 1;
+    autoProvisionedForId.current = null;
     setDraftOrder(null);
     setLineProduct({});
     setLineName({});
@@ -418,30 +499,40 @@ export function ReceiptIntakeClient() {
     setResult(item);
   }
 
-  async function provisionCatalog(lineIndex?: number, itemNameOverride?: string) {
+  async function provisionCatalog(
+    lineIndex?: number,
+    itemNameOverride?: string,
+    referenceProductIdOverride?: string | null,
+  ) {
     if (!result) return;
     setProvisioning(true);
     setError(null);
-    const productId = lineIndex === undefined ? "" : (lineProduct[lineIndex] ?? "");
+    const productId =
+      referenceProductIdOverride ??
+      (lineIndex === undefined ? "" : (lineProduct[lineIndex] ?? ""));
     const typed =
       itemNameOverride?.trim() ||
       (lineIndex === undefined ? "" : (lineName[lineIndex] ?? "").trim());
     const parsedName = lineIndex === undefined ? "" : (draftOrder?.lines[lineIndex]?.description ?? "").trim();
     try {
-      await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body:
-          lineIndex === undefined
-            ? {}
-            : {
-                line_index: lineIndex,
-                reference_product_id: productId || null,
-                item_name: typed && typed !== parsedName ? typed : typed || null,
-              },
-      });
-      setNotice(p.receiptProvisionDone);
+      const provisioned = await apiFetch<ProvisionCatalogResult>(
+        `procurement/receipt-imports/${result.id}/catalog-lines`,
+        {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body:
+            lineIndex === undefined
+              ? {}
+              : {
+                  line_index: lineIndex,
+                  reference_product_id: productId || null,
+                  item_name: typed && typed !== parsedName ? typed : typed || null,
+                },
+        },
+      );
+      setNotice(formatProvisionSummary(provisioned, p));
       setLineName({});
+      setLineProduct({});
       await loadDraftPreview(result.id);
     } catch (err) {
       setError(formatApiError(err));
@@ -450,8 +541,11 @@ export function ReceiptIntakeClient() {
     }
   }
 
-  function findUnmatchedDraftIndex(row: ReceiptAiLineSuggestion): number | null {
-    const unmatched = (draftOrder?.lines ?? [])
+  function findUnmatchedDraftIndex(
+    row: ReceiptAiLineSuggestion,
+    lines: DraftLine[] | undefined = draftOrder?.lines,
+  ): number | null {
+    const unmatched = (lines ?? [])
       .map((d, idx) => ({ d, idx }))
       .filter(({ d }) => d.reason === "unmatched");
     if (unmatched.length === 0) return null;
@@ -463,6 +557,36 @@ export function ReceiptIntakeClient() {
       unmatched.find(({ d }) => tokens.some((tok) => d.description.toLowerCase().includes(tok))) ??
       (unmatched.length === 1 ? unmatched[0] : undefined);
     return match?.idx ?? null;
+  }
+
+  function strongAiCatalogLink(row: ReceiptAiLineSuggestion): { name: string; productId: string } | null {
+    if (row.suggested_reference_product_id && row.suggested_item_name) {
+      return { name: row.suggested_item_name, productId: row.suggested_reference_product_id };
+    }
+    const best = row.near_matches?.[0];
+    if (!best?.reference_product_id) return null;
+    if (Number(best.score) < 0.72) return null;
+    return { name: best.name, productId: best.reference_product_id };
+  }
+
+  async function applyAiCatalogMatch(
+    row: ReceiptAiLineSuggestion,
+    name: string,
+    referenceProductId: string | null | undefined,
+  ) {
+    const idx = findUnmatchedDraftIndex(row);
+    if (idx === null) return;
+    setLineName((cur) => ({ ...cur, [idx]: name }));
+    if (referenceProductId) {
+      setLineProduct((cur) => ({ ...cur, [idx]: referenceProductId }));
+      await provisionCatalog(idx, name, referenceProductId);
+      return;
+    }
+    setLineProduct((cur) => {
+      const next = { ...cur };
+      delete next[idx];
+      return next;
+    });
   }
 
   async function loadAiFeedback(importId: string) {
@@ -548,12 +672,98 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  function openPendingProductDialog(row: ReceiptAiLineSuggestion) {
+    const idx = findUnmatchedDraftIndex(row);
+    const draftName = idx !== null ? (lineName[idx] ?? draftOrder?.lines[idx]?.description ?? "") : "";
+    setPendingProductName(
+      ((row.suggested_item_name ?? draftName) || row.raw_text).trim() || row.raw_text.trim(),
+    );
+    setPendingItemClass(row.requires_medical_compliance_review ? "medical_product" : "supply");
+    setPendingBaseUom("ea");
+    setPendingActiveIngredient("");
+    setPendingRequiresVfd(Boolean(row.requires_medical_compliance_review));
+    setPendingWithdrawalDays("0");
+    setPendingStorageCondition("ambient");
+    setPendingProductRow(row);
+  }
+
   async function createProductFromAiLine(row: ReceiptAiLineSuggestion) {
+    if (!result) return;
     const idx = findUnmatchedDraftIndex(row);
     if (idx === null) return;
-    const name = (row.suggested_item_name ?? row.raw_text).trim();
-    setLineName((cur) => ({ ...cur, [idx]: name }));
-    await provisionCatalog(idx, name);
+    const name = pendingProductName.trim();
+    if (!name || !pendingBaseUom) return;
+
+    setProvisioning(true);
+    setError(null);
+    try {
+      let importId = result.id;
+      if (supplierId && supplierId !== result.supplier_id) {
+        const updated = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/supplier`, {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: { supplier_id: supplierId },
+        });
+        setResult(updated);
+        importId = updated.id;
+        setNotice(p.receiptSupplierChanged);
+      }
+
+      const body: Record<string, unknown> = {
+        name,
+        item_class: pendingItemClass,
+        base_uom: pendingBaseUom,
+      };
+      const ingredient = pendingActiveIngredient.trim();
+      if (pendingItemClass === "medical_product") {
+        body.medical = {
+          requires_vfd: pendingRequiresVfd,
+          withdrawal_days: Number(pendingWithdrawalDays || 0),
+          storage_condition: pendingStorageCondition || "ambient",
+          controlled_schedule: null,
+          ...(ingredient ? { active_ingredient: ingredient } : {}),
+        };
+      } else if (pendingItemClass === "supervised_supply") {
+        body.medical = {
+          requires_vfd: pendingRequiresVfd,
+          ...(ingredient ? { active_ingredient: ingredient } : {}),
+        };
+      }
+
+      const created = await apiFetch<{ id: string; code: string; name: string }>("products", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body,
+      });
+
+      const provisioned = await apiFetch<ProvisionCatalogResult>(
+        `procurement/receipt-imports/${importId}/catalog-lines`,
+        {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: {
+            line_index: idx,
+            reference_product_id: created.id,
+            item_name: name,
+          },
+        },
+      );
+
+      setProducts((cur) =>
+        cur.some((item) => item.id === created.id)
+          ? cur
+          : [{ id: created.id, code: created.code, name: created.name }, ...cur],
+      );
+      setLineName({});
+      setLineProduct({});
+      setNotice(formatProvisionSummary(provisioned, p));
+      await loadDraftPreview(importId);
+      setPendingProductRow(null);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setProvisioning(false);
+    }
   }
 
   const canProvision = result?.state === "needs_review" || result?.state === "pending_approval";
@@ -562,9 +772,30 @@ export function ReceiptIntakeClient() {
   useEffect(() => {
     if (!hasUnmatchedLines || products.length) return;
     getReferenceProducts()
-      .then((items) => setProducts(items.map((p) => ({ id: p.id, code: p.code, name: p.name }))))
+      .then((items) => setProducts(items.map((prod) => ({ id: prod.id, code: prod.code, name: prod.name }))))
       .catch(() => setProducts([]));
   }, [hasUnmatchedLines, products.length]);
+
+  useEffect(() => {
+    if (!pendingProductRow || pendingUnits.length) return;
+    let cancelled = false;
+    apiFetch<{ items: { code: string; name: string; type_code: string }[] }>("uom/units")
+      .then((data) => {
+        if (cancelled) return;
+        const units = data.items ?? [];
+        setPendingUnits(units);
+        setPendingBaseUom((cur) => {
+          if (units.some((unit) => unit.code === cur)) return cur;
+          return units.some((unit) => unit.code === "ea") ? "ea" : (units[0]?.code ?? "");
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setPendingUnits([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingProductRow, pendingUnits.length]);
   const isReceiptUploader = !result?.created_by_user_id || result.created_by_user_id === auth.user_id;
   const canLoadOrder =
     result?.state === "needs_review" &&
@@ -627,20 +858,106 @@ export function ReceiptIntakeClient() {
     let cancelled = false;
     const seq = ++draftSeq.current;
     const existingNotice = p.receiptDraftExisting;
-    apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`)
-      .then((body) => {
+    const canAutoProvision =
+      result?.state === "needs_review" || result?.state === "pending_approval";
+
+    async function loadDraftAndProvision() {
+      try {
+        let body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`);
         if (cancelled || draftSeq.current !== seq) return;
         setDraftOrder(body);
-        if (body.purchase_order_id) setNotice(existingNotice);
-      })
-      .catch((err: unknown) => {
+
+        const hasUnmatched = body.lines.some((line) => line.reason === "unmatched");
+        if (
+          canAutoProvision &&
+          hasUnmatched &&
+          autoProvisionedForId.current !== previewId
+        ) {
+          autoProvisionedForId.current = previewId;
+          setProvisioning(true);
+          try {
+            // Prefer strong AI near-matches (link existing products) before creating new ones.
+            const assistLines = result?.extraction?.ai_assist?.lines ?? [];
+            const linkedNames: string[] = [];
+            let lastProvision: ProvisionCatalogResult | null = null;
+            for (const row of assistLines) {
+              const link = strongAiCatalogLink(row);
+              if (!link) continue;
+              const idx = findUnmatchedDraftIndex(row, body.lines);
+              if (idx === null) continue;
+              lastProvision = await apiFetch<ProvisionCatalogResult>(
+                `procurement/receipt-imports/${previewId}/catalog-lines`,
+                {
+                  method: "POST",
+                  idempotencyKey: newIdempotencyKey(),
+                  body: {
+                    line_index: idx,
+                    reference_product_id: link.productId,
+                    item_name: link.name,
+                  },
+                },
+              );
+              linkedNames.push(link.name);
+            }
+            body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`);
+            if (cancelled || draftSeq.current !== seq) return;
+            if (body.lines.some((line) => line.reason === "unmatched")) {
+              lastProvision = await apiFetch<ProvisionCatalogResult>(
+                `procurement/receipt-imports/${previewId}/catalog-lines`,
+                {
+                  method: "POST",
+                  idempotencyKey: newIdempotencyKey(),
+                  body: {},
+                },
+              );
+              body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`);
+              if (cancelled || draftSeq.current !== seq) return;
+            }
+            setDraftOrder(body);
+            const summary = lastProvision
+              ? formatProvisionSummary(lastProvision, p)
+              : linkedNames.length
+                ? p.receiptProvisionLinked.replace("{name}", linkedNames.join(", "))
+                : p.receiptProvisionDone;
+            const linkedPrefix =
+              linkedNames.length > 0
+                ? `${p.receiptProvisionLinked.replace("{name}", linkedNames.join(", "))} · `
+                : "";
+            setNotice(
+              lastProvision && linkedNames.length
+                ? `${linkedPrefix}${formatProvisionSummary(lastProvision, p)}`
+                : summary,
+            );
+          } catch (err: unknown) {
+            // Keep unmatched rows editable; operator can retry via the catalog button.
+            if (!cancelled && draftSeq.current === seq) setError(formatApiError(err));
+          } finally {
+            if (!cancelled) setProvisioning(false);
+          }
+        } else if (body.purchase_order_id) {
+          setNotice(existingNotice);
+        }
+      } catch (err: unknown) {
         if (cancelled || draftSeq.current !== seq) return;
         if (reviewUploaderId === auth.user_id) setError(formatApiError(err));
-      });
+      }
+    }
+
+    void loadDraftAndProvision();
     return () => {
       cancelled = true;
     };
-  }, [auth.user_id, p.receiptDraftExisting, previewId, reviewUploaderId]);
+  }, [
+    auth.user_id,
+    p.receiptDraftExisting,
+    p.receiptProvisionDone,
+    p.receiptProvisionLinked,
+    p.receiptProvisionSummary,
+    previewId,
+    result?.extraction?.ai_assist?.lines,
+    result?.state,
+    reviewUploaderId,
+  ]);
 
   const importId = result?.id ?? null;
   const importState = result?.state ?? null;
@@ -943,8 +1260,11 @@ export function ReceiptIntakeClient() {
             <p>
               {p.receiptIntakePages}: {result.document.page_count}
             </p>
-            <p className="break-all">
-              {p.receiptIntakeChecksum}: <span className="font-mono">{result.document.sha256}</span>
+            <p>
+              {p.receiptIntakeChecksumShort}:{" "}
+              <span className="font-mono text-ink" title={result.document.sha256}>
+                {result.document.sha256.slice(0, 12)}…
+              </span>
             </p>
             {result.state === "extracting" ? <p>{p.receiptIntakeReading}</p> : null}
             {result.extraction?.invoice_numbers?.length ? (
@@ -953,7 +1273,14 @@ export function ReceiptIntakeClient() {
                 <span className="font-mono">{result.extraction.invoice_numbers.join(", ")}</span>
               </p>
             ) : null}
-            {result.extraction?.submission_blocked ? <p>{p.receiptIntakeBlocked}</p> : null}
+            {result.extraction?.submission_blocked ? (
+              <div className="space-y-1">
+                <p>{p.receiptIntakeBlocked}</p>
+                {hasUnmatchedLines && canProvision ? (
+                  <p className="text-xs text-ink-muted">{p.receiptIntakeBlockedCatalogOk}</p>
+                ) : null}
+              </div>
+            ) : null}
             {result.extraction && result.extraction.blocking_codes.length > 0 ? (
               <p>
                 {p.receiptIntakeCodes}:{" "}
@@ -965,7 +1292,11 @@ export function ReceiptIntakeClient() {
                 <p className="font-medium">{p.receiptDraftLines}</p>
                 {hasUnmatchedLines && canProvision ? (
                   <div className="mt-2 space-y-1">
-                    <p className="text-xs text-ink-muted">{p.receiptProvisionCatalogHelp}</p>
+                    {hasAiAssistLines ? (
+                      <p className="text-xs text-ink-muted">{p.receiptDraftResolveInAi}</p>
+                    ) : (
+                      <p className="text-xs text-ink-muted">{p.receiptProvisionCatalogHelp}</p>
+                    )}
                     <button
                       type="button"
                       disabled={provisioning || busy}
@@ -976,23 +1307,23 @@ export function ReceiptIntakeClient() {
                     </button>
                   </div>
                 ) : null}
-                <ul className="mt-3 flex max-h-[28rem] flex-col gap-3 overflow-y-auto border border-line p-2">
+                <ul className="mt-3 flex max-h-[18rem] flex-col gap-3 overflow-y-auto border border-line p-2 lg:max-h-[22rem]">
                   {draftOrder.lines.map((line, index) => {
-                    const editable = line.reason === "unmatched" && canProvision;
+                    const unmatched = line.reason === "unmatched" && canProvision;
+                    // When AI assist is present, catalog create/link lives in that panel only.
+                    const editableInline = unmatched && !hasAiAssistLines;
                     const status =
                       line.reason === "included"
                         ? p.receiptDraftIncluded
                         : line.reason === "no_price"
                           ? p.receiptDraftNoPrice
-                          : line.reason === "submission_blocked"
-                            ? p.receiptDraftBlocked
-                            : p.receiptDraftUnmatched;
+                          : p.receiptDraftUnmatched;
                     return (
                       <li
                         key={`${index}-${line.description}-${line.quantity}`}
                         className="space-y-2 border-b border-line pb-3 text-xs last:border-b-0 last:pb-0"
                       >
-                        {editable ? (
+                        {editableInline ? (
                           <input
                             type="text"
                             maxLength={255}
@@ -1020,7 +1351,7 @@ export function ReceiptIntakeClient() {
                           ) : null}
                           <span>{status}</span>
                         </p>
-                        {editable ? (
+                        {editableInline ? (
                           <>
                             <label className="flex flex-col gap-1">
                               <span className="text-ink-muted">{p.receiptLineProduct}</span>
@@ -1060,16 +1391,24 @@ export function ReceiptIntakeClient() {
               <div>
                 <p className="font-medium">{p.receiptIntakeLines}</p>
                 {result.extraction.ai_assist?.lines?.length ? (
-                  <div className="mt-2 space-y-2 border border-line bg-surface-subtle/50 p-2.5 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="vp-ai-assist-panel space-y-2 text-xs">
+                    <div className="vp-ai-assist-head">
                       <span className="font-semibold text-ink">{p.receiptAiAssistTitle}</span>
                       {result.extraction.ai_assist.degraded ? (
-                        <span className="border border-line px-2 py-0.5 text-ink-muted">
+                        <span
+                          className="border border-line px-2 py-0.5 text-ink-muted"
+                          title={result.extraction.ai_assist.degraded_reason ?? undefined}
+                        >
                           {p.receiptAiFallbackBadge}
+                          {result.extraction.ai_assist.degraded_reason
+                            ? ` · ${result.extraction.ai_assist.degraded_reason}`
+                            : ""}
                         </span>
                       ) : null}
                       {feedbackNotice ? (
-                        <span className="text-teal-deep">{feedbackNotice}</span>
+                        <span className="vp-ai-assist-notice" role="status">
+                          {feedbackNotice}
+                        </span>
                       ) : null}
                     </div>
                     <p className="text-ink-muted">{p.receiptAiFeedbackHint}</p>
@@ -1078,93 +1417,110 @@ export function ReceiptIntakeClient() {
                         {p.receiptAiMedicalWarning}
                       </p>
                     ) : null}
-                    <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+                    <ul className="max-h-56 space-y-0.5 overflow-y-auto">
                       {result.extraction.ai_assist.lines.map((row) => {
-                        const applyCatalogName = (name: string) => {
-                          const idx = findUnmatchedDraftIndex(row);
-                          if (idx === null) return;
-                          setLineName((cur) => ({ ...cur, [idx]: name }));
-                        };
                         const vote = aiFeedbackByLine[row.line_index]?.vote;
                         const drafting = feedbackDraft?.line_index === row.line_index;
                         const busy = feedbackBusyLine === row.line_index;
                         const needsNewProduct =
                           Boolean(row.pending_new_product) ||
                           (row.kind === "merchandise_item" && !row.suggested_item_id);
-                        const canCreatePending =
-                          canProvision && needsNewProduct && findUnmatchedDraftIndex(row) !== null;
                         return (
-                        <li key={`${row.page_number}-${row.line_index}`} className="border-b border-line/60 pb-1.5 last:border-b-0">
+                        <li
+                          key={`${row.page_number}-${row.line_index}`}
+                          className="vp-ai-line"
+                          data-vote={vote ?? undefined}
+                        >
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-mono text-ink-muted">L{row.line_index}</span>
-                            <span className="border border-line px-1.5 py-0.5 font-medium">{row.kind}</span>
+                            <span className="border border-line px-1.5 py-0.5 font-medium">
+                              {aiKindLabel(row.kind, p)}
+                            </span>
                             {row.parser_miss ? (
                               <span className="border border-line px-1.5 py-0.5 text-ink-muted">
                                 {p.receiptAiParserMissBadge}
                               </span>
                             ) : null}
-                            {row.pending_new_product ? (
-                              <span className="vp-badge-warn">{p.receiptAiPendingBadge}</span>
+                            {needsNewProduct || row.pending_new_product ? (
+                              <button
+                                type="button"
+                                className="vp-badge-warn"
+                                disabled={busy || provisioning || !canProvision}
+                                title={p.receiptAiPendingDialogTitle}
+                                aria-haspopup="dialog"
+                                onClick={() => openPendingProductDialog(row)}
+                              >
+                                {p.receiptAiPendingBadge}
+                              </button>
                             ) : null}
                             {row.requires_medical_compliance_review ? (
-                              <span className="vp-badge-warn font-mono tracking-normal">DEC-RI-5</span>
+                              <span
+                                className="vp-badge-decision"
+                                title={p.receiptAiDecisionCodeTitle}
+                              >
+                                {p.receiptAiDecisionCode}
+                              </span>
                             ) : null}
                             {row.suggested_item_name ? (
                               <button
                                 type="button"
-                                className="border border-teal/50 bg-teal-soft/50 px-2 py-0.5 text-teal-deep hover:bg-teal-soft"
-                                onClick={() => applyCatalogName(row.suggested_item_name ?? "")}
+                                disabled={provisioning || busy}
+                                className="border border-teal/50 bg-teal-soft/50 px-2 py-0.5 text-teal-deep hover:bg-teal-soft disabled:opacity-40"
+                                onClick={() =>
+                                  void applyAiCatalogMatch(
+                                    row,
+                                    row.suggested_item_name ?? "",
+                                    row.suggested_reference_product_id ??
+                                      row.near_matches?.find((m) => m.item_id === row.suggested_item_id)
+                                        ?.reference_product_id ??
+                                      null,
+                                  )
+                                }
                               >
                                 {p.receiptAiApplyChip.replace("{name}", row.suggested_item_name)}
                               </button>
                             ) : null}
-                            {canCreatePending ? (
+                            <span
+                              className="vp-ai-vote-group"
+                              role="group"
+                              aria-label={p.receiptAiFeedbackGroup}
+                            >
                               <button
                                 type="button"
-                                disabled={provisioning || busy}
-                                className="border border-teal/60 bg-teal-soft/40 px-2 py-0.5 text-teal-deep hover:bg-teal-soft disabled:opacity-40"
-                                onClick={() => void createProductFromAiLine(row)}
-                              >
-                                {p.receiptAiCreateProduct}
-                              </button>
-                            ) : null}
-                            <span className="ml-auto flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={busy || result.state !== "needs_review"}
+                                disabled={busy || !canProvision}
                                 aria-label={p.receiptAiFeedbackUp}
+                                aria-pressed={vote === "up"}
+                                aria-busy={busy || undefined}
                                 title={p.receiptAiFeedbackUp}
-                                className={`min-h-7 min-w-7 border px-1.5 py-0.5 disabled:opacity-40 ${
-                                  vote === "up"
-                                    ? "border-teal/60 bg-teal-soft/60 text-teal-deep"
-                                    : "border-line text-ink-muted hover:border-teal/50"
-                                }`}
+                                className="vp-ai-vote-btn vp-ai-vote-btn--up"
                                 onClick={() => void submitAiFeedback(row, "up")}
                               >
-                                👍
+                                <ThumbUpIcon />
+                                <span className="vp-ai-vote-label">{p.receiptAiFeedbackUp}</span>
                               </button>
                               <button
                                 type="button"
-                                disabled={busy || result.state !== "needs_review"}
+                                disabled={busy || !canProvision}
                                 aria-label={p.receiptAiFeedbackDown}
+                                aria-pressed={vote === "down"}
+                                aria-busy={busy || undefined}
                                 title={p.receiptAiFeedbackDown}
-                                className={`min-h-7 min-w-7 border px-1.5 py-0.5 disabled:opacity-40 ${
-                                  vote === "down"
-                                    ? "border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200"
-                                    : "border-line text-ink-muted hover:border-amber-500/50"
-                                }`}
+                                className="vp-ai-vote-btn vp-ai-vote-btn--down"
                                 onClick={() => void submitAiFeedback(row, "down")}
                               >
-                                👎
+                                <ThumbDownIcon />
+                                <span className="vp-ai-vote-label">{p.receiptAiFeedbackDown}</span>
                               </button>
                             </span>
                           </div>
                           <p className="font-mono text-ink-muted truncate">{row.raw_text}</p>
                           {vote === "up" ? (
-                            <p className="text-ink-muted">{p.receiptAiFeedbackPriorUp}</p>
+                            <p className="vp-ai-feedback-prior" data-vote="up">
+                              {p.receiptAiFeedbackPriorUp}
+                            </p>
                           ) : null}
                           {vote === "down" ? (
-                            <p className="text-ink-muted">
+                            <p className="vp-ai-feedback-prior" data-vote="down">
                               {p.receiptAiFeedbackPriorDown.replace(
                                 "{reason}",
                                 reasonLabel(aiFeedbackByLine[row.line_index]?.reason),
@@ -1175,7 +1531,7 @@ export function ReceiptIntakeClient() {
                             </p>
                           ) : null}
                           {drafting ? (
-                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <div className="vp-ai-feedback-draft">
                               <label className="flex min-w-0 flex-1 items-center gap-2">
                                 <span className="shrink-0 text-ink-muted">{p.receiptAiFeedbackReasonLabel}</span>
                                 <select
@@ -1213,17 +1569,27 @@ export function ReceiptIntakeClient() {
                           ) : null}
                           {(row.near_matches?.length ?? 0) > 0 ? (
                             <div className="mt-1 flex flex-wrap gap-1.5">
-                              {row.near_matches!.map((near) => (
-                                <button
-                                  key={near.item_id}
-                                  type="button"
-                                  className="border border-line px-1.5 py-0.5 text-ink-muted hover:border-teal/50 hover:text-teal-deep"
-                                  title={`${near.score}`}
-                                  onClick={() => applyCatalogName(near.name)}
-                                >
-                                  {p.receiptAiNearMatch.replace("{name}", near.name)}
-                                </button>
-                              ))}
+                              {row.near_matches!.map((near) => {
+                                const pct = Math.round(Number(near.score) * 100);
+                                const scoreLabel = Number.isFinite(pct)
+                                  ? p.receiptAiNearMatchScore.replace("{pct}", String(pct))
+                                  : near.score;
+                                return (
+                                  <button
+                                    key={near.item_id}
+                                    type="button"
+                                    disabled={provisioning || busy}
+                                    className="border border-line px-1.5 py-0.5 text-ink-muted hover:border-teal/50 hover:text-teal-deep disabled:opacity-40"
+                                    title={scoreLabel}
+                                    onClick={() =>
+                                      void applyAiCatalogMatch(row, near.name, near.reference_product_id ?? null)
+                                    }
+                                  >
+                                    {p.receiptAiNearMatch.replace("{name}", near.name)}{" "}
+                                    <span className="tabular-nums text-ink-muted/80">({scoreLabel})</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                           ) : null}
                         </li>
@@ -1232,13 +1598,18 @@ export function ReceiptIntakeClient() {
                     </ul>
                   </div>
                 ) : null}
-                <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto border border-line p-2">
-                  {result.extraction.lines.map((line) => (
-                    <li key={`${line.page_number}-${line.line_index}`} className="font-mono text-xs">
-                      <span className="text-ink-muted">p{line.page_number}</span> {line.raw_text}
-                    </li>
-                  ))}
-                </ul>
+                <details className="mt-2 group">
+                  <summary className="cursor-pointer text-sm font-medium text-ink-muted hover:text-ink">
+                    {p.receiptIntakeLinesRaw}
+                  </summary>
+                  <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto border border-line p-2">
+                    {result.extraction.lines.map((line) => (
+                      <li key={`${line.page_number}-${line.line_index}`} className="font-mono text-xs">
+                        <span className="text-ink-muted">p{line.page_number}</span> {line.raw_text}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </div>
             ) : null}
             {result.extraction?.totals?.some((total) => total.amount_text) ? (
@@ -1313,7 +1684,7 @@ export function ReceiptIntakeClient() {
         ) : (
           <>
             <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1">
-              <table className="w-full min-w-[70rem] text-sm vp-list [content-visibility:auto]">
+              <table className="w-full min-w-[48rem] text-sm vp-list [content-visibility:auto] lg:min-w-[60rem]">
                 <thead className="text-left text-ink-muted">
                   <tr>
                     {historyPrefs.visibleColumns.map((col) => (
@@ -1463,6 +1834,185 @@ export function ReceiptIntakeClient() {
           </>
         )}
       </section>
+      <DetailDialog
+        open={pendingProductRow !== null}
+        title={p.receiptAiPendingDialogTitle}
+        onClose={() => setPendingProductRow(null)}
+        closeLabel={p.receiptIntakeClose}
+        wide
+      >
+        {pendingProductRow ? (
+          <>
+            <p className="text-sm text-ink-muted text-pretty">{p.receiptAiPendingDialogHelp}</p>
+            <p className="font-mono text-xs text-ink break-words">{pendingProductRow.raw_text}</p>
+            <p className="text-xs text-ink-muted">
+              {p.receiptAiPendingDialogSupplier}:{" "}
+              <span className="text-ink">
+                {supplierById[supplierId || result?.supplier_id || ""]?.name ??
+                  supplierById[result?.supplier_id ?? ""]?.name ??
+                  "—"}
+              </span>
+            </p>
+            {findUnmatchedDraftIndex(pendingProductRow) === null ? (
+              <p className="text-sm text-ink-muted">{p.receiptAiPendingAlreadyRegistered}</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label={c.name} description={cat.productNameHelp}>
+                  <input
+                    value={pendingProductName}
+                    maxLength={128}
+                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                    onChange={(event) => setPendingProductName(event.target.value)}
+                  />
+                </FormField>
+                <FormField label={cat.classColumn} description={cat.itemClassHelp}>
+                  <select
+                    value={pendingItemClass}
+                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                    onChange={(event) => setPendingItemClass(event.target.value)}
+                  >
+                    <option value="supply">{cat.itemClassSupply}</option>
+                    <option value="feed_ingredient">{cat.itemClassFeedIngredient}</option>
+                    <option value="supervised_supply">{cat.itemClassSupervisedSupply}</option>
+                    <option value="medical_product">{cat.itemClassMedicalProduct}</option>
+                  </select>
+                </FormField>
+                <FormField label={cat.baseUomPlaceholder} description={cat.baseUomHelp}>
+                  <select
+                    value={pendingBaseUom}
+                    disabled={pendingUnits.length === 0}
+                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm disabled:opacity-60"
+                    onChange={(event) => setPendingBaseUom(event.target.value)}
+                  >
+                    <option value="">
+                      {pendingUnits.length === 0 ? cat.baseUomEmptyOption : c.select}
+                    </option>
+                    {pendingUnits.map((unit) => (
+                      <option key={unit.code} value={unit.code}>
+                        {unit.code} ({unit.type_code}) — {unit.name}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+                {pendingItemClass === "supervised_supply" || pendingItemClass === "medical_product" ? (
+                  <>
+                    <FormField
+                      label={cat.activeIngredient}
+                      description={
+                        pendingItemClass === "medical_product"
+                          ? cat.activeIngredientHelp
+                          : cat.activeIngredientEncouragedHelp
+                      }
+                    >
+                      <input
+                        value={pendingActiveIngredient}
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                        onChange={(event) => setPendingActiveIngredient(event.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={cat.requiresVfd} description={cat.requiresVfdHelp}>
+                      <label className="flex min-h-11 items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/40 px-2.5 py-2 text-sm text-ink">
+                        <input
+                          type="checkbox"
+                          checked={pendingRequiresVfd}
+                          className="h-4 w-4 accent-[var(--teal)]"
+                          onChange={(event) => setPendingRequiresVfd(event.target.checked)}
+                        />{" "}
+                        {cat.requiresVfd}
+                      </label>
+                    </FormField>
+                  </>
+                ) : null}
+                {pendingItemClass === "medical_product" ? (
+                  <>
+                    <FormField label={cat.withdrawalDays} description={cat.withdrawalDaysHelp}>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pendingWithdrawalDays}
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                        onChange={(event) => setPendingWithdrawalDays(event.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={cat.storageCondition} description={cat.storageConditionHelp}>
+                      <select
+                        value={pendingStorageCondition}
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                        onChange={(event) => setPendingStorageCondition(event.target.value)}
+                      >
+                        <option value="ambient">{cat.storageAmbient}</option>
+                        <option value="refrigerated">{cat.storageRefrigerated}</option>
+                        <option value="frozen">{cat.storageFrozen}</option>
+                      </select>
+                    </FormField>
+                  </>
+                ) : null}
+              </div>
+            )}
+            {(pendingProductRow.near_matches?.length ?? 0) > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {pendingProductRow.near_matches!.map((near) => {
+                  const pct = Math.round(Number(near.score) * 100);
+                  const scoreLabel = Number.isFinite(pct)
+                    ? p.receiptAiNearMatchScore.replace("{pct}", String(pct))
+                    : near.score;
+                  return (
+                    <button
+                      key={near.item_id}
+                      type="button"
+                      disabled={provisioning || busy || findUnmatchedDraftIndex(pendingProductRow) === null}
+                      className="border border-line px-2 py-1 text-xs text-ink-muted hover:border-teal/50 hover:text-teal-deep disabled:opacity-40"
+                      title={scoreLabel}
+                      onClick={() =>
+                        void applyAiCatalogMatch(
+                          pendingProductRow,
+                          near.name,
+                          near.reference_product_id ?? null,
+                        ).then(() => setPendingProductRow(null))
+                      }
+                    >
+                      {p.receiptAiNearMatch.replace("{name}", near.name)}{" "}
+                      <span className="tabular-nums">({scoreLabel})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {findUnmatchedDraftIndex(pendingProductRow) !== null ? (
+                <button
+                  type="button"
+                  disabled={
+                    provisioning ||
+                    busy ||
+                    !pendingProductName.trim() ||
+                    !pendingBaseUom ||
+                    pendingUnits.length === 0
+                  }
+                  className="min-h-9 border border-teal/60 bg-teal-soft/40 px-3 py-1.5 text-sm text-teal-deep disabled:opacity-40"
+                  onClick={() => void createProductFromAiLine(pendingProductRow)}
+                >
+                  {provisioning ? p.receiptIntakeWorking : p.receiptAiPendingDialogCreate}
+                </button>
+              ) : null}
+              <Link
+                href={`/catalog?q=${encodeURIComponent(pendingProductName.trim() || pendingProductRow.raw_text)}`}
+                className="inline-flex min-h-9 items-center border border-line px-3 py-1.5 text-sm text-ink hover:border-teal/50 hover:text-teal-deep"
+                onClick={() => setPendingProductRow(null)}
+              >
+                {p.receiptAiPendingDialogCatalog}
+              </Link>
+              <button
+                type="button"
+                className="min-h-9 border border-line px-3 py-1.5 text-sm text-ink-muted"
+                onClick={() => setPendingProductRow(null)}
+              >
+                {p.receiptIntakeClose}
+              </button>
+            </div>
+          </>
+        ) : null}
+      </DetailDialog>
     </div>
   );
 }

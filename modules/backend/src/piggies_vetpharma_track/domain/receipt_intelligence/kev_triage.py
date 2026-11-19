@@ -96,6 +96,7 @@ class ReceiptCandidateInput:
     item_id: UUID
     name: str
     base_uom: str
+    reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +106,7 @@ class CatalogNearMatch:
     item_id: UUID
     name: str
     score: Decimal
+    reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,6 +126,7 @@ class ReceiptLineTriageSuggestion:  # pylint: disable=too-many-instance-attribut
     parser_miss: bool = False
     pending_new_product: bool = False
     near_matches: tuple[CatalogNearMatch, ...] = ()
+    suggested_reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,17 +309,32 @@ def enrich_line_suggestion(
             near_matches=(),
         )
     top = rank_top_candidates(suggestion.raw_text, candidates, top_k=3)
-    near = tuple(CatalogNearMatch(item_id=cand.item_id, name=cand.name, score=score) for cand, score in top)
+    near = tuple(
+        CatalogNearMatch(
+            item_id=cand.item_id,
+            name=cand.name,
+            score=score,
+            reference_product_id=cand.reference_product_id,
+        )
+        for cand, score in top
+    )
     pending = suggestion.kind == "merchandise_item" and suggestion.suggested_item_id is None
     # If rules/Kev left unmatched but a strong catalog neighbor exists, surface it as suggestion.
     suggested_id = suggestion.suggested_item_id
     suggested_name = suggestion.suggested_item_name
     match_conf = suggestion.match_confidence
+    suggested_ref = suggestion.suggested_reference_product_id
     if pending and top and top[0][1] >= Decimal("0.7200"):
         suggested_id = top[0][0].item_id
         suggested_name = top[0][0].name
         match_conf = top[0][1]
+        suggested_ref = top[0][0].reference_product_id
         pending = False
+    elif suggested_id is not None and suggested_ref is None:
+        for cand in candidates:
+            if cand.item_id == suggested_id:
+                suggested_ref = cand.reference_product_id
+                break
     return ReceiptLineTriageSuggestion(
         line_index=suggestion.line_index,
         page_number=suggestion.page_number,
@@ -331,6 +349,7 @@ def enrich_line_suggestion(
         parser_miss=parser_miss,
         pending_new_product=pending,
         near_matches=near,
+        suggested_reference_product_id=suggested_ref,
     )
 
 

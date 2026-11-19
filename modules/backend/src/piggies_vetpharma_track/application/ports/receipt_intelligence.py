@@ -219,8 +219,8 @@ class ReceiptImportRepository(Protocol):
         *,
         tenant_id: UUID,
         supplier_id: UUID,
-    ) -> tuple[tuple[UUID, str, str], ...]:
-        """Active items for one supplier: id, name, base unit."""
+    ) -> tuple[tuple[UUID, str, str, UUID], ...]:
+        """Active items for one supplier: id, name, base unit, reference_product_id."""
 
     def cancel(
         self,

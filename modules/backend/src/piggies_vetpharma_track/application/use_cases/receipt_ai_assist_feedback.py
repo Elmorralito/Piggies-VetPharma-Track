@@ -19,7 +19,10 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_INTAKE
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
-from piggies_vetpharma_track.domain.receipt_intelligence.import_state import STATE_NEEDS_REVIEW
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
+    STATE_NEEDS_REVIEW,
+    STATE_PENDING_APPROVAL,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
     ReceiptAiAssistFeedback,
 )
@@ -105,7 +108,7 @@ class SubmitReceiptAiAssistFeedbackHandler:
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=import_row.destination_site_id)),
             RECEIPTS_INTAKE,
         )
-        if import_row.state != STATE_NEEDS_REVIEW:
+        if import_row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             raise ReceiptImportStateConflictError(details={"state": import_row.state})
 
         raw = command.raw_text.strip()

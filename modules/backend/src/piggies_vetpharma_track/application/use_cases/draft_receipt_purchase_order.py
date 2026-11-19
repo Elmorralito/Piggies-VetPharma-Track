@@ -47,7 +47,6 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
 )
 
-_REASON_BLOCKED = "submission_blocked"
 _REASON_UNMATCHED = "unmatched"
 _REASON_NO_PRICE = "no_price"
 _REASON_INCLUDED = "included"
@@ -127,22 +126,24 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             line_names=snapshot.line_names,
         )
         if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
-            return DraftReceiptPurchaseOrderResult(None, None, False, _report(parsed, {}, blocked=False))
+            return DraftReceiptPurchaseOrderResult(None, None, False, _report(parsed, {}))
         po_number = snapshot.document.sha256
         existing = self._orders.find_purchase_order_by_number(
             tenant_id=context.tenant_id,
             po_number=po_number,
         )
+        # Document-level assembly blocks still gate opening/confirming a PO, but
+        # line reasons stay catalog-accurate so operators can register unmatched items.
         blocked = bool(snapshot.extraction and snapshot.extraction.submission_blocked)
         candidates = tuple(
             SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )
         )
         matched = _match(parsed, candidates)
-        report = _report(parsed, matched, blocked=blocked)
+        report = _report(parsed, matched)
         invoice_date = parse_invoice_date(
             tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
         )
@@ -276,16 +277,16 @@ def _match(
 def _report(
     parsed: tuple[MerchandiseLine, ...],
     matched: dict[int, SupplierItemCandidate],
-    *,
-    blocked: bool,
 ) -> tuple[DraftReceiptLine, ...]:
+    """Catalog match status per parsed row.
+
+    Extraction ``submission_blocked`` is enforced at PO open time, not here — so
+    unmatched merchandise stays actionable for catalog registration.
+    """
     rows: list[DraftReceiptLine] = []
     for index, line in enumerate(parsed):
         item = matched.get(index)
-        if blocked:
-            reason = _REASON_BLOCKED
-            included = False
-        elif item is None:
+        if item is None:
             reason = _REASON_UNMATCHED
             included = False
         elif line.unit_cost is None:

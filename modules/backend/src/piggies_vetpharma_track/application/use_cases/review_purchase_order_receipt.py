@@ -86,7 +86,7 @@ class ReviewPurchaseOrderReceiptHandler:
             return PurchaseOrderReceiptReview(receipt_import_id=import_id, lines=(), totals=())
         candidates = tuple(
             SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom in self._imports.list_active_supplier_items(
+            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )
@@ -96,7 +96,7 @@ class ReviewPurchaseOrderReceiptHandler:
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
-        report = _report(parsed, _match(parsed, candidates), blocked=bool(extraction.submission_blocked))
+        report = _report(parsed, _match(parsed, candidates))
         totals = tuple(
             ReceiptTotal(label=total.label, amount_text=total.amount_text)
             for total in extraction.totals

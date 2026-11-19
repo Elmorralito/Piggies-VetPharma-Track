@@ -111,6 +111,7 @@ class ReceiptAiCatalogNearMatchResponse(BaseModel):
     item_id: UUID
     name: str
     score: Decimal
+    reference_product_id: UUID | None = None
 
 
 class ReceiptAiAssistLineResponse(BaseModel):
@@ -123,6 +124,7 @@ class ReceiptAiAssistLineResponse(BaseModel):
     kind_confidence: Decimal
     suggested_item_id: UUID | None = None
     suggested_item_name: str | None = None
+    suggested_reference_product_id: UUID | None = None
     match_confidence: Decimal
     requires_medical_compliance_review: bool
     medical_compliance_score: Decimal
@@ -281,6 +283,9 @@ class ProvisionReceiptCatalogResponse(BaseModel):
     products_reused: int
     items_reused: int
     lines_registered: int
+    registered_names: list[str] = Field(default_factory=list)
+    created_product_names: list[str] = Field(default_factory=list)
+    reused_product_names: list[str] = Field(default_factory=list)
 
 
 class ReceiptImportListResponse(BaseModel):

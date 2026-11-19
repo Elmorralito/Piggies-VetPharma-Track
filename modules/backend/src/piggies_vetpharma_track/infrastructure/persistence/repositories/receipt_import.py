@@ -34,6 +34,7 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     TotalComponentWrite,
 )
 from piggies_vetpharma_track.domain.procurement.errors import SupplierNotFoundError
+from piggies_vetpharma_track.domain.receipt_intelligence.assembly import refresh_assembly_gates
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     DuplicateReceiptDocumentError,
     ReceiptDestinationMismatchError,
@@ -496,7 +497,7 @@ class SqlAlchemyReceiptImportRepository:
         *,
         tenant_id: UUID,
         supplier_id: UUID,
-    ) -> tuple[tuple[UUID, str, str], ...]:
+    ) -> tuple[tuple[UUID, str, str, UUID], ...]:
         """Active supplier items used to bind parsed receipt lines."""
         rows = self._session.scalars(
             select(InventoryItem).where(
@@ -506,7 +507,7 @@ class SqlAlchemyReceiptImportRepository:
                 InventoryItem.deleted_at.is_(None),
             )
         ).all()
-        return tuple((row.id, row.name, row.base_uom) for row in rows)
+        return tuple((row.id, row.name, row.base_uom, row.reference_product_id) for row in rows)
 
     def find_import_id_by_document_sha256(
         self,
@@ -925,13 +926,64 @@ class SqlAlchemyReceiptImportRepository:
         )
         if run is None:
             return None
+        pages = self._pages(tenant_id, run.id)
+        invoices = self._maybe_refresh_assembly_gates(tenant_id=tenant_id, run=run, pages=pages)
         return _summary(
             run,
-            pages=self._pages(tenant_id, run.id),
-            invoices=self._invoices(tenant_id, run.id),
+            pages=pages,
+            invoices=invoices,
             tables=self._tables(tenant_id, run.id),
             lines=self._line_fragments(tenant_id, run.id),
             totals=self._totals(tenant_id, run.id),
+        )
+
+    def _maybe_refresh_assembly_gates(
+        self,
+        *,
+        tenant_id: UUID,
+        run: ReceiptExtractionRun,
+        pages: tuple[PageArtifactWrite, ...],
+    ) -> tuple[InvoiceSegmentWrite, ...]:
+        """Persist detector fixes onto stored runs so stale INVOICE_NUMBER_MISSING clears on read."""
+        if not pages or run.status != "succeeded":
+            return self._invoices(tenant_id, run.id)
+        refresh = refresh_assembly_gates(
+            pages=tuple((page.page_number, page.extracted_text, page.input_method) for page in pages),
+            prior_codes=tuple(str(code) for code in (run.blocking_codes or [])),
+            prior_invoice_numbers=tuple(str(number) for number in (run.invoice_numbers or [])),
+        )
+        if not refresh.changed:
+            return self._invoices(tenant_id, run.id)
+        run.blocking_codes = list(refresh.blocking_codes)
+        run.invoice_numbers = list(refresh.invoice_numbers)
+        run.submission_blocked = refresh.submission_blocked
+        self._session.execute(
+            delete(ReceiptInvoiceSegment).where(
+                ReceiptInvoiceSegment.tenant_id == tenant_id,
+                ReceiptInvoiceSegment.extraction_run_id == run.id,
+            )
+        )
+        for segment in refresh.invoice_segments:
+            self._session.add(
+                ReceiptInvoiceSegment(
+                    tenant_id=tenant_id,
+                    id=uuid4(),
+                    extraction_run_id=run.id,
+                    invoice_number=segment.invoice_number,
+                    start_page=segment.start_page,
+                    end_page=segment.end_page,
+                    status=segment.status,
+                )
+            )
+        self._session.flush()
+        return tuple(
+            InvoiceSegmentWrite(
+                invoice_number=segment.invoice_number,
+                start_page=segment.start_page,
+                end_page=segment.end_page,
+                status=segment.status,
+            )
+            for segment in refresh.invoice_segments
         )
 
     def _pages(self, tenant_id: UUID, run_id: UUID) -> tuple[PageArtifactWrite, ...]:

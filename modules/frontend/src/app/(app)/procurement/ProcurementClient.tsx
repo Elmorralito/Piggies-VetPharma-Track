@@ -241,9 +241,7 @@ function OrderDetail({
                   ? p.receiptDraftIncluded
                   : line.reason === "no_price"
                     ? p.receiptDraftNoPrice
-                    : line.reason === "submission_blocked"
-                      ? p.receiptDraftBlocked
-                      : p.receiptDraftUnmatched}
+                    : p.receiptDraftUnmatched}
               </li>
             ))}
           </ul>
