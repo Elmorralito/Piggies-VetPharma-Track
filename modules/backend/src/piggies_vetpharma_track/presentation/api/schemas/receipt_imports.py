@@ -267,6 +267,13 @@ class ChangeReceiptSupplierRequestBody(BaseModel):
     supplier_id: UUID
 
 
+class ChangeReceiptDestinationRequestBody(BaseModel):
+    """Site and barn that should own this receipt and its unconfirmed order."""
+
+    destination_site_id: UUID
+    destination_barn_id: UUID
+
+
 class ProvisionReceiptCatalogRequestBody(BaseModel):
     """Optional scope: one parsed row, optionally linked to an existing product."""
 

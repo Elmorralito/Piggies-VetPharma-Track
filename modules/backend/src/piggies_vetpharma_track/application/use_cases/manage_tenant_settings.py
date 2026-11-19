@@ -64,6 +64,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     receipt_iva_rate_percent: Decimal | None = None
     receipt_retention_rate_percent: Decimal | None = None
     receipt_other_deduction_rate_percent: Decimal | None = None
+    receipt_status_row_tones: dict[str, str] | None = None
     dashboard_purchasing_enabled: bool | None = None
     dashboard_monthly_enabled: bool | None = None
     dashboard_stock_enabled: bool | None = None
@@ -100,6 +101,7 @@ def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
         command.receipt_iva_rate_percent,
         command.receipt_retention_rate_percent,
         command.receipt_other_deduction_rate_percent,
+        command.receipt_status_row_tones,
         command.dashboard_purchasing_enabled,
         command.dashboard_monthly_enabled,
         command.dashboard_stock_enabled,
@@ -173,6 +175,7 @@ class UpdateTenantSettingsHandler:
                 receipt_iva_rate_percent=command.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=command.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=command.receipt_other_deduction_rate_percent,
+                receipt_status_row_tones=command.receipt_status_row_tones,
                 dashboard_purchasing_enabled=command.dashboard_purchasing_enabled,
                 dashboard_monthly_enabled=command.dashboard_monthly_enabled,
                 dashboard_stock_enabled=command.dashboard_stock_enabled,

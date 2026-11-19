@@ -100,6 +100,14 @@ def visual_lines(tokens: tuple[TextToken, ...] | list[TextToken]) -> tuple[str, 
     return merge_wrapped_receipt_lines(tuple(lines))
 
 
+# Do not absorb footer total labels into the prior merchandise/amount line.
+_TOTAL_LABEL_ONLY = re.compile(
+    r"^(?:valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|total|"
+    r"(?:(?:valor|total|suma)\s+)?(?:iva|retenci[oó]n|descuento|flete|cargo)(?:es|s)?)\s*$",
+    re.IGNORECASE,
+)
+
+
 def merge_wrapped_receipt_lines(lines: tuple[str, ...] | list[str]) -> tuple[str, ...]:
     """Join hyphenated or unit-only PDF wraps into one merchandise row."""
     normalized = tuple(normalize_extracted_line(line) for line in lines if normalize_extracted_line(line))
@@ -117,13 +125,14 @@ def merge_wrapped_receipt_lines(lines: tuple[str, ...] | list[str]) -> tuple[str
                 merged[-1] = stem + line
             continue
         # Trailing unit-only wrap: ``… 37.500 ALCOHOL BLLA`` / ``UNIDAD``
+        # Keep SUBTOTAL / IVA / TOTAL as their own lines so totals assembly can see them.
         looks_like_unit = line.isupper() and len(line.split()) <= 3
         has_alpha_only = any(ch.isalpha() for ch in line) and not any(ch.isdigit() for ch in line)
+        unit_continuation = looks_like_unit and has_alpha_only and _TOTAL_LABEL_ONLY.match(line) is None
         if (
             len(prev) >= 8
             and not prev.endswith((".", ":", ";"))
-            and looks_like_unit
-            and has_alpha_only
+            and unit_continuation
             and any(ch.isdigit() for ch in prev)
         ):
             merged[-1] = f"{prev} {line}"

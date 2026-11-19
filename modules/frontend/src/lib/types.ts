@@ -46,6 +46,8 @@ export type TenantSettings = {
   receipt_iva_rate_percent?: string;
   receipt_retention_rate_percent?: string;
   receipt_other_deduction_rate_percent?: string;
+  /** State → Calm Workshop tone for stored-receipts rows (merged with defaults server-side). */
+  receipt_status_row_tones?: Record<string, string>;
   dashboard_purchasing_enabled?: boolean;
   dashboard_monthly_enabled?: boolean;
   dashboard_stock_enabled?: boolean;

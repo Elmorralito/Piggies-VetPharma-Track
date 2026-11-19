@@ -697,7 +697,8 @@ class SqlAlchemyProcurementRepository:
         purchase_order_id: UUID,
         supplier_invoice_ref: str | None,
         invoice_date: date | None,
-        fields: frozenset[str],
+        destination_site_id: UUID | None = None,
+        fields: frozenset[str] = frozenset(),
     ) -> PurchaseOrderDetail:
         """function update_draft_purchase_order."""
         po = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
@@ -713,6 +714,8 @@ class SqlAlchemyProcurementRepository:
             po.supplier_invoice_ref = (supplier_invoice_ref or "").strip() or None
         if "invoice_date" in fields:
             po.invoice_date = invoice_date
+        if "destination_site_id" in fields and destination_site_id is not None:
+            po.destination_site_id = destination_site_id
         self._session.flush()
         loaded = self._load_po(tenant_id=tenant_id, purchase_order_id=purchase_order_id)
         assert loaded is not None

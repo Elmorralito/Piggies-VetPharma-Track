@@ -270,7 +270,8 @@ class ProcurementRepository(Protocol):
         purchase_order_id: UUID,
         supplier_invoice_ref: str | None,
         invoice_date: date | None,
-        fields: frozenset[str],
+        destination_site_id: UUID | None = None,
+        fields: frozenset[str] = frozenset(),
     ) -> PurchaseOrderDetail: ...
 
     def record_invoice_date(

@@ -36,11 +36,23 @@ from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import is_r
 _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
 _CREATION = re.compile(r"(\d{4})-(\d{2})-(\d{2})\s*Fecha y hora de creaci[oó]n", re.IGNORECASE)
+# Ivanagro: label on its own line ("Fecha y Hora de la Creación:") then DMY below.
+_CREATION_LABEL = re.compile(
+    r"Fecha\s+y\s+Hora\s+de\s+(?:la\s+)?[Cc]reaci[oó]n\s*:?",
+    re.IGNORECASE,
+)
 _INVOICE_STAMP = re.compile(r"Fecha y hora Factura\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
+_INVOICE_STAMP_LABEL = re.compile(r"Fecha\s+y\s+hora\s+Factura\s*:?\s*$", re.IGNORECASE)
+_FECHA_FACTURA_HEADER = re.compile(r"\bFECHA\s+FACTURA\b", re.IGNORECASE)
+_PRINT_STAMP = re.compile(
+    r"Fecha\s*[-–]?\s*Hora\s+de\s+Impresi[oó]n\s*:?\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})",
+    re.IGNORECASE,
+)
 _EXPEDITION_ISO = re.compile(r"Expedici[oó]n\s*:?\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
 _EXPEDITION_HEADER = re.compile(r"\bExpedici[oó]n\b", re.IGNORECASE)
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
-_DMY_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+_DMY_DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b")
+_SPACED_YMD = re.compile(r"\b(\d{4})\s+(\d{2})\s+(\d{2})\b")
 _ROW_INDEX = re.compile(r"^(?P<index>\d{1,4})\s+(?P<rest>.+)$")
 _NUMBER_TOKEN = re.compile(r"\d[\d.,]*")
 _MAX_QUANTITY = Decimal("100000")
@@ -110,7 +122,7 @@ class SupplierItemCandidate:
     base_uom: str
 
 
-def parse_invoice_date(lines: tuple[str, ...]) -> date | None:
+def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disable=too-many-return-statements
     """Invoice issue date. Due dates and the order's saved timestamp are not this date."""
     text = "\n".join(lines)
     expedition = _EXPEDITION.search(text)
@@ -119,13 +131,82 @@ def parse_invoice_date(lines: tuple[str, ...]) -> date | None:
     creation = _CREATION.search(text)
     if creation is not None:
         return _calendar(int(creation.group(1)), int(creation.group(2)), int(creation.group(3)))
+    stamped = _creation_label_date(lines)
+    if stamped is not None:
+        return stamped
     stamp = _INVOICE_STAMP.search(text)
     if stamp is not None:
         return _calendar(int(stamp.group(3)), int(stamp.group(2)), int(stamp.group(1)))
+    invoice_block = _label_then_date(lines, _INVOICE_STAMP_LABEL)
+    if invoice_block is not None:
+        return invoice_block
+    fecha_factura = _fecha_factura_column(lines)
+    if fecha_factura is not None:
+        return fecha_factura
     iso = _EXPEDITION_ISO.search(text)
     if iso is not None:
         return _calendar(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
-    return _expedition_column(lines)
+    column = _expedition_column(lines)
+    if column is not None:
+        return column
+    printed = _PRINT_STAMP.search(text)
+    if printed is not None:
+        return _calendar(int(printed.group(3)), int(printed.group(2)), int(printed.group(1)))
+    return None
+
+
+def _creation_label_date(lines: tuple[str, ...]) -> date | None:
+    """``Fecha y Hora de la Creación:`` with the calendar day on the same or next line."""
+    for index, line in enumerate(lines):
+        match = _CREATION_LABEL.search(line)
+        if match is None:
+            continue
+        same = _first_calendar_date(line[match.end() :])
+        if same is not None:
+            return same
+        if index + 1 < len(lines):
+            below = _first_calendar_date(lines[index + 1])
+            if below is not None:
+                return below
+    return None
+
+
+def _fecha_factura_column(lines: tuple[str, ...]) -> date | None:
+    """``… FECHA FACTURA`` header with ``2026 06 23`` (or ISO/DMY) on the row below."""
+    for index, line in enumerate(lines[:-1]):
+        if not _FECHA_FACTURA_HEADER.search(line):
+            continue
+        below = lines[index + 1]
+        spaced = _SPACED_YMD.search(below)
+        if spaced is not None:
+            return _calendar(int(spaced.group(1)), int(spaced.group(2)), int(spaced.group(3)))
+        found = _first_calendar_date(below)
+        if found is not None:
+            return found
+    return None
+
+
+def _label_then_date(lines: tuple[str, ...], label: re.Pattern[str]) -> date | None:
+    for index, line in enumerate(lines[:-1]):
+        if label.search(line) is None:
+            continue
+        found = _first_calendar_date(lines[index + 1])
+        if found is not None:
+            return found
+    return None
+
+
+def _first_calendar_date(text: str) -> date | None:
+    iso = _ISO_DATE.search(text)
+    if iso is not None:
+        return _calendar(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
+    dmy = _DMY_DATE.search(text)
+    if dmy is not None:
+        return _calendar(int(dmy.group(3)), int(dmy.group(2)), int(dmy.group(1)))
+    spaced = _SPACED_YMD.search(text)
+    if spaced is not None:
+        return _calendar(int(spaced.group(1)), int(spaced.group(2)), int(spaced.group(3)))
+    return None
 
 
 def _expedition_column(lines: tuple[str, ...]) -> date | None:
@@ -134,12 +215,9 @@ def _expedition_column(lines: tuple[str, ...]) -> date | None:
         if not _EXPEDITION_HEADER.search(line) or re.search(r"\d", line):
             continue
         below = lines[index + 1]
-        iso = _ISO_DATE.search(below)
-        if iso is not None:
-            return _calendar(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
-        dmy = _DMY_DATE.search(below)
-        if dmy is not None:
-            return _calendar(int(dmy.group(3)), int(dmy.group(2)), int(dmy.group(1)))
+        found = _first_calendar_date(below)
+        if found is not None:
+            return found
     return None
 
 

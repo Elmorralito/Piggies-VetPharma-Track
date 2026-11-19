@@ -729,6 +729,132 @@ main button.underline:active:not(:disabled) {
   border-radius: var(--radius);
 }
 
+/* Stored-receipts history: status-tinted rows + chip (tone + label; never color-only). */
+.vp-receipt-history thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--surface) 92%, var(--surface-raised));
+  box-shadow: 0 1px 0 var(--line);
+}
+
+.vp-receipt-row {
+  transition: background-color 140ms ease;
+}
+
+.vp-receipt-row > td {
+  background-color: inherit;
+}
+
+.vp-receipt-row--neutral {
+  background: transparent;
+}
+
+.vp-receipt-row--info {
+  background: color-mix(in srgb, var(--teal-soft) 28%, transparent);
+}
+
+.vp-receipt-row--warn {
+  background: color-mix(in srgb, var(--warn-soft) 72%, transparent);
+}
+
+.vp-receipt-row--ok {
+  background: color-mix(in srgb, var(--ok-soft) 62%, transparent);
+}
+
+.vp-receipt-row--danger {
+  background: color-mix(in srgb, var(--block-soft) 70%, transparent);
+}
+
+.vp-receipt-row--teal {
+  background: color-mix(in srgb, var(--teal-soft) 55%, transparent);
+}
+
+.vp-receipt-row--open {
+  background: color-mix(in srgb, var(--teal-soft) 78%, var(--surface-raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 28%, var(--line));
+}
+
+.vp-receipt-state {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.15rem 0.45rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: normal;
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+
+.vp-receipt-state[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--teal) 35%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 55%, var(--surface-raised));
+  color: var(--teal-deep);
+}
+
+.vp-receipt-state[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.vp-receipt-state[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok) 45%, var(--line));
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.vp-receipt-state[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--block) 45%, var(--line));
+  background: var(--block-soft);
+  color: var(--block);
+}
+
+.vp-receipt-state[data-tone="teal"] {
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 70%, var(--surface-raised));
+  color: var(--teal-deep);
+}
+
+.vp-tone-swatch {
+  display: inline-block;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.vp-tone-swatch[data-tone="neutral"] {
+  background: var(--surface-sunken);
+}
+
+.vp-tone-swatch[data-tone="info"] {
+  background: color-mix(in srgb, var(--teal-soft) 70%, white);
+}
+
+.vp-tone-swatch[data-tone="warn"] {
+  background: var(--warn-soft);
+}
+
+.vp-tone-swatch[data-tone="ok"] {
+  background: var(--ok-soft);
+}
+
+.vp-tone-swatch[data-tone="danger"] {
+  background: var(--block-soft);
+}
+
+.vp-tone-swatch[data-tone="teal"] {
+  background: var(--teal-soft);
+}
+
 /* Compact status chip — Label role + warn tokens (AA on --warn-soft). */
 .vp-badge-warn {
   display: inline-flex;

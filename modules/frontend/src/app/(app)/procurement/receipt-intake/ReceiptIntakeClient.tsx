@@ -22,6 +22,11 @@ import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
+import {
+  mergeReceiptStatusRowTones,
+  receiptRowToneClass,
+  type ReceiptImportState,
+} from "@/lib/receiptStatusTones";
 import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -251,6 +256,10 @@ export function ReceiptIntakeClient() {
   const c = t.common;
   const { locale } = useLocale();
   const { sites, auth, settings, selectedBinId } = useSelectedBin();
+  const statusTones = useMemo(
+    () => mergeReceiptStatusRowTones(settings.receipt_status_row_tones),
+    [settings.receipt_status_row_tones],
+  );
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -268,6 +277,7 @@ export function ReceiptIntakeClient() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [changingSupplier, setChangingSupplier] = useState(false);
+  const [changingDestination, setChangingDestination] = useState(false);
   const [provisioning, setProvisioning] = useState(false);
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [lineProduct, setLineProduct] = useState<Record<number, string>>({});
@@ -1041,6 +1051,30 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  async function onChangeDestination() {
+    if (!result || !siteId || !barnId) return;
+    if (siteId === result.destination_site_id && barnId === result.destination_barn_id) return;
+    setChangingDestination(true);
+    setError(null);
+    try {
+      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/destination`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: { destination_site_id: siteId, destination_barn_id: barnId },
+      });
+      setResult(body);
+      setSiteId(body.destination_site_id);
+      setBarnId(body.destination_barn_id);
+      setNotice(p.receiptDestinationChanged);
+      await loadDraftPreview(body.id);
+      loadHistory();
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setChangingDestination(false);
+    }
+  }
+
   async function onCancel() {
     if (!result) return;
     setCancelling(true);
@@ -1249,14 +1283,66 @@ export function ReceiptIntakeClient() {
                 <span className="text-ink">{supplierById[result.supplier_id]?.name ?? "—"}</span>
               )}
             </div>
-            <p>
-              {p.receiptIntakeSite}:{" "}
-              <span className="text-ink">{siteById[result.destination_site_id] ?? "—"}</span>
-            </p>
-            <p>
-              {p.receiptIntakeBarn}:{" "}
-              <span className="text-ink">{barnById[result.destination_barn_id]?.label ?? "—"}</span>
-            </p>
+            <div>
+              <p>{p.receiptIntakeSite}</p>
+              {result.state === "needs_review" || result.state === "pending_approval" ? (
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <select
+                    value={siteId}
+                    disabled={changingDestination || changingSupplier || cancelling}
+                    onChange={(event) => {
+                      setSiteId(event.target.value);
+                      setBarnId("");
+                    }}
+                    className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
+                  >
+                    {activeSites.map((site) => (
+                      <option key={site.id} value={site.id}>
+                        {locationLabel(site)}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              ) : (
+                <span className="text-ink">{siteById[result.destination_site_id] ?? "—"}</span>
+              )}
+            </div>
+            <div>
+              <p>{p.receiptIntakeBarn}</p>
+              {result.state === "needs_review" || result.state === "pending_approval" ? (
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <select
+                    value={barnId}
+                    disabled={changingDestination || changingSupplier || cancelling || !siteId}
+                    onChange={(event) => setBarnId(event.target.value)}
+                    className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
+                  >
+                    {barns.map((barn) => (
+                      <option key={barn.id} value={barn.id}>
+                        {locationLabel(barn)}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={
+                      changingDestination ||
+                      changingSupplier ||
+                      cancelling ||
+                      !siteId ||
+                      !barnId ||
+                      (siteId === result.destination_site_id && barnId === result.destination_barn_id)
+                    }
+                    className="min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                    onClick={() => void onChangeDestination()}
+                  >
+                    {changingDestination ? p.receiptChangeDestinationWorking : p.receiptChangeDestination}
+                  </button>
+                </span>
+              ) : (
+                <span className="text-ink">{barnById[result.destination_barn_id]?.label ?? "—"}</span>
+              )}
+            </div>
             <p>{result.document.original_filename}</p>
             <p>
               {p.receiptIntakePages}: {result.document.page_count}
@@ -1685,15 +1771,18 @@ export function ReceiptIntakeClient() {
         ) : (
           <>
             <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1">
-              <table className="w-full min-w-[48rem] text-sm vp-list [content-visibility:auto] lg:min-w-[60rem]">
+              <table className="vp-receipt-history w-full min-w-[48rem] text-sm vp-list [content-visibility:auto] lg:min-w-[60rem]">
                 <thead className="text-left text-ink-muted">
                   <tr>
                     {historyPrefs.visibleColumns.map((col) => (
                       <th
                         key={col.id}
-                        className={`px-3 py-2 whitespace-nowrap ${col.pinned === "last" ? "text-right" : ""}`}
+                        scope="col"
+                        className={`px-3 py-2.5 whitespace-nowrap ${col.pinned === "last" ? "text-right" : ""}`}
                       >
-                        {col.pinned === "last" ? null : (
+                        {col.pinned === "last" ? (
+                          <span className="sr-only">{p.receiptIntakeOpen}</span>
+                        ) : (
                           <TableSortHeader
                             label={col.label}
                             columnId={col.id}
@@ -1711,15 +1800,19 @@ export function ReceiptIntakeClient() {
                     const filename = item.document?.original_filename;
                     const supplier = supplierById[item.supplier_id];
                     const open = result?.id === item.id;
+                    const tone =
+                      statusTones[item.state as ReceiptImportState] ?? statusTones.uploaded;
                     return (
                       <tr
                         key={item.id}
-                        className={`border-t border-line align-top ${open ? "bg-teal-soft/50" : ""}`}
+                        data-tone={tone}
+                        data-open={open ? "true" : "false"}
+                        className={`border-t border-line/80 align-top ${receiptRowToneClass(tone, open)}`}
                       >
                         {historyPrefs.visibleColumns.map((col) => {
                           if (col.id === "file") {
                             return (
-                              <td key={col.id} className="px-3 py-2 min-w-[12rem] max-w-[28rem]">
+                              <td key={col.id} className="px-3 py-2.5 min-w-[12rem] max-w-[28rem]">
                                 {filename ? (
                                   <p className="font-medium text-ink break-words">{filename}</p>
                                 ) : (
@@ -1730,7 +1823,7 @@ export function ReceiptIntakeClient() {
                           }
                           if (col.id === "supplier") {
                             return (
-                              <td key={col.id} className="px-3 py-2 text-ink min-w-[10rem] max-w-[22rem]">
+                              <td key={col.id} className="px-3 py-2.5 text-ink min-w-[10rem] max-w-[22rem]">
                                 <p className="break-words">{supplier ? supplier.name : "—"}</p>
                               </td>
                             );
@@ -1739,7 +1832,7 @@ export function ReceiptIntakeClient() {
                             const site = siteById[item.destination_site_id];
                             const barn = barnById[item.destination_barn_id]?.label;
                             return (
-                              <td key={col.id} className="px-3 py-2 text-ink min-w-[10rem] max-w-[20rem]">
+                              <td key={col.id} className="px-3 py-2.5 text-ink min-w-[10rem] max-w-[20rem]">
                                 {site ? (
                                   <p className="break-words">{site}</p>
                                 ) : (
@@ -1753,8 +1846,10 @@ export function ReceiptIntakeClient() {
                           }
                           if (col.id === "state") {
                             return (
-                              <td key={col.id} className="px-3 py-2 text-ink">
-                                {receiptStateLabel(item.state, p)}
+                              <td key={col.id} className="px-3 py-2.5">
+                                <span className="vp-receipt-state" data-tone={tone}>
+                                  {receiptStateLabel(item.state, p)}
+                                </span>
                               </td>
                             );
                           }

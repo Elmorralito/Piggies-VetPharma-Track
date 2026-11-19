@@ -1538,6 +1538,27 @@
         "title": "CancelStockTransferRequestBody",
         "type": "object"
       },
+      "ChangeReceiptDestinationRequestBody": {
+        "description": "Site and barn that should own this receipt and its unconfirmed order.",
+        "properties": {
+          "destination_barn_id": {
+            "format": "uuid",
+            "title": "Destination Barn Id",
+            "type": "string"
+          },
+          "destination_site_id": {
+            "format": "uuid",
+            "title": "Destination Site Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_site_id",
+          "destination_barn_id"
+        ],
+        "title": "ChangeReceiptDestinationRequestBody",
+        "type": "object"
+      },
       "ChangeReceiptSupplierRequestBody": {
         "description": "Supplier that should own this receipt and its unconfirmed order.",
         "properties": {
@@ -13494,6 +13515,21 @@
             "title": "Receipt Retention Rate Percent",
             "type": "string"
           },
+          "receipt_status_row_tones": {
+            "additionalProperties": {
+              "enum": [
+                "neutral",
+                "info",
+                "warn",
+                "ok",
+                "danger",
+                "teal"
+              ],
+              "type": "string"
+            },
+            "title": "Receipt Status Row Tones",
+            "type": "object"
+          },
           "replenishment_module_enabled": {
             "title": "Replenishment Module Enabled",
             "type": "boolean"
@@ -13556,6 +13592,7 @@
           "receipt_iva_rate_percent",
           "receipt_retention_rate_percent",
           "receipt_other_deduction_rate_percent",
+          "receipt_status_row_tones",
           "dashboard_purchasing_enabled",
           "dashboard_monthly_enabled",
           "dashboard_stock_enabled",
@@ -14433,6 +14470,18 @@
         "additionalProperties": false,
         "description": "PATCH draft purchase order (unconfirmed only).",
         "properties": {
+          "destination_site_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Site Id"
+          },
           "invoice_date": {
             "anyOf": [
               {
@@ -15037,6 +15086,28 @@
               }
             ],
             "title": "Receipt Retention Rate Percent"
+          },
+          "receipt_status_row_tones": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "warn",
+                    "ok",
+                    "danger",
+                    "teal"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Status Row Tones"
           },
           "replenishment_module_enabled": {
             "anyOf": [
@@ -27641,6 +27712,65 @@
           }
         ],
         "summary": "Provision Receipt Catalog",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/destination": {
+      "post": {
+        "description": "Move a receipt still in review, and its unconfirmed order, to another site/barn.",
+        "operationId": "change_receipt_destination_api_v1_procurement_receipt_imports__receipt_import_id__destination_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeReceiptDestinationRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Receipt Destination",
         "tags": [
           "procurement"
         ]

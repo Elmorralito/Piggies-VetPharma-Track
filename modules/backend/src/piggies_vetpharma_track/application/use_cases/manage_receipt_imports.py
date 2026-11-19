@@ -327,6 +327,55 @@ class ChangeReceiptSupplierHandler:
         return result
 
 
+class ChangeReceiptDestinationHandler:
+    """Correct the destination site/barn while the receipt is still in review or pending approval."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        receipt_import_id: UUID,
+        destination_site_id: UUID,
+        destination_barn_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Update the receipt and its unconfirmed order. Does not post stock."""
+        try:
+            current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_INTAKE,
+            )
+            if destination_site_id != current.destination_site_id:
+                self._authorizer.assert_ledger_write(
+                    context,
+                    AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=destination_site_id)),
+                    RECEIPTS_INTAKE,
+                )
+            result = self._repo.set_destination(
+                tenant_id=context.tenant_id,
+                receipt_import_id=receipt_import_id,
+                destination_site_id=destination_site_id,
+                destination_barn_id=destination_barn_id,
+            )
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        return result
+
+
 class GetReceiptDocumentContentHandler:
     """Authorized download of the original PDF. The storage key is not returned."""
 

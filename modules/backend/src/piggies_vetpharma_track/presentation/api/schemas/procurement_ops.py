@@ -155,6 +155,7 @@ class UpdatePurchaseOrderRequestBody(BaseModel):
 
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
     invoice_date: date | None = None
+    destination_site_id: UUID | None = None
 
 
 class CancelPurchaseOrderRequestBody(BaseModel):

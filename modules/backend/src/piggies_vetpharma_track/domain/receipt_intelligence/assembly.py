@@ -68,10 +68,18 @@ _NUMERO_FACTURA = re.compile(
 )
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
 _AMOUNT_ONLY = re.compile(r"\d[\d.,]*")
+_TRAILING_AMOUNT = re.compile(r"(\d[\d.,]*)\s*$")
 _FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
-_TOTAL_LINE = re.compile(
-    r"\b(valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|iva|retenci[oó]n|descuento|flete|cargo)"
-    r"(?:es|s)?\b",
+# Start-anchored so prose ("Responsable de IVA") and column headers ("… IVA TOTAL")
+# are not promoted to document totals. Optional valor/total/suma prefix for adjustments.
+_TOTAL_LABEL = (
+    r"(?:valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|total|"
+    r"(?:(?:valor|total|suma)\s+)?(?:iva|retenci[oó]n|descuento|flete|cargo)(?:es|s)?)"
+)
+_TOTAL_LINE = re.compile(rf"^\s*(?P<label>{_TOTAL_LABEL})\b", re.IGNORECASE)
+# Amount printed before the label on the same line (column OCR / prior wrap merge).
+_AMOUNT_THEN_LABEL = re.compile(
+    rf"(?P<amount>\d[\d.,]*)\s+(?P<label>{_TOTAL_LABEL})\s*$",
     re.IGNORECASE,
 )
 _AMOUNT_LEAD = re.compile(r"^(?:\s|:|=|\(=\)|\$|COP\b|\d+(?:[.,]\d+)?\s*%)*", re.IGNORECASE)
@@ -375,12 +383,21 @@ def _lines_and_totals(
         cursor = 0
         while cursor < len(physical):
             line = physical[cursor]
+            previous = physical[cursor - 1] if cursor > 0 else ""
             following = physical[cursor + 1] if cursor + 1 < len(physical) else ""
             total = _total_component(page.page_number, line)
             if total is not None:
                 if not total.amount_text and _AMOUNT_ONLY.fullmatch(following.strip()):
                     total = replace(total, amount_text=following.strip())
                     cursor += 1
+                elif not total.amount_text:
+                    prior_amount = _trailing_amount(previous)
+                    if prior_amount:
+                        total = replace(total, amount_text=prior_amount)
+                if total.scope == SCOPE_ADJUSTMENT and not total.amount_text.strip():
+                    # Prose / header hits with no amount are noise (e.g. "Responsable de IVA").
+                    cursor += 1
+                    continue
                 totals.append(total)
                 cursor += 1
                 continue
@@ -400,32 +417,51 @@ def _lines_and_totals(
             line_index += 1
             previous_page = page.page_number
             cursor += 1
-    return tuple(fragments), tuple(totals)
+    return tuple(fragments), _finalize_totals(tuple(totals))
 
 
 def _total_component(page_number: int, line: str) -> TotalComponent | None:
-    """A whole-word label. The amount is the one printed right after it.
+    """A line-leading total label. The amount is the one printed right after it.
 
     A printed rate (``IVA 19%``), a colon, ``$``, or ``COP`` may sit between the
-    label and the amount. Text that follows the label instead of an amount, such
-    as ``Responsable de IVA - Actividad 4645``, leaves the amount empty.
+    label and the amount. Tax-matrix rows with several money columns after the
+    label (base / IVA / total) are rejected so line IVA is not promoted to a
+    document total. Mid-line prose such as ``Responsable de IVA`` does not match.
+    ``1,124,445.00 TOTAL`` (amount then label) is accepted as a trailing form.
     """
-    match = _TOTAL_LINE.search(line)
-    if match is None:
+    match = _TOTAL_LINE.match(line)
+    if match is not None:
+        label = _normalize_total_label(match.group("label"))
+        tail = line[match.end() :]
+        if _is_tax_matrix_tail(tail):
+            return None
+        return TotalComponent(
+            page_number=page_number,
+            label=label,
+            scope=_scope(label),
+            amount_text=_amount_after(tail),
+        )
+    trailing = _AMOUNT_THEN_LABEL.search(line)
+    if trailing is None:
         return None
-    label = re.sub(r"\s+", " ", match.group(1)).strip().lower()
+    label = _normalize_total_label(trailing.group("label"))
     return TotalComponent(
         page_number=page_number,
         label=label,
         scope=_scope(label),
-        amount_text=_amount_after(line[match.end() :]),
+        amount_text=trailing.group("amount").rstrip(".,"),
     )
+
+
+def _normalize_total_label(raw: str) -> str:
+    label = re.sub(r"\s+", " ", raw).strip().lower()
+    return unicodedata.normalize("NFC", label)
 
 
 def _amount_after(tail: str) -> str:
     lead = _AMOUNT_LEAD.match(tail)
     rest = tail[lead.end() :] if lead else tail
-    token = _AMOUNT_TOKEN.match(rest)
+    token = _AMOUNT_TOKEN.match(rest.lstrip())
     if token is None:
         return ""
     text = token.group(0).rstrip(".,")
@@ -434,8 +470,56 @@ def _amount_after(tail: str) -> str:
     return text
 
 
+def _trailing_amount(line: str) -> str:
+    """Amount at the end of the previous line (``… 1,121,300.00`` then ``SUBTOTAL``)."""
+    match = _TRAILING_AMOUNT.search(line.strip())
+    if match is None:
+        return ""
+    text = match.group(1).rstrip(".,")
+    if text.isdigit() and len(text) > _MAX_UNGROUPED_DIGITS:
+        return ""
+    # Prefer lines that are mostly an amount, or end with a clear money token.
+    head = line[: match.start()].strip()
+    if (
+        head
+        and not re.search(r"(?i)\b(son|subtotal|total|valor|pago|cancelar)\b|\*{2,}", head)
+        and len(re.findall(r"\d", head)) > 6
+    ):
+        return ""
+    return text
+
+
+def _is_tax_matrix_tail(tail: str) -> bool:
+    """True when several money tokens remain after the label (base / IVA / total columns)."""
+    lead = _AMOUNT_LEAD.match(tail)
+    rest = tail[lead.end() :] if lead else tail
+    tokens = _AMOUNT_TOKEN.findall(rest)
+    money = [token.rstrip(".,") for token in tokens if token.rstrip(".,")]
+    return len(money) >= 2
+
+
+def _finalize_totals(totals: tuple[TotalComponent, ...]) -> tuple[TotalComponent, ...]:
+    """Drop empty adjustments and keep a single IVA when several were printed."""
+    kept: list[TotalComponent] = []
+    ivas: list[TotalComponent] = []
+    for total in totals:
+        if total.scope == SCOPE_ADJUSTMENT and not total.amount_text.strip():
+            continue
+        if total.label == "iva":
+            ivas.append(total)
+            continue
+        kept.append(total)
+    if not ivas:
+        return tuple(kept)
+    # Prefer the last non-empty IVA (footer summary over earlier line/matrix noise).
+    non_empty = [item for item in ivas if item.amount_text.strip()]
+    return tuple([*kept, (non_empty or ivas)[-1]])
+
+
 def _scope(label: str) -> str:
     if "valor total" in label or "total a pagar" in label:
+        return SCOPE_FINAL_PAYABLE
+    if label == "total":
         return SCOPE_FINAL_PAYABLE
     if "página" in label or "pagina" in label:
         return SCOPE_PAGE_SUBTOTAL

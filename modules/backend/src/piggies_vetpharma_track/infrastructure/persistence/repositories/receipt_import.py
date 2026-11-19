@@ -233,7 +233,7 @@ class SqlAlchemyReceiptDocumentStore:
         _ = (tenant_id, storage_key)
 
 
-class SqlAlchemyReceiptImportRepository:
+class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-methods
     """``ReceiptImportRepository`` adapter."""
 
     def __init__(self, session: Session) -> None:
@@ -603,6 +603,87 @@ class SqlAlchemyReceiptImportRepository:
             self._session.flush()
         return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
 
+    def resolve_barn_for_site(
+        self,
+        *,
+        tenant_id: UUID,
+        destination_site_id: UUID,
+        preferred_barn_id: UUID | None = None,
+    ) -> UUID:
+        """Prefer ``preferred_barn_id`` when it belongs to the site; otherwise the first active barn."""
+        if preferred_barn_id is not None:
+            kept = self._session.scalar(
+                select(Barn.id).where(
+                    Barn.tenant_id == tenant_id,
+                    Barn.id == preferred_barn_id,
+                    Barn.site_id == destination_site_id,
+                    Barn.is_active.is_(True),
+                    Barn.deleted_at.is_(None),
+                )
+            )
+            if kept is not None:
+                return kept
+        barn_id = self._session.scalar(
+            select(Barn.id)
+            .where(
+                Barn.tenant_id == tenant_id,
+                Barn.site_id == destination_site_id,
+                Barn.is_active.is_(True),
+                Barn.deleted_at.is_(None),
+            )
+            .order_by(Barn.created_at.asc())
+            .limit(1)
+        )
+        if barn_id is None:
+            raise ReceiptDestinationMismatchError(
+                "No active barn on the destination site",
+                details={"destination_site_id": str(destination_site_id)},
+            )
+        return barn_id
+
+    def set_destination(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        destination_site_id: UUID,
+        destination_barn_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Move a reviewed receipt and its unconfirmed order onto another active site/barn."""
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+        )
+        if row is None:
+            raise ReceiptImportNotFoundError()
+        if row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
+            raise ReceiptImportStateConflictError(
+                "The site can be changed while the receipt is in review or pending approval",
+                details={"state": row.state},
+            )
+        self.require_active_destination(
+            tenant_id=tenant_id,
+            supplier_id=row.supplier_id,
+            destination_site_id=destination_site_id,
+            destination_barn_id=destination_barn_id,
+        )
+        if row.destination_site_id == destination_site_id and row.destination_barn_id == destination_barn_id:
+            return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
+        bundle = self._bundle(tenant_id, row)
+        if bundle is not None:
+            self._move_unconfirmed_order_destination(
+                tenant_id,
+                bundle.sha256,
+                destination_site_id,
+                state=row.state,
+            )
+        row.destination_site_id = destination_site_id
+        row.destination_barn_id = destination_barn_id
+        self._session.flush()
+        return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
+
     def _order_for_sha(self, tenant_id: UUID, sha256: str) -> PurchaseOrder | None:
         return self._session.scalar(
             select(PurchaseOrder).where(
@@ -643,6 +724,26 @@ class SqlAlchemyReceiptImportRepository:
             )
         ):
             line.cancelled_at = now
+        self._session.flush()
+
+    def _move_unconfirmed_order_destination(
+        self,
+        tenant_id: UUID,
+        sha256: str,
+        destination_site_id: UUID,
+        *,
+        state: str,
+    ) -> None:
+        """Retarget the draft order's site. Lines stay: they are not site-scoped catalog rows."""
+        po = self._order_for_sha(tenant_id, sha256)
+        if po is None:
+            return
+        if po.confirmed_at is not None or po.cancelled_at is not None:
+            raise ReceiptImportStateConflictError(
+                "The purchase order is already approved",
+                details={"state": state, "purchase_order_id": str(po.id)},
+            )
+        po.destination_site_id = destination_site_id
         self._session.flush()
 
     def _cancel_draft_lines(self, tenant_id: UUID, po: PurchaseOrder) -> None:
