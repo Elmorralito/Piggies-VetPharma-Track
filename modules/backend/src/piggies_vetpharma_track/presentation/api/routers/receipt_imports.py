@@ -24,6 +24,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     AttachReceiptDocumentCommand,
     AttachReceiptDocumentHandler,
     CancelReceiptImportHandler,
+    ChangeReceiptDestinationHandler,
     ChangeReceiptSupplierHandler,
     CreateReceiptImportCommand,
     CreateReceiptImportHandler,
@@ -49,6 +50,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_attach_receipt_document_handler,
     get_auth_context,
     get_cancel_receipt_import_handler,
+    get_change_receipt_destination_handler,
     get_change_receipt_supplier_handler,
     get_create_receipt_import_handler,
     get_draft_receipt_purchase_order_handler,
@@ -66,6 +68,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     AttachReceiptDocumentRequestBody,
+    ChangeReceiptDestinationRequestBody,
     ChangeReceiptSupplierRequestBody,
     CreateReceiptImportRequestBody,
     ExtractionSummaryResponse,
@@ -435,6 +438,31 @@ def change_receipt_supplier(
             context=context,
             receipt_import_id=receipt_import_id,
             supplier_id=body.supplier_id,
+        )
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(
+        payload={"receipt_import_id": str(receipt_import_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
+
+
+@router.post("/receipt-imports/{receipt_import_id}/destination", response_model=ReceiptImportResponse)
+def change_receipt_destination(
+    receipt_import_id: UUID,
+    body: ChangeReceiptDestinationRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ChangeReceiptDestinationHandler, Depends(get_change_receipt_destination_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Move a receipt still in review, and its unconfirmed order, to another site/barn."""
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            destination_site_id=body.destination_site_id,
+            destination_barn_id=body.destination_barn_id,
         )
         return status.HTTP_200_OK, _import_response(result)
 

@@ -50,5 +50,20 @@ backend:
     PUBLIC_DIRECT_AUTH: "false"
     SESSION_REQUIRE_REDIS: "true"
     # REDIS_URL is injected by the chart when redis.enabled=true.
+
+# barely-ai (#169/#194): same agent as preprod. Secret/ConfigMap must exist in-ns
+# (copy from preprod or run sync-barely-ai-preprod.sh with PREPROD_NAMESPACE=piggies-vetpharma).
+barelyAi:
+  enabled: true
+  kevBaseUrl: "http://172.16.0.105:8009"
+  finsentqwenBaseUrl: "http://172.16.0.105:8080"
+  scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
+  scoreHeadConfigMap: piggies-finsentqwen-score-head
+  existingSecret: piggies-barely-ai
+  kevTimeoutSeconds: "45"
+  finsentqwenTimeoutSeconds: "60"
+  agentCidrs:
+    - 172.16.0.105/32
+
 ingress:
   host: piggies.agroinversionesrbsas.com

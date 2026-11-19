@@ -108,8 +108,10 @@ function OrderDetail({
   po,
   supplierName,
   siteName,
+  sites,
   itemById,
   onPurchaseDate,
+  onDestinationSite,
   onApprove,
   approving,
   actionError,
@@ -122,8 +124,10 @@ function OrderDetail({
   po: PurchaseOrderDetail;
   supplierName: string | null;
   siteName: string | null;
+  sites: SiteNode[];
   itemById: Record<string, InventoryItem>;
   onPurchaseDate: (value: string) => void;
+  onDestinationSite: (siteId: string) => Promise<void> | void;
   onApprove: () => void;
   approving: boolean;
   actionError: { title: string; guidance: string } | null;
@@ -139,7 +143,13 @@ function OrderDetail({
   const c = t.common;
   const status = p.poStatus[po.status] ?? po.status;
   const [review, setReview] = useState<ReceiptReview | null>(null);
+  const [siteDraft, setSiteDraft] = useState(po.destination_site_id);
+  const [changingSite, setChangingSite] = useState(false);
   const lineCount = po.lines.length;
+  useEffect(() => {
+    setSiteDraft(po.destination_site_id);
+  }, [po.id, po.destination_site_id]);
+  const editableSites = sites.filter((site) => site.is_active !== false);
   useEffect(() => {
     if (!receiptBacked) return;
     let cancelled = false;
@@ -168,7 +178,43 @@ function OrderDetail({
           <PoStatusBadge status={po.status} label={status} />
         </OrderFact>
         <OrderFact label={p.supplierOption}>{supplierName ?? "—"}</OrderFact>
-        <OrderFact label={p.destinationSite}>{siteName ?? "—"}</OrderFact>
+        <OrderFact label={p.destinationSite}>
+          {po.status === "DRAFT" && !po.cancelled_at ? (
+            <span className="mt-1 flex flex-wrap items-center gap-2">
+              <select
+                value={siteDraft}
+                disabled={changingSite || approving}
+                aria-label={p.destinationSite}
+                className="border border-line px-2 py-1 text-ink"
+                onChange={(event) => setSiteDraft(event.target.value)}
+              >
+                {editableSites.map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {locationLabel(site)}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="min-h-8 border border-line px-2 py-1 text-xs disabled:opacity-40"
+                disabled={changingSite || approving || siteDraft === po.destination_site_id}
+                onClick={() => {
+                  if (siteDraft === po.destination_site_id) return;
+                  setChangingSite(true);
+                  Promise.resolve(onDestinationSite(siteDraft))
+                    .catch(() => undefined)
+                    .finally(() => setChangingSite(false));
+                }}
+              >
+                {changingSite ? p.changeOrderSiteWorking : p.changeOrderSite}
+              </button>
+            </span>
+          ) : (
+            <span title={po.status !== "DRAFT" ? p.orderSiteLockedHelp : undefined}>
+              {siteName ?? "—"}
+            </span>
+          )}
+        </OrderFact>
         <OrderFact label={p.supplierInvoiceRef}>{po.supplier_invoice_ref || "—"}</OrderFact>
         <OrderFact label={p.purchaseDate}>
           {po.status === "DRAFT" && !po.cancelled_at ? (
@@ -1108,6 +1154,22 @@ export default function ProcurementClient() {
     }
   }
 
+  async function setDestinationSite(poId: string, destinationSiteId: string) {
+    setError(null);
+    try {
+      await apiFetch(`procurement/purchase-orders/${poId}`, {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: { destination_site_id: destinationSiteId },
+      });
+      setMessage(p.orderSiteChanged);
+      await refreshAffectedPo(poId);
+    } catch (err) {
+      setError(formatApiError(err));
+      throw err;
+    }
+  }
+
   async function provisionPoCatalog(poId: string) {
     setError(null);
     setCatalogBusy(true);
@@ -1811,8 +1873,10 @@ export default function ProcurementClient() {
                 : null
             }
             siteName={openOrderSite ? locationLabel(openOrderSite) : null}
+            sites={sites}
             itemById={itemById}
             onPurchaseDate={(value) => void setPurchaseDate(openOrder.id, value)}
+            onDestinationSite={(siteId) => setDestinationSite(openOrder.id, siteId)}
             onApprove={() => void confirmPo(openOrder.id)}
             approving={approving}
             actionError={error}

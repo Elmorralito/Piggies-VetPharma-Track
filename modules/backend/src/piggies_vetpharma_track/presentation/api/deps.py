@@ -196,6 +196,7 @@ from piggies_vetpharma_track.application.use_cases.manage_purchase_requests impo
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentHandler,
     CancelReceiptImportHandler,
+    ChangeReceiptDestinationHandler,
     ChangeReceiptSupplierHandler,
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
@@ -1544,6 +1545,7 @@ def get_update_draft_purchase_order_handler(
         repo=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        imports=SqlAlchemyReceiptImportRepository(session),
     )
 
 
@@ -2452,6 +2454,17 @@ def get_change_receipt_supplier_handler(
 ) -> ChangeReceiptSupplierHandler:
     """Compose a supplier correction on a receipt still in review. Does not receive stock."""
     return ChangeReceiptSupplierHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_change_receipt_destination_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ChangeReceiptDestinationHandler:
+    """Compose a site/barn correction on a receipt still in review. Does not receive stock."""
+    return ChangeReceiptDestinationHandler(
         repo=SqlAlchemyReceiptImportRepository(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),

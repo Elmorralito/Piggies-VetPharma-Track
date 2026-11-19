@@ -242,6 +242,28 @@ class ReceiptImportRepository(Protocol):
         A confirmed order blocks the change.
         """
 
+    def set_destination(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        destination_site_id: UUID,
+        destination_barn_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Point a review or pending receipt, and its unconfirmed order, at another site/barn.
+
+        A confirmed order blocks the change. Draft lines stay: catalog matches are supplier-scoped.
+        """
+
+    def resolve_barn_for_site(
+        self,
+        *,
+        tenant_id: UUID,
+        destination_site_id: UUID,
+        preferred_barn_id: UUID | None = None,
+    ) -> UUID:
+        """Prefer ``preferred_barn_id`` when it belongs to the site; otherwise the first active barn."""
+
     def set_line_name(self, *, tenant_id: UUID, receipt_import_id: UUID, key: str, name: str) -> None:
         """Keep the reviewed product name for the parsed row ``key`` (``page:line``)."""
 

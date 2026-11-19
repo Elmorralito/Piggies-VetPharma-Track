@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import Boolean, Integer, Numeric, String, Uuid, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
@@ -200,6 +201,12 @@ class Tenant(TimestampMixin, Base):
         Numeric(8, 4),
         nullable=False,
         server_default=text("0"),
+    )
+    # State → Calm Workshop tone for stored-receipts history rows (admin-configurable).
+    receipt_status_row_tones: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
     )
     # Dashboard tabs besides Summary. Summary stays available.
     dashboard_purchasing_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

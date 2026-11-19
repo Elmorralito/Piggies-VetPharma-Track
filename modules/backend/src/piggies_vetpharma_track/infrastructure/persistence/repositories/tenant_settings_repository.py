@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettings
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.procurement.receipt_status_tones import (
+    normalize_receipt_status_row_tones,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 
 
@@ -56,6 +59,7 @@ class SqlAlchemyTenantSettingsRepository:
             receipt_iva_rate_percent=Decimal(str(row.receipt_iva_rate_percent)),
             receipt_retention_rate_percent=Decimal(str(row.receipt_retention_rate_percent)),
             receipt_other_deduction_rate_percent=Decimal(str(row.receipt_other_deduction_rate_percent)),
+            receipt_status_row_tones=normalize_receipt_status_row_tones(row.receipt_status_row_tones or {}),
             dashboard_purchasing_enabled=bool(row.dashboard_purchasing_enabled),
             dashboard_monthly_enabled=bool(row.dashboard_monthly_enabled),
             dashboard_stock_enabled=bool(row.dashboard_stock_enabled),
@@ -96,6 +100,7 @@ class SqlAlchemyTenantSettingsRepository:
         receipt_iva_rate_percent: Decimal | None = None,
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,
+        receipt_status_row_tones: dict[str, str] | None = None,
         dashboard_purchasing_enabled: bool | None = None,
         dashboard_monthly_enabled: bool | None = None,
         dashboard_stock_enabled: bool | None = None,
@@ -154,6 +159,8 @@ class SqlAlchemyTenantSettingsRepository:
             row.receipt_retention_rate_percent = receipt_retention_rate_percent
         if receipt_other_deduction_rate_percent is not None:
             row.receipt_other_deduction_rate_percent = receipt_other_deduction_rate_percent
+        if receipt_status_row_tones is not None:
+            row.receipt_status_row_tones = normalize_receipt_status_row_tones(receipt_status_row_tones)
         if dashboard_purchasing_enabled is not None:
             row.dashboard_purchasing_enabled = dashboard_purchasing_enabled
         if dashboard_monthly_enabled is not None:

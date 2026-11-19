@@ -416,11 +416,12 @@ class UpdateDraftPurchaseOrderCommand:
     purchase_order_id: UUID
     supplier_invoice_ref: str | None = None
     invoice_date: date | None = None
+    destination_site_id: UUID | None = None
     fields: frozenset[str] = frozenset()
 
 
 class UpdateDraftPurchaseOrderHandler:
-    """Update draft PO invoice ref before confirm."""
+    """Update draft PO invoice ref / site before confirm."""
 
     def __init__(
         self,
@@ -428,10 +429,12 @@ class UpdateDraftPurchaseOrderHandler:
         repo: ProcurementRepository,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        imports: ReceiptImportRepository | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
         self._uow = uow
+        self._imports = imports
 
     def handle(self, *, context: AuthContext, command: UpdateDraftPurchaseOrderCommand) -> PurchaseOrderDetail:
         """function handle."""
@@ -446,12 +449,35 @@ class UpdateDraftPurchaseOrderHandler:
             ),
             PROCUREMENT_ORDERS,
         )
+        if (
+            "destination_site_id" in command.fields
+            and command.destination_site_id is not None
+            and command.destination_site_id != existing.destination_site_id
+        ):
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(
+                    location=LocationScopeRef(site_id=command.destination_site_id),
+                ),
+                PROCUREMENT_ORDERS,
+            )
         try:
+            if (
+                self._imports is not None
+                and "destination_site_id" in command.fields
+                and command.destination_site_id is not None
+            ):
+                self._sync_linked_receipt_destination(
+                    context=context,
+                    po_number=existing.po_number,
+                    destination_site_id=command.destination_site_id,
+                )
             result = self._repo.update_draft_purchase_order(
                 tenant_id=context.tenant_id,
                 purchase_order_id=command.purchase_order_id,
                 supplier_invoice_ref=command.supplier_invoice_ref,
                 invoice_date=command.invoice_date,
+                destination_site_id=command.destination_site_id,
                 fields=command.fields,
             )
             self._uow.commit()
@@ -459,6 +485,34 @@ class UpdateDraftPurchaseOrderHandler:
             self._uow.rollback()
             raise
         return result
+
+    def _sync_linked_receipt_destination(
+        self,
+        *,
+        context: AuthContext,
+        po_number: str,
+        destination_site_id: UUID,
+    ) -> None:
+        """Keep a receipt-backed import on the same site as its draft order."""
+        assert self._imports is not None
+        import_id = self._imports.find_import_id_by_document_sha256(
+            tenant_id=context.tenant_id,
+            sha256=po_number,
+        )
+        if import_id is None:
+            return
+        snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=import_id)
+        barn_id = self._imports.resolve_barn_for_site(
+            tenant_id=context.tenant_id,
+            destination_site_id=destination_site_id,
+            preferred_barn_id=snapshot.destination_barn_id,
+        )
+        self._imports.set_destination(
+            tenant_id=context.tenant_id,
+            receipt_import_id=import_id,
+            destination_site_id=destination_site_id,
+            destination_barn_id=barn_id,
+        )
 
 
 @dataclass(frozen=True, slots=True)

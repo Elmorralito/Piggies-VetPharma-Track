@@ -12,7 +12,56 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
+import {
+  DEFAULT_RECEIPT_STATUS_ROW_TONES,
+  RECEIPT_IMPORT_STATES,
+  RECEIPT_STATUS_TONES,
+  mergeReceiptStatusRowTones,
+  type ReceiptImportState,
+  type ReceiptStatusTone,
+  type ReceiptStatusToneMap,
+} from "@/lib/receiptStatusTones";
 import type { TenantSettings } from "@/lib/types";
+
+const RECEIPT_STATE_LABEL_KEY: Record<
+  ReceiptImportState,
+  | "receiptStateUploaded"
+  | "receiptStateExtracting"
+  | "receiptStateNeedsReview"
+  | "receiptStatePendingApproval"
+  | "receiptStateApprovedForApply"
+  | "receiptStateFinalized"
+  | "receiptStateFailed"
+  | "receiptStateCancelled"
+  | "receiptStateCancelledByApprover"
+> = {
+  uploaded: "receiptStateUploaded",
+  extracting: "receiptStateExtracting",
+  needs_review: "receiptStateNeedsReview",
+  pending_approval: "receiptStatePendingApproval",
+  approved_for_apply: "receiptStateApprovedForApply",
+  finalized: "receiptStateFinalized",
+  failed: "receiptStateFailed",
+  cancelled: "receiptStateCancelled",
+  cancelled_by_approver: "receiptStateCancelledByApprover",
+};
+
+const RECEIPT_TONE_LABEL_KEY: Record<
+  ReceiptStatusTone,
+  | "receiptToneNeutral"
+  | "receiptToneInfo"
+  | "receiptToneWarn"
+  | "receiptToneOk"
+  | "receiptToneDanger"
+  | "receiptToneTeal"
+> = {
+  neutral: "receiptToneNeutral",
+  info: "receiptToneInfo",
+  warn: "receiptToneWarn",
+  ok: "receiptToneOk",
+  danger: "receiptToneDanger",
+  teal: "receiptToneTeal",
+};
 
 type ModuleFlag =
   | "allow_access_requests"
@@ -232,6 +281,9 @@ export default function AdminConsolePage() {
   const [otherDeductionRate, setOtherDeductionRate] = useState(
     settings.receipt_other_deduction_rate_percent ?? "0",
   );
+  const [statusTones, setStatusTones] = useState<ReceiptStatusToneMap>(() =>
+    mergeReceiptStatusRowTones(settings.receipt_status_row_tones),
+  );
   const [platform, setPlatform] = useState<{ api: string; release: string } | "unavailable" | null>(
     null,
   );
@@ -244,6 +296,7 @@ export default function AdminConsolePage() {
     setIvaRate(settings.receipt_iva_rate_percent ?? "19");
     setRetentionRate(settings.receipt_retention_rate_percent ?? "0");
     setOtherDeductionRate(settings.receipt_other_deduction_rate_percent ?? "0");
+    setStatusTones(mergeReceiptStatusRowTones(settings.receipt_status_row_tones));
   }, [
     settings.count_variance_tolerance,
     settings.count_approver_threshold,
@@ -252,6 +305,7 @@ export default function AdminConsolePage() {
     settings.receipt_iva_rate_percent,
     settings.receipt_retention_rate_percent,
     settings.receipt_other_deduction_rate_percent,
+    settings.receipt_status_row_tones,
   ]);
 
   useEffect(() => {
@@ -795,6 +849,91 @@ export default function AdminConsolePage() {
               <button type="submit" disabled={busy} className="min-h-9 bg-teal px-4 text-sm text-surface-raised disabled:opacity-40">
                 {t.admin.receiptTaxRatesSave}
               </button>
+            </form>
+            <form
+              className="space-y-3 border-t border-line pt-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void (async () => {
+                  setBusy(true);
+                  setError(null);
+                  setMessage(null);
+                  try {
+                    await apiFetch<TenantSettings>("tenant/settings", {
+                      method: "PATCH",
+                      idempotencyKey: newIdempotencyKey(),
+                      body: { receipt_status_row_tones: statusTones },
+                    });
+                    await refreshSettings();
+                    setMessage(t.admin.settingsSaved);
+                  } catch (err) {
+                    setError(formatApiError(err));
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            >
+              <div>
+                <p className="font-medium text-sm">{t.admin.receiptStatusTonesTitle}</p>
+                <p className="text-ink-muted text-xs leading-relaxed mt-0.5">{t.admin.receiptStatusTonesHelp}</p>
+              </div>
+              <ul className="divide-y divide-line/70 border border-line/80">
+                {RECEIPT_IMPORT_STATES.map((state) => (
+                  <li
+                    key={state}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <span className="min-w-0 flex items-center gap-2">
+                      <span
+                        className="vp-tone-swatch"
+                        data-tone={statusTones[state]}
+                        aria-hidden
+                      />
+                      <span className="text-sm font-medium">
+                        {t.procurement[RECEIPT_STATE_LABEL_KEY[state]]}
+                      </span>
+                    </span>
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="sr-only">
+                        {t.procurement[RECEIPT_STATE_LABEL_KEY[state]]}
+                      </span>
+                      <select
+                        className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
+                        value={statusTones[state]}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const tone = event.target.value as ReceiptStatusTone;
+                          setStatusTones((prev) => ({ ...prev, [state]: tone }));
+                        }}
+                      >
+                        {RECEIPT_STATUS_TONES.map((tone) => (
+                          <option key={tone} value={tone}>
+                            {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-9 bg-teal px-4 text-sm text-surface-raised disabled:opacity-40"
+                >
+                  {t.admin.receiptStatusTonesSave}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="min-h-9 border border-line bg-surface-raised px-4 text-sm text-ink disabled:opacity-40"
+                  onClick={() => setStatusTones({ ...DEFAULT_RECEIPT_STATUS_ROW_TONES })}
+                >
+                  {t.admin.receiptStatusTonesReset}
+                </button>
+              </div>
             </form>
           </div>
         ) : null}

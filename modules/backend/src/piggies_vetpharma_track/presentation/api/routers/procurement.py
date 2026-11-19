@@ -438,6 +438,7 @@ def update_draft_purchase_order(
                 purchase_order_id=purchase_order_id,
                 supplier_invoice_ref=body.supplier_invoice_ref,
                 invoice_date=body.invoice_date,
+                destination_site_id=body.destination_site_id,
                 fields=frozenset(body.model_fields_set),
             ),
         )

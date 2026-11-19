@@ -18,6 +18,10 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import
 )
 from piggies_vetpharma_track.domain.consumption_tracking import MAX_LOOKBACK_PERIODS, MIN_LOOKBACK_PERIODS
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.procurement.receipt_status_tones import (
+    DEFAULT_RECEIPT_STATUS_ROW_TONES,
+    normalize_receipt_status_row_tones,
+)
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_idempotency_gate,
@@ -31,6 +35,7 @@ router = APIRouter(prefix="/v1/tenant/settings", tags=["tenant-settings"])
 TrackingGranularity = Literal["week", "month"]
 TrackingToleranceMode = Literal["percent", "stddev"]
 TenantLocale = Literal["en_US", "es_LATAM"]
+ReceiptStatusTone = Literal["neutral", "info", "warn", "ok", "danger", "teal"]
 
 
 class TenantSettingsResponse(BaseModel):
@@ -60,6 +65,7 @@ class TenantSettingsResponse(BaseModel):
     receipt_iva_rate_percent: Decimal
     receipt_retention_rate_percent: Decimal
     receipt_other_deduction_rate_percent: Decimal
+    receipt_status_row_tones: dict[str, ReceiptStatusTone]
     dashboard_purchasing_enabled: bool
     dashboard_monthly_enabled: bool
     dashboard_stock_enabled: bool
@@ -99,6 +105,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     receipt_iva_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_retention_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    receipt_status_row_tones: dict[str, ReceiptStatusTone] | None = None
     dashboard_purchasing_enabled: bool | None = None
     dashboard_monthly_enabled: bool | None = None
     dashboard_stock_enabled: bool | None = None
@@ -133,6 +140,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.receipt_iva_rate_percent,
             self.receipt_retention_rate_percent,
             self.receipt_other_deduction_rate_percent,
+            self.receipt_status_row_tones,
             self.dashboard_purchasing_enabled,
             self.dashboard_monthly_enabled,
             self.dashboard_stock_enabled,
@@ -142,10 +150,20 @@ class UpdateTenantSettingsRequest(BaseModel):
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
             raise ValueError(msg)
+        if self.receipt_status_row_tones is not None:
+            try:
+                object.__setattr__(
+                    self,
+                    "receipt_status_row_tones",
+                    normalize_receipt_status_row_tones(dict(self.receipt_status_row_tones)),
+                )
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
         return self
 
 
 def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
+    tones = settings.receipt_status_row_tones or DEFAULT_RECEIPT_STATUS_ROW_TONES
     return TenantSettingsResponse(
         allow_access_requests=settings.allow_access_requests,
         pen_bin_hierarchy_enabled=settings.pen_bin_hierarchy_enabled,
@@ -171,6 +189,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         receipt_iva_rate_percent=settings.receipt_iva_rate_percent,
         receipt_retention_rate_percent=settings.receipt_retention_rate_percent,
         receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
+        receipt_status_row_tones=tones,  # type: ignore[arg-type]
         dashboard_purchasing_enabled=settings.dashboard_purchasing_enabled,
         dashboard_monthly_enabled=settings.dashboard_monthly_enabled,
         dashboard_stock_enabled=settings.dashboard_stock_enabled,
@@ -231,6 +250,9 @@ def update_tenant_settings(
                 receipt_iva_rate_percent=body.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=body.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=body.receipt_other_deduction_rate_percent,
+                receipt_status_row_tones=(
+                    None if body.receipt_status_row_tones is None else dict(body.receipt_status_row_tones)
+                ),
                 dashboard_purchasing_enabled=body.dashboard_purchasing_enabled,
                 dashboard_monthly_enabled=body.dashboard_monthly_enabled,
                 dashboard_stock_enabled=body.dashboard_stock_enabled,
