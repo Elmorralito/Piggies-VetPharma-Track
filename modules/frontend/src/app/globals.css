@@ -172,7 +172,8 @@ body {
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
-  max-width: 78rem;
+  /* Operate tables/forms: use more of wide viewports; prose stays max-w-3xl inside. */
+  max-width: min(96rem, 100%);
   margin-top: 1.4rem;
   margin-inline: auto;
   /* Desktop/wide air bake (live ec13ab43 v3, air 1.1 / measure 1) */
@@ -193,6 +194,12 @@ body {
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 65%, transparent),
     0 10px 28px -16px color-mix(in srgb, var(--teal-deep) 15.4%, transparent);
+}
+
+@media (min-width: 100rem) {
+  .vp-main-channel {
+    max-width: min(112rem, 100%);
+  }
 }
 
 .vp-main-channel .vp-page {
@@ -722,6 +729,65 @@ main button.underline:active:not(:disabled) {
   border-radius: var(--radius);
 }
 
+/* Compact status chip — Label role + warn tokens (AA on --warn-soft). */
+.vp-badge-warn {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+button.vp-badge-warn {
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+button.vp-badge-warn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warn-soft) 70%, white);
+  border-color: color-mix(in srgb, var(--warn) 65%, var(--line));
+}
+
+button.vp-badge-warn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 28%, transparent);
+}
+
+button.vp-badge-warn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Decision / compliance code — distinct from caution warn chip (DEC-RI-*). */
+.vp-badge-decision {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid color-mix(in srgb, var(--ink) 28%, var(--line));
+  background: color-mix(in srgb, var(--surface-raised) 80%, var(--warn-soft));
+  color: color-mix(in srgb, var(--ink) 78%, var(--warn));
+  border-radius: var(--radius-sm);
+  padding: 0.125rem 0.4rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
 /* Flat warning note — warn ink only, no side-tab border */
 .vp-inline-warn {
   color: color-mix(in srgb, var(--ink) 72%, var(--warn));
@@ -734,6 +800,245 @@ main button.underline:active:not(:disabled) {
 
 .vp-warn {
   color: var(--warn);
+}
+
+/* Receipt AI assist — vote feedback (Operate: teal = helpful, warn = not helpful) */
+.vp-ai-assist-panel {
+  margin-top: 0.5rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--teal) 26%, var(--line));
+  border-radius: calc(var(--radius) + 1px);
+  background:
+    linear-gradient(
+      165deg,
+      color-mix(in srgb, var(--teal-soft) 42%, var(--surface-raised)) 0%,
+      color-mix(in srgb, var(--surface) 88%, var(--ground) 12%) 100%
+    );
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--surface-raised) 55%, transparent);
+}
+
+.vp-ai-assist-panel > .vp-ai-assist-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vp-ai-assist-notice {
+  color: var(--teal-deep);
+  font-weight: 600;
+  animation: vp-ai-notice-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vp-ai-line {
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  padding: 0.45rem 0.35rem 0.55rem;
+  border-radius: var(--radius-sm);
+  transition: background-color 180ms ease;
+}
+
+.vp-ai-line:last-child {
+  border-bottom: 0;
+}
+
+.vp-ai-line[data-vote="up"] {
+  background: color-mix(in srgb, var(--teal-soft) 38%, transparent);
+}
+
+.vp-ai-line[data-vote="down"] {
+  background: color-mix(in srgb, var(--warn-soft) 55%, transparent);
+}
+
+.vp-ai-vote-group {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem;
+  border-radius: calc(var(--radius-sm) + 2px);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.vp-ai-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  /* Rest = monotone stroke (same ink-muted as quiet chrome); color encodes vote meaning only. */
+  color: var(--ink-muted);
+  background: transparent;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms ease;
+}
+
+.vp-ai-vote-btn svg {
+  /* Match nav rail stroke icons (~1.15rem) at compact control density. */
+  width: 1.1rem;
+  height: 1.1rem;
+  flex-shrink: 0;
+}
+
+.vp-ai-vote-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.vp-ai-vote-btn:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.vp-ai-vote-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--teal-glow);
+}
+
+.vp-ai-vote-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.vp-ai-vote-btn:disabled {
+  opacity: 0.4;
+}
+
+.vp-ai-vote-btn--up:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 55%, transparent);
+  color: var(--teal-deep);
+}
+
+.vp-ai-vote-btn--up[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--teal) 55%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 78%, var(--surface-raised));
+  color: var(--teal-deep);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--teal) 22%, transparent);
+  animation: vp-ai-vote-settle 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vp-ai-vote-btn--down:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--warn) 45%, var(--line));
+  background: color-mix(in srgb, var(--warn-soft) 70%, transparent);
+  color: var(--warn);
+}
+
+.vp-ai-vote-btn--down[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line));
+  background: var(--warn-soft);
+  color: var(--warn);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 28%, transparent);
+  animation: vp-ai-vote-settle 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vp-ai-vote-btn[aria-busy="true"] {
+  animation: vp-ai-vote-busy 900ms ease-in-out infinite;
+}
+
+.vp-ai-feedback-prior {
+  margin-top: 0.2rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  animation: vp-ai-notice-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vp-ai-feedback-prior[data-vote="up"] {
+  color: var(--teal-deep);
+}
+
+.vp-ai-feedback-prior[data-vote="down"] {
+  color: color-mix(in srgb, var(--ink) 55%, var(--warn));
+}
+
+.vp-ai-feedback-draft {
+  margin-top: 0.45rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn-soft) 45%, var(--surface-raised));
+  animation: vp-ai-draft-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes vp-ai-vote-settle {
+  0% {
+    transform: scale(0.9);
+  }
+  55% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes vp-ai-vote-busy {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes vp-ai-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes vp-ai-draft-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-ai-assist-notice,
+  .vp-ai-feedback-prior,
+  .vp-ai-feedback-draft,
+  .vp-ai-vote-btn--up[aria-pressed="true"],
+  .vp-ai-vote-btn--down[aria-pressed="true"] {
+    animation: none !important;
+  }
+
+  .vp-ai-vote-btn,
+  .vp-ai-line {
+    transition: none !important;
+  }
+
+  .vp-ai-vote-btn:active:not(:disabled) {
+    transform: none;
+  }
+
+  .vp-ai-vote-btn[aria-busy="true"] {
+    animation: none !important;
+    opacity: 0.55;
+  }
 }
 
 /* Manual section reached through a "?" link or anchor. */

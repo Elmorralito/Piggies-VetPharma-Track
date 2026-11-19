@@ -42,10 +42,22 @@ spec:
             - secretRef:
                 name: {{ .Values.workerOutbox.existingSecret }}
             {{- end }}
+            {{- include "piggies.barelyAiEnvFrom" . | nindent 12 }}
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.orchestrator.realtime.env) }}
-          {{- if $env }}
+          {{- $barelyEnv := include "piggies.barelyAiEnv" . }}
+          {{- if or $env $barelyEnv }}
           env:
+            {{- if $barelyEnv }}
+            {{- $barelyEnv | trim | nindent 12 }}
+            {{- end }}
+            {{- if $env }}
             {{- $env | trim | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- $barelyMount := include "piggies.barelyAiVolumeMount" . }}
+          {{- if $barelyMount }}
+          volumeMounts:
+            {{- $barelyMount | trim | nindent 12 }}
           {{- end }}
           {{- $containerSecurity := include "piggies.containerSecurity" . }}
           {{- if $containerSecurity }}
@@ -53,4 +65,9 @@ spec:
           {{- end }}
           resources:
             {{- toYaml .Values.orchestrator.realtime.resources | nindent 12 }}
+      {{- $barelyVol := include "piggies.barelyAiVolume" . }}
+      {{- if $barelyVol }}
+      volumes:
+        {{- $barelyVol | trim | nindent 8 }}
+      {{- end }}
 {{- end }}

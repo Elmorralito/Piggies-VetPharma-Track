@@ -165,18 +165,18 @@ workers:
 # Enable only after NetworkPolicy can reach the agent and FinSent uses
 # `--embedding --pooling last` (plus score-head ConfigMap). See docs/barely-ai-implementation-strategy.md.
 barelyAi:
-  # -- Inject KEV_* / FINSENTQWEN_* into the backend and open LAN egress to the agent.
+  # -- Inject KEV_* / FINSENTQWEN_* into backend + orchestrator workers and open LAN egress to the agent.
   enabled: false
   # -- Non-secret base URLs (http://172.16.0.105:8009 / :8080 on lab).
   kevBaseUrl: ""
   finsentqwenBaseUrl: ""
-  # -- Absolute path inside the backend container for finsentqwen-score-head.json.
+  # -- Absolute path inside containers for finsentqwen-score-head.json.
   scoreHeadPath: "/etc/piggies/ai/finsentqwen-score-head.json"
   # -- Optional ConfigMap with key `finsentqwen-score-head.json` mounted read-only.
   scoreHeadConfigMap: ""
   # -- Optional Secret with KEV_API_KEY and/or FINSENTQWEN_API_KEY (Bearer keys).
   existingSecret: ""
-  # -- Agent host IPs/CIDRs allowed for backend egress (TCP 8009 + 8080).
+  # -- Agent host IPs/CIDRs allowed for backend/worker egress (TCP 8009 + 8080).
   agentCidrs: []
   # -- TCP ports on the agent (Kev System One + llama-server embeddings).
   agentPorts: [8009, 8080]

@@ -42,6 +42,7 @@
     "src/lib/dashboardTabs.test.ts",
     "src/lib/insightsFilters.test.ts",
     "src/lib/insightsTriage.test.ts",
-    "src/lib/formatDate.test.ts"
+    "src/lib/formatDate.test.ts",
+    "src/lib/supplierIdentification.test.ts"
   ]
 }

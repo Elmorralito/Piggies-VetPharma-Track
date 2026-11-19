@@ -9,6 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     ExtractionSummary,
@@ -34,6 +35,11 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
     ProvisionReceiptCatalogHandler,
 )
+from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
+    ListReceiptAiAssistFeedbackHandler,
+    SubmitReceiptAiAssistFeedbackCommand,
+    SubmitReceiptAiAssistFeedbackHandler,
+)
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     TriageReceiptImportHandler,
 )
@@ -49,9 +55,12 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_get_receipt_document_content_handler,
     get_get_receipt_import_handler,
     get_idempotency_gate,
+    get_list_receipt_ai_assist_feedback_handler,
     get_list_receipt_imports_handler,
     get_provision_receipt_catalog_handler,
     get_request_receipt_extraction_handler,
+    get_submit_receipt_ai_assist_feedback_handler,
+    get_tenant_db_session,
     get_triage_receipt_import_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -65,8 +74,12 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     PageArtifactResponse,
     ProvisionReceiptCatalogRequestBody,
     ProvisionReceiptCatalogResponse,
+    ReceiptAiAssistFeedbackListResponse,
+    ReceiptAiAssistFeedbackRequestBody,
+    ReceiptAiAssistFeedbackResponse,
     ReceiptAiAssistLineResponse,
     ReceiptAiAssistResponse,
+    ReceiptAiCatalogNearMatchResponse,
     ReceiptDocumentContentResponse,
     ReceiptDocumentResponse,
     ReceiptDraftLineResponse,
@@ -97,6 +110,9 @@ def _document_response(document: StoredDocument | None) -> ReceiptDocumentRespon
 def _extraction_response(extraction: ExtractionSummary | None) -> ExtractionSummaryResponse | None:
     if extraction is None:
         return None
+    ai_assist = None
+    if extraction.ai_assist:
+        ai_assist = ReceiptAiAssistResponse.model_validate(extraction.ai_assist)
     return ExtractionSummaryResponse(
         status=extraction.status,
         input_method=extraction.input_method,
@@ -149,6 +165,7 @@ def _extraction_response(extraction: ExtractionSummary | None) -> ExtractionSumm
             )
             for total in extraction.totals
         ],
+        ai_assist=ai_assist,
     )
 
 
@@ -300,6 +317,9 @@ def provision_receipt_catalog(
             products_reused=result.products_reused,
             items_reused=result.items_reused,
             lines_registered=result.lines_registered,
+            registered_names=list(result.names.registered),
+            created_product_names=list(result.names.created_products),
+            reused_product_names=list(result.names.reused_products),
         )
         return status.HTTP_200_OK, body
 
@@ -450,9 +470,21 @@ def ai_assist_receipt_import(
                     kind_confidence=line.kind_confidence,
                     suggested_item_id=line.suggested_item_id,
                     suggested_item_name=line.suggested_item_name,
+                    suggested_reference_product_id=line.suggested_reference_product_id,
                     match_confidence=line.match_confidence,
                     requires_medical_compliance_review=line.requires_medical_compliance_review,
                     medical_compliance_score=line.medical_compliance_score,
+                    parser_miss=line.parser_miss,
+                    pending_new_product=line.pending_new_product,
+                    near_matches=[
+                        ReceiptAiCatalogNearMatchResponse(
+                            item_id=m.item_id,
+                            name=m.name,
+                            score=m.score,
+                            reference_product_id=m.reference_product_id,
+                        )
+                        for m in line.near_matches
+                    ],
                 )
                 for line in result.lines
             ],
@@ -463,3 +495,72 @@ def ai_assist_receipt_import(
         payload={"receipt_import_id": str(receipt_import_id), "action": "ai_assist"},
         execute=execute,
     )
+
+
+def _feedback_response(item: object) -> ReceiptAiAssistFeedbackResponse:
+    return ReceiptAiAssistFeedbackResponse.model_validate(item)
+
+
+@router.post(
+    "/receipt-imports/{receipt_import_id}/ai-assist/feedback",
+    response_model=ReceiptAiAssistFeedbackResponse,
+    status_code=status.HTTP_200_OK,
+)
+def submit_receipt_ai_assist_feedback(  # pylint: disable=too-many-positional-arguments
+    receipt_import_id: UUID,
+    body: ReceiptAiAssistFeedbackRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        SubmitReceiptAiAssistFeedbackHandler,
+        Depends(get_submit_receipt_ai_assist_feedback_handler),
+    ],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptAiAssistFeedbackResponse | JSONResponse:
+    """Upsert thumbs up/down on one assist line for later tuning review."""
+
+    def execute() -> tuple[int, ReceiptAiAssistFeedbackResponse]:
+        item = handler.handle(
+            context=context,
+            command=SubmitReceiptAiAssistFeedbackCommand(
+                receipt_import_id=receipt_import_id,
+                line_index=body.line_index,
+                page_number=body.page_number,
+                raw_text=body.raw_text,
+                kind_shown=body.kind_shown,
+                vote=body.vote,
+                assist_source=body.assist_source,
+                parser_miss=body.parser_miss,
+                reason=body.reason,
+            ),
+        )
+        # Tenant session dependency closes without auto-commit; persist the upsert.
+        if session.in_transaction():
+            session.commit()
+        return status.HTTP_200_OK, _feedback_response(item)
+
+    return gate.run(
+        payload={
+            "receipt_import_id": str(receipt_import_id),
+            "action": "ai_assist_feedback",
+            **body.model_dump(mode="json"),
+        },
+        execute=execute,
+    )
+
+
+@router.get(
+    "/receipt-imports/{receipt_import_id}/ai-assist/feedback",
+    response_model=ReceiptAiAssistFeedbackListResponse,
+)
+def list_receipt_ai_assist_feedback(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        ListReceiptAiAssistFeedbackHandler,
+        Depends(get_list_receipt_ai_assist_feedback_handler),
+    ],
+) -> ReceiptAiAssistFeedbackListResponse:
+    """List stored AI-assist votes for this import (store-and-review)."""
+    items = handler.handle(context=context, receipt_import_id=receipt_import_id)
+    return ReceiptAiAssistFeedbackListResponse(items=[_feedback_response(item) for item in items])

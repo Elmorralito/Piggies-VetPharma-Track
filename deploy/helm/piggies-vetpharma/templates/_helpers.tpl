@@ -97,3 +97,55 @@ Call with: (dict "root" $ "extra" .Values.<component>.env); add "noRedis" true t
 {{- define "piggies.instanceSelector" -}}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
+
+{{/*
+Barely-AI (Kev / FinSentQwen) env vars for any container that runs System One or embeddings.
+Receipt extract + insights triage run on orchestrator workers, not only the API.
+*/}}
+{{- define "piggies.barelyAiEnv" -}}
+{{- if .Values.barelyAi.enabled -}}
+{{- if .Values.barelyAi.kevBaseUrl }}
+- name: KEV_BASE_URL
+  value: {{ .Values.barelyAi.kevBaseUrl | quote }}
+{{- end }}
+{{- if .Values.barelyAi.finsentqwenBaseUrl }}
+- name: FINSENTQWEN_BASE_URL
+  value: {{ .Values.barelyAi.finsentqwenBaseUrl | quote }}
+{{- end }}
+{{- if .Values.barelyAi.scoreHeadPath }}
+- name: FINSENTQWEN_SCORE_HEAD_PATH
+  value: {{ .Values.barelyAi.scoreHeadPath | quote }}
+{{- end }}
+{{- if .Values.barelyAi.kevTimeoutSeconds }}
+- name: KEV_TIMEOUT_SECONDS
+  value: {{ .Values.barelyAi.kevTimeoutSeconds | quote }}
+{{- end }}
+{{- if .Values.barelyAi.finsentqwenTimeoutSeconds }}
+- name: FINSENTQWEN_TIMEOUT_SECONDS
+  value: {{ .Values.barelyAi.finsentqwenTimeoutSeconds | quote }}
+{{- end }}
+{{- end -}}
+{{- end -}}
+
+{{- define "piggies.barelyAiEnvFrom" -}}
+{{- if and .Values.barelyAi.enabled .Values.barelyAi.existingSecret }}
+- secretRef:
+    name: {{ .Values.barelyAi.existingSecret }}
+{{- end -}}
+{{- end -}}
+
+{{- define "piggies.barelyAiVolumeMount" -}}
+{{- if and .Values.barelyAi.enabled .Values.barelyAi.scoreHeadConfigMap .Values.barelyAi.scoreHeadPath }}
+- name: finsentqwen-score-head
+  mountPath: {{ .Values.barelyAi.scoreHeadPath | dir | quote }}
+  readOnly: true
+{{- end -}}
+{{- end -}}
+
+{{- define "piggies.barelyAiVolume" -}}
+{{- if and .Values.barelyAi.enabled .Values.barelyAi.scoreHeadConfigMap }}
+- name: finsentqwen-score-head
+  configMap:
+    name: {{ .Values.barelyAi.scoreHeadConfigMap | quote }}
+{{- end -}}
+{{- end -}}

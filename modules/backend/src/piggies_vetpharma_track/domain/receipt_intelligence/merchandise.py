@@ -1,6 +1,6 @@
 """Flexible merchandise lines from extracted invoice text.
 
-A product is one of two shapes:
+A product is one of these shapes:
 
 - Ivanagro: a ``CANT:`` quantity. The name may sit on that row or on the rows
   above it, including a short wrap such as ``Dos``. The unit and line amounts
@@ -12,6 +12,9 @@ A product is one of two shapes:
   one pair whose product reconciles with the last amount, with or without a tax
   rate. A row with no pair, or with two different pairs, is not merchandise.
   This shape is only read when the document has no ``CANT:`` rows.
+- Dense SKU-first OCR (common on Colombian electronic invoices): a hyphenated
+  supplier code, then numeric columns, then the product name/unit. Same
+  quantity×unit reconciliation as tabular rows.
 
 Lot and expiry tokens stay out of the description. A line with no quantity is
 not merchandise. A line with no reconcilable unit price stays unpriced.
@@ -27,6 +30,8 @@ from decimal import Decimal
 from uuid import UUID
 
 from rapidfuzz import fuzz
+
+from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import is_receipt_boilerplate_line
 
 _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
@@ -51,6 +56,7 @@ _VENC = re.compile(r"\bVENC\s*:\s*\S+", re.IGNORECASE)
 _AMOUNT = re.compile(r"\d[\d.,]*")
 _DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _CODE_LINE = re.compile(r"^\d+\s+\d{6,}\b")
+_DENSE_SKU_LEAD = re.compile(r"^(?P<sku>\d{1,3}(?:-\d{1,3}){2,}-\d+)\s+(?P<rest>.+)$")
 _LETTERS = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]")
 _HEADER_WORDS = frozenset(
     {
@@ -144,17 +150,28 @@ def _calendar(year: int, month: int, day: int) -> date | None:
         return None
 
 
+def normalize_merchandise_line(text: str) -> str:
+    """Collapse OCR/PDF whitespace noise before merchandise parsing."""
+    cleaned = text.replace("\u00ad", "").replace("\xa0", " ").replace("\u2009", " ")
+    cleaned = cleaned.replace("–", "-").replace("—", "-")
+    return re.sub(r"[ \t]+", " ", cleaned).strip()
+
+
 def parse_merchandise(
     lines: tuple[tuple[int, int, str], ...] | list[tuple[int, int, str]],
     *,
     tax_rates: tuple[Decimal, ...] = (),
 ) -> tuple[MerchandiseLine, ...]:
     """Return merchandise rows in document order. Headers and totals are ignored."""
-    rows = tuple(lines)
+    rows = tuple(
+        (page_number, line_index, normalize_merchandise_line(raw_text)) for page_number, line_index, raw_text in lines
+    )
     tabular = not any(_CANT.search(raw_text) for _, _, raw_text in rows)
     parsed: list[MerchandiseLine] = []
     for index, (page_number, line_index, raw_text) in enumerate(rows):
-        bio = _BIO_LINE.match(raw_text.strip())
+        if not raw_text or _is_skippable(raw_text):
+            continue
+        bio = _BIO_LINE.match(raw_text)
         if bio is not None:
             quantity = _parse_amount(bio.group("qty"))
             unit_cost = _parse_amount(bio.group("unit"))
@@ -164,7 +181,7 @@ def parse_merchandise(
                     MerchandiseLine(
                         page_number=page_number,
                         line_index=line_index,
-                        raw_text=raw_text.strip(),
+                        raw_text=raw_text,
                         description=description,
                         quantity=quantity,
                         unit_cost=unit_cost,
@@ -173,14 +190,16 @@ def parse_merchandise(
             continue
         cant = _CANT.search(raw_text)
         if cant is None:
-            row = _tabular_row(raw_text, tax_rates) if tabular else None
+            row = None
+            if tabular:
+                row = _tabular_row(raw_text, tax_rates) or _dense_sku_row(raw_text, tax_rates)
             if row is not None:
                 description, quantity, unit_cost = row
                 parsed.append(
                     MerchandiseLine(
                         page_number=page_number,
                         line_index=line_index,
-                        raw_text=raw_text.strip(),
+                        raw_text=raw_text,
                         description=description,
                         quantity=quantity,
                         unit_cost=unit_cost,
@@ -195,7 +214,7 @@ def parse_merchandise(
             MerchandiseLine(
                 page_number=page_number,
                 line_index=line_index,
-                raw_text=raw_text.strip(),
+                raw_text=raw_text,
                 description=description,
                 quantity=quantity,
                 unit_cost=_unit_cost_near(rows, index, raw_text, quantity, tax_rates),
@@ -331,6 +350,34 @@ def _tabular_row(
     if pair is None:
         return None
     return description, pair[0], pair[1]
+
+
+def _dense_sku_row(
+    raw_text: str,
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal] | None:
+    """SKU-first OCR row: ``11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL … UNIDAD``."""
+    match = _DENSE_SKU_LEAD.match(raw_text.strip())
+    if match is None:
+        return None
+    tokens = match.group("rest").split()
+    cut = 0
+    while cut < len(tokens) and _NUMBER_TOKEN.fullmatch(tokens[cut]):
+        cut += 1
+    if cut < 2:
+        return None
+    description = _clean_name(" ".join(tokens[cut:]))
+    if not _is_name(description):
+        return None
+    amounts = [_column_amount(token) for token in tokens[:cut]]
+    pair = _reconciled_pair(amounts, extra_rates)
+    if pair is not None:
+        return description, pair[0], pair[1]
+    # Unit == line total implies quantity 1 (common when qty column is buried).
+    positive = [value for value in amounts if value is not None and value > 0]
+    if len(positive) >= 2 and _close(positive[-2], positive[-1]):
+        return description, Decimal("1"), positive[-1]
+    return None
 
 
 def _column_amount(token: str) -> Decimal | None:
@@ -532,11 +579,12 @@ def _is_name(text: str) -> bool:
 
 
 def _is_skippable(text: str) -> bool:
-    folded = _fold(text)
     if not text or _DATE.match(text):
         return True
-    markers = ("CUFE", "NIT", "PAGINA", "SON:", "NUMERO TOTAL", "FACTURA", "RANGO AUTORIZADO")
-    return any(marker in folded for marker in markers) or _is_column_header(folded)
+    if is_receipt_boilerplate_line(text):
+        return True
+    folded = _fold(text)
+    return _is_column_header(folded)
 
 
 def _is_column_header(folded: str) -> bool:

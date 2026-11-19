@@ -20,10 +20,8 @@ IDENTIFIER_DATA_TYPES = frozenset({ALPHANUMERIC, NUMERIC, NUMERIC_CHECK_DIGIT})
 
 _ALPHANUMERIC = re.compile(r"^[A-Za-z0-9]+$")
 _NUMERIC = re.compile(r"^[0-9]+$")
-# 9 to 15 digits, a hyphen, and the DIAN verification digit. Weights run from the
-# right, so a 10-digit body multiplies its first digit by 43. Example: 900123456-8.
+# 9 to 15 digits, a hyphen, and a single verification digit 0–9 (format only).
 _CHECK_DIGIT = re.compile(r"^[0-9]{9,15}-[0-9]$")
-_CHECK_WEIGHTS = (3, 7, 13, 17, 19, 23, 29, 37, 41, 43, 47, 53, 59, 67, 71)
 
 
 def prepare_identifier_type_code(value: str) -> str:
@@ -72,22 +70,6 @@ def assert_identification_number(number: str, data_type: str) -> None:
         return
     if data_type == NUMERIC and _NUMERIC.fullmatch(number):
         return
-    if data_type == NUMERIC_CHECK_DIGIT and _check_digit_matches(number):
+    if data_type == NUMERIC_CHECK_DIGIT and _CHECK_DIGIT.fullmatch(number):
         return
     raise InvalidSupplierIdentificationNumberError(details={"data_type": data_type})
-
-
-def _check_digit_matches(number: str) -> bool:
-    if _CHECK_DIGIT.fullmatch(number) is None:
-        return False
-    body, digit = number.split("-")
-    return _verification_digit(body) == digit
-
-
-def _verification_digit(body: str) -> str:
-    """DIAN mod 11. Weights align from the right; the 10th digit uses 43."""
-    total = sum(weight * int(digit) for weight, digit in zip(_CHECK_WEIGHTS, reversed(body), strict=False))
-    remainder = total % 11
-    if remainder < 2:
-        return str(remainder)
-    return str(11 - remainder)

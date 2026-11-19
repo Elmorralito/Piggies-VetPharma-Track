@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -104,6 +105,93 @@ class TotalComponentResponse(BaseModel):
     amount_text: str
 
 
+class ReceiptAiCatalogNearMatchResponse(BaseModel):
+    """Fuzzy neighbor from the active supplier catalog (advisory)."""
+
+    item_id: UUID
+    name: str
+    score: Decimal
+    reference_product_id: UUID | None = None
+
+
+class ReceiptAiAssistLineResponse(BaseModel):
+    """Advisory classification & candidate match for one extracted receipt line."""
+
+    line_index: int
+    page_number: int
+    raw_text: str
+    kind: str
+    kind_confidence: Decimal
+    suggested_item_id: UUID | None = None
+    suggested_item_name: str | None = None
+    suggested_reference_product_id: UUID | None = None
+    match_confidence: Decimal
+    requires_medical_compliance_review: bool
+    medical_compliance_score: Decimal
+    parser_miss: bool = False
+    pending_new_product: bool = False
+    near_matches: list[ReceiptAiCatalogNearMatchResponse] = Field(default_factory=list)
+
+
+class ReceiptAiAssistResponse(BaseModel):
+    """Kev/rules line triage produced during extraction (also re-runnable via ai-assist)."""
+
+    receipt_import_id: UUID
+    source: str
+    degraded: bool
+    degraded_reason: str | None = None
+    lines_evaluated: int
+    lines: list[ReceiptAiAssistLineResponse]
+    latency_ms: int
+
+
+class ReceiptAiAssistFeedbackRequestBody(BaseModel):
+    """Thumbs vote on one AI-assist line (store-and-review; never finalizes).
+
+    Votes are re-read on the next ``POST …/ai-assist`` and injected into Kev System One
+    state / kind instructions as advisory hints — they never update model weights.
+    """
+
+    line_index: int = Field(ge=0)
+    page_number: int = Field(ge=1)
+    raw_text: str = Field(min_length=1, max_length=2000)
+    kind_shown: str = Field(min_length=1, max_length=64)
+    vote: Literal["up", "down"]
+    assist_source: str = Field(min_length=1, max_length=64)
+    parser_miss: bool = Field(
+        default=False,
+        description=(
+            "True when the OCR/extraction surface looks wrong for this line "
+            "(e.g. merchandise labeled noise, or noise labeled merchandise)."
+        ),
+    )
+    reason: Literal["should_be_noise", "should_be_merchandise", "wrong_catalog", "other"] | None = None
+
+
+class ReceiptAiAssistFeedbackResponse(BaseModel):
+    """One stored feedback row for review."""
+
+    id: UUID
+    receipt_import_id: UUID
+    line_index: int
+    page_number: int
+    raw_text: str
+    kind_shown: str
+    vote: str
+    reason: str | None = None
+    assist_source: str
+    parser_miss: bool
+    created_by_user_id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReceiptAiAssistFeedbackListResponse(BaseModel):
+    """Votes stored against one receipt import."""
+
+    items: list[ReceiptAiAssistFeedbackResponse]
+
+
 class ExtractionSummaryResponse(BaseModel):
     """Latest extraction, including reviewable page and line evidence."""
 
@@ -118,6 +206,7 @@ class ExtractionSummaryResponse(BaseModel):
     tables: list[TableSegmentResponse] = Field(default_factory=list)
     lines: list[LineFragmentResponse] = Field(default_factory=list)
     totals: list[TotalComponentResponse] = Field(default_factory=list)
+    ai_assist: ReceiptAiAssistResponse | None = None
 
 
 class ReceiptImportResponse(BaseModel):
@@ -194,36 +283,12 @@ class ProvisionReceiptCatalogResponse(BaseModel):
     products_reused: int
     items_reused: int
     lines_registered: int
+    registered_names: list[str] = Field(default_factory=list)
+    created_product_names: list[str] = Field(default_factory=list)
+    reused_product_names: list[str] = Field(default_factory=list)
 
 
 class ReceiptImportListResponse(BaseModel):
     """Stored receipt imports, newest first. Extraction is loaded on the detail route."""
 
     items: list[ReceiptImportResponse]
-
-
-class ReceiptAiAssistLineResponse(BaseModel):
-    """Advisory classification & candidate match for one extracted receipt line."""
-
-    line_index: int
-    page_number: int
-    raw_text: str
-    kind: str
-    kind_confidence: Decimal
-    suggested_item_id: UUID | None = None
-    suggested_item_name: str | None = None
-    match_confidence: Decimal
-    requires_medical_compliance_review: bool
-    medical_compliance_score: Decimal
-
-
-class ReceiptAiAssistResponse(BaseModel):
-    """``POST /v1/procurement/receipt-imports/{receipt_import_id}/ai-assist``."""
-
-    receipt_import_id: UUID
-    source: str
-    degraded: bool
-    degraded_reason: str | None = None
-    lines_evaluated: int
-    lines: list[ReceiptAiAssistLineResponse]
-    latency_ms: int

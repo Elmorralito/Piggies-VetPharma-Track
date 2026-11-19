@@ -23,6 +23,8 @@ colors:
   warn-soft: "#f3e8c8"
   ok: "#2a6b45"
   ok-soft: "#d5e8dc"
+  chart-fresh: "#1e8a56"
+  chart-hot: "#d24b2c"
   focus: "#1a5f58"
 typography:
   display:
@@ -117,6 +119,27 @@ components:
     textColor: "{colors.warn}"
     rounded: "{rounded.md}"
     padding: "0.625rem 0.75rem"
+  badge-warn:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.4rem"
+    typography: "{typography.label}"
+  ai-assist-panel:
+    backgroundColor: "{colors.teal-soft}"
+    textColor: "{colors.bark-ink}"
+    rounded: "{rounded.md}"
+    padding: "0.75rem 0.85rem"
+  ai-vote-up:
+    backgroundColor: "{colors.teal-soft}"
+    textColor: "{colors.teal-deep}"
+    rounded: "{rounded.sm}"
+    padding: "0.2rem 0.35rem"
+  ai-vote-down:
+    backgroundColor: "{colors.warn-soft}"
+    textColor: "{colors.warn}"
+    rounded: "{rounded.sm}"
+    padding: "0.2rem 0.35rem"
 ---
 
 # Design System: VetPharma Track
@@ -125,17 +148,18 @@ components:
 
 **Creative North Star: "The Calm Workshop"**
 
-VetPharma Track’s workbench feels like a quiet barn workshop with a compliance desk’s clarity: tools are obvious and responsive, but the chrome never shouts. Cool moss grounds and bark ink keep the product in farm-ops territory. Working Teal is the single accent for wayfinding, focus, and sign-in; workbench commits stay bark ink so the accent stays scarce on task screens. Density stays practical for daily barn and office work without tipping into generic purple SaaS or cream-and-terracotta kits.
+VetPharma Track should feel like a **compliance desk in a barn workshop**: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth — codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta “editorial farm” kits outright.
 
-Personality is **practical, quick and easy, accountable, and flexible**. Interaction should feel organic and smooth: soft-layered surfaces at rest, light lift and teal-tint feedback on hover/active, short transitions (~140–160ms), and respect for `prefers-reduced-motion`. Feedback is enough to teach without theatrical motion. Typography prioritizes legibility (Atkinson Hyperlegible) for mixed skill levels; codes and SKUs use IBM Plex Mono. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross) with an **AgroRB** parent eyebrow and the **VetPharma Track** wordmark. Official lockups and slogans live under `modules/frontend/public/brand/` and `docs/brand/`.
+Personality is **accountable first, then practical, quick, and flexible**. Motion is organic and short: soft-layered surfaces at rest, a light lift and teal-tint on hover/active, ~140–160ms feedback, and full respect for `prefers-reduced-motion`. Teach with press and focus, never theatre — the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross), the **AgroRB** parent eyebrow, and the **VetPharma Track** wordmark — assets under `modules/frontend/public/brand/` and `docs/brand/`.
 
 **Key Characteristics:**
 
 - Wink mark + AgroRB eyebrow + VetPharma Track wordmark
-- Moss/leaf grounds + bark ink + one Working Teal accent (`#1a5f58` — matches the mark fill)
+- Moss paper ground + bark ink tools + one Working Teal accent (`#1a5f58` — matches the mark fill)
+- Evidence-first hierarchy: codes, status, and commits outrank ornament
 - Soft-layered depth (tonal panels + soft/lift shadows), not heavy Material elevation
 - Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)
-- Tactile-and-quick controls with restrained motion
+- Tactile-and-quick controls; motion teaches, never performs
 - Explicit anti-kits: no cream+terracotta, no purple SaaS glow
 
 ## Colors
@@ -159,8 +183,9 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 ### Secondary (status only — not brand accents)
 
 - **Block** (`#9a3426`) + soft: destructive / blocked / inactive flags.
-- **Warn** (`#805c0e`) + soft (`#f3e8c8`): caution callouts (`.vp-callout-warn`); warn text must remain AA on soft (≥4.5:1).
+- **Warn** (`#805c0e`) + soft (`#f3e8c8`): caution callouts (`.vp-callout-warn`) and compact status chips (`.vp-badge-warn`); warn text must remain AA on soft (≥4.5:1). Do not substitute raw Tailwind amber utilities.
 - **Ok** (`#2a6b45`) + soft: success messages (`.vp-success`).
+- **Chart Fresh** (`#1e8a56` / `--chart-fresh`) / **Chart Hot** (`#d24b2c` / `--chart-hot`): Purchase/balance trend series only (under vs over). Not brand accents — data semantics next to Working Teal for “on trend.”
 
 ### Named Rules
 
@@ -182,7 +207,7 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 - **Headline** (700, `text-3xl` ≈ 1.875rem, tracking-tight): Module and help page headings (`ModuleTitle`, help surfaces).
 - **Title** (700, ~1.65rem, line-height 1.1, tracking -0.02em): Shell brand wordmark and compact page titles (`.vp-title` / sidebar `h1`).
 - **Body** (400, 1rem, line-height 1.45, tracking 0.005em): Default UI copy and forms.
-- **Label** (500–600, ~0.6875–0.75rem; uppercase + wide tracking for nav groups / AgroRB eyebrow at 11px / 0.2em): Eyebrows, badges, table meta.
+- **Label** (500–600, ~0.6875–0.75rem; uppercase + wide tracking for nav groups / AgroRB eyebrow at 11px / 0.2em): Eyebrows, badges, table meta. Status chips (`.vp-badge-warn`) use 600 / `0.6875rem` / `0.03em` tracking in sentence case for bilingual length.
 - **Mono** (400–500, ~0.875rem): Codes and technical identifiers only (`.code` — typeface + tracking; no invented chip chrome).
 
 ### Named Rules
@@ -191,7 +216,7 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 
 ## Layout
 
-Operate-mode workbench: sticky bark header + sticky sidebar. The expanded rail is 260px; the collapsed icon rail is 72px. Main content sits in a moss paper channel (`.vp-main-channel`): max width 78rem, about 1.6rem padding, a soft teal-tinted border, and a radius just under 8px. Inside that channel, page copy uses horizontal padding that scales `1rem → 2rem → 2.5rem`. Forms often use a two-column grid from the small breakpoint up. Panels use about 1.1rem padding. Mobile uses a drawer plus a floating menu control. Prefer one job per section. Auth keeps the same moss ground and Wink lockup in a quieter split composition — still Calm Workshop, not a separate marketing world.
+Operate-mode workbench: sticky bark header + sticky sidebar. The expanded rail is 260px; the collapsed icon rail is 72px. Main content sits in a moss paper channel (`.vp-main-channel`): max width 96rem (112rem from 100rem viewport up) so tables and intake grids use wide screens; about 1.6rem padding, a soft teal-tinted border, and a radius just under 8px. Inside that channel, page titles/ledes stay `max-w-3xl` and copy padding scales `1rem → 2rem → 2.5rem`. Forms often use a two-column grid from the small breakpoint up. Panels use about 1.1rem padding. Mobile uses a drawer plus a floating menu control. Prefer one job per section. Auth keeps the same moss ground and Wink lockup in a quieter split composition — still Calm Workshop, not a separate marketing world.
 
 ### Named Rules
 
@@ -231,6 +256,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Ghost / bordered**: Raised surface wash; hover → teal-soft + teal-tinted border. Nav account actions (switch organization, sign out) are this ghost, paired in two equal columns with a 16px stroke icon above the label.
 - **Text/link actions** (`button.underline`): Thicker underline on hover; opacity dip — for approve/revoke-style actions.
 - **Hover / Focus / Active:** Brightness or teal wash; `:focus-visible` 2px teal outline offset 2px; active nudges down 1px.
+- **AI assist votes** (`.vp-ai-vote-btn`): Stroke thumb icons (no emoji). Helpful = Working Teal / teal-soft; not helpful = warn / warn-soft. Grouped in `.vp-ai-vote-group`; `aria-pressed` drives the selected wash + short settle motion (~280ms). Down-vote reason draft uses `.vp-ai-feedback-draft` (warn-soft panel, slide-in). Honor `prefers-reduced-motion`.
 
 ### Cards / Containers
 
@@ -239,7 +265,15 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Shadow:** Soft at rest; lift on `.vp-tile-link:hover`.
 - **Border:** Line mixed slightly toward ink.
 - **Tiles:** Clickable panels replace gradient on hover with teal-soft mix (background-color utilities alone are insufficient).
-- **Warn callout** (`.vp-callout-warn`): Soft amber wash + warn-tinted border for in-progress / caution copy.
+- **Warn callout** (`.vp-callout-warn`): Soft warn wash + warn-tinted border for in-progress / caution copy; pair with `.vp-inline-warn` when only the ink should tint.
+- **AI assist panel** (`.vp-ai-assist-panel`): Soft teal-tinted paper inside receipt intake for classification suggestions; not a nested card stack. Voted lines tint teal-soft (up) or warn-soft (down).
+
+### Chips / Status badges
+
+- **Warn badge** (`.vp-badge-warn`): Compact Label-role chip — warn-soft fill, warn ink, warn/line mixed border, 2px radius, `0.6875rem` / weight 600 / `0.03em` tracking. Used for caution flags in dense lists (e.g. receipt AI “pending product”).
+- **Decision badge** (`.vp-badge-decision`): Mono code chip for compliance decision IDs (e.g. `DEC-RI-5`) — ink/warn mix on raised wash, normal tracking. Do not reuse `.vp-badge-warn` for decision codes so caution actions stay visually distinct from regulated-review markers.
+- **Neutral meta chips:** Line border + raised/muted text for kind labels and parser-miss flags — not status color.
+- **Do not** style status with Tailwind `amber-*` / `yellow-*` utilities; use `--warn` / `--warn-soft`.
 
 ### Inputs / Fields
 
@@ -262,7 +296,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 
 ### Signature: Detail dialog / help target
 
-- **DetailDialog:** Panel surface, sticky title row, max-width ~lg (`max-w-lg`), soft panel elevation; close control is a small bordered ghost, not a text-link.
+- **DetailDialog:** Raised surface, sticky title row with soft teal chrome, max-width ~lg (`max-w-lg`), **8px** radius + lift shadow; close control is a small bordered ghost, not a text-link.
 - **Help target:** Left teal bar accent + fade-in when section is `:target` (`.vp-help-section`).
 - **Page enter:** `.vp-page` fades in over 280ms (distinct from 140–160ms control feedback).
 
@@ -277,6 +311,9 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Do** keep radii tight (2–4px) for controls and panels.
 - **Do** brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.
 - **Do** keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).
+- **Do** use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.
+- **Do** use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.
+- **Do** let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.
 
 ### Don't:
 
@@ -285,4 +322,6 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Don't** invent alternate logo glyphs or invent external customers / testimonials.
 - **Don't** recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.
 - **Don't** make status colors (block/warn/ok) into decorative theme accents.
+- **Don't** use raw Tailwind amber/yellow for caution UI when warn tokens exist.
+- **Don't** use emoji as vote (or other) icons when stroke SVGs exist in the icon set.
 - **Don't** skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.

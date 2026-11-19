@@ -6,12 +6,21 @@ pages are marked ``ocr_required``. This module never invents text.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 MIN_EMBEDDED_ALNUM = 12
 METHOD_EMBEDDED_TEXT = "embedded_text"
 METHOD_OCR_REQUIRED = "ocr_required"
-_Y_TOLERANCE = 2.0
+_Y_TOLERANCE = 2.5
+_WS_RE = re.compile(r"[ \t\u00a0\u2009]+")
+
+
+def normalize_extracted_line(text: str) -> str:
+    """Normalize PDF/OCR line noise without inventing tokens."""
+    cleaned = text.replace("\u00ad", "").replace("\ufeff", "")
+    cleaned = cleaned.replace("–", "-").replace("—", "-")
+    return _WS_RE.sub(" ", cleaned).strip()
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +71,7 @@ def visual_lines(tokens: tuple[TextToken, ...] | list[TextToken]) -> tuple[str, 
     unique: list[TextToken] = []
     seen: set[tuple[float, float, str]] = set()
     for token in tokens:
-        text = token.text.strip()
+        text = normalize_extracted_line(token.text)
         if not text:
             continue
         key = (round(token.x, 1), round(token.y, 1), text)
@@ -85,7 +94,39 @@ def visual_lines(tokens: tuple[TextToken, ...] | list[TextToken]) -> tuple[str, 
             if any(token.text == prior.text and abs(token.x - prior.x) < 3 for prior in kept):
                 continue
             kept.append(token)
-        line = " ".join(token.text for token in kept).strip()
+        line = normalize_extracted_line(" ".join(token.text for token in kept))
         if line:
             lines.append(line)
-    return tuple(lines)
+    return merge_wrapped_receipt_lines(tuple(lines))
+
+
+def merge_wrapped_receipt_lines(lines: tuple[str, ...] | list[str]) -> tuple[str, ...]:
+    """Join hyphenated or unit-only PDF wraps into one merchandise row."""
+    normalized = tuple(normalize_extracted_line(line) for line in lines if normalize_extracted_line(line))
+    if not normalized:
+        return ()
+    merged: list[str] = [normalized[0]]
+    for line in normalized[1:]:
+        prev = merged[-1]
+        if prev.endswith("-") and line[:1].isalpha():
+            stem = prev[:-1]
+            # Pack-size hyphen (``3.6 LT-`` / ``UNIDAD``) keeps a space; mid-word wraps concatenate.
+            if stem[-1:].isdigit() or stem.upper().endswith(("LT", "ML", "KG", "MG", "UN", "UND")):
+                merged[-1] = f"{stem} {line}"
+            else:
+                merged[-1] = stem + line
+            continue
+        # Trailing unit-only wrap: ``… 37.500 ALCOHOL BLLA`` / ``UNIDAD``
+        looks_like_unit = line.isupper() and len(line.split()) <= 3
+        has_alpha_only = any(ch.isalpha() for ch in line) and not any(ch.isdigit() for ch in line)
+        if (
+            len(prev) >= 8
+            and not prev.endswith((".", ":", ";"))
+            and looks_like_unit
+            and has_alpha_only
+            and any(ch.isdigit() for ch in prev)
+        ):
+            merged[-1] = f"{prev} {line}"
+            continue
+        merged.append(line)
+    return tuple(merged)

@@ -1,13 +1,15 @@
 """Text-first receipt extraction. One tenant at a time. No stock writes.
 
 Logs name the import and the blocking-code count. They do not include PDF
-bytes, page text, or invoice numbers.
+bytes, page text, or invoice numbers. Kev line triage runs inline after OCR
+assembly so ``needs_review`` already includes AI suggestions.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from uuid import UUID
 
 from sqlalchemy import select
@@ -19,8 +21,18 @@ from piggies_vetpharma_track.application.use_cases.extract_receipt_document impo
     ReceiptPageReader,
     extract_document,
 )
+from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
+    evaluate_receipt_ai_assist,
+    serialize_receipt_ai_assist,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
+    ReceiptCandidateInput,
+    ReceiptLineInput,
+)
+from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import build_decision_model_port
 from piggies_vetpharma_track.infrastructure.config.settings import get_settings
 from piggies_vetpharma_track.infrastructure.pdf.receipt_pages import PypdfReceiptPageReader
+from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import ReceiptImport
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
 from piggies_vetpharma_track.infrastructure.persistence.repositories.document_store_factory import (
     build_receipt_document_store,
@@ -35,6 +47,56 @@ logger = logging.getLogger(__name__)
 ExtractFn = Callable[[bytes, ReceiptPageOcr, ReceiptPageReader], CompletedExtraction]
 
 
+def _with_inline_ai_assist(
+    *,
+    session: Session,
+    tenant_id: UUID,
+    receipt_import_id: UUID,
+    prepared: CompletedExtraction,
+) -> CompletedExtraction:
+    """Classify extracted lines against the supplier catalog; never fails the extraction."""
+    receipt_import = session.get(ReceiptImport, (tenant_id, receipt_import_id))
+    if receipt_import is None:
+        return prepared
+    settings = get_settings()
+    decision_model = build_decision_model_port(
+        base_url=settings.kev_base_url,
+        api_key=settings.kev_api_key,
+        timeout_seconds=settings.kev_timeout_seconds,
+    )
+    repo = SqlAlchemyReceiptImportRepository(session)
+    candidates = tuple(
+        ReceiptCandidateInput(
+            item_id=item_id,
+            name=name,
+            base_uom=base_uom,
+            reference_product_id=reference_product_id,
+        )
+        for item_id, name, base_uom, reference_product_id in repo.list_active_supplier_items(
+            tenant_id=tenant_id,
+            supplier_id=receipt_import.supplier_id,
+        )
+    )
+    extracted = tuple(
+        ReceiptLineInput(line_index=line.line_index, page_number=line.page_number, raw_text=line.raw_text)
+        for line in prepared.lines
+    )
+    try:
+        assist = evaluate_receipt_ai_assist(
+            decision_model=decision_model,
+            receipt_import_id=receipt_import_id,
+            extracted_lines=extracted,
+            candidates=candidates,
+        )
+        return replace(prepared, ai_assist=serialize_receipt_ai_assist(assist))
+    except Exception:
+        logger.exception(
+            "receipt ai assist failed during extraction import_id=%s; continuing without suggestions",
+            receipt_import_id,
+        )
+        return prepared
+
+
 def run_receipt_extraction_for_tenant(
     *,
     session: Session,
@@ -43,7 +105,7 @@ def run_receipt_extraction_for_tenant(
     ocr: ReceiptPageOcr | None = None,
     extract: ExtractFn = extract_document,
 ) -> int:
-    """Lease one pending run, store artifacts, and stop at ``needs_review``.
+    """Lease one pending run, store artifacts (+ AI assist), and stop at ``needs_review``.
 
     When ``receipt_import_id`` is set, only that import is leased (API/Hatchet handoff).
     Returns 1 when a run finishes, including a failed run. Returns 0 when the
@@ -64,6 +126,12 @@ def run_receipt_extraction_for_tenant(
     try:
         pdf = documents.open(tenant_id=tenant_id, storage_key=run.storage_key)
         prepared = extract(pdf, ocr_reader, PypdfReceiptPageReader())
+        prepared = _with_inline_ai_assist(
+            session=session,
+            tenant_id=tenant_id,
+            receipt_import_id=run.receipt_import_id,
+            prepared=prepared,
+        )
         repo.complete(tenant_id=tenant_id, run_id=run.run_id, extraction=prepared)
         session.commit()
     except Exception:
@@ -74,9 +142,10 @@ def run_receipt_extraction_for_tenant(
         session.commit()
         return 1
     logger.info(
-        "receipt extraction finished import_id=%s blocking_count=%s",
+        "receipt extraction finished import_id=%s blocking_count=%s ai_lines=%s",
         run.receipt_import_id,
         len(prepared.blocking_codes),
+        (prepared.ai_assist or {}).get("lines_evaluated", 0) if prepared.ai_assist else 0,
     )
     return 1
 

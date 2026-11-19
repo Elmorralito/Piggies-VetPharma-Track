@@ -1079,7 +1079,7 @@ export const help_en: HelpContent = {
                 {
                   name: "Identification type",
                   required: false,
-                  text: "Kind of identification number. The admin console sets the options and the value format: alphanumeric, numeric, or numeric with a check digit (9 to 15 digits, a hyphen, and a verification digit; a 10-digit number uses weight 43).",
+                  text: "Kind of identification number. The admin console sets the options and the value format: alphanumeric, numeric, or numeric with a check digit (9 to 15 digits, a hyphen, and one verification digit 0–9).",
                 },
                 {
                   name: "Identification number",

@@ -11,6 +11,12 @@ from uuid import UUID
 
 from rapidfuzz import fuzz
 
+from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import (
+    has_product_signal,
+    is_receipt_boilerplate_line,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import parse_merchandise
+
 LineKind = Literal[
     "merchandise_item",
     "non_inventory_charge",
@@ -30,9 +36,15 @@ _TAX_RE = re.compile(
     r"\b(iva|impuesto|tax|retefuente|reteica|reteiva|retenci[oó]n|withholding|subtotal\s+iva)\b",
     re.IGNORECASE,
 )
-_DISCOUNT_RE = re.compile(r"\b(descuento|discount|dto|rebaja|bonificaci[oó]n)\b", re.IGNORECASE)
-_NOISE_RE = re.compile(
-    r"^(total|subtotal|neto\s+a\s+pagar|p[aá]gina|page|cufe|nit|fecha|observaciones)\b",
+_DISCOUNT_RE = re.compile(
+    r"\b(descuento|discount|dto|rebaja|bonificaci[oó]n)\b|^\s*desc\s*%",
+    re.IGNORECASE,
+)
+# Weak street-abbrev hits only — strong boilerplate lives in ``is_receipt_boilerplate_line``.
+_ADDRESS_NOISE_RE = re.compile(
+    r"\b(carrera|calle|avenida|diagonal|transversal|barrio|municipio|ciudad|departamento)\b|"
+    r"\b(?:cll|cra|cr|av|cl)\.?\s*\d|"
+    r"\b(no\.?|n[°º]|#)\s*\d",
     re.IGNORECASE,
 )
 _MEDICAL_COMPLIANCE_RE = re.compile(
@@ -41,6 +53,15 @@ _MEDICAL_COMPLIANCE_RE = re.compile(
     r"medicated|medicado|rx|receta)\b",
     re.IGNORECASE,
 )
+# Dense OCR merchandise rows: supplier SKU + qty/price tokens + unit/pack wording.
+_SKU_CODE_RE = re.compile(r"(?<!\d)\d{1,3}(?:-\d{1,3}){2,}-\d+\b")
+_PRODUCT_UNIT_RE = re.compile(
+    r"\b(unidad|und\.?|u\.?m\.?|fco|frasco|blla|bolsa|caja|tablet(?:as?)?|tab|"
+    r"dosis|amp|sobre|gal[oó]n|par|kit|blister|jarabe|iny)\b|"
+    r"(?<![A-Za-z])(?:kg|g|lts?|lt|ml|mg)(?![A-Za-z])",
+    re.IGNORECASE,
+)
+_QTY_PRICE_RUN_RE = re.compile(r"(?:\d+[.,]\d{2,3}|\b\d+\b)(?:\s+(?:\d+[.,]\d{2,3}|\d+)){2,}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +71,22 @@ class ReceiptLineInput:
     line_index: int
     page_number: int
     raw_text: str
+    parser_miss: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class PriorFeedbackHint:
+    """Store-and-review vote re-injected into the next Kev state (advisory only).
+
+    Feedback never writes Kev weights. On the next assist run it is serialized into
+    System One ``state`` / kind instructions so the classifier can condition on it.
+    """
+
+    line_index: int
+    raw_text: str
+    vote: str
+    reason: str | None
+    kind_shown: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +96,17 @@ class ReceiptCandidateInput:
     item_id: UUID
     name: str
     base_uom: str
+    reference_product_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class CatalogNearMatch:
+    """Fuzzy catalog neighbor for an OCR/merchandise line (advisory only)."""
+
+    item_id: UUID
+    name: str
+    score: Decimal
+    reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +123,10 @@ class ReceiptLineTriageSuggestion:  # pylint: disable=too-many-instance-attribut
     match_confidence: Decimal
     requires_medical_compliance_review: bool
     medical_compliance_score: Decimal
+    parser_miss: bool = False
+    pending_new_product: bool = False
+    near_matches: tuple[CatalogNearMatch, ...] = ()
+    suggested_reference_product_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +140,17 @@ class ReceiptAiAssistResult:
     lines_evaluated: int
     lines: tuple[ReceiptLineTriageSuggestion, ...]
     latency_ms: int = 0
+
+
+_RESCUE_CATALOG_MIN = Decimal("0.5500")
+_RESCUE_CATALOG_NAME_ONLY_MIN = Decimal("0.4800")
+_PRODUCT_ALPHA_RE = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}")
+_PRODUCT_NAME_HINT_RE = re.compile(
+    r"\b(alcohol|vitamina|vacuna|amoxicil|ivermect|penicil|porcilis|butazin|"
+    r"suero|antib|desinfect|mineral|concentrad|prem[ií]x|premezcla|granulad|"
+    r"salvado|pienso|iny|fco|frasco|blla|dosis|jarabe|antiparas|desparasit)\b",
+    re.IGNORECASE,
+)
 
 
 def rank_top_candidates(
@@ -107,14 +170,270 @@ def rank_top_candidates(
     return tuple(scored[:top_k])
 
 
-def build_receipt_line_triage_questions(
+def _has_strong_product_shape(text: str) -> bool:
+    """SKU / pack-unit / qty-price shape that outweighs weak address abbrev hits."""
+    if not _PRODUCT_ALPHA_RE.search(text):
+        return False
+    if _SKU_CODE_RE.search(text):
+        return True
+    if _PRODUCT_UNIT_RE.search(text) and re.search(r"\d", text):
+        return True
+    return bool(_QTY_PRICE_RUN_RE.search(text))
+
+
+def _is_charge_or_tax_line(text: str) -> bool:
+    """True for freight / tax / discount rows (billable non-merchandise)."""
+    return bool(_TAX_RE.search(text) or _NON_INVENTORY_RE.search(text) or _DISCOUNT_RE.search(text))
+
+
+def _looks_like_name_only_product(text: str) -> bool:
+    """Multi-word product name without qty/SKU (still worth triage / catalog rescue)."""
+    stripped = text.strip()
+    if len(stripped) < 8 or _is_structural_noise(stripped) or _is_charge_or_tax_line(stripped):
+        return False
+    words = _PRODUCT_ALPHA_RE.findall(stripped)
+    if len(words) < 2:
+        return False
+    return bool(
+        _PRODUCT_NAME_HINT_RE.search(stripped) or _PRODUCT_UNIT_RE.search(stripped) or has_product_signal(stripped)
+    )
+
+
+def _looks_like_product_line(text: str) -> bool:
+    """Heuristic for OCR rows that may be merchandise the tabular parser missed.
+
+    Requires a product-ish shape (SKU, pack/unit wording, qty/price run, or a
+    multi-word name with product hints). Header phones, invoice numbers, and
+    legal-name+NIT rows must not pass just because they contain letters and digits.
+    """
+    stripped = text.strip()
+    if len(stripped) < 8:
+        return False
+    if _is_structural_noise(stripped):
+        return False
+    if _is_charge_or_tax_line(stripped):
+        return False
+    if _has_strong_product_shape(stripped):
+        return True
+    return _looks_like_name_only_product(stripped)
+
+
+def _should_rescue_ocr_line(
+    text: str,
+    *,
+    candidates: Sequence[ReceiptCandidateInput],
+) -> bool:
+    """True when an OCR line is worth Kev triage despite missing ``parse_merchandise``."""
+    if _is_structural_noise(text) or _is_charge_or_tax_line(text):
+        return False
+    if _looks_like_product_line(text):
+        return True
+    # Catalog fuzzy rescue must not promote phone/city/legal OCR into merchandise.
+    if not candidates or is_receipt_boilerplate_line(text):
+        return False
+    top = rank_top_candidates(text, candidates, top_k=1)
+    if not top:
+        return False
+    threshold = _RESCUE_CATALOG_NAME_ONLY_MIN if len(_PRODUCT_ALPHA_RE.findall(text)) >= 2 else _RESCUE_CATALOG_MIN
+    return top[0][1] >= threshold
+
+
+def select_receipt_lines_for_triage(
+    lines: Sequence[ReceiptLineInput],
+    *,
+    candidates: Sequence[ReceiptCandidateInput] = (),
+) -> tuple[ReceiptLineInput, ...]:
+    """Prefer ``parse_merchandise`` rows, then rescue OCR lines via catalog/product heuristics.
+
+    Kev acts as an extraction enhancer: merchandise-parser hits come first; remaining OCR
+    rows that look like products or closely match the supplier catalog are appended
+    (``parser_miss=True``) so pending / near-catalog items are not dropped. Cap remains
+    ``_MAX_LINES``. Noise (address/bank/contact/invoice/party headers) is never rescued.
+    """
+    if not lines:
+        return ()
+    merchandise = parse_merchandise(tuple((row.page_number, row.line_index, row.raw_text) for row in lines))
+    parsed_indexes = {row.line_index for row in merchandise}
+    selected: list[ReceiptLineInput] = [
+        ReceiptLineInput(
+            line_index=row.line_index,
+            page_number=row.page_number,
+            raw_text=row.description or row.raw_text,
+            parser_miss=False,
+        )
+        for row in merchandise
+    ]
+    for row in lines:
+        if row.line_index in parsed_indexes:
+            continue
+        if _is_structural_noise(row.raw_text):
+            continue
+        if not _should_rescue_ocr_line(row.raw_text, candidates=candidates):
+            continue
+        selected.append(
+            ReceiptLineInput(
+                line_index=row.line_index,
+                page_number=row.page_number,
+                raw_text=row.raw_text.strip(),
+                parser_miss=True,
+            )
+        )
+    if selected:
+        return tuple(selected[:_MAX_LINES])
+    # Nothing parseable or rescueable — do not dump numeric crumbs / leftovers into Kev.
+    return ()
+
+
+def enrich_line_suggestion(
+    suggestion: ReceiptLineTriageSuggestion,
+    *,
+    candidates: Sequence[ReceiptCandidateInput],
+    parser_miss: bool,
+) -> ReceiptLineTriageSuggestion:
+    """Attach top catalog neighbors and pending-new flags without changing classification."""
+    # Boilerplate must never surface catalog near-matches (phone/city → FLUMEG, etc.).
+    if suggestion.kind == "noise" or is_receipt_boilerplate_line(suggestion.raw_text):
+        return ReceiptLineTriageSuggestion(
+            line_index=suggestion.line_index,
+            page_number=suggestion.page_number,
+            raw_text=suggestion.raw_text,
+            kind="noise" if is_receipt_boilerplate_line(suggestion.raw_text) else suggestion.kind,
+            kind_confidence=suggestion.kind_confidence,
+            suggested_item_id=None,
+            suggested_item_name=None,
+            match_confidence=Decimal("0.0000"),
+            requires_medical_compliance_review=False,
+            medical_compliance_score=Decimal("0.0000"),
+            parser_miss=parser_miss,
+            pending_new_product=False,
+            near_matches=(),
+        )
+    top = rank_top_candidates(suggestion.raw_text, candidates, top_k=3)
+    near = tuple(
+        CatalogNearMatch(
+            item_id=cand.item_id,
+            name=cand.name,
+            score=score,
+            reference_product_id=cand.reference_product_id,
+        )
+        for cand, score in top
+    )
+    pending = suggestion.kind == "merchandise_item" and suggestion.suggested_item_id is None
+    # If rules/Kev left unmatched but a strong catalog neighbor exists, surface it as suggestion.
+    suggested_id = suggestion.suggested_item_id
+    suggested_name = suggestion.suggested_item_name
+    match_conf = suggestion.match_confidence
+    suggested_ref = suggestion.suggested_reference_product_id
+    if pending and top and top[0][1] >= Decimal("0.7200"):
+        suggested_id = top[0][0].item_id
+        suggested_name = top[0][0].name
+        match_conf = top[0][1]
+        suggested_ref = top[0][0].reference_product_id
+        pending = False
+    elif suggested_id is not None and suggested_ref is None:
+        for cand in candidates:
+            if cand.item_id == suggested_id:
+                suggested_ref = cand.reference_product_id
+                break
+    return ReceiptLineTriageSuggestion(
+        line_index=suggestion.line_index,
+        page_number=suggestion.page_number,
+        raw_text=suggestion.raw_text,
+        kind=suggestion.kind,
+        kind_confidence=suggestion.kind_confidence,
+        suggested_item_id=suggested_id,
+        suggested_item_name=suggested_name,
+        match_confidence=match_conf,
+        requires_medical_compliance_review=suggestion.requires_medical_compliance_review,
+        medical_compliance_score=suggestion.medical_compliance_score,
+        parser_miss=parser_miss,
+        pending_new_product=pending,
+        near_matches=near,
+        suggested_reference_product_id=suggested_ref,
+    )
+
+
+def _is_structural_noise(text: str) -> bool:
+    """True for invoice boilerplate and weak address hits without product shape.
+
+    Strong merchandise shape (SKU / unit+qty) wins over weak street-abbrev hits such as
+    ``cr 50 tabletas…``, which would otherwise look like Carrera 50.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return True
+    if is_receipt_boilerplate_line(stripped):
+        return True
+    if _ADDRESS_NOISE_RE.search(stripped):
+        return not _has_strong_product_shape(stripped)
+    return False
+
+
+def _normalize_feedback_text(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def _hint_for_line(
+    line: ReceiptLineInput,
+    hints_by_index: Mapping[int, PriorFeedbackHint],
+    hints_by_text: Mapping[str, PriorFeedbackHint],
+) -> PriorFeedbackHint | None:
+    return hints_by_index.get(line.line_index) or hints_by_text.get(_normalize_feedback_text(line.raw_text))
+
+
+def _feedback_instruction(hint: PriorFeedbackHint | None) -> str:
+    if hint is None:
+        return ""
+    if hint.vote == "up":
+        return (
+            f" Prior reviewer feedback: thumbs-up on kind={hint.kind_shown} (treat as corroboration, not a hard rule)."
+        )
+    reason = hint.reason or "unspecified"
+    return (
+        f" Prior reviewer feedback: thumbs-down on kind={hint.kind_shown}"
+        f" reason={reason}. Prefer correcting toward that reason when the OCR text agrees."
+    )
+
+
+def _apply_feedback_to_kind(
+    kind: LineKind,
+    hint: PriorFeedbackHint | None,
+) -> tuple[LineKind, Decimal | None]:
+    """Soft-correct deterministic kind from a prior down-vote reason (never invents stock)."""
+    if hint is None or hint.vote != "down" or not hint.reason:
+        return kind, None
+    if hint.reason == "should_be_noise":
+        return "noise", Decimal("0.8200")
+    if hint.reason == "should_be_merchandise":
+        return "merchandise_item", Decimal("0.8200")
+    return kind, None
+
+
+def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     *,
     lines: Sequence[ReceiptLineInput],
     candidates: Sequence[ReceiptCandidateInput],
+    feedback_hints: Sequence[PriorFeedbackHint] = (),
 ) -> tuple[str, dict[str, dict[str, Any]], dict[int, dict[str, ReceiptCandidateInput]]]:
-    """Build bounded <=6k-token state and per-line Kev questions (capped at 25 lines)."""
+    """Build bounded <=6k-token state and per-line Kev questions (capped at 25 lines).
+
+    Optional ``feedback_hints`` from store-and-review votes are injected into ``state``
+    and kind instructions. They do not change Kev model weights and do not finalize.
+    """
     capped_lines = tuple(lines[:_MAX_LINES])
-    state_parts: list[str] = ["Extracted invoice lines for classification (DEC-RI-4/5):"]
+    hints_by_index = {h.line_index: h for h in feedback_hints}
+    hints_by_text = {_normalize_feedback_text(h.raw_text): h for h in feedback_hints if h.raw_text.strip()}
+    state_parts: list[str] = [
+        "Extracted invoice lines for classification (DEC-RI-4/5):",
+        "Reviewer feedback below is advisory context for this run only; do not invent stock.",
+    ]
+    if feedback_hints:
+        state_parts.append("Prior reviewer feedback (store-and-review):")
+        for prior in feedback_hints[:40]:
+            state_parts.append(
+                f"  feedback L{prior.line_index} vote={prior.vote} reason={prior.reason or '-'} "
+                f"kind_shown={prior.kind_shown} text={prior.raw_text[:120]}"
+            )
     questions: dict[str, dict[str, Any]] = {}
     candidate_ordinals_by_line: dict[int, dict[str, ReceiptCandidateInput]] = {}
 
@@ -122,23 +441,45 @@ def build_receipt_line_triage_questions(
         top = rank_top_candidates(line.raw_text, candidates, top_k=5)
         ordinal_map = {f"C{idx + 1}": cand for idx, (cand, _score) in enumerate(top)}
         candidate_ordinals_by_line[line.line_index] = ordinal_map
+        line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
 
         cand_summary = (
             ", ".join(f"{ord_key}={cand.name} ({cand.base_uom})" for ord_key, cand in ordinal_map.items()) or "none"
         )
+        miss_tag = " parser_miss=true" if line.parser_miss else ""
+        feedback_tag = ""
+        if line_hint is not None:
+            feedback_tag = f" | prior_feedback={line_hint.vote}:{line_hint.reason or line_hint.kind_shown}"
         state_parts.append(
-            f"[L{line.line_index} p{line.page_number}] {line.raw_text[:180]} | candidates: {cand_summary}"
+            f"[L{line.line_index} p{line.page_number}{miss_tag}] {line.raw_text[:180]} | "
+            f"candidates: {cand_summary}{feedback_tag}"
         )
 
+        kind_instructions = (
+            f"Classify invoice line L{line.line_index}. This OCR row was missed by the merchandise "
+            "parser — decide if it is a real product the invoice includes (SKU/qty/price/unit rows "
+            "count as merchandise; PBX/phone, factura number, and buyer/seller legal-name+NIT "
+            "headers are noise)."
+            if line.parser_miss
+            else f"Classify invoice line L{line.line_index}."
+        ) + _feedback_instruction(line_hint)
         questions[f"line_{line.line_index}_kind"] = {
             "type": "choice",
-            "instructions": f"Classify invoice line L{line.line_index}.",
+            "instructions": kind_instructions,
             "criteria": {
-                "merchandise_item": "Physical inventory product purchased for stock",
+                "merchandise_item": (
+                    "Physical inventory product purchased for stock (often has supplier code, "
+                    "qty, unit price, and pack unit such as UNIDAD/LT/ML/KG)"
+                ),
                 "non_inventory_charge": "Freight, shipping, handling, or delivery fee (DEC-RI-4)",
                 "tax_or_retention": "VAT, sales tax, or tax withholding row",
                 "discount": "Line or invoice discount",
-                "noise": "Header, footer, page number, or non-billable text",
+                "noise": (
+                    "Header/footer boilerplate: page numbers, street addresses, bank/payment "
+                    "terms, PBX/phone/city, factura/DIAN ranges, buyer/seller legal name+NIT, "
+                    "VENC/LOTE-only rows, amount-in-words (SON:), SAP/software footers, legal "
+                    "disclaimers, signature blocks, or other non-billable text"
+                ),
             },
         }
         match_criteria = {
@@ -165,6 +506,19 @@ def build_receipt_line_triage_questions(
 _VALID_LINE_KINDS = frozenset({"merchandise_item", "non_inventory_charge", "tax_or_retention", "discount", "noise"})
 
 
+def _coerce_kev_kind(line: ReceiptLineInput, kind: LineKind, kind_conf: Decimal) -> LineKind:
+    """Override low-confidence Kev ``noise`` when the OCR row still looks like merchandise."""
+    if kind != "noise":
+        return kind
+    if kind_conf >= Decimal("0.8500"):
+        return kind
+    if _is_structural_noise(line.raw_text) or _is_charge_or_tax_line(line.raw_text):
+        return kind
+    if _has_strong_product_shape(line.raw_text) or _looks_like_name_only_product(line.raw_text):
+        return "merchandise_item"
+    return kind
+
+
 def _suggestion_from_kev_line(
     line: ReceiptLineInput,
     *,
@@ -175,6 +529,7 @@ def _suggestion_from_kev_line(
     """Build one receipt line suggestion from Kev choice and noul predictions."""
     kind_raw, kind_conf = choice_answers.get(f"line_{line.line_index}_kind", ("merchandise_item", Decimal("0.5000")))
     kind: LineKind = kind_raw if kind_raw in _VALID_LINE_KINDS else "merchandise_item"  # type: ignore[assignment]
+    kind = _coerce_kev_kind(line, kind, kind_conf)
     match_choice, match_conf = choice_answers.get(
         f"line_{line.line_index}_catalog_match",
         ("unmatched", Decimal("0.0000")),
@@ -204,17 +559,22 @@ def synthesize_receipt_kev_triage(
     *,
     receipt_import_id: UUID,
     lines: Sequence[ReceiptLineInput],
+    candidates: Sequence[ReceiptCandidateInput],
     candidate_ordinals_by_line: Mapping[int, Mapping[str, ReceiptCandidateInput]],
     choice_answers: Mapping[str, tuple[str, Decimal]],
     noul_answers: Mapping[str, Decimal],
 ) -> ReceiptAiAssistResult:
     """Translate Kev System One answers into advisory ``ReceiptAiAssistResult``."""
     suggestions = tuple(
-        _suggestion_from_kev_line(
-            line,
-            ordinal_map=candidate_ordinals_by_line.get(line.line_index, {}),
-            choice_answers=choice_answers,
-            noul_answers=noul_answers,
+        enrich_line_suggestion(
+            _suggestion_from_kev_line(
+                line,
+                ordinal_map=candidate_ordinals_by_line.get(line.line_index, {}),
+                choice_answers=choice_answers,
+                noul_answers=noul_answers,
+            ),
+            candidates=candidates,
+            parser_miss=line.parser_miss,
         )
         for line in lines[:_MAX_LINES]
     )
@@ -229,14 +589,17 @@ def synthesize_receipt_kev_triage(
     )
 
 
-def deterministic_receipt_line_fallback(
+def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
     *,
     receipt_import_id: UUID,
     lines: Sequence[ReceiptLineInput],
     candidates: Sequence[ReceiptCandidateInput],
     degraded_reason: str = "kev_unavailable",
+    feedback_hints: Sequence[PriorFeedbackHint] = (),
 ) -> ReceiptAiAssistResult:
     """Rule-based fallback when Kev-0.8B is unconfigured or unreachable."""
+    hints_by_index = {h.line_index: h for h in feedback_hints}
+    hints_by_text = {_normalize_feedback_text(h.raw_text): h for h in feedback_hints if h.raw_text.strip()}
     suggestions: list[ReceiptLineTriageSuggestion] = []
 
     for line in lines:
@@ -250,12 +613,16 @@ def deterministic_receipt_line_fallback(
         elif _DISCOUNT_RE.search(text):
             kind = "discount"
             kind_conf = Decimal("0.8000")
-        elif not text or _NOISE_RE.search(text):
+        elif _is_structural_noise(text):
             kind = "noise"
-            kind_conf = Decimal("0.7500")
+            kind_conf = Decimal("0.8000")
         else:
             kind = "merchandise_item"
             kind_conf = Decimal("0.7000")
+        line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
+        kind, override_conf = _apply_feedback_to_kind(kind, line_hint)
+        if override_conf is not None:
+            kind_conf = override_conf
 
         suggested_id: UUID | None = None
         suggested_name: str | None = None
@@ -271,17 +638,21 @@ def deterministic_receipt_line_fallback(
         med_score = Decimal("0.8500") if med_match else Decimal("0.0500")
 
         suggestions.append(
-            ReceiptLineTriageSuggestion(
-                line_index=line.line_index,
-                page_number=line.page_number,
-                raw_text=line.raw_text,
-                kind=kind,
-                kind_confidence=kind_conf,
-                suggested_item_id=suggested_id,
-                suggested_item_name=suggested_name,
-                match_confidence=match_conf,
-                requires_medical_compliance_review=med_match,
-                medical_compliance_score=med_score,
+            enrich_line_suggestion(
+                ReceiptLineTriageSuggestion(
+                    line_index=line.line_index,
+                    page_number=line.page_number,
+                    raw_text=line.raw_text,
+                    kind=kind,
+                    kind_confidence=kind_conf,
+                    suggested_item_id=suggested_id,
+                    suggested_item_name=suggested_name,
+                    match_confidence=match_conf,
+                    requires_medical_compliance_review=med_match,
+                    medical_compliance_score=med_score,
+                ),
+                candidates=candidates,
+                parser_miss=line.parser_miss,
             )
         )
 
