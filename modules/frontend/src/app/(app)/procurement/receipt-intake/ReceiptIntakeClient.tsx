@@ -650,6 +650,7 @@ export function ReceiptIntakeClient() {
         `procurement/receipt-imports/${result.id}/ai-assist/feedback`,
         {
           method: "POST",
+          idempotencyKey: newIdempotencyKey(),
           body: {
             line_index: row.line_index,
             page_number: row.page_number,

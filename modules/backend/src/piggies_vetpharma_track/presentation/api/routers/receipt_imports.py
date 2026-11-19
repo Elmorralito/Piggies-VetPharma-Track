@@ -506,7 +506,7 @@ def _feedback_response(item: object) -> ReceiptAiAssistFeedbackResponse:
     response_model=ReceiptAiAssistFeedbackResponse,
     status_code=status.HTTP_200_OK,
 )
-def submit_receipt_ai_assist_feedback(
+def submit_receipt_ai_assist_feedback(  # pylint: disable=too-many-positional-arguments
     receipt_import_id: UUID,
     body: ReceiptAiAssistFeedbackRequestBody,
     context: Annotated[AuthContext, Depends(get_auth_context)],
@@ -515,26 +515,38 @@ def submit_receipt_ai_assist_feedback(
         Depends(get_submit_receipt_ai_assist_feedback_handler),
     ],
     session: Annotated[Session, Depends(get_tenant_db_session)],
-) -> ReceiptAiAssistFeedbackResponse:
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptAiAssistFeedbackResponse | JSONResponse:
     """Upsert thumbs up/down on one assist line for later tuning review."""
-    item = handler.handle(
-        context=context,
-        command=SubmitReceiptAiAssistFeedbackCommand(
-            receipt_import_id=receipt_import_id,
-            line_index=body.line_index,
-            page_number=body.page_number,
-            raw_text=body.raw_text,
-            kind_shown=body.kind_shown,
-            vote=body.vote,
-            assist_source=body.assist_source,
-            parser_miss=body.parser_miss,
-            reason=body.reason,
-        ),
+
+    def execute() -> tuple[int, ReceiptAiAssistFeedbackResponse]:
+        item = handler.handle(
+            context=context,
+            command=SubmitReceiptAiAssistFeedbackCommand(
+                receipt_import_id=receipt_import_id,
+                line_index=body.line_index,
+                page_number=body.page_number,
+                raw_text=body.raw_text,
+                kind_shown=body.kind_shown,
+                vote=body.vote,
+                assist_source=body.assist_source,
+                parser_miss=body.parser_miss,
+                reason=body.reason,
+            ),
+        )
+        # Tenant session dependency closes without auto-commit; persist the upsert.
+        if session.in_transaction():
+            session.commit()
+        return status.HTTP_200_OK, _feedback_response(item)
+
+    return gate.run(
+        payload={
+            "receipt_import_id": str(receipt_import_id),
+            "action": "ai_assist_feedback",
+            **body.model_dump(mode="json"),
+        },
+        execute=execute,
     )
-    # Tenant session dependency closes without auto-commit; persist the upsert.
-    if session.in_transaction():
-        session.commit()
-    return _feedback_response(item)
 
 
 @router.get(
