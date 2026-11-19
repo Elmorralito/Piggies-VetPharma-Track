@@ -4871,6 +4871,16 @@
       "ExtractionSummaryResponse": {
         "description": "Latest extraction, including reviewable page and line evidence.",
         "properties": {
+          "ai_assist": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptAiAssistResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "blocking_codes": {
             "items": {
               "type": "string"
@@ -8739,6 +8749,13 @@
       "ProvisionReceiptCatalogResponse": {
         "description": "Supplier catalog rows created or reused from parsed receipt lines.",
         "properties": {
+          "created_product_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Created Product Names",
+            "type": "array"
+          },
           "items_created": {
             "title": "Items Created",
             "type": "integer"
@@ -8758,6 +8775,20 @@
           "products_reused": {
             "title": "Products Reused",
             "type": "integer"
+          },
+          "registered_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Registered Names",
+            "type": "array"
+          },
+          "reused_product_names": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reused Product Names",
+            "type": "array"
           }
         },
         "required": [
@@ -9952,6 +9983,182 @@
         "title": "ReasonTotalResponse",
         "type": "object"
       },
+      "ReceiptAiAssistFeedbackListResponse": {
+        "description": "Votes stored against one receipt import.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAiAssistFeedbackResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ReceiptAiAssistFeedbackListResponse",
+        "type": "object"
+      },
+      "ReceiptAiAssistFeedbackRequestBody": {
+        "description": "Thumbs vote on one AI-assist line (store-and-review; never finalizes).\n\nVotes are re-read on the next ``POST \u2026/ai-assist`` and injected into Kev System One\nstate / kind instructions as advisory hints \u2014 they never update model weights.",
+        "properties": {
+          "assist_source": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Assist Source",
+            "type": "string"
+          },
+          "kind_shown": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Kind Shown",
+            "type": "string"
+          },
+          "line_index": {
+            "minimum": 0.0,
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "page_number": {
+            "minimum": 1.0,
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "parser_miss": {
+            "default": false,
+            "description": "True when the OCR/extraction surface looks wrong for this line (e.g. merchandise labeled noise, or noise labeled merchandise).",
+            "title": "Parser Miss",
+            "type": "boolean"
+          },
+          "raw_text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "should_be_noise",
+                  "should_be_merchandise",
+                  "wrong_catalog",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "vote": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Vote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_index",
+          "page_number",
+          "raw_text",
+          "kind_shown",
+          "vote",
+          "assist_source"
+        ],
+        "title": "ReceiptAiAssistFeedbackRequestBody",
+        "type": "object"
+      },
+      "ReceiptAiAssistFeedbackResponse": {
+        "description": "One stored feedback row for review.",
+        "properties": {
+          "assist_source": {
+            "title": "Assist Source",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by_user_id": {
+            "format": "uuid",
+            "title": "Created By User Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind_shown": {
+            "title": "Kind Shown",
+            "type": "string"
+          },
+          "line_index": {
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "parser_miss": {
+            "title": "Parser Miss",
+            "type": "boolean"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "receipt_import_id": {
+            "format": "uuid",
+            "title": "Receipt Import Id",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "vote": {
+            "title": "Vote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "receipt_import_id",
+          "line_index",
+          "page_number",
+          "raw_text",
+          "kind_shown",
+          "vote",
+          "assist_source",
+          "parser_miss",
+          "created_by_user_id",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ReceiptAiAssistFeedbackResponse",
+        "type": "object"
+      },
       "ReceiptAiAssistLineResponse": {
         "description": "Advisory classification & candidate match for one extracted receipt line.",
         "properties": {
@@ -9975,9 +10182,26 @@
             "title": "Medical Compliance Score",
             "type": "string"
           },
+          "near_matches": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAiCatalogNearMatchResponse"
+            },
+            "title": "Near Matches",
+            "type": "array"
+          },
           "page_number": {
             "title": "Page Number",
             "type": "integer"
+          },
+          "parser_miss": {
+            "default": false,
+            "title": "Parser Miss",
+            "type": "boolean"
+          },
+          "pending_new_product": {
+            "default": false,
+            "title": "Pending New Product",
+            "type": "boolean"
           },
           "raw_text": {
             "title": "Raw Text",
@@ -10009,6 +10233,18 @@
               }
             ],
             "title": "Suggested Item Name"
+          },
+          "suggested_reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Reference Product Id"
           }
         },
         "required": [
@@ -10025,7 +10261,7 @@
         "type": "object"
       },
       "ReceiptAiAssistResponse": {
-        "description": "``POST /v1/procurement/receipt-imports/{receipt_import_id}/ai-assist``.",
+        "description": "Kev/rules line triage produced during extraction (also re-runnable via ai-assist).",
         "properties": {
           "degraded": {
             "title": "Degraded",
@@ -10076,6 +10312,43 @@
           "latency_ms"
         ],
         "title": "ReceiptAiAssistResponse",
+        "type": "object"
+      },
+      "ReceiptAiCatalogNearMatchResponse": {
+        "description": "Fuzzy neighbor from the active supplier catalog (advisory).",
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reference_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Product Id"
+          },
+          "score": {
+            "title": "Score",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "name",
+          "score"
+        ],
+        "title": "ReceiptAiCatalogNearMatchResponse",
         "type": "object"
       },
       "ReceiptDocumentContentResponse": {
@@ -27147,6 +27420,112 @@
           }
         ],
         "summary": "Ai Assist Receipt Import",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/ai-assist/feedback": {
+      "get": {
+        "description": "List stored AI-assist votes for this import (store-and-review).",
+        "operationId": "list_receipt_ai_assist_feedback_api_v1_procurement_receipt_imports__receipt_import_id__ai_assist_feedback_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAiAssistFeedbackListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Receipt Ai Assist Feedback",
+        "tags": [
+          "procurement"
+        ]
+      },
+      "post": {
+        "description": "Upsert thumbs up/down on one assist line for later tuning review.",
+        "operationId": "submit_receipt_ai_assist_feedback_api_v1_procurement_receipt_imports__receipt_import_id__ai_assist_feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReceiptAiAssistFeedbackRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAiAssistFeedbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Submit Receipt Ai Assist Feedback",
         "tags": [
           "procurement"
         ]
