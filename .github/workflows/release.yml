@@ -38,8 +38,10 @@ jobs:
       - name: Pin branch to triggering commit
         run: git reset --hard "${GITHUB_SHA}"
 
-      # Unittests / QC no longer re-run on main. Refuse to tag unless the
-      # associated merged PR head check rollup was SUCCESS (squash-safe).
+      # Unittests / QC / Frontend Quality no longer re-run on main. Refuse to
+      # tag unless the associated merged PR is green in aggregate AND every
+      # individual check (including required Unittests, QC, Frontend, Branch
+      # sync) concluded success.
       - name: Require merged PR checks were green
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

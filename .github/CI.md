@@ -24,11 +24,11 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)         | Filesystem CVE + misconfig SARIF                                                          |
 | Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                             | ShellCheck security codes + Semgrep                                                       |
 | Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                                      |
-| Frontend Quality      | `frontend-quality.yml`   | PR + push `main` on `modules/frontend/**`              | ESLint, tsc, Next build, Playwright smoke                                                 |
+| Frontend Quality      | `frontend-quality.yml`   | PR (skips `docs/**`); manual                           | ESLint, tsc, unit, Next build, Playwright smoke (not re-run on `main` push)               |
 | Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                                            |
 | Papita Helm deploy    | `papita-helm-deploy.yml` | After `docker-release` on a `v*` tag; manual           | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`)        |
 | Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline`                 |
-| Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Gate: merged PR head check rollup SUCCESS, then Conventional Commits → `vX.Y.Z` tag       |
+| Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Gate: merged PR rollup + every check green, then Conventional Commits → `vX.Y.Z` tag      |
 | Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR                                              |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
@@ -77,7 +77,14 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 
 `release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`. After a successful tag it dispatches `docker-release.yml` at that tag.
 
-**Main push gate:** Unittests Python and Code Quality Control do **not** re-run on `push` to `main`. Before tagging, `release.yml` runs [`.github/scripts/assert_merged_pr_checks_green.sh`](scripts/assert_merged_pr_checks_green.sh): resolve the squash/merge commit’s associated PR, require it was merged, and require that PR head’s GraphQL `statusCheckRollup.state` is `SUCCESS`. If there is no associated merged PR, or the rollup is not green, the job fails and **no release tag is published**. Direct pushes to `main` therefore cannot release. Weekly scheduled / manual runs of Unittests and QC remain available.
+**Main push gate:** Unittests Python, Code Quality Control, and Frontend Quality do **not** re-run on `push` to `main`. Before tagging, `release.yml` runs [`.github/scripts/assert_merged_pr_checks_green.sh`](scripts/assert_merged_pr_checks_green.sh):
+
+1. Resolve the squash/merge commit’s associated PR (must be merged).
+2. Require GraphQL `statusCheckRollup.state == SUCCESS`.
+3. Require **every** check run on the PR head to be `completed` + `conclusion=success`, and every commit status `state=success` (skipped/failed/pending blocks the tag).
+4. Require these jobs to be present and green: Unittests Python, Code Quality Control, Frontend Quality, Branch sync (`Not behind main`).
+
+If any step fails, **no release tag is published**. Direct pushes to `main` cannot release. `skip-quality` on a PR skips Unittests/QC/Frontend and therefore also blocks the release gate. Weekly scheduled / manual Unittests and QC remain available; Frontend Quality is manual-only outside PRs.
 
 Automation only bumps **minor** and **patch**. Major versions are bumped manually (file versions + an annotated `vN.0.0` tag on `main`). The first automated release after `v0.1.0` is `v1.0.0` (`allow_zero_version = false`), matching the manual 1.0.0 file bump.
 

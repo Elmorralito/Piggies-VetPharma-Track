@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 # Gate a main-tip release: the squash/merge commit must map to a merged PR
-# whose head commit check rollup was SUCCESS (green) at CI time.
+# whose head commit had every individual check green (not only a SUCCESS rollup).
+#
+# Required check jobs (must be present and conclusion/state == success):
+#   - Unittests Python (job: unittests-python)
+#   - Code Quality Control (job: quality-control)
+#   - Frontend Quality (job: frontend)
+#   - Branch sync with main (job name: Not behind main)
 #
 # Env:
 #   GITHUB_REPOSITORY  owner/name (required)
 #   GITHUB_SHA         commit on main to gate (required)
 #   GH_TOKEN           token with pull-requests:read + checks:read (required)
 #
-# Exit 0 when the associated merged PR head rollup is SUCCESS.
-# Exit 1 otherwise (no PR, not merged, rollup missing/failed/pending).
+# Exit 0 only when the rollup is SUCCESS, every check/status is success, and
+# all required jobs are present. Exit 1 otherwise (no tag published).
 
 set -euo pipefail
 
@@ -26,7 +32,6 @@ fi
 
 echo "Resolving merged PR for commit ${SHA}…"
 
-# Associated PRs for a squash commit are the PR that produced it (groot preview).
 PRS_JSON="$(
   gh api \
     -H "Accept: application/vnd.github+json" \
@@ -41,7 +46,6 @@ if [[ "${PR_COUNT}" -eq 0 ]]; then
   exit 1
 fi
 
-# Prefer a merged PR whose merge_commit_sha matches this tip (squash/merge).
 PR_JSON="$(
   jq -c --arg sha "${SHA}" '
     map(select(.merged_at != null and .merge_commit_sha == $sha))
@@ -67,10 +71,10 @@ echo "merge_commit_sha=${MERGE_SHA:-none}"
 echo "head_sha=${HEAD_SHA}"
 
 if [[ -n "${MERGE_SHA}" && "${MERGE_SHA}" != "${SHA}" ]]; then
-  echo "::warning::Tip ${SHA} is not the PR merge commit (${MERGE_SHA}); still checking PR head rollup."
+  echo "::warning::Tip ${SHA} is not the PR merge commit (${MERGE_SHA}); still checking PR head checks."
 fi
 
-# statusCheckRollup on the PR head is the same aggregate the merge box used.
+# --- Rollup (fast aggregate) -------------------------------------------------
 ROLLUP_JSON="$(
   # GraphQL query is a literal; shellcheck SC2016 is expected.
   # shellcheck disable=SC2016
@@ -107,37 +111,170 @@ ROLLUP_JSON="$(
 )"
 
 STATE="$(jq -r '.data.repository.object.statusCheckRollup.state // empty' <<<"${ROLLUP_JSON}")"
-
 if [[ -z "${STATE}" ]]; then
   echo "::error::No statusCheckRollup on PR head ${HEAD_SHA}."
   echo "Refusing to publish a release tag without a green PR check rollup."
   jq . <<<"${ROLLUP_JSON}" >&2 || true
   exit 1
 fi
-
 echo "PR head statusCheckRollup.state=${STATE}"
+if [[ "${STATE}" != "SUCCESS" ]]; then
+  echo "::error::Merged PR #${PR_NUMBER} head rollup is ${STATE} (need SUCCESS)."
+  echo "Refusing to publish the release tag."
+  exit 1
+fi
 
-# Emit a short context table for the job summary / logs.
+# --- Individual check runs (REST, paginated; authoritative per-job verdict) ---
+# gh --paginate emits one JSON object per page; slurp and flatten check_runs.
+CHECKS_JSON="$(
+  gh api \
+    -H "Accept: application/vnd.github+json" \
+    --paginate \
+    "repos/${REPO}/commits/${HEAD_SHA}/check-runs" \
+  | jq -s '
+      [.[].check_runs[]?]
+      | group_by(.name)
+      | map(max_by(.id))
+      | {check_runs: .}
+    '
+)"
+
+STATUSES_JSON="$(
+  gh api \
+    -H "Accept: application/vnd.github+json" \
+    "repos/${REPO}/commits/${HEAD_SHA}/status"
+)"
+
+echo "Individual checks:"
 jq -r '
-  .data.repository.object.statusCheckRollup.contexts.nodes // []
-  | map(
-      if .name then
-        "- check \(.name): status=\(.status // "?") conclusion=\(.conclusion // "?")"
-      else
-        "- status \(.context): \(.state // "?")"
-      end
-    )
+  .check_runs
+  | sort_by(.name)
   | .[]
-' <<<"${ROLLUP_JSON}" || true
+  | "- \(.name): status=\(.status) conclusion=\(.conclusion // "null")"
+' <<<"${CHECKS_JSON}"
 
-case "${STATE}" in
-  SUCCESS)
-    echo "Merged PR #${PR_NUMBER} was green at head ${HEAD_SHA}; release gate passed."
-    exit 0
-    ;;
-  *)
-    echo "::error::Merged PR #${PR_NUMBER} head rollup is ${STATE} (need SUCCESS)."
-    echo "Refusing to publish the release tag."
-    exit 1
-    ;;
-esac
+echo "Commit statuses:"
+jq -r '
+  (.statuses // [])
+  | if length == 0 then "- (none)"
+    else
+      sort_by(.context)
+      | .[]
+      | "- \(.context): state=\(.state)"
+    end
+' <<<"${STATUSES_JSON}"
+
+FAILED_INDIVIDUAL="$(
+  jq -r '
+    [
+      .check_runs[]
+      | select(
+          (.status != "completed")
+          or ((.conclusion // "") | ascii_downcase) != "success"
+        )
+      | "\(.name) [status=\(.status) conclusion=\(.conclusion // "null")]"
+    ] | .[]
+  ' <<<"${CHECKS_JSON}"
+)"
+
+FAILED_STATUSES="$(
+  jq -r '
+    [
+      (.statuses // [])[]
+      | select((.state // "") | ascii_downcase != "success")
+      | "\(.context) [state=\(.state)]"
+    ] | .[]
+  ' <<<"${STATUSES_JSON}"
+)"
+
+GATE_FAIL=0
+
+if [[ -n "${FAILED_INDIVIDUAL}" ]]; then
+  echo "::error::One or more check runs were not individually green:"
+  while IFS= read -r line; do
+    [[ -z "${line}" ]] && continue
+    echo "  - ${line}"
+  done <<<"${FAILED_INDIVIDUAL}"
+  GATE_FAIL=1
+fi
+
+if [[ -n "${FAILED_STATUSES}" ]]; then
+  echo "::error::One or more commit statuses were not individually green:"
+  while IFS= read -r line; do
+    [[ -z "${line}" ]] && continue
+    echo "  - ${line}"
+  done <<<"${FAILED_STATUSES}"
+  GATE_FAIL=1
+fi
+
+# Required release gate jobs — match job id or workflow/job display name.
+# Each entry is a jq regex (case-insensitive) against check_run.name.
+REQUIRED_PATTERNS=(
+  '^(unittests-python|Unittests Python(/unittests-python)?)$'
+  '^(quality-control|Code Quality Control(/quality-control)?)$'
+  '^(frontend|Frontend Quality(/frontend)?)$'
+  '^(Not behind main|branch-sync|Branch sync with main(/branch-sync)?)$'
+)
+
+MISSING_REQUIRED=()
+for pattern in "${REQUIRED_PATTERNS[@]}"; do
+  MATCHED="$(
+    jq -r --arg re "${pattern}" '
+      [
+        .check_runs[]
+        | select(.name | test($re; "i"))
+        | .name
+      ] | unique | .[]
+    ' <<<"${CHECKS_JSON}"
+  )"
+  if [[ -z "${MATCHED}" ]]; then
+    MISSING_REQUIRED+=("${pattern}")
+    continue
+  fi
+  BAD_REQUIRED="$(
+    jq -r --arg re "${pattern}" '
+      [
+        .check_runs[]
+        | select(.name | test($re; "i"))
+        | select(
+            (.status != "completed")
+            or ((.conclusion // "") | ascii_downcase) != "success"
+          )
+        | "\(.name) [status=\(.status) conclusion=\(.conclusion // "null")]"
+      ] | .[]
+    ' <<<"${CHECKS_JSON}"
+  )"
+  if [[ -n "${BAD_REQUIRED}" ]]; then
+    echo "::error::Required gate check is not green:"
+    while IFS= read -r line; do
+      [[ -z "${line}" ]] && continue
+      echo "  - ${line}"
+    done <<<"${BAD_REQUIRED}"
+    GATE_FAIL=1
+  else
+    echo "Required OK: ${MATCHED}"
+  fi
+done
+
+if [[ "${#MISSING_REQUIRED[@]}" -gt 0 ]]; then
+  echo "::error::Required gate check(s) missing on PR head ${HEAD_SHA}:"
+  for pattern in "${MISSING_REQUIRED[@]}"; do
+    echo "  - pattern ${pattern}"
+  done
+  echo "Unittests, Code Quality Control, Frontend Quality, and Branch sync must all run and succeed before a release tag."
+  GATE_FAIL=1
+fi
+
+CHECK_COUNT="$(jq '.check_runs | length' <<<"${CHECKS_JSON}")"
+if [[ "${CHECK_COUNT}" -eq 0 ]]; then
+  echo "::error::No check runs found on PR head ${HEAD_SHA}."
+  GATE_FAIL=1
+fi
+
+if [[ "${GATE_FAIL}" -ne 0 ]]; then
+  echo "Refusing to publish the release tag."
+  exit 1
+fi
+
+echo "Merged PR #${PR_NUMBER}: rollup SUCCESS and all ${CHECK_COUNT} check run(s) individually green; release gate passed."
+exit 0
