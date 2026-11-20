@@ -11,11 +11,11 @@
 # Env:
 #   GITHUB_REPOSITORY  owner/name (required)
 #   GITHUB_SHA         commit on main to gate (required)
-#   GH_TOKEN           token with pull-requests:read (required)
+#   GH_TOKEN           token with pull-requests:read + checks:read (required)
 #
-# Individual verdicts come from GraphQL statusCheckRollup contexts. The Checks
-# REST API (commits/.../check-runs) returns HTTP 403 for GITHUB_TOKEN even with
-# checks:write, so we do not call it.
+# Individual verdicts come from GraphQL statusCheckRollup contexts (needs
+# checks:read). Do not call Checks REST check-runs — that 403s for
+# GITHUB_TOKEN even with checks:write.
 #
 # Exit 0 only when the rollup is SUCCESS, every check/status is success, and
 # all required jobs are present. Exit 1 otherwise (no tag published).

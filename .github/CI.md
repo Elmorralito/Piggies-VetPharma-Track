@@ -81,7 +81,7 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 
 1. Resolve the squash/merge commit’s associated PR (must be merged).
 2. Require GraphQL `statusCheckRollup.state == SUCCESS`.
-3. Require **every** GraphQL rollup context on the PR head to be green (`CheckRun` completed+success, `StatusContext` success). Uses GraphQL only — Checks REST `check-runs` 403s for `GITHUB_TOKEN`.
+3. Require **every** GraphQL rollup context on the PR head to be green (`CheckRun` completed+success, `StatusContext` success). Uses GraphQL only (`checks:read`); Checks REST `check-runs` 403s for `GITHUB_TOKEN` even with `checks:write`.
 4. Require these jobs to be present and green: Unittests Python, Code Quality Control, Frontend Quality, Branch sync (`Not behind main`).
 
 If any step fails, **no release tag is published**. Direct pushes to `main` cannot release. `skip-quality` on a PR skips Unittests/QC/Frontend and therefore also blocks the release gate. Weekly scheduled / manual Unittests and QC remain available; Frontend Quality is manual-only outside PRs.
