@@ -11,7 +11,11 @@
 # Env:
 #   GITHUB_REPOSITORY  owner/name (required)
 #   GITHUB_SHA         commit on main to gate (required)
-#   GH_TOKEN           token with pull-requests:read + checks:read (required)
+#   GH_TOKEN           token with pull-requests:read (required)
+#
+# Individual verdicts come from GraphQL statusCheckRollup contexts. The Checks
+# REST API (commits/.../check-runs) returns HTTP 403 for GITHUB_TOKEN even with
+# checks:write, so we do not call it.
 #
 # Exit 0 only when the rollup is SUCCESS, every check/status is success, and
 # all required jobs are present. Exit 1 otherwise (no tag published).
@@ -74,7 +78,7 @@ if [[ -n "${MERGE_SHA}" && "${MERGE_SHA}" != "${SHA}" ]]; then
   echo "::warning::Tip ${SHA} is not the PR merge commit (${MERGE_SHA}); still checking PR head checks."
 fi
 
-# --- Rollup (fast aggregate) -------------------------------------------------
+# --- Rollup + per-check contexts (GraphQL; works with GITHUB_TOKEN) ----------
 ROLLUP_JSON="$(
   # GraphQL query is a literal; shellcheck SC2016 is expected.
   # shellcheck disable=SC2016
@@ -124,25 +128,37 @@ if [[ "${STATE}" != "SUCCESS" ]]; then
   exit 1
 fi
 
-# --- Individual check runs (REST, paginated; authoritative per-job verdict) ---
-# gh --paginate emits one JSON object per page; slurp and flatten check_runs.
+# Normalize GraphQL nodes into the same shapes the gate historically used.
 CHECKS_JSON="$(
-  gh api \
-    -H "Accept: application/vnd.github+json" \
-    --paginate \
-    "repos/${REPO}/commits/${HEAD_SHA}/check-runs" \
-  | jq -s '
-      [.[].check_runs[]?]
-      | group_by(.name)
-      | map(max_by(.id))
-      | {check_runs: .}
-    '
+  jq '
+    [
+      .data.repository.object.statusCheckRollup.contexts.nodes[]?
+      | select(.name != null)
+      | {
+          name: .name,
+          status: ((.status // "COMPLETED") | ascii_downcase),
+          conclusion: ((.conclusion // "") | ascii_downcase)
+        }
+    ]
+    | group_by(.name)
+    | map(.[-1])
+    | {check_runs: .}
+  ' <<<"${ROLLUP_JSON}"
 )"
 
 STATUSES_JSON="$(
-  gh api \
-    -H "Accept: application/vnd.github+json" \
-    "repos/${REPO}/commits/${HEAD_SHA}/status"
+  jq '
+    {
+      statuses: [
+        .data.repository.object.statusCheckRollup.contexts.nodes[]?
+        | select(.context != null)
+        | {
+            context: .context,
+            state: ((.state // "") | ascii_downcase)
+          }
+      ]
+    }
+  ' <<<"${ROLLUP_JSON}"
 )"
 
 echo "Individual checks:"
@@ -170,7 +186,7 @@ FAILED_INDIVIDUAL="$(
       .check_runs[]
       | select(
           (.status != "completed")
-          or ((.conclusion // "") | ascii_downcase) != "success"
+          or ((.conclusion // "") != "success")
         )
       | "\(.name) [status=\(.status) conclusion=\(.conclusion // "null")]"
     ] | .[]
@@ -181,7 +197,7 @@ FAILED_STATUSES="$(
   jq -r '
     [
       (.statuses // [])[]
-      | select((.state // "") | ascii_downcase != "success")
+      | select((.state // "") != "success")
       | "\(.context) [state=\(.state)]"
     ] | .[]
   ' <<<"${STATUSES_JSON}"
@@ -238,7 +254,7 @@ for pattern in "${REQUIRED_PATTERNS[@]}"; do
         | select(.name | test($re; "i"))
         | select(
             (.status != "completed")
-            or ((.conclusion // "") | ascii_downcase) != "success"
+            or ((.conclusion // "") != "success")
           )
         | "\(.name) [status=\(.status) conclusion=\(.conclusion // "null")]"
       ] | .[]
