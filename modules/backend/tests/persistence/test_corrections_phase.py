@@ -14,6 +14,10 @@ from sqlalchemy.orm import sessionmaker
 from piggies_vetpharma_track.application.ports.purchase_order_line_metadata_correction import (
     CorrectPurchaseOrderLineRequest,
 )
+from piggies_vetpharma_track.application.ports.purchase_order_metadata_correction import (
+    RestorePurchaseOrderRequest,
+    SoftDeletePurchaseOrderRequest,
+)
 from piggies_vetpharma_track.application.ports.stock_transfer_metadata_correction import (
     CorrectStockTransferMetadataRequest,
     TransferCorrectionSearchQuery,
@@ -21,14 +25,20 @@ from piggies_vetpharma_track.application.ports.stock_transfer_metadata_correctio
 from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.catalog.errors import InventoryItemNotFoundError
 from piggies_vetpharma_track.domain.procurement.errors import (
+    PurchaseOrderAlreadyCancelledError,
+    PurchaseOrderCancelConflictError,
     PurchaseOrderLineItemLockedError,
     PurchaseOrderMetadataNoopError,
+    PurchaseOrderNotCancelledError,
 )
 from piggies_vetpharma_track.domain.transfers import STATUS_COMPLETED, STATUS_INITIATED
 from piggies_vetpharma_track.domain.transfers.errors import TransferStateConflictError
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_metadata_correction import (
     SqlAlchemyPurchaseOrderLineCorrectionReader,
     SqlAlchemyPurchaseOrderLineMetadataCorrector,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_metadata_correction import (
+    SqlAlchemyPurchaseOrderMetadataCorrector,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer_metadata_correction import (
     SqlAlchemyStockTransferMetadataCorrectionQuery,
@@ -550,5 +560,162 @@ def test_completed_transfer_allows_time_correction_not_quantity(db_engine: Engin
                     fields=frozenset({"completed_at"}),
                 ),
             )
+    finally:
+        session.close()
+
+
+def test_po_soft_delete_and_restore_are_audited(db_engine: Engine) -> None:
+    tenant_id = _tenant(db_engine)
+    site_id, bin_a, _bin_b = _site_with_two_bins(db_engine, tenant_id=tenant_id, code="HQ")
+    supplier_id = _supplier(db_engine, tenant_id=tenant_id)
+    item_id = _item(db_engine, tenant_id=tenant_id, code="ITEM-LIFE")
+    po_id, line_id = _po_with_line(
+        db_engine,
+        tenant_id=tenant_id,
+        site_id=site_id,
+        supplier_id=supplier_id,
+        item_id=item_id,
+    )
+    po_recv, _line_recv = _po_with_line(
+        db_engine,
+        tenant_id=tenant_id,
+        site_id=site_id,
+        supplier_id=supplier_id,
+        item_id=item_id,
+        recv_bin_id=bin_a,
+        with_receipt=True,
+    )
+
+    session = sessionmaker(bind=db_engine)()
+    try:
+        corrector = SqlAlchemyPurchaseOrderMetadataCorrector(session)
+        with pytest.raises(PurchaseOrderCancelConflictError):
+            corrector.soft_delete(
+                tenant_id=tenant_id,
+                actor_user_id=None,
+                request=SoftDeletePurchaseOrderRequest(
+                    purchase_order_id=po_recv,
+                    reason="should fail with receipts",
+                ),
+            )
+
+        deleted = corrector.soft_delete(
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            request=SoftDeletePurchaseOrderRequest(
+                purchase_order_id=po_id,
+                reason="entered by mistake",
+            ),
+        )
+        session.commit()
+        assert "cancelled_at" in deleted.fields_changed
+
+        with pytest.raises(PurchaseOrderAlreadyCancelledError):
+            corrector.soft_delete(
+                tenant_id=tenant_id,
+                actor_user_id=None,
+                request=SoftDeletePurchaseOrderRequest(
+                    purchase_order_id=po_id,
+                    reason="already gone",
+                ),
+            )
+
+        restored = corrector.restore(
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            request=RestorePurchaseOrderRequest(
+                purchase_order_id=po_id,
+                reason="still needed",
+            ),
+        )
+        session.commit()
+        assert "cancelled_at" in restored.fields_changed
+        assert "lines_restored" in restored.fields_changed
+
+        row = session.execute(
+            text(
+                """
+                SELECT po.cancelled_at, pol.cancelled_at
+                FROM purchase_order po
+                JOIN purchase_order_line pol ON pol.purchase_order_id = po.id
+                WHERE po.tenant_id = :t AND po.id = :po AND pol.id = :line
+                """
+            ),
+            {"t": tenant_id, "po": po_id, "line": line_id},
+        ).one()
+        assert row[0] is None
+        assert row[1] is None
+
+        with pytest.raises(PurchaseOrderNotCancelledError):
+            corrector.restore(
+                tenant_id=tenant_id,
+                actor_user_id=None,
+                request=RestorePurchaseOrderRequest(
+                    purchase_order_id=po_id,
+                    reason="not cancelled",
+                ),
+            )
+
+        # Pre-cancelled line (different timestamp) must still clear on restore.
+        earlier = datetime(2026, 1, 1, tzinfo=UTC)
+        session.execute(
+            text(
+                """
+                UPDATE purchase_order_line
+                SET cancelled_at = :when
+                WHERE tenant_id = :t AND id = :line
+                """
+            ),
+            {"t": tenant_id, "line": line_id, "when": earlier},
+        )
+        session.commit()
+        deleted_pre = corrector.soft_delete(
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            request=SoftDeletePurchaseOrderRequest(
+                purchase_order_id=po_id,
+                reason="header after line cancel",
+            ),
+        )
+        session.commit()
+        assert "lines_cancelled" in deleted_pre.fields_changed
+        restored_pre = corrector.restore(
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            request=RestorePurchaseOrderRequest(
+                purchase_order_id=po_id,
+                reason="bring back after pre-cancel",
+            ),
+        )
+        session.commit()
+        assert "lines_restored" in restored_pre.fields_changed
+        row2 = session.execute(
+            text(
+                """
+                SELECT po.cancelled_at, pol.cancelled_at
+                FROM purchase_order po
+                JOIN purchase_order_line pol ON pol.purchase_order_id = po.id
+                WHERE po.tenant_id = :t AND po.id = :po AND pol.id = :line
+                """
+            ),
+            {"t": tenant_id, "po": po_id, "line": line_id},
+        ).one()
+        assert row2[0] is None
+        assert row2[1] is None
+
+        audits = session.execute(
+            text(
+                """
+                SELECT fields_changed::text
+                FROM purchase_order_metadata_correction
+                WHERE tenant_id = :t AND purchase_order_id = :po
+                ORDER BY created_at
+                """
+            ),
+            {"t": tenant_id, "po": po_id},
+        ).all()
+        assert len(audits) >= 4
+        assert "cancelled_at" in audits[0][0]
+        assert "cancelled_at" in audits[1][0]
     finally:
         session.close()

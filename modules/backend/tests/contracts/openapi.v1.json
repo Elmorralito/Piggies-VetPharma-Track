@@ -82,7 +82,6 @@
             "type": "string"
           },
           "variance": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Variance",
             "type": "string"
           }
@@ -107,7 +106,6 @@
             "type": "string"
           },
           "score": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Score",
             "type": "string"
           }
@@ -156,7 +154,6 @@
             "type": "array"
           },
           "bottleneck_confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Bottleneck Confidence",
             "type": "string"
           },
@@ -187,7 +184,6 @@
             "title": "Degraded Reason"
           },
           "escalate_noul": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Escalate Noul",
             "type": "string"
           },
@@ -406,7 +402,6 @@
             "type": "string"
           },
           "confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Confidence",
             "type": "string"
           },
@@ -420,17 +415,14 @@
             "type": "string"
           },
           "prob_negative": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Prob Negative",
             "type": "string"
           },
           "prob_no_signal": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Prob No Signal",
             "type": "string"
           },
           "prob_positive": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Prob Positive",
             "type": "string"
           }
@@ -847,7 +839,6 @@
             "type": "string"
           },
           "tolerance_value": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Tolerance Value",
             "type": "string"
           }
@@ -1005,12 +996,10 @@
         "description": "The cheapest supplier for an item over the range.",
         "properties": {
           "average_cost": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Average Cost",
             "type": "string"
           },
           "best_cost": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Best Cost",
             "type": "string"
           },
@@ -1035,7 +1024,6 @@
             "type": "string"
           },
           "potential_saving": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Potential Saving",
             "type": "string"
           },
@@ -1072,7 +1060,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -1259,7 +1246,6 @@
             "type": "string"
           },
           "quantity_on_hand": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity On Hand",
             "type": "string"
           },
@@ -1338,7 +1324,6 @@
           "capacity_quantity": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -1595,7 +1580,6 @@
           "baseline": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -1607,7 +1591,6 @@
           "lower": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -1619,7 +1602,6 @@
           "upper": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -1636,7 +1618,6 @@
         "description": "Ordered, received, and consumed quantity in one chart bucket. ``ordered`` is null at barn grain.",
         "properties": {
           "consumed": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Consumed",
             "type": "string"
           },
@@ -1647,7 +1628,6 @@
           "ordered": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -1666,7 +1646,6 @@
             "type": "string"
           },
           "received": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received",
             "type": "string"
           },
@@ -1870,7 +1849,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -1923,7 +1901,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -2083,7 +2060,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           }
@@ -2136,7 +2112,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -2292,7 +2267,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -2383,7 +2357,6 @@
         "description": "Ledger-derived consumption rollup over a day window.",
         "properties": {
           "average_daily_demand": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Average Daily Demand",
             "type": "string"
           },
@@ -2417,7 +2390,6 @@
             "title": "P95 Ms"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -2546,7 +2518,6 @@
             "type": "string"
           },
           "tolerance_value": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Tolerance Value",
             "type": "string"
           }
@@ -2642,7 +2613,6 @@
             "type": "string"
           },
           "tolerance_value": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Tolerance Value",
             "type": "string"
           }
@@ -2691,7 +2661,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -2811,7 +2780,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           }
@@ -2868,7 +2836,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -2901,7 +2868,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3095,7 +3061,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3149,6 +3114,118 @@
           "transfer_id"
         ],
         "title": "CorrectStockTransferMetadataResponse",
+        "type": "object"
+      },
+      "CorrectionAuditHitResponse": {
+        "additionalProperties": false,
+        "description": "One audited correction row for the history table.",
+        "properties": {
+          "actor_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Display Name"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "correction_id": {
+            "format": "uuid",
+            "title": "Correction Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fields_changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields Changed",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_label": {
+            "title": "Subject Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "correction_id",
+          "subject_id",
+          "subject_label",
+          "created_at"
+        ],
+        "title": "CorrectionAuditHitResponse",
+        "type": "object"
+      },
+      "CorrectionAuditListResponse": {
+        "additionalProperties": false,
+        "description": "Recent corrections across ledger movements and metadata audits.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionAuditHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "title": "CorrectionAuditListResponse",
         "type": "object"
       },
       "CountApproverCandidateResponse": {
@@ -3212,14 +3289,12 @@
             "title": "Adjustment Transaction Id"
           },
           "counted_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Counted Qty",
             "type": "string"
           },
           "expected_qty": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3245,7 +3320,6 @@
           "variance": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3277,7 +3351,6 @@
           "cover_days": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3287,7 +3360,6 @@
             "title": "Cover Days"
           },
           "daily_demand": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Daily Demand",
             "type": "string"
           },
@@ -3296,7 +3368,6 @@
             "type": "string"
           },
           "excess_quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Excess Quantity",
             "type": "string"
           },
@@ -3315,7 +3386,6 @@
             "title": "Excess Value"
           },
           "max_days": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Max Days",
             "type": "string"
           },
@@ -3324,7 +3394,6 @@
             "type": "string"
           },
           "min_days": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Min Days",
             "type": "string"
           },
@@ -3333,7 +3402,6 @@
             "type": "string"
           },
           "on_hand": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "On Hand",
             "type": "string"
           },
@@ -3485,7 +3553,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3607,7 +3674,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -3722,7 +3788,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -3860,7 +3925,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -3879,7 +3943,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -3999,7 +4062,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -4887,7 +4949,6 @@
             "type": "string"
           },
           "consumed_dose": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Consumed Dose",
             "type": "string"
           },
@@ -4897,7 +4958,6 @@
             "type": "string"
           },
           "dose_limit": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Dose Limit",
             "type": "string"
           },
@@ -5158,7 +5218,6 @@
             "$ref": "#/components/schemas/PlaceResponse"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -5418,7 +5477,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -5455,7 +5513,6 @@
             "type": "string"
           },
           "confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Confidence",
             "type": "string"
           },
@@ -5541,7 +5598,6 @@
         "description": "Bought against used over the range for one item at one site.",
         "properties": {
           "consumed": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Consumed",
             "type": "string"
           },
@@ -5551,7 +5607,6 @@
           "ratio": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -5561,7 +5616,6 @@
             "title": "Ratio"
           },
           "received": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received",
             "type": "string"
           }
@@ -5652,7 +5706,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -5690,7 +5743,6 @@
             "type": "string"
           },
           "rate": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Rate",
             "type": "string"
           },
@@ -5790,7 +5842,6 @@
           "quantity": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -5987,7 +6038,6 @@
             "type": "string"
           },
           "aspect_prob_negative": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Aspect Prob Negative",
             "type": "string"
           },
@@ -5996,7 +6046,6 @@
             "type": "string"
           },
           "confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Confidence",
             "type": "string"
           },
@@ -6146,7 +6195,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -6566,7 +6614,6 @@
           "unit_price": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -6767,7 +6814,6 @@
           "unit_price": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -6872,7 +6918,6 @@
           "quantity_on_hand": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -7033,7 +7078,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -7272,7 +7316,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -7784,14 +7827,12 @@
         "description": "An amount against the previous equal range.",
         "properties": {
           "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount",
             "type": "string"
           },
           "change_pct": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -7805,7 +7846,6 @@
             "type": "string"
           },
           "previous": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Previous",
             "type": "string"
           }
@@ -7822,7 +7862,6 @@
         "description": "An amount in one currency. Currencies are never added together.",
         "properties": {
           "amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount",
             "type": "string"
           },
@@ -7860,7 +7899,6 @@
             "type": "array"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           }
@@ -7950,7 +7988,6 @@
         "description": "A quantity kept in the unit recorded on the purchase line.",
         "properties": {
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -8857,7 +8894,6 @@
             "$ref": "#/components/schemas/GroupResponse"
           },
           "ordered_amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Ordered Amount",
             "type": "string"
           },
@@ -8866,19 +8902,16 @@
             "type": "integer"
           },
           "received_amount": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received Amount",
             "type": "string"
           },
           "variance": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Variance",
             "type": "string"
           },
           "variance_pct": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -8904,7 +8937,6 @@
         "description": "Weighted average cost in one bucket.",
         "properties": {
           "average_cost": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Average Cost",
             "type": "string"
           },
@@ -8914,7 +8946,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           }
@@ -8933,7 +8964,6 @@
           "change_pct": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -9011,7 +9041,6 @@
             "type": "string"
           },
           "disposition_confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Disposition Confidence",
             "type": "string"
           },
@@ -9034,7 +9063,6 @@
             "type": "string"
           },
           "urgency_score": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Urgency Score",
             "type": "string"
           }
@@ -9234,7 +9262,6 @@
         "description": "One purchase-order line against later use of the lots it created.",
         "properties": {
           "consumed_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Consumed Qty",
             "type": "string"
           },
@@ -9277,7 +9304,6 @@
             "type": "integer"
           },
           "on_hand_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "On Hand Qty",
             "type": "string"
           },
@@ -9303,14 +9329,12 @@
             "title": "Opportunity Value"
           },
           "ordered_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Ordered Qty",
             "type": "string"
           },
           "ordered_unit_cost": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -9341,14 +9365,12 @@
             "type": "string"
           },
           "received_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received Qty",
             "type": "string"
           },
           "received_unit_cost": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -9386,7 +9408,6 @@
             "title": "Use Status"
           },
           "wasted_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Wasted Qty",
             "type": "string"
           }
@@ -9419,6 +9440,18 @@
       "PurchaseOrderCorrectionSearchHitResponse": {
         "additionalProperties": false,
         "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
           "destination_site_id": {
             "format": "uuid",
             "title": "Destination Site Id",
@@ -9737,12 +9770,10 @@
             "type": "integer"
           },
           "qty_ordered": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Qty Ordered",
             "type": "string"
           },
           "qty_received": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Qty Received",
             "type": "string"
           },
@@ -9751,7 +9782,6 @@
             "type": "string"
           },
           "unit_cost": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Cost",
             "type": "string"
           }
@@ -9801,7 +9831,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -9865,12 +9894,10 @@
             "type": "string"
           },
           "qty_ordered": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Qty Ordered",
             "type": "string"
           },
           "qty_received": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Qty Received",
             "type": "string"
           },
@@ -9886,7 +9913,6 @@
             "type": "array"
           },
           "unit_cost": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Cost",
             "type": "string"
           }
@@ -10158,7 +10184,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -10215,7 +10240,6 @@
             "type": "integer"
           },
           "qty_requested": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Qty Requested",
             "type": "string"
           },
@@ -10489,7 +10513,6 @@
             "type": "array"
           },
           "ppv_tolerance_pct": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Ppv Tolerance Pct",
             "type": "string"
           },
@@ -10572,7 +10595,6 @@
             "type": "string"
           },
           "pct_inclusion": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Pct Inclusion",
             "type": "string"
           }
@@ -10683,7 +10705,6 @@
           "quantity": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -10888,7 +10909,6 @@
             "type": "string"
           },
           "kind_confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Kind Confidence",
             "type": "string"
           },
@@ -10897,12 +10917,10 @@
             "type": "integer"
           },
           "match_confidence": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Match Confidence",
             "type": "string"
           },
           "medical_compliance_score": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Medical Compliance Score",
             "type": "string"
           },
@@ -11063,7 +11081,6 @@
             "title": "Reference Product Id"
           },
           "score": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Score",
             "type": "string"
           }
@@ -11172,7 +11189,6 @@
             "title": "Matched Item Id"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -11183,7 +11199,6 @@
           "unit_cost": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -11447,7 +11462,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -11472,7 +11486,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -11879,7 +11892,6 @@
             "type": "string"
           },
           "suggested_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Suggested Qty",
             "type": "string"
           },
@@ -11937,7 +11949,6 @@
           "amount": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -11955,6 +11966,28 @@
           }
         },
         "title": "ReportedMovementResponse",
+        "type": "object"
+      },
+      "RestorePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "reason"
+        ],
+        "title": "RestorePurchaseOrderRequestBody",
         "type": "object"
       },
       "RevokeVfdRequestBody": {
@@ -12724,6 +12757,28 @@
         "title": "SiteRoleGrantResponse",
         "type": "object"
       },
+      "SoftDeletePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "reason"
+        ],
+        "title": "SoftDeletePurchaseOrderRequestBody",
+        "type": "object"
+      },
       "SpendBlockResponse": {
         "description": "A total against the previous range, the breakdown, and the series.",
         "properties": {
@@ -12782,7 +12837,6 @@
           "quantity": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -13042,7 +13096,6 @@
             "title": "P95 Ms"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -13090,7 +13143,6 @@
         "description": "Policy inputs plus the derived reorder point (never stored).",
         "properties": {
           "average_daily_demand": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Average Daily Demand",
             "type": "string"
           },
@@ -13109,7 +13161,6 @@
             "type": "string"
           },
           "lead_time_days": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Lead Time Days",
             "type": "string"
           },
@@ -13123,12 +13174,10 @@
             "type": "string"
           },
           "reorder_point": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Reorder Point",
             "type": "string"
           },
           "safety_stock": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Safety Stock",
             "type": "string"
           }
@@ -13256,7 +13305,6 @@
             "title": "Outbound Transaction Id"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -14035,7 +14083,6 @@
             "title": "Degraded Reason"
           },
           "ensemble_risk_score": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Ensemble Risk Score",
             "type": "string"
           },
@@ -14044,7 +14091,6 @@
             "type": "string"
           },
           "escalate_noul": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Escalate Noul",
             "type": "string"
           },
@@ -14147,10 +14193,24 @@
             "title": "Consume Module Enabled",
             "type": "boolean"
           },
+          "correction_audit_field_tones": {
+            "additionalProperties": {
+              "enum": [
+                "neutral",
+                "info",
+                "warn",
+                "ok",
+                "danger",
+                "teal"
+              ],
+              "type": "string"
+            },
+            "title": "Correction Audit Field Tones",
+            "type": "object"
+          },
           "count_approver_threshold": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -14164,7 +14224,6 @@
             "type": "integer"
           },
           "count_variance_tolerance": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Count Variance Tolerance",
             "type": "string"
           },
@@ -14249,17 +14308,14 @@
             "type": "string"
           },
           "receipt_iva_rate_percent": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Receipt Iva Rate Percent",
             "type": "string"
           },
           "receipt_other_deduction_rate_percent": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Receipt Other Deduction Rate Percent",
             "type": "string"
           },
           "receipt_retention_rate_percent": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Receipt Retention Rate Percent",
             "type": "string"
           },
@@ -14307,7 +14363,6 @@
             "type": "string"
           },
           "tracking_tolerance_value": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Tracking Tolerance Value",
             "type": "string"
           },
@@ -14343,6 +14398,7 @@
           "receipt_other_deduction_rate_percent",
           "receipt_status_row_tones",
           "po_status_tones",
+          "correction_audit_field_tones",
           "procurement_status_highlight_mode",
           "dashboard_purchasing_enabled",
           "dashboard_monthly_enabled",
@@ -14506,7 +14562,6 @@
           "baseline": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -14516,7 +14571,6 @@
             "title": "Baseline"
           },
           "current": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Current",
             "type": "string"
           },
@@ -14530,7 +14584,6 @@
           "lower": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -14552,7 +14605,6 @@
           "upper": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -14582,7 +14634,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           }
@@ -14698,12 +14749,10 @@
             "$ref": "#/components/schemas/TrackedMetricResponse"
           },
           "received_from_suppliers": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received From Suppliers",
             "type": "string"
           },
           "received_from_transfers": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Received From Transfers",
             "type": "string"
           },
@@ -14821,7 +14870,6 @@
             "title": "Outbound Transaction Id"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -14841,7 +14889,6 @@
           "source_lot_on_hand": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -14907,12 +14954,10 @@
         "description": "Consumed cost divided by average period-end inventory value, for this range.",
         "properties": {
           "benchmark_high": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Benchmark High",
             "type": "string"
           },
           "benchmark_low": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Benchmark Low",
             "type": "string"
           },
@@ -14921,7 +14966,6 @@
             "type": "string"
           },
           "ratio": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Ratio",
             "type": "string"
           },
@@ -14985,12 +15029,10 @@
             "type": "string"
           },
           "counted_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Counted Qty",
             "type": "string"
           },
           "expected_qty": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expected Qty",
             "type": "string"
           },
@@ -15009,7 +15051,6 @@
             "type": "string"
           },
           "variance": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Variance",
             "type": "string"
           }
@@ -15255,7 +15296,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -15773,6 +15813,28 @@
             ],
             "title": "Consume Module Enabled"
           },
+          "correction_audit_field_tones": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "warn",
+                    "ok",
+                    "danger",
+                    "teal"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Audit Field Tones"
+          },
           "count_approver_threshold": {
             "anyOf": [
               {
@@ -15780,7 +15842,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -15809,7 +15870,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16011,7 +16071,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16028,7 +16087,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16045,7 +16103,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16150,7 +16207,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16241,7 +16297,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -16277,7 +16332,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -16305,7 +16359,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -16324,7 +16377,6 @@
                 "type": "number"
               },
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               }
             ],
@@ -16501,7 +16553,6 @@
             "type": "string"
           },
           "quantity": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Quantity",
             "type": "string"
           },
@@ -16548,7 +16599,6 @@
             "type": "string"
           },
           "dose_limit": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Dose Limit",
             "type": "string"
           },
@@ -16569,7 +16619,6 @@
             "type": "array"
           },
           "net_consumed_dose": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Net Consumed Dose",
             "type": "string"
           },
@@ -16654,7 +16703,6 @@
             "type": "string"
           },
           "dose_limit": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Dose Limit",
             "type": "string"
           },
@@ -16754,7 +16802,6 @@
           "quantity": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16903,7 +16950,6 @@
           "rate_pct": {
             "anyOf": [
               {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
                 "type": "string"
               },
               {
@@ -16917,7 +16963,6 @@
             "type": "string"
           },
           "target_pct": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Target Pct",
             "type": "string"
           }
@@ -26523,6 +26568,57 @@
         ]
       }
     },
+    "/api/v1/ledger/correction-audits": {
+      "get": {
+        "description": "List recent audited corrections (ledger + PO/transfer metadata) for the history table.",
+        "operationId": "list_correction_audits_api_v1_ledger_correction_audits_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionAuditListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Correction Audits",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/ledger/corrections": {
       "post": {
         "description": "Insert a full reverse adjustment linked to the original ledger row.",
@@ -26659,6 +26755,100 @@
           }
         ],
         "summary": "Correct Purchase Order Line",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
+    "/api/v1/ledger/purchase-order-restores": {
+      "post": {
+        "description": "Restore a soft-deleted purchase order; writes correction audit.",
+        "operationId": "restore_purchase_order_api_v1_ledger_purchase_order_restores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestorePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectPurchaseOrderMetadataResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Purchase Order",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
+    "/api/v1/ledger/purchase-order-soft-deletes": {
+      "post": {
+        "description": "Soft-delete (cancel) a purchase order with no receipts; writes correction audit.",
+        "operationId": "soft_delete_purchase_order_api_v1_ledger_purchase_order_soft_deletes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoftDeletePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectPurchaseOrderMetadataResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft Delete Purchase Order",
         "tags": [
           "ledger"
         ]

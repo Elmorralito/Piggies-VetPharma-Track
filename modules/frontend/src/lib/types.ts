@@ -50,6 +50,8 @@ export type TenantSettings = {
   receipt_status_row_tones?: Record<string, string>;
   /** PO header status → tone (same tokens as receipt history). */
   po_status_tones?: Record<string, string>;
+  /** Correction-audit field key → Calm Workshop tone. */
+  correction_audit_field_tones?: Record<string, string>;
   /** Where to apply status color on PO list + stored receipts: chip | row | none. */
   procurement_status_highlight_mode?: "chip" | "row" | "none";
   dashboard_purchasing_enabled?: boolean;

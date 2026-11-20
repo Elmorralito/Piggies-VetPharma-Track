@@ -14,7 +14,10 @@
  *   () => pageRows(sorted, pageIndex, prefs.pageSize),
  *   [sorted, pageIndex, prefs.pageSize],
  * );
+ * // shell: <PrefsTablePanel title={…} prefs={prefs} prefsLabels={…} refresh={…}>
+ * // table: <PrefsTable prefs={prefs} rows={paging.pageRows} renderCell={…} pagination={…} />
  * // gear: <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
+ * // refresh: <TableRefreshButton label={…} onClick={…} />
  * // pager: <TablePagination ... labels={messages.tablePagination} />
  * ```
  *
@@ -49,4 +52,7 @@ export { useTablePrefs } from "./useTablePrefs";
 export type { UseTablePrefsOptions, UseTablePrefsResult } from "./useTablePrefs";
 export { usePagedList } from "./usePagedList";
 export { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
+export { TableRefreshButton } from "./TableRefreshButton";
 export { TablePagination } from "./TablePagination";
+export { PrefsTable, PrefsTablePanel } from "./PrefsTable";
+export type { PrefsTablePagination, PrefsTablePanelProps, PrefsTableProps } from "./PrefsTable";

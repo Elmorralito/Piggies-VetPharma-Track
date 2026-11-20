@@ -595,6 +595,17 @@ body {
   overflow: hidden;
 }
 
+@keyframes vp-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.vp-refresh-spin {
+  animation: vp-refresh-spin 0.75s linear infinite;
+  transform-origin: center;
+}
+
 .vp-input,
 main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
 main select,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import String, and_, func, or_, select
@@ -13,11 +14,15 @@ from piggies_vetpharma_track.application.ports.purchase_order_metadata_correctio
     CorrectPurchaseOrderMetadataResult,
     PurchaseOrderCorrectionSearchHit,
     PurchaseOrderCorrectionSearchQuery,
+    RestorePurchaseOrderRequest,
+    SoftDeletePurchaseOrderRequest,
 )
 from piggies_vetpharma_track.domain.procurement.errors import (
     PurchaseOrderAlreadyCancelledError,
+    PurchaseOrderCancelConflictError,
     PurchaseOrderMetadataNoopError,
     PurchaseOrderMetadataReasonRequiredError,
+    PurchaseOrderNotCancelledError,
     PurchaseOrderNotFoundError,
     PurchaseOrderSupplierChangeBlockedError,
     SupplierNotFoundError,
@@ -169,6 +174,7 @@ class SqlAlchemyPurchaseOrderMetadataCorrectionQuery:
                     supplier_invoice_ref=row[10],
                     invoice_date=row[11],
                     receipt_backed=_receipt_backed(row[1]),
+                    cancelled_at=po.cancelled_at,
                 )
             )
         return tuple(hits)
@@ -280,6 +286,127 @@ class SqlAlchemyPurchaseOrderMetadataCorrector:
             after.update(receipt_sync)
             if receipt_sync.get("receipt_fields_synced"):
                 changed.append("receipt_import_synced")
+        row = PurchaseOrderMetadataCorrection(
+            tenant_id=tenant_id,
+            purchase_order_id=po.id,
+            reason=reason,
+            fields_changed=changed,
+            before_values=before,
+            after_values=after,
+            created_by_user_id=actor_user_id,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return CorrectPurchaseOrderMetadataResult(
+            correction_id=row.id,
+            purchase_order_id=po.id,
+            fields_changed=tuple(changed),
+        )
+
+    def soft_delete(
+        self,
+        *,
+        tenant_id: UUID,
+        actor_user_id: UUID | None,
+        request: SoftDeletePurchaseOrderRequest,
+    ) -> CorrectPurchaseOrderMetadataResult:
+        """Soft-delete (cancel) a PO with no receipts; audit ``cancelled_at``."""
+        reason = request.reason.strip()
+        if len(reason) < 3:
+            raise PurchaseOrderMetadataReasonRequiredError()
+        po = self._session.execute(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.id == request.purchase_order_id)
+            .options(selectinload(PurchaseOrder.lines))
+        ).scalar_one_or_none()
+        if po is None:
+            raise PurchaseOrderNotFoundError()
+        if po.cancelled_at is not None:
+            raise PurchaseOrderAlreadyCancelledError()
+        for line in po.lines:
+            if _line_qty_received(line) > 0:
+                raise PurchaseOrderCancelConflictError(
+                    details={"purchase_order_id": str(po.id)},
+                )
+        when = datetime.now(UTC)
+        before: dict[str, object] = {
+            "cancelled_at": None,
+            "line_ids_cancelled": [],
+        }
+        line_ids: list[str] = []
+        po.cancelled_at = when
+        # Stamp every zero-receipt line to the soft-delete time — including lines
+        # cancelled earlier — so restore can clear the whole operable set.
+        for line in po.lines:
+            if _line_qty_received(line) > 0:
+                continue
+            if line.cancelled_at != when:
+                line.cancelled_at = when
+                line_ids.append(str(line.id))
+        after = {
+            "cancelled_at": when.isoformat(),
+            "line_ids_cancelled": line_ids,
+        }
+        changed = ["cancelled_at"]
+        if line_ids:
+            changed.append("lines_cancelled")
+        row = PurchaseOrderMetadataCorrection(
+            tenant_id=tenant_id,
+            purchase_order_id=po.id,
+            reason=reason,
+            fields_changed=changed,
+            before_values=before,
+            after_values=after,
+            created_by_user_id=actor_user_id,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return CorrectPurchaseOrderMetadataResult(
+            correction_id=row.id,
+            purchase_order_id=po.id,
+            fields_changed=tuple(changed),
+        )
+
+    def restore(
+        self,
+        *,
+        tenant_id: UUID,
+        actor_user_id: UUID | None,
+        request: RestorePurchaseOrderRequest,
+    ) -> CorrectPurchaseOrderMetadataResult:
+        """Restore a soft-deleted PO; clear header cancel and all zero-receipt line cancels."""
+        reason = request.reason.strip()
+        if len(reason) < 3:
+            raise PurchaseOrderMetadataReasonRequiredError()
+        po = self._session.execute(
+            select(PurchaseOrder)
+            .where(PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.id == request.purchase_order_id)
+            .options(selectinload(PurchaseOrder.lines))
+        ).scalar_one_or_none()
+        if po is None:
+            raise PurchaseOrderNotFoundError()
+        if po.cancelled_at is None:
+            raise PurchaseOrderNotCancelledError(details={"purchase_order_id": str(po.id)})
+        header_cancel = po.cancelled_at
+        before = {
+            "cancelled_at": header_cancel.isoformat(),
+            "line_ids_restored": [],
+        }
+        line_ids: list[str] = []
+        # Soft-delete forbids received qty; clear every cancelled zero-receipt line so
+        # pre-cancelled lines (different timestamps) cannot leave a broken open header.
+        for line in po.lines:
+            if line.cancelled_at is not None and _line_qty_received(line) == 0:
+                line.cancelled_at = None
+                line_ids.append(str(line.id))
+        po.cancelled_at = None
+        after = {
+            "cancelled_at": None,
+            "line_ids_restored": line_ids,
+        }
+        changed = ["cancelled_at"]
+        if line_ids:
+            changed.append("lines_restored")
         row = PurchaseOrderMetadataCorrection(
             tenant_id=tenant_id,
             purchase_order_id=po.id,

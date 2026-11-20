@@ -12,8 +12,19 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { formatDateTime } from "@/lib/formatDate";
 
+import CorrectionAuditPanel from "./CorrectionAuditPanel";
 import PurchaseOrderCorrectionPanel from "./PurchaseOrderCorrectionPanel";
 import TransferCorrectionPanel from "./TransferCorrectionPanel";
+
+type CorrectionTab = "movements" | "purchase_orders" | "transfers" | "audit";
+
+function resolveCorrectionTab(raw: string | null): CorrectionTab | null {
+  if (raw === "purchase_orders" || raw === "pos" || raw === "po") return "purchase_orders";
+  if (raw === "transfers" || raw === "transfer") return "transfers";
+  if (raw === "audit" || raw === "history") return "audit";
+  if (raw === "movements" || raw === "ledger") return "movements";
+  return null;
+}
 
 type CorrectionResult = {
   correction_transaction_id: string;
@@ -56,16 +67,19 @@ export default function LedgerCorrectionsPage() {
     to: string;
     count: number;
   } | null>(null);
-  const [correctionTab, setCorrectionTab] = useState<"movements" | "purchase_orders" | "transfers">(
-    "movements",
-  );
+  const [correctionTab, setCorrectionTab] = useState<CorrectionTab>("movements");
+  const [poSeedQuery, setPoSeedQuery] = useState<string | undefined>();
 
   // Deep link: /ledger?txn=<uuid>, or Phase 3 seeds. Corrections search is free-text;
   // prefer item_code (searchable) over item_id (opaque UUID).
   // Catalog eliminate+redirect: /ledger?item_code=<to>&repoint_from=<from>&repoint_count=N
+  // PO corrections: /ledger?tab=purchase_orders&q=<po_number_or_uuid>
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    const tab = resolveCorrectionTab(params.get("tab"));
+    if (tab) setCorrectionTab(tab);
+
     const txn = params.get("txn");
     const itemCode = params.get("item_code") ?? params.get("item_id");
     const movement = params.get("movement_type");
@@ -76,8 +90,18 @@ export default function LedgerCorrectionsPage() {
     if (repointFrom && repointTo && repointCount > 0) {
       setRepointNotice({ from: repointFrom, to: repointTo, count: repointCount });
     }
+    const poQ = (params.get("q") ?? params.get("po") ?? "").trim();
+    if (tab === "purchase_orders") {
+      if (poQ) setPoSeedQuery(poQ);
+      return;
+    }
+    // Explicit non-movement tabs win over txn/item seeds so deep links stay put.
+    if (tab && tab !== "movements") {
+      return;
+    }
     const seed = txn || [itemCode, movement].filter(Boolean).join(" ");
     if (seed) {
+      setCorrectionTab("movements");
       setQuery(seed);
       searchRef.current?.focus();
     }
@@ -230,11 +254,25 @@ export default function LedgerCorrectionsPage() {
           >
             {lg.tabTransfers}
           </button>
+          <button
+            type="button"
+            className={`px-3 py-2 text-sm border-b-2 -mb-px ${
+              correctionTab === "audit"
+                ? "border-teal text-ink font-medium"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+            onClick={() => setCorrectionTab("audit")}
+          >
+            {lg.tabAudit}
+          </button>
         </div>
       </header>
 
-      {correctionTab === "purchase_orders" ? <PurchaseOrderCorrectionPanel /> : null}
+      {correctionTab === "purchase_orders" ? (
+        <PurchaseOrderCorrectionPanel initialQuery={poSeedQuery} />
+      ) : null}
       {correctionTab === "transfers" ? <TransferCorrectionPanel /> : null}
+      {correctionTab === "audit" ? <CorrectionAuditPanel /> : null}
 
       {correctionTab === "movements" && error ? (
         <ErrorPanel title={error.title} guidance={error.guidance} />

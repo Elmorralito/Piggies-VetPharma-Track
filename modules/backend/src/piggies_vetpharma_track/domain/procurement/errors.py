@@ -249,6 +249,20 @@ class PurchaseOrderAlreadyCancelledError(ProcurementDomainError):
         super().__init__(message, details=details)
 
 
+class PurchaseOrderNotCancelledError(ProcurementDomainError):
+    """Restore requires a soft-deleted (cancelled) purchase order."""
+
+    error_code = "PURCHASE_ORDER_NOT_CANCELLED"
+
+    def __init__(
+        self,
+        message: str = "Purchase order is not cancelled",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class InvalidAttachmentError(ProcurementDomainError):
     """Uploaded receipt is empty, too large, or not an allowed file type."""
 

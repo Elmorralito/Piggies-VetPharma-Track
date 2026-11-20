@@ -52,6 +52,8 @@ export const common_en = {
   currencyHelp: "Currency from the shared catalog (e.g. USD, EUR).",
   itemHelp: "Inventory catalog item this action applies to.",
   auditBy: "{author} · created {when}",
+  refresh: "Refresh",
+  refreshing: "Refreshing…",
 } as const;
 
 export const common_es = {
@@ -107,4 +109,6 @@ export const common_es = {
   currencyHelp: "Moneda del catálogo compartido (p. ej. USD, EUR).",
   itemHelp: "Artículo del catálogo al que aplica esta acción.",
   auditBy: "{author} · creado {when}",
+  refresh: "Actualizar",
+  refreshing: "Actualizando…",
 } as const;

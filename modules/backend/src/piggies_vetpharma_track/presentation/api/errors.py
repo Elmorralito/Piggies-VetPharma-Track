@@ -103,6 +103,7 @@ from piggies_vetpharma_track.domain.procurement.errors import (
     PurchaseOrderAlreadyConfirmedError,
     PurchaseOrderCancelConflictError,
     PurchaseOrderLineNotFoundError,
+    PurchaseOrderNotCancelledError,
     PurchaseOrderNotFoundError,
     SupplierInUseError,
     SupplierNotFoundError,
@@ -1202,6 +1203,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_po_already_cancelled(
         _request: Request,
         exc: PurchaseOrderAlreadyCancelledError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=409,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(PurchaseOrderNotCancelledError)
+    async def handle_po_not_cancelled(
+        _request: Request,
+        exc: PurchaseOrderNotCancelledError,
     ) -> JSONResponse:
         _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
         return _error_response(

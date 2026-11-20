@@ -1,15 +1,25 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import { StatusToneChip } from "@/components/StatusToneChip";
+import {
+  PrefsTable,
+  PrefsTablePanel,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import type { ReceiptStatusTone } from "@/lib/receiptStatusTones";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
 
@@ -17,29 +27,50 @@ type Transfer = {
   transfer_id: string;
   status: string;
   item_id: string;
+  lot_id: string;
   source_bin_id: string;
   destination_bin_id: string;
+  quantity: string;
+  quantity_uom: string;
   outbound_transaction_id: string | null;
   inbound_transaction_id: string | null;
+};
+
+const TRANSFER_STATUS_TONES: Record<string, ReceiptStatusTone> = {
+  initiated: "info",
+  completed: "ok",
+  cancelled: "neutral",
 };
 
 export default function TransfersPage() {
   const t = useMessages();
   const c = t.common;
   const tr = t.transfers;
-  const { selectedBinId, sites, settings } = useSelectedBin();
+  const { selectedBinId, sites, settings, auth } = useSelectedBin();
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const bins = sites.flatMap((s) =>
-    s.barns.flatMap((b) =>
-      b.pens.flatMap((p) =>
-        p.bins.map((bin) => ({ ...bin, siteId: s.id, label: `${s.name} / ${b.name} / ${p.name} / ${bin.name}` })),
+  const bins = useMemo(
+    () =>
+      sites.flatMap((s) =>
+        s.barns.flatMap((b) =>
+          b.pens.flatMap((p) =>
+            p.bins.map((bin) => ({
+              ...bin,
+              siteId: s.id,
+              label: `${s.name} / ${b.name} / ${p.name} / ${bin.name}`,
+            })),
+          ),
+        ),
       ),
-    ),
+    [sites],
   );
+  const binById = useMemo(() => new Map(bins.map((b) => [b.id, b])), [bins]);
+  const itemById = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+
   const [seed, setSeed] = useState({ item: "", sourceSite: "", destSite: "" });
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -52,23 +83,82 @@ export default function TransfersPage() {
   const seedSource = bins.find((bin) => bin.siteId === seed.sourceSite)?.id ?? selectedBinId ?? "";
   const seedDestination = bins.find((bin) => bin.siteId === seed.destSite)?.id ?? "";
 
-  async function reload() {
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "product", label: tr.colProduct, defaultOrder: 0 },
+      { id: "from", label: tr.colFrom, defaultOrder: 1 },
+      { id: "to", label: tr.colTo, defaultOrder: 2 },
+      { id: "quantity", label: tr.colQuantity, defaultOrder: 3 },
+      { id: "status", label: c.status, defaultOrder: 4 },
+      { id: "outbound", label: tr.colOutbound, defaultOrder: 5 },
+      { id: "inbound", label: tr.colInbound, defaultOrder: 6 },
+      { id: "actions", label: "", pinned: "last", sortable: false },
+    ],
+    [c.status, tr.colFrom, tr.colInbound, tr.colOutbound, tr.colProduct, tr.colQuantity, tr.colTo],
+  );
+
+  const prefs = useTablePrefs("transfers.recent.v2", columns, {
+    userId: auth.user_id,
+  });
+
+  const sorted = useMemo(
+    () =>
+      prefs.sortRows(transfers, (row, columnId) => {
+        switch (columnId) {
+          case "product":
+            return itemById.get(row.item_id)?.name ?? row.item_id;
+          case "from":
+            return binById.get(row.source_bin_id)?.label ?? row.source_bin_id;
+          case "to":
+            return binById.get(row.destination_bin_id)?.label ?? row.destination_bin_id;
+          case "quantity":
+            return Number(row.quantity ?? 0) || 0;
+          case "status":
+            return tr.status[row.status] ?? row.status;
+          case "outbound":
+            return row.outbound_transaction_id ?? "";
+          case "inbound":
+            return row.inbound_transaction_id ?? "";
+          default:
+            return "";
+        }
+      }),
+    [binById, itemById, prefs.sort, prefs.sortRows, tr.status, transfers],
+  );
+
+  const paging = usePagedList(sorted, prefs.pageSize);
+
+  const reload = useCallback(async () => {
+    setLoading(true);
     try {
-      const [i, list] = await Promise.all([
-        getInventoryItems(),
-        apiFetch<{ items: Transfer[] }>("transfers", { searchParams: { limit: "50" } }),
-      ]);
+      const i = await getInventoryItems();
+      const all: Transfer[] = [];
+      let cursor = "";
+      for (;;) {
+        const page = await apiFetch<{ items: Transfer[]; next_cursor: string | null }>("transfers", {
+          searchParams: {
+            limit: "200",
+            ...(cursor ? { cursor } : {}),
+          },
+        });
+        all.push(...(page.items ?? []));
+        cursor = page.next_cursor ?? "";
+        if (!cursor || all.length >= 5000) break;
+      }
       setItems(i);
-      setTransfers(list.items ?? []);
+      setTransfers(all);
+      setError(null);
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     if (!settings.transfers_module_enabled) return;
     void reload();
-  }, [settings.transfers_module_enabled]);
+  }, [reload, settings.transfers_module_enabled]);
 
   async function initiate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,44 +185,162 @@ export default function TransfersPage() {
     }
   }
 
-  async function complete(id: string) {
-    try {
-      const response = await apiFetch<{
-        outbound_transaction_id: string | null;
-        inbound_transaction_id: string | null;
-      }>(`transfers/${id}/complete`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      if (response.outbound_transaction_id && response.inbound_transaction_id) {
-        setMessage(
-          tr.completedTxn
-            .replace("{outboundId}", response.outbound_transaction_id)
-            .replace("{inboundId}", response.inbound_transaction_id),
-        );
-      } else {
-        setMessage(tr.completed);
+  const complete = useCallback(
+    async (id: string) => {
+      try {
+        const response = await apiFetch<{
+          outbound_transaction_id: string | null;
+          inbound_transaction_id: string | null;
+        }>(`transfers/${id}/complete`, {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: {},
+        });
+        if (response.outbound_transaction_id && response.inbound_transaction_id) {
+          setMessage(
+            tr.completedTxn
+              .replace("{outboundId}", response.outbound_transaction_id)
+              .replace("{inboundId}", response.inbound_transaction_id),
+          );
+        } else {
+          setMessage(tr.completed);
+        }
+        await reload();
+      } catch (err) {
+        setError(formatApiError(err));
       }
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+    },
+    [reload, tr.completed, tr.completedTxn],
+  );
 
-  async function cancel(id: string) {
-    try {
-      await apiFetch(`transfers/${id}/cancel`, {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body: {},
-      });
-      setMessage(tr.cancelled);
-      await reload();
-    } catch (err) {
-      setError(formatApiError(err));
-    }
-  }
+  const cancel = useCallback(
+    async (id: string) => {
+      try {
+        await apiFetch(`transfers/${id}/cancel`, {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+          body: {},
+        });
+        setMessage(tr.cancelled);
+        await reload();
+      } catch (err) {
+        setError(formatApiError(err));
+      }
+    },
+    [reload, tr.cancelled],
+  );
+
+  const renderCell = useCallback(
+    (col: TableColumnDef, transfer: Transfer): ReactNode => {
+      if (col.id === "product") {
+        const item = itemById.get(transfer.item_id);
+        return (
+          <div className="space-y-0.5 min-w-0">
+            <div className="font-medium text-ink text-pretty">
+              {item?.name ?? transfer.item_id.slice(0, 8)}
+            </div>
+            <div className="text-xs text-ink-muted code">
+              {transfer.transfer_id.slice(0, 8)}
+              {item?.code ? ` · ${item.code}` : ""}
+            </div>
+          </div>
+        );
+      }
+      if (col.id === "from") {
+        const source = binById.get(transfer.source_bin_id);
+        return (
+          <span className="text-sm text-ink text-pretty" title={source?.label}>
+            {source?.name ?? transfer.source_bin_id.slice(0, 8)}
+          </span>
+        );
+      }
+      if (col.id === "to") {
+        const dest = binById.get(transfer.destination_bin_id);
+        return (
+          <span className="text-sm text-ink text-pretty" title={dest?.label}>
+            {dest?.name ?? transfer.destination_bin_id.slice(0, 8)}
+          </span>
+        );
+      }
+      if (col.id === "quantity") {
+        const qty = transfer.quantity?.trim();
+        if (!qty) return <span className="text-ink-muted">—</span>;
+        return (
+          <span className="tabular-nums whitespace-nowrap">
+            {qty}
+            {transfer.quantity_uom ? ` ${transfer.quantity_uom}` : ""}
+          </span>
+        );
+      }
+      if (col.id === "status") {
+        return (
+          <StatusToneChip
+            label={tr.status[transfer.status] ?? transfer.status}
+            tone={TRANSFER_STATUS_TONES[transfer.status] ?? "neutral"}
+          />
+        );
+      }
+      if (col.id === "outbound") {
+        return transfer.outbound_transaction_id ? (
+          <Link
+            href={`/ledger?txn=${encodeURIComponent(transfer.outbound_transaction_id)}`}
+            className="underline text-teal text-sm text-pretty"
+            title={transfer.outbound_transaction_id}
+          >
+            {tr.legOutboundLink}
+          </Link>
+        ) : (
+          <span className="text-ink-muted text-sm">{tr.legPending}</span>
+        );
+      }
+      if (col.id === "inbound") {
+        return transfer.inbound_transaction_id ? (
+          <Link
+            href={`/ledger?txn=${encodeURIComponent(transfer.inbound_transaction_id)}`}
+            className="underline text-teal text-sm text-pretty"
+            title={transfer.inbound_transaction_id}
+          >
+            {tr.legInboundLink}
+          </Link>
+        ) : (
+          <span className="text-ink-muted text-sm">{tr.legPending}</span>
+        );
+      }
+      if (col.id === "actions" && transfer.status === "initiated") {
+        return (
+          <span className="flex flex-wrap gap-3 justify-end">
+            <button
+              type="button"
+              className="underline text-teal"
+              onClick={() => void complete(transfer.transfer_id)}
+            >
+              {tr.complete}
+            </button>
+            <button
+              type="button"
+              className="underline text-block"
+              onClick={() => void cancel(transfer.transfer_id)}
+            >
+              {c.cancel}
+            </button>
+          </span>
+        );
+      }
+      return null;
+    },
+    [
+      binById,
+      c.cancel,
+      cancel,
+      complete,
+      itemById,
+      tr.complete,
+      tr.legInboundLink,
+      tr.legOutboundLink,
+      tr.legPending,
+      tr.status,
+    ],
+  );
 
   if (!settings.transfers_module_enabled) {
     return (
@@ -185,51 +393,53 @@ export default function TransfersPage() {
         <FormField label={c.uom} description={c.uomHelp}>
           <input name="quantity_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <FormField label="Initiated at (optional)" description="Leave blank to use server time (UTC now).">
+        <FormField label={tr.initiatedAt} description={tr.initiatedAtHelp}>
           <input name="initiated_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
         <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{tr.initiate}</button>
       </form>
 
-      <ul className="vp-list divide-y divide-line">
-        {transfers.map((transfer) => (
-          <li key={transfer.transfer_id} className="px-4 py-3 flex flex-wrap gap-2 justify-between text-sm">
-            <span className="code text-xs space-y-1">
-              <span className="block">
-                {transfer.transfer_id.slice(0, 8)} · {tr.status[transfer.status] ?? transfer.status}
-              </span>
-              {transfer.outbound_transaction_id ? (
-                <span className="block text-ink-muted">
-                  {tr.outboundTxnPrefix} {transfer.outbound_transaction_id}
-                </span>
-              ) : null}
-              {transfer.inbound_transaction_id ? (
-                <span className="block text-ink-muted">
-                  {tr.inboundTxnPrefix} {transfer.inbound_transaction_id}
-                </span>
-              ) : null}
-            </span>
-            {transfer.status === "initiated" ? (
-              <span className="flex gap-3">
-                <button
-                  type="button"
-                  className="underline text-teal"
-                  onClick={() => void complete(transfer.transfer_id)}
-                >
-                  {tr.complete}
-                </button>
-                <button
-                  type="button"
-                  className="underline text-block"
-                  onClick={() => void cancel(transfer.transfer_id)}
-                >
-                  {c.cancel}
-                </button>
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      <PrefsTablePanel
+        title={tr.listHeading}
+        prefs={prefs}
+        prefsLabels={t.tablePrefs}
+        showPrefs={transfers.length > 0}
+        refresh={{
+          label: c.refresh,
+          busyLabel: c.refreshing,
+          busy: loading,
+          onClick: () => void reload(),
+        }}
+      >
+        <PrefsTable
+          prefs={prefs}
+          rows={paging.pageRows}
+          getRowKey={(row) => row.transfer_id}
+          renderCell={renderCell}
+          cellClassName={(col) => {
+            if (col.id === "actions") return "whitespace-nowrap align-top";
+            if (col.id === "quantity") return "tabular-nums whitespace-nowrap align-top";
+            if (col.id === "status") return "align-top";
+            if (col.id === "outbound" || col.id === "inbound") {
+              return "align-top max-w-[12rem]";
+            }
+            return "align-top";
+          }}
+          loading={loading && transfers.length === 0}
+          loadingLabel={<p className="text-sm text-ink-muted">{c.refreshing}</p>}
+          empty={
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{tr.empty}</p>
+          }
+          pagination={{
+            labels: t.tablePagination,
+            pageIndex: paging.pageIndex,
+            pageCount: paging.pageCount,
+            total: paging.total,
+            pageSize: paging.pageSize,
+            onPageChange: paging.setPageIndex,
+          }}
+        />
+      </PrefsTablePanel>
     </div>
   );
 }

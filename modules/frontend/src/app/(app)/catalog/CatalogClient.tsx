@@ -26,8 +26,10 @@ import { FormField } from "@/components/FormField";
 import { CloseIcon } from "@/components/icons/NavIcons";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
+  PrefsTablePanel,
   TablePagination,
   TablePrefsControl,
+  TableRefreshButton,
   TableSortHeader,
   useTablePrefs,
   type TableColumnDef,
@@ -1775,11 +1777,19 @@ export default function CatalogClient() {
       </div>
 
       {view === "products" ? (
-      <section className="vp-panel space-y-4" aria-busy={listBusy || undefined}>
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="font-semibold tracking-tight text-balance">{cat.productsHeading}</p>
-          <TablePrefsControl prefs={productPrefs} labels={tablePrefsLabels} />
-        </div>
+      <PrefsTablePanel
+        title={cat.productsHeading}
+        prefs={productPrefs}
+        prefsLabels={tablePrefsLabels}
+        aria-busy={listBusy || undefined}
+        refresh={{
+          label: t.common.refresh,
+          busyLabel: t.common.refreshing,
+          busy: listBusy,
+          onClick: () =>
+            void loadProductPage(productPageCursor).catch((err) => setError(formatApiError(err))),
+        }}
+      >
         {products.length === 0 && queryNorm && !listBusy ? (
           <p className="text-sm text-ink-muted text-pretty">{cat.noProductMatches}</p>
         ) : null}
@@ -2150,7 +2160,7 @@ export default function CatalogClient() {
             busy={listBusy}
           />
         ) : null}
-      </section>
+      </PrefsTablePanel>
       ) : (
       <div className="space-y-4 vp-panel" aria-busy={listBusy || undefined}>
         <div className="flex items-baseline justify-between gap-3">

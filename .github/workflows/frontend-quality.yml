@@ -3,15 +3,10 @@ name: Frontend Quality
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-    paths:
-      - "modules/frontend/**"
-      - ".github/workflows/frontend-quality.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "modules/frontend/**"
-      - ".github/workflows/frontend-quality.yml"
+    paths-ignore:
+      - "docs/**"
+  # Do not re-run on push to main: release.yml gates the tag on the merged
+  # PR having every required check (including Frontend Quality) individually green.
   workflow_dispatch:
 
 concurrency:

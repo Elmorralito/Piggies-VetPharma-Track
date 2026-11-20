@@ -22,6 +22,7 @@ class PurchaseOrderCorrectionSearchHitResponse(BaseModel):
     supplier_invoice_ref: str | None = None
     invoice_date: date | None = None
     receipt_backed: bool = False
+    cancelled_at: datetime | None = None
 
 
 class PurchaseOrderCorrectionSearchResponse(BaseModel):
@@ -49,6 +50,20 @@ class CorrectPurchaseOrderMetadataResponse(BaseModel):
     correction_id: UUID
     purchase_order_id: UUID
     fields_changed: list[str] = Field(default_factory=list)
+
+
+class SoftDeletePurchaseOrderRequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    purchase_order_id: UUID
+    reason: str = Field(min_length=3, max_length=4000)
+
+
+class RestorePurchaseOrderRequestBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    purchase_order_id: UUID
+    reason: str = Field(min_length=3, max_length=4000)
 
 
 class PurchaseOrderLineCorrectionViewResponse(BaseModel):

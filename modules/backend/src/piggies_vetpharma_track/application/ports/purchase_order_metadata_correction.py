@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -22,6 +22,7 @@ class PurchaseOrderCorrectionSearchHit:
     supplier_invoice_ref: str | None
     invoice_date: date | None
     receipt_backed: bool
+    cancelled_at: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +50,18 @@ class CorrectPurchaseOrderMetadataResult:
     fields_changed: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class SoftDeletePurchaseOrderRequest:
+    purchase_order_id: UUID
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
+class RestorePurchaseOrderRequest:
+    purchase_order_id: UUID
+    reason: str
+
+
 class PurchaseOrderMetadataCorrectionQuery(Protocol):
     def search(
         self,
@@ -65,4 +78,20 @@ class PurchaseOrderMetadataCorrector(Protocol):
         tenant_id: UUID,
         actor_user_id: UUID | None,
         request: CorrectPurchaseOrderMetadataRequest,
+    ) -> CorrectPurchaseOrderMetadataResult: ...
+
+    def soft_delete(
+        self,
+        *,
+        tenant_id: UUID,
+        actor_user_id: UUID | None,
+        request: SoftDeletePurchaseOrderRequest,
+    ) -> CorrectPurchaseOrderMetadataResult: ...
+
+    def restore(
+        self,
+        *,
+        tenant_id: UUID,
+        actor_user_id: UUID | None,
+        request: RestorePurchaseOrderRequest,
     ) -> CorrectPurchaseOrderMetadataResult: ...

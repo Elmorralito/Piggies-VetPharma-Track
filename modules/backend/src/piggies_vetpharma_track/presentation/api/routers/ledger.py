@@ -15,8 +15,12 @@ from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
 from piggies_vetpharma_track.application.use_cases.correct_purchase_order_metadata import (
     CorrectPurchaseOrderMetadataCommand,
     CorrectPurchaseOrderMetadataHandler,
+    RestorePurchaseOrderCommand,
+    RestorePurchaseOrderHandler,
     SearchPurchaseOrdersForCorrectionCommand,
     SearchPurchaseOrdersForCorrectionHandler,
+    SoftDeletePurchaseOrderCommand,
+    SoftDeletePurchaseOrderHandler,
 )
 from piggies_vetpharma_track.application.use_cases.corrections_phase2 import (
     CorrectPurchaseOrderLineCommand,
@@ -27,6 +31,10 @@ from piggies_vetpharma_track.application.use_cases.corrections_phase2 import (
     ListPurchaseOrderLinesForCorrectionHandler,
     SearchTransfersForCorrectionCommand,
     SearchTransfersForCorrectionHandler,
+)
+from piggies_vetpharma_track.application.use_cases.list_correction_audits import (
+    ListCorrectionAuditsCommand,
+    ListCorrectionAuditsHandler,
 )
 from piggies_vetpharma_track.application.use_cases.search_ledger_transactions import (
     SearchLedgerTransactionsCommand,
@@ -40,15 +48,20 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_correct_purchase_order_metadata_handler,
     get_correct_stock_transfer_metadata_handler,
     get_idempotency_gate,
+    get_list_correction_audits_handler,
     get_list_purchase_order_lines_for_correction_handler,
+    get_restore_purchase_order_handler,
     get_search_ledger_transactions_handler,
     get_search_purchase_orders_for_correction_handler,
     get_search_transfers_for_correction_handler,
+    get_soft_delete_purchase_order_handler,
     require_ledger_module,
     require_transfers_module,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.ledger import (
+    CorrectionAuditHitResponse,
+    CorrectionAuditListResponse,
     CorrectLedgerEntryRequestBody,
     CorrectLedgerEntryResponse,
     LedgerTransactionSearchHitResponse,
@@ -64,6 +77,8 @@ from piggies_vetpharma_track.presentation.api.schemas.purchase_order_corrections
     PurchaseOrderCorrectionSearchResponse,
     PurchaseOrderLineCorrectionListResponse,
     PurchaseOrderLineCorrectionViewResponse,
+    RestorePurchaseOrderRequestBody,
+    SoftDeletePurchaseOrderRequestBody,
 )
 from piggies_vetpharma_track.presentation.api.schemas.transfer_corrections import (
     CorrectStockTransferMetadataRequestBody,
@@ -116,6 +131,35 @@ def search_ledger_transactions(
                 actor_email=hit.actor_email,
                 actor_display_name=hit.actor_display_name,
                 already_corrected=hit.already_corrected,
+            )
+            for hit in hits
+        ],
+    )
+
+
+@router.get("/correction-audits", response_model=CorrectionAuditListResponse)
+def list_correction_audits(
+    *,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListCorrectionAuditsHandler, Depends(get_list_correction_audits_handler)],
+) -> CorrectionAuditListResponse:
+    """List recent audited corrections (ledger + PO/transfer metadata) for the history table."""
+    hits = handler.handle(context, ListCorrectionAuditsCommand(limit=limit))
+    return CorrectionAuditListResponse(
+        limit=limit,
+        items=[
+            CorrectionAuditHitResponse(
+                kind=hit.kind,
+                correction_id=hit.correction_id,
+                subject_id=hit.subject_id,
+                subject_label=hit.subject_label,
+                reason=hit.reason,
+                fields_changed=list(hit.fields_changed),
+                created_at=hit.created_at,
+                actor_user_id=hit.actor_user_id,
+                actor_email=hit.actor_email,
+                actor_display_name=hit.actor_display_name,
             )
             for hit in hits
         ],
@@ -182,10 +226,71 @@ def search_purchase_orders_for_correction(
                 supplier_invoice_ref=hit.supplier_invoice_ref,
                 invoice_date=hit.invoice_date,
                 receipt_backed=hit.receipt_backed,
+                cancelled_at=hit.cancelled_at,
             )
             for hit in hits
         ],
     )
+
+
+@router.post(
+    "/purchase-order-soft-deletes",
+    response_model=CorrectPurchaseOrderMetadataResponse,
+)
+def soft_delete_purchase_order(
+    body: SoftDeletePurchaseOrderRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[SoftDeletePurchaseOrderHandler, Depends(get_soft_delete_purchase_order_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> CorrectPurchaseOrderMetadataResponse | JSONResponse:
+    """Soft-delete (cancel) a purchase order with no receipts; writes correction audit."""
+
+    def execute() -> tuple[int, CorrectPurchaseOrderMetadataResponse]:
+        result = handler.handle(
+            context=context,
+            command=SoftDeletePurchaseOrderCommand(
+                purchase_order_id=body.purchase_order_id,
+                reason=body.reason.strip(),
+            ),
+        )
+        response = CorrectPurchaseOrderMetadataResponse(
+            correction_id=result.correction_id,
+            purchase_order_id=result.purchase_order_id,
+            fields_changed=list(result.fields_changed),
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.post(
+    "/purchase-order-restores",
+    response_model=CorrectPurchaseOrderMetadataResponse,
+)
+def restore_purchase_order(
+    body: RestorePurchaseOrderRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[RestorePurchaseOrderHandler, Depends(get_restore_purchase_order_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> CorrectPurchaseOrderMetadataResponse | JSONResponse:
+    """Restore a soft-deleted purchase order; writes correction audit."""
+
+    def execute() -> tuple[int, CorrectPurchaseOrderMetadataResponse]:
+        result = handler.handle(
+            context=context,
+            command=RestorePurchaseOrderCommand(
+                purchase_order_id=body.purchase_order_id,
+                reason=body.reason.strip(),
+            ),
+        )
+        response = CorrectPurchaseOrderMetadataResponse(
+            correction_id=result.correction_id,
+            purchase_order_id=result.purchase_order_id,
+            fields_changed=list(result.fields_changed),
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
 
 
 @router.post("/purchase-order-corrections", response_model=CorrectPurchaseOrderMetadataResponse)

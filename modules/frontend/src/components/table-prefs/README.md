@@ -2,6 +2,49 @@
 
 Reusable gear control for **column visibility**, **column order**, **row sorting**, and **rows per page**. Prefs persist in `localStorage`. Pair with `TablePagination` + `pageRows` / `usePagedList` for list paging (client slice or as the page size passed to cursor-paginated APIs).
 
+## Standard shell (`PrefsTablePanel` + `PrefsTable`)
+
+Use these when adopting a new list so chrome and table markup stay consistent:
+
+```tsx
+import {
+  PrefsTable,
+  PrefsTablePanel,
+  usePagedList,
+  useTablePrefs,
+} from "@/components/table-prefs";
+
+const prefs = useTablePrefs("module.list", columns, { userId });
+const paging = usePagedList(sorted, prefs.pageSize);
+
+<PrefsTablePanel
+  title={…}
+  description={…}           // optional
+  prefs={prefs}
+  prefsLabels={t.tablePrefs}
+  showPrefs={rows.length > 0}
+  refresh={{ label: t.common.refresh, busy, onClick: reload }}
+>
+  <PrefsTable
+    prefs={prefs}
+    rows={paging.pageRows}
+    getRowKey={(row) => row.id}
+    renderCell={(col, row) => /* cell contents only */}
+    empty={<p className="text-sm text-ink-muted">…</p>}
+    pagination={{
+      labels: t.tablePagination,
+      pageIndex: paging.pageIndex,
+      pageCount: paging.pageCount,
+      total: paging.total,
+      pageSize: paging.pageSize,
+      onPageChange: paging.setPageIndex,
+    }}
+  />
+</PrefsTablePanel>
+```
+
+For multi-row bodies (inline editors), pass `renderBody` instead of relying on the default `<tr>` loop. Cursor lists use `pagination={{ mode: "cursor", … }}`.
+
 ## Storage keys
 
 | Scope         | Key                                  |

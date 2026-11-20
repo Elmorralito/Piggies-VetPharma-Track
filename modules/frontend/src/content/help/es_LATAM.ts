@@ -230,7 +230,7 @@ export const help_es: HelpContent = {
                 { status: "procurement.receive", text: "Compras → Recibir en sitio." },
                 { status: "receipts.intake", text: "Ingreso de comprobante." },
                 { status: "transfers.manage", text: "Transferencias." },
-                { status: "ledger.correct", text: "Correcciones de libro." },
+                { status: "ledger.correct", text: "Correcciones de libro: revertir movimientos, corregir metadatos de OC/traslados y ver auditoría." },
                 { status: "counts.manage", text: "Conteos de inventario (en el servidor; aún sin pantalla en la bancada)." },
                 { status: "replenishment.manage", text: "Reposición: políticas, evaluación, despacho." },
                 { status: "replenishment.approve", text: "Reposición: aprobar o rechazar solicitudes." },
@@ -1983,14 +1983,14 @@ export const help_es: HelpContent = {
     ledger: {
       title: "Correcciones de libro",
       summary:
-        "Revierte un movimiento de stock equivocado registrando un ajuste compensatorio vinculado. El original queda visible y sin cambios.",
+        "Revierte movimientos de stock erróneos, corrige metadatos de órdenes de compra y traslados, y consulta la auditoría. Las filas originales del libro quedan visibles y sin cambios.",
       audience: "Gestores de inventario y usuarios con `ledger.correct`.",
       sections: [
         {
           id: "overview",
           title: "Por qué correcciones y no ediciones",
           blocks: [
-            { kind: "p", text: "Las filas del libro son permanentes. Para corregir un error registras una corrección: un movimiento `adjustment` nuevo que revierte por completo el original y queda vinculado a él. El stock se recalcula solo. Luego vuelves a registrar el movimiento con los valores correctos." },
+            { kind: "p", text: "Las filas del libro son permanentes. Para corregir un movimiento equivocado registras una corrección: un `adjustment` nuevo que revierte por completo el original y queda vinculado a él. El stock se recalcula solo. Luego vuelves a registrar el movimiento con los valores correctos. El mismo permiso `ledger.correct` cubre metadatos de OC (cabecera/línea), metadatos de traslados y la pestaña Historial de auditoría." },
           ],
         },
         {
@@ -2000,8 +2000,8 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Necesitas `inventory_manager` o `ledger.correct`, y el módulo debe estar activo en tu organización.",
-                "Identifica el movimiento equivocado: su artículo, lote, tolva, quién lo registró o su id `txn`.",
+                "Necesitas `inventory_manager` o un rol personalizado con `ledger.correct`, y el módulo debe estar activo en tu organización.",
+                "Identifica el movimiento o documento equivocado: artículo, lote, tolva, id de OC/traslado, quién lo registró o su id `txn`.",
               ],
             },
           ],

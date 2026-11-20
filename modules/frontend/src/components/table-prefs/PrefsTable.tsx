@@ -1,0 +1,226 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+import { TablePagination } from "./TablePagination";
+import { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
+import { TableRefreshButton } from "./TableRefreshButton";
+import type { TableColumnDef, TablePaginationLabels, TablePrefsLabels } from "./types";
+import type { UseTablePrefsResult } from "./useTablePrefs";
+
+type OffsetPagination = {
+  mode?: "offset";
+  labels: TablePaginationLabels;
+  pageIndex: number;
+  pageCount: number;
+  total: number;
+  pageSize: number;
+  onPageChange: (pageIndex: number) => void;
+};
+
+type CursorPagination = {
+  mode: "cursor";
+  labels: TablePaginationLabels;
+  count: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+};
+
+export type PrefsTablePagination = OffsetPagination | CursorPagination;
+
+export type PrefsTablePanelProps = {
+  title: string;
+  description?: string;
+  /** Extra controls to the left of refresh/prefs (filters, etc.). */
+  toolbarStart?: ReactNode;
+  refresh?: {
+    label: string;
+    busyLabel?: string;
+    busy?: boolean;
+    onClick: () => void;
+    disabled?: boolean;
+  };
+  prefs: UseTablePrefsResult;
+  prefsLabels: TablePrefsLabels;
+  /** When false, hide the gear even if rows exist. Default: show when ``showPrefs`` is true. */
+  showPrefs?: boolean;
+  children: ReactNode;
+  className?: string;
+  "aria-busy"?: boolean | undefined;
+};
+
+/** Standard list panel chrome: title, optional hint, refresh + prefs gear. */
+export function PrefsTablePanel({
+  title,
+  description,
+  toolbarStart,
+  refresh,
+  prefs,
+  prefsLabels,
+  showPrefs = true,
+  children,
+  className,
+  "aria-busy": ariaBusy,
+}: PrefsTablePanelProps) {
+  return (
+    <section className={`vp-panel space-y-4 ${className ?? ""}`.trim()} aria-busy={ariaBusy}>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div className={`min-w-0 ${description ? "space-y-1" : ""}`}>
+          <p className="font-semibold tracking-tight text-balance">{title}</p>
+          {description ? (
+            <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{description}</p>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {toolbarStart}
+          {refresh ? (
+            <TableRefreshButton
+              label={refresh.label}
+              busyLabel={refresh.busyLabel}
+              busy={refresh.busy}
+              disabled={refresh.disabled}
+              onClick={refresh.onClick}
+            />
+          ) : null}
+          {showPrefs ? <TablePrefsControl prefs={prefs} labels={prefsLabels} /> : null}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export type PrefsTableProps<T> = {
+  prefs: UseTablePrefsResult;
+  rows: T[];
+  getRowKey: (row: T) => string;
+  /** Default cell renderer; used when ``renderBody`` is omitted. */
+  renderCell: (column: TableColumnDef, row: T) => ReactNode;
+  getRowClassName?: (row: T) => string | undefined;
+  /** Escape hatch for multi-row bodies (inline editors, nested fragments). */
+  renderBody?: (ctx: {
+    columns: TableColumnDef[];
+    rows: T[];
+    renderCell: (column: TableColumnDef, row: T) => ReactNode;
+  }) => ReactNode;
+  empty?: ReactNode;
+  loading?: boolean;
+  loadingLabel?: ReactNode;
+  /** Shown above the table (errors, notices). */
+  before?: ReactNode;
+  tableClassName?: string;
+  pagination?: PrefsTablePagination | null;
+  /** Extra class on ``<th>``; pinned-last defaults to ``text-right``. */
+  headerClassName?: (column: TableColumnDef) => string | undefined;
+  cellClassName?: (column: TableColumnDef, row: T) => string | undefined;
+};
+
+/**
+ * Shared prefs-aware data table: sort headers, visible columns, empty/loading,
+ * and offset or cursor pagination. Pair with ``PrefsTablePanel`` for chrome.
+ */
+export function PrefsTable<T>({
+  prefs,
+  rows,
+  getRowKey,
+  renderCell,
+  getRowClassName,
+  renderBody,
+  empty,
+  loading = false,
+  loadingLabel,
+  before,
+  tableClassName,
+  pagination = null,
+  headerClassName,
+  cellClassName,
+}: PrefsTableProps<T>) {
+  const columns = prefs.visibleColumns;
+
+  return (
+    <>
+      {before}
+      {loading && rows.length === 0 && loadingLabel ? loadingLabel : null}
+      {!loading && rows.length === 0 && empty ? empty : null}
+      {rows.length > 0 ? (
+        <>
+          <div className="overflow-x-auto">
+            <table
+              className={`w-full text-sm vp-list [content-visibility:auto] ${tableClassName ?? ""}`.trim()}
+            >
+              <thead className="text-left text-ink-muted">
+                <tr>
+                  {columns.map((col) => {
+                    const pinnedLast = col.pinned === "last";
+                    const extra = headerClassName?.(col);
+                    return (
+                      <th
+                        key={col.id}
+                        className={`px-3 py-2 ${pinnedLast ? "text-right" : ""} ${extra ?? ""}`.trim()}
+                      >
+                        {pinnedLast ? null : (
+                          <TableSortHeader
+                            label={col.label}
+                            columnId={col.id}
+                            sort={prefs.sort}
+                            sortable={col.sortable !== false}
+                            onCycle={prefs.cycleSort}
+                          />
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              {renderBody ? (
+                <tbody>{renderBody({ columns, rows, renderCell })}</tbody>
+              ) : (
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={getRowKey(row)}
+                      className={`border-t border-line align-top ${getRowClassName?.(row) ?? ""}`.trim()}
+                    >
+                      {columns.map((col) => (
+                        <td
+                          key={col.id}
+                          className={`px-3 py-2 ${cellClassName?.(col, row) ?? ""}`.trim()}
+                        >
+                          {renderCell(col, row)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              )}
+            </table>
+          </div>
+          {pagination ? (
+            pagination.mode === "cursor" ? (
+              <TablePagination
+                mode="cursor"
+                labels={pagination.labels}
+                count={pagination.count}
+                hasPrevious={pagination.hasPrevious}
+                hasNext={pagination.hasNext}
+                onPrevious={pagination.onPrevious}
+                onNext={pagination.onNext}
+              />
+            ) : (
+              <TablePagination
+                labels={pagination.labels}
+                pageIndex={pagination.pageIndex}
+                pageCount={pagination.pageCount}
+                total={pagination.total}
+                pageSize={pagination.pageSize}
+                onPageChange={pagination.onPageChange}
+              />
+            )
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}

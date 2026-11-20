@@ -14,6 +14,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import {
   TablePagination,
   TablePrefsControl,
+  TableRefreshButton,
   TableSortHeader,
   usePagedList,
   useTablePrefs,
@@ -641,6 +642,7 @@ export default function SuppliersPage() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [feedback, setFeedback] = useState<FormFeedback | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
+  const [listRefreshing, setListRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [industries, setIndustries] = useState<string[]>([]);
   const [identifierTypes, setIdentifierTypes] = useState<IdentifierType[]>([]);
@@ -681,31 +683,36 @@ export default function SuppliersPage() {
   const supplierPaging = usePagedList(sortedSuppliers, supplierPrefs.pageSize);
 
   async function reload() {
-    const data = await apiFetch<{
-      items: Supplier[];
-      industries?: string[];
-      identifier_types?: IdentifierType[];
-    }>("procurement/suppliers", {
-      searchParams: { limit: "200", profile: "true" },
-    });
-    setIndustries(data.industries ?? []);
-    setIdentifierTypes(
-      (data.identifier_types ?? []).map((type) => ({
-        ...type,
-        name_es: type.name_es ?? null,
-      })),
-    );
-    setSuppliers(
-      (data.items ?? []).map((item) => ({
-        ...item,
-        identification_number: item.identification_number ?? null,
-        identifier_type_id: item.identifier_type_id ?? null,
-        identifier_type_name: item.identifier_type_name ?? null,
-        identifier_type_name_es: item.identifier_type_name_es ?? null,
-        industry: item.industry ?? null,
-        contacts: item.contacts ?? [],
-      })),
-    );
+    setListRefreshing(true);
+    try {
+      const data = await apiFetch<{
+        items: Supplier[];
+        industries?: string[];
+        identifier_types?: IdentifierType[];
+      }>("procurement/suppliers", {
+        searchParams: { limit: "200", profile: "true" },
+      });
+      setIndustries(data.industries ?? []);
+      setIdentifierTypes(
+        (data.identifier_types ?? []).map((type) => ({
+          ...type,
+          name_es: type.name_es ?? null,
+        })),
+      );
+      setSuppliers(
+        (data.items ?? []).map((item) => ({
+          ...item,
+          identification_number: item.identification_number ?? null,
+          identifier_type_id: item.identifier_type_id ?? null,
+          identifier_type_name: item.identifier_type_name ?? null,
+          identifier_type_name_es: item.identifier_type_name_es ?? null,
+          industry: item.industry ?? null,
+          contacts: item.contacts ?? [],
+        })),
+      );
+    } finally {
+      setListRefreshing(false);
+    }
   }
 
   useEffect(() => {
@@ -849,11 +856,19 @@ export default function SuppliersPage() {
       </datalist>
 
       <section className="vp-panel space-y-4">
-        <div className="flex items-baseline justify-between gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
           <p className="font-semibold tracking-tight text-balance">{s.listHeading}</p>
-          {suppliers.length > 0 ? (
-            <TablePrefsControl prefs={supplierPrefs} labels={tablePrefsLabels} />
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <TableRefreshButton
+              label={c.refresh}
+              busyLabel={c.refreshing}
+              busy={listRefreshing}
+              onClick={() => void reload().catch((err) => setError(formatApiError(err)))}
+            />
+            {suppliers.length > 0 ? (
+              <TablePrefsControl prefs={supplierPrefs} labels={tablePrefsLabels} />
+            ) : null}
+          </div>
         </div>
         {suppliers.length === 0 ? (
           <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.empty}</p>

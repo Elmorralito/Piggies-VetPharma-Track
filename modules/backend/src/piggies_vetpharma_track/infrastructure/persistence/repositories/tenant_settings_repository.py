@@ -9,6 +9,9 @@ from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettings
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.ledger.correction_audit_field_tones import (
+    normalize_correction_audit_field_tones,
+)
 from piggies_vetpharma_track.domain.procurement.po_status_tones import normalize_po_status_tones
 from piggies_vetpharma_track.domain.procurement.receipt_status_tones import (
     normalize_receipt_status_row_tones,
@@ -65,6 +68,7 @@ class SqlAlchemyTenantSettingsRepository:
             receipt_other_deduction_rate_percent=Decimal(str(row.receipt_other_deduction_rate_percent)),
             receipt_status_row_tones=normalize_receipt_status_row_tones(row.receipt_status_row_tones or {}),
             po_status_tones=normalize_po_status_tones(row.po_status_tones or {}),
+            correction_audit_field_tones=normalize_correction_audit_field_tones(row.correction_audit_field_tones or {}),
             procurement_status_highlight_mode=normalize_procurement_status_highlight_mode(
                 row.procurement_status_highlight_mode
             ),
@@ -110,6 +114,7 @@ class SqlAlchemyTenantSettingsRepository:
         receipt_other_deduction_rate_percent: Decimal | None = None,
         receipt_status_row_tones: dict[str, str] | None = None,
         po_status_tones: dict[str, str] | None = None,
+        correction_audit_field_tones: dict[str, str] | None = None,
         procurement_status_highlight_mode: str | None = None,
         dashboard_purchasing_enabled: bool | None = None,
         dashboard_monthly_enabled: bool | None = None,
@@ -173,6 +178,8 @@ class SqlAlchemyTenantSettingsRepository:
             row.receipt_status_row_tones = normalize_receipt_status_row_tones(receipt_status_row_tones)
         if po_status_tones is not None:
             row.po_status_tones = normalize_po_status_tones(po_status_tones)
+        if correction_audit_field_tones is not None:
+            row.correction_audit_field_tones = normalize_correction_audit_field_tones(correction_audit_field_tones)
         if procurement_status_highlight_mode is not None:
             row.procurement_status_highlight_mode = normalize_procurement_status_highlight_mode(
                 procurement_status_highlight_mode
