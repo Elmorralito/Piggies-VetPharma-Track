@@ -112,6 +112,8 @@ postgres:
 migrate:
   # -- Run alembic via backend image args ["migrate"] before Deployment rollouts.
   enabled: true
+  # -- Job activeDeadlineSeconds for the pre-upgrade migrate hook (default 1200).
+  activeDeadlineSeconds: 1200
 
 # In-cluster Redis for sliding idle JWT sessions + revoke-on-deactivate.
 redis:

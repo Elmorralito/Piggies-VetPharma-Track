@@ -163,8 +163,9 @@ Homelab note: AWS OIDC→EKS from the PDF does **not** apply. Keep the existing 
 1. Resolve registry → clone consumer at `sha`.
 2. Validate manifest + chart path allowlist + namespace.
 3. `helm lint` / `helm template` | conftest (optional).
-4. `helm upgrade --install` with values + digests.
-5. `kubectl rollout status` / `helm test`; on failure `helm rollback` + fail.
+4. `helm upgrade --install` with values + digests (`--wait --timeout 20m` on hub; migrate hook + cold pulls).
+5. `deploy/scripts/post-helm-smoke.sh` (consumer) — in-cluster health, OpenAPI gates, optional ingress/public edge.
+6. `kubectl rollout status` / `helm test`; on failure `helm rollback` + fail.
 
 **Concurrency:** one deploy lock per `(cluster, namespace, release)` (GHA concurrency group).
 

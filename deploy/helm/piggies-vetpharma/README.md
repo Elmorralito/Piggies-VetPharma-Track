@@ -117,6 +117,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | postgres.persistence.storageClass | string | `""` | StorageClass (empty = cluster default). Prefer block storage over NFS for PostgreSQL. |
 | postgres.resources | object | `{}` | PostgreSQL container resource requests/limits. |
 | migrate.enabled | bool | `true` | Run alembic via backend image args ["migrate"] before Deployment rollouts. |
+| migrate.activeDeadlineSeconds | int | `1200` | Job activeDeadlineSeconds for the pre-upgrade migrate hook (default 1200). |
 | redis.enabled | bool | `false` | Deploy a single-replica Redis (no persistence; sessions are ephemeral). |
 | redis.image.repository | string | `"redis"` |  |
 | redis.image.tag | string | `"7-alpine"` |  |
