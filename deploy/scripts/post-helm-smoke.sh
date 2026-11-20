@@ -96,11 +96,19 @@ ingress_smoke() {
   local host="$1"
   local ip="$2"
   log "INFO" "ingress LB ${ip} Host=${host}"
+  local ready
+  ready="$(kubectl -n ingress-nginx get endpoints ingress-nginx-controller \
+    -o jsonpath='{range .subsets[*].addresses[*]}{.ip}{" "}{end}' 2>/dev/null | wc -w)"
+  ready="${ready// /}"
+  [[ -n "${ready}" && "${ready}" -ge 1 ]] ||
+    die "ingress-nginx-controller has no ready endpoints (VIP ${ip} may return 503)"
   local code
-  code="$(curl -sS -o /dev/null -w '%{http_code}' \
+  # Probe through the in-cluster controller (LAN VIP is HTTP-only; TLS is upstream).
+  code="$(kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- \
+    curl -sS -o /dev/null -w '%{http_code}' \
     --connect-timeout 5 --max-time 15 \
     -H "Host: ${host}" \
-    "http://${ip}/" || true)"
+    "http://127.0.0.1/" 2>/dev/null || true)"
   if [[ "${code}" =~ ^[45] ]]; then
     die "ingress LB returned HTTP ${code} (check ingress-nginx endpoints on ${ip})"
   fi
