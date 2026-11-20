@@ -3151,6 +3151,118 @@
         "title": "CorrectStockTransferMetadataResponse",
         "type": "object"
       },
+      "CorrectionAuditHitResponse": {
+        "additionalProperties": false,
+        "description": "One audited correction row for the history table.",
+        "properties": {
+          "actor_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Display Name"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "correction_id": {
+            "format": "uuid",
+            "title": "Correction Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "fields_changed": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields Changed",
+            "type": "array"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "subject_id": {
+            "format": "uuid",
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "subject_label": {
+            "title": "Subject Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "correction_id",
+          "subject_id",
+          "subject_label",
+          "created_at"
+        ],
+        "title": "CorrectionAuditHitResponse",
+        "type": "object"
+      },
+      "CorrectionAuditListResponse": {
+        "additionalProperties": false,
+        "description": "Recent corrections across ledger movements and metadata audits.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CorrectionAuditHitResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit"
+        ],
+        "title": "CorrectionAuditListResponse",
+        "type": "object"
+      },
       "CountApproverCandidateResponse": {
         "additionalProperties": false,
         "description": "User eligible to approve a count adjustment.",
@@ -9419,6 +9531,18 @@
       "PurchaseOrderCorrectionSearchHitResponse": {
         "additionalProperties": false,
         "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
           "destination_site_id": {
             "format": "uuid",
             "title": "Destination Site Id",
@@ -11957,6 +12081,28 @@
         "title": "ReportedMovementResponse",
         "type": "object"
       },
+      "RestorePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "reason"
+        ],
+        "title": "RestorePurchaseOrderRequestBody",
+        "type": "object"
+      },
       "RevokeVfdRequestBody": {
         "additionalProperties": false,
         "description": "POST /api/v1/compliance/vfds/{id}/revoke body.",
@@ -12722,6 +12868,28 @@
           "site_id"
         ],
         "title": "SiteRoleGrantResponse",
+        "type": "object"
+      },
+      "SoftDeletePurchaseOrderRequestBody": {
+        "additionalProperties": false,
+        "properties": {
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 4000,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "reason"
+        ],
+        "title": "SoftDeletePurchaseOrderRequestBody",
         "type": "object"
       },
       "SpendBlockResponse": {
@@ -14314,6 +14482,21 @@
           "transfers_module_enabled": {
             "title": "Transfers Module Enabled",
             "type": "boolean"
+          },
+          "correction_audit_field_tones": {
+            "additionalProperties": {
+              "enum": [
+                "neutral",
+                "info",
+                "warn",
+                "ok",
+                "danger",
+                "teal"
+              ],
+              "type": "string"
+            },
+            "title": "Correction Audit Field Tones",
+            "type": "object"
           }
         },
         "required": [
@@ -14343,6 +14526,7 @@
           "receipt_other_deduction_rate_percent",
           "receipt_status_row_tones",
           "po_status_tones",
+          "correction_audit_field_tones",
           "procurement_status_highlight_mode",
           "dashboard_purchasing_enabled",
           "dashboard_monthly_enabled",
@@ -16169,6 +16353,28 @@
               }
             ],
             "title": "Transfers Module Enabled"
+          },
+          "correction_audit_field_tones": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "warn",
+                    "ok",
+                    "danger",
+                    "teal"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Audit Field Tones"
           }
         },
         "title": "UpdateTenantSettingsRequest",
@@ -26523,6 +26729,57 @@
         ]
       }
     },
+    "/api/v1/ledger/correction-audits": {
+      "get": {
+        "description": "List recent audited corrections (ledger + PO/transfer metadata) for the history table.",
+        "operationId": "list_correction_audits_api_v1_ledger_correction_audits_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectionAuditListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Correction Audits",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
     "/api/v1/ledger/corrections": {
       "post": {
         "description": "Insert a full reverse adjustment linked to the original ledger row.",
@@ -26659,6 +26916,100 @@
           }
         ],
         "summary": "Correct Purchase Order Line",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
+    "/api/v1/ledger/purchase-order-restores": {
+      "post": {
+        "description": "Restore a soft-deleted purchase order; writes correction audit.",
+        "operationId": "restore_purchase_order_api_v1_ledger_purchase_order_restores_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestorePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectPurchaseOrderMetadataResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Purchase Order",
+        "tags": [
+          "ledger"
+        ]
+      }
+    },
+    "/api/v1/ledger/purchase-order-soft-deletes": {
+      "post": {
+        "description": "Soft-delete (cancel) a purchase order with no receipts; writes correction audit.",
+        "operationId": "soft_delete_purchase_order_api_v1_ledger_purchase_order_soft_deletes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoftDeletePurchaseOrderRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CorrectPurchaseOrderMetadataResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Soft Delete Purchase Order",
         "tags": [
           "ledger"
         ]

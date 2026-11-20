@@ -8,8 +8,11 @@
 # Checks (fail fast):
 #   - Backend /health/live in-cluster (manifest gates.smoke_path)
 #   - OpenAPI exposes receipt destination + tenant receipt_status_row_tones (#203)
-#   - Optional ingress VIP probe (nginx LoadBalancer, Host header)
+#   - Optional ingress VIP probe from the app namespace (Host header → MetalLB VIP)
 #   - Optional public origin (CloudFront/Envoy: 2xx/3xx, not 5xx)
+#
+# Ingress VIP is probed via kubectl exec into the backend deploy so the hub
+# namespace-scoped github-deploy SA does not need get/exec on ingress-nginx.
 set -euo pipefail
 
 NS="${NAMESPACE:-piggies-vetpharma}"
@@ -96,21 +99,39 @@ ingress_smoke() {
   local host="$1"
   local ip="$2"
   log "INFO" "ingress LB ${ip} Host=${host}"
-  local ready
-  ready="$(kubectl -n ingress-nginx get endpoints ingress-nginx-controller \
-    -o jsonpath='{range .subsets[*].addresses[*]}{.ip}{" "}{end}' 2>/dev/null | wc -w)"
-  ready="${ready// /}"
-  [[ -n "${ready}" && "${ready}" -ge 1 ]] ||
-    die "ingress-nginx-controller has no ready endpoints (VIP ${ip} may return 503)"
+  # Probe MetalLB VIP from the app namespace (deploy SA has no ingress-nginx RBAC).
+  # Do not follow redirects so 307 from oauth2/OIDC edge still counts as healthy.
   local code
-  # Probe through the in-cluster controller (LAN VIP is HTTP-only; TLS is upstream).
-  code="$(kubectl -n ingress-nginx exec deploy/ingress-nginx-controller -- \
-    curl -sS -o /dev/null -w '%{http_code}' \
-    --connect-timeout 5 --max-time 15 \
-    -H "Host: ${host}" \
-    "http://127.0.0.1/" 2>/dev/null || true)"
-  if [[ "${code}" =~ ^[45] ]]; then
-    die "ingress LB returned HTTP ${code} (check ingress-nginx endpoints on ${ip})"
+  code="$(
+    kubectl -n "${NS}" exec "deploy/${backend_deploy}" -c backend -- \
+      env "SMOKE_INGRESS_IP=${ip}" "SMOKE_INGRESS_HOST=${host}" \
+      python -c '
+import os, urllib.error, urllib.request
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+ip = os.environ["SMOKE_INGRESS_IP"]
+host = os.environ["SMOKE_INGRESS_HOST"]
+opener = urllib.request.build_opener(_NoRedirect)
+req = urllib.request.Request(f"http://{ip}/", headers={"Host": host})
+try:
+    with opener.open(req, timeout=15) as resp:
+        print(resp.status)
+except urllib.error.HTTPError as err:
+    print(err.code)
+except Exception as err:
+    raise SystemExit(f"ingress VIP {ip} unreachable: {err}") from err
+'
+  )" || die "ingress VIP probe failed (exec into ${backend_deploy}; VIP ${ip} Host=${host})"
+  code="${code//$'\r'/}"
+  code="${code##*$'\n'}"
+  if [[ -z "${code}" || ! "${code}" =~ ^[0-9]+$ ]]; then
+    die "ingress LB returned non-numeric status ${code:-<empty>} (VIP ${ip})"
+  fi
+  if ((code >= 400)); then
+    die "ingress LB returned HTTP ${code} (VIP ${ip} Host=${host}; check ingress-nginx / worker NotReady)"
   fi
   log "INFO" "ingress LB HTTP ${code} (2xx/3xx expected behind OIDC edge)"
 }

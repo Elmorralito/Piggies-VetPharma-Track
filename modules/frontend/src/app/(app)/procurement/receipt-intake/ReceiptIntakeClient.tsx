@@ -19,6 +19,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   TablePagination,
   TablePrefsControl,
+  TableRefreshButton,
   TableSortHeader,
   usePagedList,
   useTablePrefs,
@@ -284,6 +285,7 @@ export function ReceiptIntakeClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<ReceiptImport | null>(null);
   const [history, setHistory] = useState<ReceiptImport[]>([]);
+  const [historyRefreshing, setHistoryRefreshing] = useState(false);
   const [notice, setNotice] = useState<StatusNoticeModel | null>(null);
 
   function existingOrderNotice(purchaseOrderId: string): StatusNoticeModel {
@@ -854,9 +856,11 @@ export function ReceiptIntakeClient() {
     !result.extraction?.submission_blocked;
 
   function loadHistory() {
+    setHistoryRefreshing(true);
     apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", { searchParams: { limit: "50" } })
       .then((body) => setHistory(body.items))
-      .catch((err: unknown) => setError(formatApiError(err)));
+      .catch((err: unknown) => setError(formatApiError(err)))
+      .finally(() => setHistoryRefreshing(false));
   }
 
   useEffect(() => {
@@ -1815,9 +1819,17 @@ export function ReceiptIntakeClient() {
       <section className="vp-panel space-y-4 w-full min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <p className="font-semibold tracking-tight text-balance">{p.receiptIntakeHistory}</p>
-          {history.length > 0 ? (
-            <TablePrefsControl prefs={historyPrefs} labels={t.tablePrefs} />
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <TableRefreshButton
+              label={t.common.refresh}
+              busyLabel={t.common.refreshing}
+              busy={historyRefreshing}
+              onClick={() => loadHistory()}
+            />
+            {history.length > 0 ? (
+              <TablePrefsControl prefs={historyPrefs} labels={t.tablePrefs} />
+            ) : null}
+          </div>
         </div>
         {history.length === 0 ? (
           <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">

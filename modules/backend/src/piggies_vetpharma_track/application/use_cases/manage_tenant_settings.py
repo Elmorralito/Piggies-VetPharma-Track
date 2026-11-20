@@ -66,6 +66,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     receipt_other_deduction_rate_percent: Decimal | None = None
     receipt_status_row_tones: dict[str, str] | None = None
     po_status_tones: dict[str, str] | None = None
+    correction_audit_field_tones: dict[str, str] | None = None
     procurement_status_highlight_mode: str | None = None
     dashboard_purchasing_enabled: bool | None = None
     dashboard_monthly_enabled: bool | None = None
@@ -105,6 +106,7 @@ def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
         command.receipt_other_deduction_rate_percent,
         command.receipt_status_row_tones,
         command.po_status_tones,
+        command.correction_audit_field_tones,
         command.procurement_status_highlight_mode,
         command.dashboard_purchasing_enabled,
         command.dashboard_monthly_enabled,
@@ -181,6 +183,7 @@ class UpdateTenantSettingsHandler:
                 receipt_other_deduction_rate_percent=command.receipt_other_deduction_rate_percent,
                 receipt_status_row_tones=command.receipt_status_row_tones,
                 po_status_tones=command.po_status_tones,
+                correction_audit_field_tones=command.correction_audit_field_tones,
                 procurement_status_highlight_mode=command.procurement_status_highlight_mode,
                 dashboard_purchasing_enabled=command.dashboard_purchasing_enabled,
                 dashboard_monthly_enabled=command.dashboard_monthly_enabled,

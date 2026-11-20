@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
-import { OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
+import { LedgerIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
 import { AuditStamp } from "@/components/AuditStamp";
 import { CurrencySelect } from "@/components/CurrencySelect";
 import { DetailDialog } from "@/components/DetailDialog";
@@ -14,9 +14,8 @@ import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
-  TablePagination,
-  TablePrefsControl,
-  TableSortHeader,
+  PrefsTable,
+  PrefsTablePanel,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -601,6 +600,16 @@ function canCancelPo(po: PurchaseOrderDetail): boolean {
   });
 }
 
+function canOpenLedgerCorrection(po: PurchaseOrderDetail): boolean {
+  if (po.cancelled_at) return false;
+  return po.status === "CONFIRMED" || po.status === "FULLY_RECEIVED";
+}
+
+function ledgerCorrectionHref(po: PurchaseOrderDetail): string {
+  const q = isShaPoNumber(po.po_number) ? po.id : po.po_number;
+  return `/ledger?tab=purchase_orders&q=${encodeURIComponent(q)}`;
+}
+
 function isShaPoNumber(value: string | null | undefined): boolean {
   return typeof value === "string" && value.length === 64 && /^[a-f0-9]+$/i.test(value);
 }
@@ -660,6 +669,7 @@ export default function ProcurementClient() {
     router.replace(qs ? `/procurement?${qs}` : "/procurement");
   }, [router, searchParams]);
   const [catalogBusy, setCatalogBusy] = useState(false);
+  const [listRefreshing, setListRefreshing] = useState(false);
   const [approving, setApproving] = useState(false);
   const [receiveHydrating, setReceiveHydrating] = useState(false);
 
@@ -803,34 +813,39 @@ export default function ProcurementClient() {
   }
 
   async function reloadOrdersAndCatalog() {
-    const [s, poList, i, prod] = await Promise.all([
-      getSuppliers(),
-      apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
-        // Lines already selectinloaded server-side for status/line_count — embed them
-        // so receive tab needs no per-PO detail fan-out.
-        searchParams: { limit: "50", include_lines: "true" },
-      }),
-      getInventoryItems(),
-      getReferenceProducts(),
-    ]);
-    // List is header-only — do not N+1 detail GETs (trips Envoy public local rate limit).
-    // Preserve already-hydrated lines so mutation reloads do not flash / re-fetch everything.
-    setSuppliers(s);
-    setOrders((prev) => {
-      const byId = new Map(prev.map((row) => [row.id, row]));
-      return (poList.items ?? []).map((summary) => mergeSummaryOntoOrder(byId.get(summary.id), summary));
-    });
-    setItems(i);
-    setProducts(
-      prod.map((p) => ({
-        id: p.id,
-        code: p.code,
-        name: p.name,
-        item_class: p.item_class ?? "",
-        base_uom: p.base_uom,
-        is_active: p.is_active !== false,
-      })),
-    );
+    setListRefreshing(true);
+    try {
+      const [s, poList, i, prod] = await Promise.all([
+        getSuppliers(),
+        apiFetch<{ items: PurchaseOrderSummary[] }>("procurement/purchase-orders", {
+          // Lines already selectinloaded server-side for status/line_count — embed them
+          // so receive tab needs no per-PO detail fan-out.
+          searchParams: { limit: "50", include_lines: "true" },
+        }),
+        getInventoryItems(),
+        getReferenceProducts(),
+      ]);
+      // List is header-only — do not N+1 detail GETs (trips Envoy public local rate limit).
+      // Preserve already-hydrated lines so mutation reloads do not flash / re-fetch everything.
+      setSuppliers(s);
+      setOrders((prev) => {
+        const byId = new Map(prev.map((row) => [row.id, row]));
+        return (poList.items ?? []).map((summary) => mergeSummaryOntoOrder(byId.get(summary.id), summary));
+      });
+      setItems(i);
+      setProducts(
+        prod.map((p) => ({
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          item_class: p.item_class ?? "",
+          base_uom: p.base_uom,
+          is_active: p.is_active !== false,
+        })),
+      );
+    } finally {
+      setListRefreshing(false);
+    }
   }
 
   const mergeOrderDetail = useCallback((detail: PurchaseOrderDetail) => {
@@ -1776,160 +1791,140 @@ export default function ProcurementClient() {
             </button>
           </form>
 
-          <section className="vp-panel space-y-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="font-semibold tracking-tight text-balance">{p.purchaseOrders}</p>
-              {orders.length > 0 ? (
-                <TablePrefsControl prefs={orderPrefs} labels={t.tablePrefs} />
-              ) : null}
-            </div>
-            {orders.length === 0 ? (
-              <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
-                {p.noOrdersYet}
-              </p>
-            ) : (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm vp-list [content-visibility:auto]">
-                    <thead className="text-left text-ink-muted">
-                      <tr>
-                        {orderPrefs.visibleColumns.map((col) => (
-                          <th
-                            key={col.id}
-                            className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
-                          >
-                            {col.pinned === "last" ? null : (
-                              <TableSortHeader
-                                label={col.label}
-                                columnId={col.id}
-                                sort={orderPrefs.sort}
-                                sortable={col.sortable !== false}
-                                onCycle={orderPrefs.cycleSort}
-                              />
-                            )}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {orderPaging.pageRows.map((po) => {
-                        const rowTone =
-                          poStatusTones[po.status as PoHeaderStatus] ?? "neutral";
-                        const rowTint = statusTableRowClass(rowTone, statusHighlightMode);
-                        return (
-                            <tr key={po.id} className={`border-t border-line align-top ${rowTint}`}>
-                              {orderPrefs.visibleColumns.map((col) => {
-                                if (col.id === "number") {
-                                  return (
-                                    <td key={col.id} className="px-3 py-2">
-                                      <p className="font-medium code break-all text-ink">{po.po_number}</p>
-                                      <AuditStamp
-                                        author={po.author_display_name || po.author_email}
-                                        createdAt={po.created_at}
-                                      />
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "receipt") {
-                                  return (
-                                    <td key={col.id} className="px-3 py-2 text-ink">
-                                      {po.receipt_filename || "—"}
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "status") {
-                                  return (
-                                    <td key={col.id} className="px-3 py-2 text-ink">
-                                      <PoStatusBadge
-                                        status={po.status}
-                                        label={p.poStatus[po.status] ?? po.status}
-                                        poStatusTones={poStatusTones}
-                                        highlightMode={statusHighlightMode}
-                                      />
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "invoice") {
-                                  return (
-                                    <td key={col.id} className="px-3 py-2 text-ink-muted">
-                                      {po.supplier_invoice_ref || "—"}
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "date") {
-                                  return (
-                                    <td
-                                      key={col.id}
-                                      className={`px-3 py-2 whitespace-nowrap tabular-nums ${po.invoice_date ? "text-ink" : "text-ink-muted"}`}
-                                    >
-                                      {formatDate(po.invoice_date, locale)}
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "lines") {
-                                  const count = po.linesLoaded
-                                    ? po.lines.length
-                                    : typeof po.line_count === "number"
-                                      ? po.line_count
-                                      : null;
-                                  return (
-                                    <td key={col.id} className="px-3 py-2 text-ink">
-                                      {count === null
-                                        ? "—"
-                                        : p.linesCount.replace("{count}", String(count))}
-                                    </td>
-                                  );
-                                }
-                                if (col.id === "actions") {
-                                  return (
-                                    <td key={col.id} className="px-3 py-2 whitespace-nowrap">
-                                      <div className="flex flex-nowrap items-center justify-end gap-2">
-                                        <button
-                                          type="button"
-                                          aria-label={p.orderDetail}
-                                          title={p.orderDetail}
-                                          className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                                          onClick={() => {
-                                            setError(null);
-                                            setOpenOrderId(po.id);
-                                          }}
-                                        >
-                                          <OrderDetailIcon className="h-4 w-4" />
-                                        </button>
-                                        {canReceive && po.confirmed_at && !po.cancelled_at ? (
-                                          <button
-                                            type="button"
-                                            aria-label={p.goToReceive}
-                                            title={p.goToReceive}
-                                            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                                            onClick={() => setTab("receive")}
-                                          >
-                                            <ReceiveArrivalIcon className="h-4 w-4" />
-                                          </button>
-                                        ) : null}
-                                      </div>
-                                    </td>
-                                  );
-                                }
-                                return <td key={col.id} className="px-3 py-2" />;
-                              })}
-                            </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                <TablePagination
-                  labels={t.tablePagination}
-                  pageIndex={orderPaging.pageIndex}
-                  pageCount={orderPaging.pageCount}
-                  total={orderPaging.total}
-                  pageSize={orderPaging.pageSize}
-                  onPageChange={orderPaging.setPageIndex}
-                />
-              </>
-            )}
-          </section>
+          <PrefsTablePanel
+            title={p.purchaseOrders}
+            prefs={orderPrefs}
+            prefsLabels={t.tablePrefs}
+            showPrefs={orders.length > 0}
+            refresh={{
+              label: t.common.refresh,
+              busyLabel: t.common.refreshing,
+              busy: listRefreshing,
+              onClick: () =>
+                void reloadOrdersAndCatalog().catch((err) => setError(formatApiError(err))),
+            }}
+          >
+            <PrefsTable
+              prefs={orderPrefs}
+              rows={orderPaging.pageRows}
+              getRowKey={(po) => po.id}
+              getRowClassName={(po) => {
+                const rowTone = poStatusTones[po.status as PoHeaderStatus] ?? "neutral";
+                return statusTableRowClass(rowTone, statusHighlightMode);
+              }}
+              empty={
+                <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                  {p.noOrdersYet}
+                </p>
+              }
+              cellClassName={(col, po) => {
+                if (col.id === "invoice") return "text-ink-muted";
+                if (col.id === "date") {
+                  return `whitespace-nowrap tabular-nums ${po.invoice_date ? "text-ink" : "text-ink-muted"}`;
+                }
+                if (col.id === "actions") return "whitespace-nowrap";
+                if (col.id !== "number") return "text-ink";
+                return undefined;
+              }}
+              renderCell={(col, po) => {
+                if (col.id === "number") {
+                  return (
+                    <>
+                      <p className="font-medium code break-all text-ink">{po.po_number}</p>
+                      <AuditStamp
+                        author={po.author_display_name || po.author_email}
+                        createdAt={po.created_at}
+                      />
+                    </>
+                  );
+                }
+                if (col.id === "receipt") return po.receipt_filename || "—";
+                if (col.id === "status") {
+                  return (
+                    <PoStatusBadge
+                      status={po.status}
+                      label={p.poStatus[po.status] ?? po.status}
+                      poStatusTones={poStatusTones}
+                      highlightMode={statusHighlightMode}
+                    />
+                  );
+                }
+                if (col.id === "invoice") return po.supplier_invoice_ref || "—";
+                if (col.id === "date") return formatDate(po.invoice_date, locale);
+                if (col.id === "lines") {
+                  const count = po.linesLoaded
+                    ? po.lines.length
+                    : typeof po.line_count === "number"
+                      ? po.line_count
+                      : null;
+                  return count === null
+                    ? "—"
+                    : p.linesCount.replace("{count}", String(count));
+                }
+                if (col.id === "actions") {
+                  const ledgerEnabled = canOpenLedgerCorrection(po);
+                  const actionClass =
+                    "inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:pointer-events-none disabled:opacity-40";
+                  return (
+                    <div className="flex flex-nowrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        aria-label={p.orderDetail}
+                        title={p.orderDetail}
+                        className={actionClass}
+                        onClick={() => {
+                          setError(null);
+                          setOpenOrderId(po.id);
+                        }}
+                      >
+                        <OrderDetailIcon className="h-4 w-4" />
+                      </button>
+                      {canReceive && po.confirmed_at && !po.cancelled_at ? (
+                        <button
+                          type="button"
+                          aria-label={p.goToReceive}
+                          title={p.goToReceive}
+                          className={actionClass}
+                          onClick={() => setTab("receive")}
+                        >
+                          <ReceiveArrivalIcon className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                      {ledgerEnabled ? (
+                        <Link
+                          href={ledgerCorrectionHref(po)}
+                          aria-label={p.goToLedgerCorrection}
+                          title={p.goToLedgerCorrection}
+                          className={actionClass}
+                        >
+                          <LedgerIcon className="h-4 w-4" />
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={p.goToLedgerCorrectionDisabled}
+                          title={p.goToLedgerCorrectionDisabled}
+                          className={actionClass}
+                          disabled
+                        >
+                          <LedgerIcon className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+                return null;
+              }}
+              pagination={{
+                labels: t.tablePagination,
+                pageIndex: orderPaging.pageIndex,
+                pageCount: orderPaging.pageCount,
+                total: orderPaging.total,
+                pageSize: orderPaging.pageSize,
+                onPageChange: orderPaging.setPageIndex,
+              }}
+            />
+          </PrefsTablePanel>
         </div>
       ) : null}
 

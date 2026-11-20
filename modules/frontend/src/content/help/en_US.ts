@@ -245,7 +245,7 @@ export const help_en: HelpContent = {
                 { status: "procurement.receive", text: "Procurement → Receive at site." },
                 { status: "receipts.intake", text: "Receipt intake." },
                 { status: "transfers.manage", text: "Transfers." },
-                { status: "ledger.correct", text: "Ledger corrections." },
+                { status: "ledger.correct", text: "Ledger corrections: reverse movements, fix PO/transfer metadata, view audit history." },
                 { status: "counts.manage", text: "Inventory counts (server-side; no workbench screen yet)." },
                 { status: "replenishment.manage", text: "Replenishment: stock policies, evaluation, dispatch." },
                 { status: "replenishment.approve", text: "Replenishment: approve or reject requests." },
@@ -2035,7 +2035,7 @@ export const help_en: HelpContent = {
     ledger: {
       title: "Ledger corrections",
       summary:
-        "Reverse a wrong stock movement by posting a linked, offsetting adjustment. The original stays visible and unchanged.",
+        "Reverse wrong stock movements, correct purchase-order and transfer metadata, and review the audit trail. Original ledger rows stay visible and unchanged.",
       audience: "Inventory managers and users with `ledger.correct`.",
       sections: [
         {
@@ -2044,7 +2044,7 @@ export const help_en: HelpContent = {
           blocks: [
             {
               kind: "p",
-              text: "Ledger rows are permanent. To fix a mistake you post a correction: a new `adjustment` movement that fully reverses the original and stays linked to it. Stock is recalculated automatically. Then record the movement again with the right values.",
+              text: "Ledger rows are permanent. To fix a mistaken movement you post a correction: a new `adjustment` that fully reverses the original and stays linked to it. Stock is recalculated automatically. Then record the movement again with the right values. The same `ledger.correct` permission also covers PO header/line metadata, transfer metadata, and the Audit history tab.",
             },
           ],
         },
@@ -2055,8 +2055,8 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "You need `inventory_manager` or `ledger.correct`, and the module must be enabled for your organization.",
-                "Know which movement is wrong: its item, lot, bin, who recorded it, or its `txn` id.",
+                "You need `inventory_manager` or a custom role with `ledger.correct`, and the module must be enabled for your organization.",
+                "Know which movement or document is wrong: item, lot, bin, PO/transfer id, who recorded it, or its `txn` id.",
               ],
             },
           ],

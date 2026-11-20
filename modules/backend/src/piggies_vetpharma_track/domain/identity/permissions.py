@@ -54,7 +54,7 @@ PERMISSION_CATALOG: tuple[tuple[str, str], ...] = (
     (PROCUREMENT_RECEIVE, "Receive at site"),
     (PROCUREMENT_APPROVE, "Approve purchase requests"),
     (TRANSFERS_MANAGE, "Transfers"),
-    (LEDGER_CORRECT, "Ledger corrections"),
+    (LEDGER_CORRECT, "Ledger corrections (movements, POs, transfers, audit)"),
     (COUNTS_MANAGE, "Inventory counts"),
     (REPLENISHMENT_MANAGE, "Replenishment"),
     (REPLENISHMENT_APPROVE, "Approve replenishment"),

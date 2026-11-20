@@ -18,6 +18,12 @@ import {
   type ProcurementStatusHighlightMode,
 } from "@/lib/procurementStatusVisual";
 import {
+  CORRECTION_AUDIT_FIELDS,
+  DEFAULT_CORRECTION_AUDIT_FIELD_TONES,
+  mergeCorrectionAuditFieldTones,
+  type CorrectionAuditFieldToneMap,
+} from "@/lib/correctionAuditFieldTones";
+import {
   DEFAULT_PO_STATUS_TONES,
   PO_HEADER_STATUSES,
   mergePoStatusTones,
@@ -298,6 +304,9 @@ export default function AdminConsolePage() {
   const [poStatusTones, setPoStatusTones] = useState<PoStatusToneMap>(() =>
     mergePoStatusTones(settings.po_status_tones),
   );
+  const [auditFieldTones, setAuditFieldTones] = useState<CorrectionAuditFieldToneMap>(() =>
+    mergeCorrectionAuditFieldTones(settings.correction_audit_field_tones),
+  );
   const [statusHighlightMode, setStatusHighlightMode] = useState<ProcurementStatusHighlightMode>(
     settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
   );
@@ -315,6 +324,7 @@ export default function AdminConsolePage() {
     setOtherDeductionRate(settings.receipt_other_deduction_rate_percent ?? "0");
     setStatusTones(mergeReceiptStatusRowTones(settings.receipt_status_row_tones));
     setPoStatusTones(mergePoStatusTones(settings.po_status_tones));
+    setAuditFieldTones(mergeCorrectionAuditFieldTones(settings.correction_audit_field_tones));
     setStatusHighlightMode(
       settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
     );
@@ -327,6 +337,7 @@ export default function AdminConsolePage() {
     settings.receipt_retention_rate_percent,
     settings.receipt_other_deduction_rate_percent,
     settings.receipt_status_row_tones,
+    settings.correction_audit_field_tones,
     settings.po_status_tones,
     settings.procurement_status_highlight_mode,
   ]);
@@ -888,6 +899,7 @@ export default function AdminConsolePage() {
                       body: {
                         receipt_status_row_tones: statusTones,
                         po_status_tones: poStatusTones,
+                        correction_audit_field_tones: auditFieldTones,
                         procurement_status_highlight_mode: statusHighlightMode,
                       },
                     });
@@ -963,6 +975,48 @@ export default function AdminConsolePage() {
               </ul>
               <div>
                 <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
+                  {t.admin.correctionAuditFieldTonesHeading}
+                </p>
+                <p className="text-ink-muted text-xs leading-relaxed mt-0.5">
+                  {t.admin.correctionAuditFieldTonesHelp}
+                </p>
+              </div>
+              <ul className="divide-y divide-line/70 border border-line/80">
+                {CORRECTION_AUDIT_FIELDS.map((field) => (
+                  <li
+                    key={field}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <span className="min-w-0 flex items-center gap-2">
+                      <span
+                        className="vp-tone-swatch"
+                        data-tone={auditFieldTones[field]}
+                        aria-hidden
+                      />
+                      <span className="text-sm font-medium">
+                        {t.ledger.auditFields[field] ?? field}
+                      </span>
+                    </span>
+                    <select
+                      className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
+                      value={auditFieldTones[field]}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const tone = event.target.value as ReceiptStatusTone;
+                        setAuditFieldTones((prev) => ({ ...prev, [field]: tone }));
+                      }}
+                    >
+                      {RECEIPT_STATUS_TONES.map((tone) => (
+                        <option key={tone} value={tone}>
+                          {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
                   {t.admin.receiptStatusTonesHeading}
                 </p>
               </div>
@@ -1020,6 +1074,7 @@ export default function AdminConsolePage() {
                   onClick={() => {
                     setStatusTones({ ...DEFAULT_RECEIPT_STATUS_ROW_TONES });
                     setPoStatusTones({ ...DEFAULT_PO_STATUS_TONES });
+                    setAuditFieldTones({ ...DEFAULT_CORRECTION_AUDIT_FIELD_TONES });
                     setStatusHighlightMode(DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE);
                   }}
                 >

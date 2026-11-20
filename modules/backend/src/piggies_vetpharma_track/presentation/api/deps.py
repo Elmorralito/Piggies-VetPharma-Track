@@ -53,7 +53,9 @@ from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
 )
 from piggies_vetpharma_track.application.use_cases.correct_purchase_order_metadata import (
     CorrectPurchaseOrderMetadataHandler,
+    RestorePurchaseOrderHandler,
     SearchPurchaseOrdersForCorrectionHandler,
+    SoftDeletePurchaseOrderHandler,
 )
 from piggies_vetpharma_track.application.use_cases.corrections_phase2 import (
     CorrectPurchaseOrderLineHandler,
@@ -125,6 +127,9 @@ from piggies_vetpharma_track.application.use_cases.list_collection_reads import 
 )
 from piggies_vetpharma_track.application.use_cases.list_consumption_tracking import (
     ListConsumptionTrackingHandler,
+)
+from piggies_vetpharma_track.application.use_cases.list_correction_audits import (
+    ListCorrectionAuditsHandler,
 )
 from piggies_vetpharma_track.application.use_cases.list_count_approvers import ListCountApproversHandler
 from piggies_vetpharma_track.application.use_cases.list_count_reliability import (
@@ -337,6 +342,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.compliance 
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.consumption_tracking import (
     SqlAlchemyConsumptionTrackingQuery,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.correction_audit_query import (
+    SqlAlchemyCorrectionAuditQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.custom_code import (
     SqlAlchemyCustomCodeRepository,
@@ -1223,20 +1231,30 @@ def get_correct_ledger_entry_handler(
 def get_search_ledger_transactions_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> SearchLedgerTransactionsHandler:
-    """Compose ledger search for correction typeahead (site-scoped grants)."""
+    """Compose ledger search for correction typeahead (``ledger.correct`` sites)."""
     return SearchLedgerTransactionsHandler(
         ledger=SqlAlchemyLedgerTransactionQuery(session),
-        grants=SqlAlchemySiteRoleGrantRepository(session),
+        authorizer=_authorizer(session),
+    )
+
+
+def get_list_correction_audits_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListCorrectionAuditsHandler:
+    """Compose site-scoped correction audit history for the ledger module table."""
+    return ListCorrectionAuditsHandler(
+        query=SqlAlchemyCorrectionAuditQuery(session),
+        authorizer=_authorizer(session),
     )
 
 
 def get_search_purchase_orders_for_correction_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> SearchPurchaseOrdersForCorrectionHandler:
-    """PO metadata correction search (ledger writers at destination site)."""
+    """PO metadata correction search (``ledger.correct`` at destination site)."""
     return SearchPurchaseOrdersForCorrectionHandler(
         query=SqlAlchemyPurchaseOrderMetadataCorrectionQuery(session),
-        grants=SqlAlchemySiteRoleGrantRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -1245,6 +1263,31 @@ def get_correct_purchase_order_metadata_handler(
 ) -> CorrectPurchaseOrderMetadataHandler:
     """Audited PO header corrections under ledger.correct permission."""
     return CorrectPurchaseOrderMetadataHandler(
+        corrector=SqlAlchemyPurchaseOrderMetadataCorrector(session),
+        orders=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_soft_delete_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SoftDeletePurchaseOrderHandler:
+    """Audited soft-delete (cancel) of a purchase order under ledger.correct."""
+    return SoftDeletePurchaseOrderHandler(
+        corrector=SqlAlchemyPurchaseOrderMetadataCorrector(session),
+        orders=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+        imports=SqlAlchemyReceiptImportRepository(session),
+    )
+
+
+def get_restore_purchase_order_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> RestorePurchaseOrderHandler:
+    """Audited restore of a soft-deleted purchase order under ledger.correct."""
+    return RestorePurchaseOrderHandler(
         corrector=SqlAlchemyPurchaseOrderMetadataCorrector(session),
         orders=SqlAlchemyProcurementRepository(session),
         authorizer=_authorizer(session),
@@ -1278,7 +1321,7 @@ def get_search_transfers_for_correction_handler(
 ) -> SearchTransfersForCorrectionHandler:
     return SearchTransfersForCorrectionHandler(
         query=SqlAlchemyStockTransferMetadataCorrectionQuery(session),
-        grants=SqlAlchemySiteRoleGrantRepository(session),
+        authorizer=_authorizer(session),
     )
 
 

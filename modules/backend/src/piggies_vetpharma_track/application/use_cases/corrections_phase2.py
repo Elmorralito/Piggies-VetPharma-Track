@@ -16,7 +16,6 @@ from piggies_vetpharma_track.application.ports.purchase_order_line_metadata_corr
     PurchaseOrderLineCorrectionView,
     PurchaseOrderLineMetadataCorrector,
 )
-from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
 from piggies_vetpharma_track.application.ports.stock_transfer import StockTransferWriter
 from piggies_vetpharma_track.application.ports.stock_transfer_metadata_correction import (
     CorrectStockTransferMetadataRequest,
@@ -32,9 +31,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.authorization import has_tenant_admin
 from piggies_vetpharma_track.domain.identity.permissions import LEDGER_CORRECT
-from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER, ROLE_TENANT_ADMIN
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,10 +150,10 @@ class SearchTransfersForCorrectionHandler:
         self,
         *,
         query: StockTransferMetadataCorrectionQuery,
-        grants: SiteRoleGrantRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
         self._query = query
-        self._grants = grants
+        self._authorizer = authorizer
 
     def handle(
         self,
@@ -166,19 +163,9 @@ class SearchTransfersForCorrectionHandler:
         q = command.q.strip()
         if len(q) < 1:
             return ()
-        live = self._grants.list_for_user(
-            tenant_id=context.tenant_id,
-            user_id=context.user_id,
-        )
-        site_ids: tuple[UUID, ...] | None
-        if has_tenant_admin(live):
-            site_ids = None
-        else:
-            site_ids = tuple(
-                sorted({grant.site_id for grant in live if grant.role_code in {ROLE_LEDGER_WRITER, ROLE_TENANT_ADMIN}})
-            )
-            if not site_ids:
-                return ()
+        site_ids = self._authorizer.sites_with_any_permission(context, (LEDGER_CORRECT,))
+        if site_ids is not None and not site_ids:
+            return ()
         return self._query.search(
             tenant_id=context.tenant_id,
             query=TransferCorrectionSearchQuery(

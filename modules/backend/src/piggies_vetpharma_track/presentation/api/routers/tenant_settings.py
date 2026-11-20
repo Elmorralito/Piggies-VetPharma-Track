@@ -18,6 +18,10 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import
 )
 from piggies_vetpharma_track.domain.consumption_tracking import MAX_LOOKBACK_PERIODS, MIN_LOOKBACK_PERIODS
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.ledger.correction_audit_field_tones import (
+    DEFAULT_CORRECTION_AUDIT_FIELD_TONES,
+    normalize_correction_audit_field_tones,
+)
 from piggies_vetpharma_track.domain.procurement.po_status_tones import (
     DEFAULT_PO_STATUS_TONES,
     normalize_po_status_tones,
@@ -76,6 +80,7 @@ class TenantSettingsResponse(BaseModel):
     receipt_other_deduction_rate_percent: Decimal
     receipt_status_row_tones: dict[str, ReceiptStatusTone]
     po_status_tones: dict[str, ReceiptStatusTone]
+    correction_audit_field_tones: dict[str, ReceiptStatusTone]
     procurement_status_highlight_mode: ProcurementStatusHighlightMode
     dashboard_purchasing_enabled: bool
     dashboard_monthly_enabled: bool
@@ -118,6 +123,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_status_row_tones: dict[str, ReceiptStatusTone] | None = None
     po_status_tones: dict[str, ReceiptStatusTone] | None = None
+    correction_audit_field_tones: dict[str, ReceiptStatusTone] | None = None
     procurement_status_highlight_mode: ProcurementStatusHighlightMode | None = None
     dashboard_purchasing_enabled: bool | None = None
     dashboard_monthly_enabled: bool | None = None
@@ -155,6 +161,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.receipt_other_deduction_rate_percent,
             self.receipt_status_row_tones,
             self.po_status_tones,
+            self.correction_audit_field_tones,
             self.procurement_status_highlight_mode,
             self.dashboard_purchasing_enabled,
             self.dashboard_monthly_enabled,
@@ -183,6 +190,15 @@ class UpdateTenantSettingsRequest(BaseModel):
                 )
             except ValueError as exc:
                 raise ValueError(str(exc)) from exc
+        if self.correction_audit_field_tones is not None:
+            try:
+                object.__setattr__(
+                    self,
+                    "correction_audit_field_tones",
+                    normalize_correction_audit_field_tones(dict(self.correction_audit_field_tones)),
+                )
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
         if (
             self.procurement_status_highlight_mode is not None
             and self.procurement_status_highlight_mode not in PROCUREMENT_STATUS_HIGHLIGHT_MODES
@@ -196,6 +212,7 @@ class UpdateTenantSettingsRequest(BaseModel):
 def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
     receipt_tones = settings.receipt_status_row_tones or DEFAULT_RECEIPT_STATUS_ROW_TONES
     po_tones = settings.po_status_tones or DEFAULT_PO_STATUS_TONES
+    audit_tones = settings.correction_audit_field_tones or DEFAULT_CORRECTION_AUDIT_FIELD_TONES
     highlight_mode = normalize_procurement_status_highlight_mode(settings.procurement_status_highlight_mode)
     return TenantSettingsResponse(
         allow_access_requests=settings.allow_access_requests,
@@ -224,6 +241,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
         receipt_status_row_tones=receipt_tones,  # type: ignore[arg-type]
         po_status_tones=po_tones,  # type: ignore[arg-type]
+        correction_audit_field_tones=audit_tones,  # type: ignore[arg-type]
         procurement_status_highlight_mode=highlight_mode,  # type: ignore[arg-type]
         dashboard_purchasing_enabled=settings.dashboard_purchasing_enabled,
         dashboard_monthly_enabled=settings.dashboard_monthly_enabled,
@@ -289,6 +307,9 @@ def update_tenant_settings(
                     None if body.receipt_status_row_tones is None else dict(body.receipt_status_row_tones)
                 ),
                 po_status_tones=(None if body.po_status_tones is None else dict(body.po_status_tones)),
+                correction_audit_field_tones=(
+                    None if body.correction_audit_field_tones is None else dict(body.correction_audit_field_tones)
+                ),
                 procurement_status_highlight_mode=body.procurement_status_highlight_mode,
                 dashboard_purchasing_enabled=body.dashboard_purchasing_enabled,
                 dashboard_monthly_enabled=body.dashboard_monthly_enabled,

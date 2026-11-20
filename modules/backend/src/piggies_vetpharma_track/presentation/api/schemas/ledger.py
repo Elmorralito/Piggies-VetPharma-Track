@@ -59,3 +59,29 @@ class LedgerTransactionSearchResponse(BaseModel):
     q: str
     items: list[LedgerTransactionSearchHitResponse] = Field(default_factory=list)
     limit: int
+
+
+class CorrectionAuditHitResponse(BaseModel):
+    """One audited correction row for the history table."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    correction_id: UUID
+    subject_id: UUID
+    subject_label: str
+    reason: str | None = None
+    fields_changed: list[str] = Field(default_factory=list)
+    created_at: datetime
+    actor_user_id: UUID | None = None
+    actor_email: str | None = None
+    actor_display_name: str | None = None
+
+
+class CorrectionAuditListResponse(BaseModel):
+    """Recent corrections across ledger movements and metadata audits."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CorrectionAuditHitResponse] = Field(default_factory=list)
+    limit: int

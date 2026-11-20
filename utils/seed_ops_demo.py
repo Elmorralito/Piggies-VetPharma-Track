@@ -2,27 +2,29 @@
 # pylint: disable=too-many-lines
 """Seed demo ops data across multiple calendar dates.
 
-Covers catalog, procurements, purchases, consumes, transfers, and book
-corrections for the local ``demo`` tenant. Safe to re-run; pass ``--force``
-to wipe the ``OPSQA`` marker pack and reseed.
+Covers catalog, procurements, purchases, consumes, transfers, book
+corrections, and audited metadata corrections (PO / PO line / transfer) for
+the local ``demo`` tenant — enough rows for Ledger corrections → Audit history.
+Safe to re-run; pass ``--force`` to wipe the ``OPSQA`` marker pack and reseed.
 
 Timeline (America/Bogota midday ≈ 17:00 UTC):
 
 * Aug 2026 — first need requests + opening PO/receipt + weekly consumes
-* Sep 2026 — transfer lot, completed transfer, mistaken consume + correction
-* Oct 2026 — top-up receipt, more consumes, open PO, cancelled transfer
+* Sep 2026 — transfer lot, completed transfer, mistaken consume + correction,
+  transfer metadata audit
+* Oct 2026 — top-up receipt, more consumes, open PO + PO/line metadata audits,
+  cancelled transfer
 
 Usage (from repo root)::
 
     DATABASE_URL=postgresql+psycopg://piggies:piggies@localhost:5432/piggies_local \\
-      python3 utils/seed_ops_demo.py
-
-    DATABASE_URL=... python3 utils/seed_ops_demo.py --force
+      modules/backend/.venv/bin/python utils/seed_ops_demo.py --force
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 import uuid
@@ -80,7 +82,7 @@ def _load_context(conn: Connection) -> dict[str, Any]:
         {"t": tenant_id, "site": site.id},
     ).one_or_none()
     if bin_row is None:
-        raise SystemExit("no bin under HQ — create a barn/pen/bin first")
+        bin_row = _ensure_hq_default_bin(conn, tenant_id=tenant_id, site_id=site.id)
 
     user = conn.execute(
         text("SELECT id FROM app_user WHERE tenant_id = :t ORDER BY email LIMIT 1"),
@@ -96,6 +98,47 @@ def _load_context(conn: Connection) -> dict[str, Any]:
         "pen_id": bin_row.pen_id,
         "user_id": user.id,
     }
+
+
+def _ensure_hq_default_bin(
+    conn: Connection,
+    *,
+    tenant_id: uuid.UUID,
+    site_id: uuid.UUID,
+) -> Any:
+    """Create barn / pen / ``_DEFAULT`` bin under HQ when the site is empty."""
+    barn_id, pen_id, bin_id = _uid(), _uid(), _uid()
+    conn.execute(
+        text(
+            """
+            INSERT INTO barn (tenant_id, id, site_id, code, name)
+            VALUES (:t, :id, :site, 'OPS-BARN', 'Ops smoke barn')
+            """
+        ),
+        {"t": tenant_id, "id": barn_id, "site": site_id},
+    )
+    conn.execute(
+        text(
+            """
+            INSERT INTO pen (tenant_id, id, barn_id, code, name)
+            VALUES (:t, :id, :barn, 'OPS-PEN', 'Ops smoke pen')
+            """
+        ),
+        {"t": tenant_id, "id": pen_id, "barn": barn_id},
+    )
+    conn.execute(
+        text(
+            """
+            INSERT INTO bin (tenant_id, id, pen_id, code, name)
+            VALUES (:t, :id, :pen, '_DEFAULT', 'Default bin')
+            """
+        ),
+        {"t": tenant_id, "id": bin_id, "pen": pen_id},
+    )
+    return conn.execute(
+        text("SELECT id, pen_id FROM bin WHERE tenant_id = :t AND id = :id"),
+        {"t": tenant_id, "id": bin_id},
+    ).one()
 
 
 def _marker_ids(conn: Connection, *, tenant_id: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID] | None:
@@ -120,6 +163,49 @@ def _wipe_marker_pack(conn: Connection, *, tenant_id: uuid.UUID) -> None:
         return
     product_id, item_id = ids
 
+    # Audited corrections reference POs / lines / transfers — drop them first.
+    conn.execute(
+        text(
+            """
+            DELETE FROM purchase_order_metadata_correction
+            WHERE tenant_id = :t
+              AND purchase_order_id IN (
+                SELECT id FROM purchase_order
+                WHERE tenant_id = :t AND po_number LIKE :prefix
+              )
+            """
+        ),
+        {"t": tenant_id, "prefix": f"{PO_PREFIX}%"},
+    )
+    conn.execute(
+        text(
+            """
+            DELETE FROM purchase_order_line_metadata_correction
+            WHERE tenant_id = :t
+              AND purchase_order_line_id IN (
+                SELECT pol.id
+                FROM purchase_order_line pol
+                JOIN purchase_order po
+                  ON po.tenant_id = pol.tenant_id AND po.id = pol.purchase_order_id
+                WHERE pol.tenant_id = :t AND po.po_number LIKE :prefix
+              )
+            """
+        ),
+        {"t": tenant_id, "prefix": f"{PO_PREFIX}%"},
+    )
+    conn.execute(
+        text(
+            """
+            DELETE FROM stock_transfer_metadata_correction
+            WHERE tenant_id = :t
+              AND stock_transfer_id IN (
+                SELECT id FROM stock_transfer
+                WHERE tenant_id = :t AND item_id = :item
+              )
+            """
+        ),
+        {"t": tenant_id, "item": item_id},
+    )
     conn.execute(
         text("DELETE FROM stock_transfer WHERE tenant_id = :t AND item_id = :item"),
         {"t": tenant_id, "item": item_id},
@@ -318,7 +404,7 @@ def _confirm_po(  # pylint: disable=too-many-arguments
     unit_cost: Decimal,
     actor_user_id: uuid.UUID,
     purchase_request_id: uuid.UUID | None = None,
-) -> uuid.UUID:
+) -> tuple[uuid.UUID, uuid.UUID]:
     po_id, line_id = _uid(), _uid()
     conn.execute(
         text(
@@ -366,7 +452,7 @@ def _confirm_po(  # pylint: disable=too-many-arguments
             "cost": unit_cost,
         },
     )
-    return line_id
+    return po_id, line_id
 
 
 def _receive_line(  # pylint: disable=too-many-arguments
@@ -625,7 +711,7 @@ def _complete_transfer(  # pylint: disable=too-many-arguments
     initiated_at: datetime,
     completed_at: datetime,
     actor_user_id: uuid.UUID,
-) -> None:
+) -> uuid.UUID:
     outbound_id, inbound_id, transfer_id = _uid(), _uid(), _uid()
     conn.execute(
         text(
@@ -717,6 +803,130 @@ def _complete_transfer(  # pylint: disable=too-many-arguments
             "done": completed_at,
         },
     )
+    return transfer_id
+
+
+def _insert_po_metadata_correction(  # pylint: disable=too-many-arguments
+    conn: Connection,
+    *,
+    tenant_id: uuid.UUID,
+    purchase_order_id: uuid.UUID,
+    reason: str,
+    fields_changed: list[str],
+    before_values: dict[str, Any],
+    after_values: dict[str, Any],
+    actor_user_id: uuid.UUID,
+    created_at: datetime,
+) -> None:
+    conn.execute(
+        text(
+            """
+            INSERT INTO purchase_order_metadata_correction (
+                tenant_id, id, purchase_order_id, reason,
+                fields_changed, before_values, after_values,
+                created_by_user_id, created_at
+            )
+            VALUES (
+                :t, :id, :po, :reason,
+                CAST(:fields AS jsonb), CAST(:before AS jsonb), CAST(:after AS jsonb),
+                :actor, :when
+            )
+            """
+        ),
+        {
+            "t": tenant_id,
+            "id": _uid(),
+            "po": purchase_order_id,
+            "reason": reason,
+            "fields": json.dumps(fields_changed),
+            "before": json.dumps(before_values),
+            "after": json.dumps(after_values),
+            "actor": actor_user_id,
+            "when": created_at,
+        },
+    )
+
+
+def _insert_po_line_metadata_correction(  # pylint: disable=too-many-arguments
+    conn: Connection,
+    *,
+    tenant_id: uuid.UUID,
+    purchase_order_line_id: uuid.UUID,
+    reason: str,
+    fields_changed: list[str],
+    before_values: dict[str, Any],
+    after_values: dict[str, Any],
+    actor_user_id: uuid.UUID,
+    created_at: datetime,
+) -> None:
+    conn.execute(
+        text(
+            """
+            INSERT INTO purchase_order_line_metadata_correction (
+                tenant_id, id, purchase_order_line_id, reason,
+                fields_changed, before_values, after_values,
+                created_by_user_id, created_at
+            )
+            VALUES (
+                :t, :id, :line, :reason,
+                CAST(:fields AS jsonb), CAST(:before AS jsonb), CAST(:after AS jsonb),
+                :actor, :when
+            )
+            """
+        ),
+        {
+            "t": tenant_id,
+            "id": _uid(),
+            "line": purchase_order_line_id,
+            "reason": reason,
+            "fields": json.dumps(fields_changed),
+            "before": json.dumps(before_values),
+            "after": json.dumps(after_values),
+            "actor": actor_user_id,
+            "when": created_at,
+        },
+    )
+
+
+def _insert_transfer_metadata_correction(  # pylint: disable=too-many-arguments
+    conn: Connection,
+    *,
+    tenant_id: uuid.UUID,
+    stock_transfer_id: uuid.UUID,
+    reason: str,
+    fields_changed: list[str],
+    before_values: dict[str, Any],
+    after_values: dict[str, Any],
+    actor_user_id: uuid.UUID,
+    created_at: datetime,
+) -> None:
+    conn.execute(
+        text(
+            """
+            INSERT INTO stock_transfer_metadata_correction (
+                tenant_id, id, stock_transfer_id, reason,
+                fields_changed, before_values, after_values,
+                created_by_user_id, created_at
+            )
+            VALUES (
+                :t, :id, :xfer, :reason,
+                CAST(:fields AS jsonb), CAST(:before AS jsonb), CAST(:after AS jsonb),
+                :actor, :when
+            )
+            """
+        ),
+        {
+            "t": tenant_id,
+            "id": _uid(),
+            "xfer": stock_transfer_id,
+            "reason": reason,
+            "fields": json.dumps(fields_changed),
+            "before": json.dumps(before_values),
+            "after": json.dumps(after_values),
+            "actor": actor_user_id,
+            "when": created_at,
+        },
+    )
 
 
 def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disable=too-many-locals
@@ -779,7 +989,7 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
     )
 
     # --- Procurements: opening stock Aug 11 ---
-    main_line = _confirm_po(
+    _main_po, main_line = _confirm_po(
         conn,
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -823,7 +1033,7 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         )
 
     # --- September: transfer lot + completed transfer ---
-    xfer_line = _confirm_po(
+    _xfer_po, xfer_line = _confirm_po(
         conn,
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -847,7 +1057,7 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         lot_code="L-OPS-XFER",
         unit_cost=unit_cost,
     )
-    _complete_transfer(
+    sep_xfer_id = _complete_transfer(
         conn,
         tenant_id=tenant_id,
         item_id=item_id,
@@ -858,6 +1068,38 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         initiated_at=_at(2026, 9, 8, 10),
         completed_at=_at(2026, 9, 8, 16),
         actor_user_id=actor,
+    )
+    # Audited transfer timestamp fix (Audit history → stock_transfer kind)
+    conn.execute(
+        text(
+            """
+            UPDATE stock_transfer
+            SET initiated_at = :new_init
+            WHERE tenant_id = :t AND id = :id
+            """
+        ),
+        {"t": tenant_id, "id": sep_xfer_id, "new_init": _at(2026, 9, 8, 9)},
+    )
+    _insert_transfer_metadata_correction(
+        conn,
+        tenant_id=tenant_id,
+        stock_transfer_id=sep_xfer_id,
+        reason="Ops QA: fix transfer start time recorded an hour late",
+        fields_changed=["initiated_at"],
+        before_values={
+            "destination_bin_id": str(dest_bin_id),
+            "initiated_at": _at(2026, 9, 8, 10).isoformat(),
+            "completed_at": _at(2026, 9, 8, 16).isoformat(),
+            "quantity": "12",
+        },
+        after_values={
+            "destination_bin_id": str(dest_bin_id),
+            "initiated_at": _at(2026, 9, 8, 9).isoformat(),
+            "completed_at": _at(2026, 9, 8, 16).isoformat(),
+            "quantity": "12",
+        },
+        actor_user_id=actor,
+        created_at=_at(2026, 9, 9, 11),
     )
 
     # September weekly consumes + mistaken consume later corrected
@@ -930,7 +1172,7 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
     )
 
     # --- October: top-up receipt + more activity ---
-    topup_line = _confirm_po(
+    _topup_po, topup_line = _confirm_po(
         conn,
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -973,7 +1215,7 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         )
 
     # Small dedicated lot received then transferred later in October
-    late_xfer_line = _confirm_po(
+    _late_po, late_xfer_line = _confirm_po(
         conn,
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -1010,8 +1252,8 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         actor_user_id=actor,
     )
 
-    # Open (unreceived) PO near end of window
-    _confirm_po(
+    # Open (unreceived) PO near end of window + metadata audits for Audit history
+    open_po_id, open_line_id = _confirm_po(
         conn,
         tenant_id=tenant_id,
         supplier_id=supplier_id,
@@ -1022,6 +1264,134 @@ def _seed_pack(conn: Connection, ctx: dict[str, Any]) -> bool:  # pylint: disabl
         confirmed_at=_at(2026, 10, 22),
         unit_cost=unit_cost,
         actor_user_id=actor,
+    )
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order
+            SET invoice_date = :inv_date, supplier_invoice_ref = :inv_ref
+            WHERE tenant_id = :t AND id = :id
+            """
+        ),
+        {
+            "t": tenant_id,
+            "id": open_po_id,
+            "inv_date": date(2026, 10, 21),
+            "inv_ref": "INV-OPS-OPEN-1",
+        },
+    )
+    _insert_po_metadata_correction(
+        conn,
+        tenant_id=tenant_id,
+        purchase_order_id=open_po_id,
+        reason="Ops QA: supplier invoice details arrived after PO confirm",
+        fields_changed=["invoice_date", "supplier_invoice_ref"],
+        before_values={
+            "destination_site_id": str(hq),
+            "supplier_id": str(supplier_id),
+            "invoice_date": None,
+            "supplier_invoice_ref": None,
+        },
+        after_values={
+            "destination_site_id": str(hq),
+            "supplier_id": str(supplier_id),
+            "invoice_date": "2026-10-21",
+            "supplier_invoice_ref": "INV-OPS-OPEN-1",
+        },
+        actor_user_id=actor,
+        created_at=_at(2026, 10, 23, 12),
+    )
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order_line
+            SET unit_cost = :cost
+            WHERE tenant_id = :t AND id = :id
+            """
+        ),
+        {"t": tenant_id, "id": open_line_id, "cost": Decimal("4.95")},
+    )
+    _insert_po_line_metadata_correction(
+        conn,
+        tenant_id=tenant_id,
+        purchase_order_line_id=open_line_id,
+        reason="Ops QA: quote revised after confirm — unit cost bump",
+        fields_changed=["unit_cost"],
+        before_values={"unit_cost": "4.75", "qty_ordered": "40"},
+        after_values={"unit_cost": "4.95", "qty_ordered": "40"},
+        actor_user_id=actor,
+        created_at=_at(2026, 10, 24, 10),
+    )
+    # Soft-delete then restore the open PO so Audit history shows both lifecycle actions.
+    soft_delete_at = _at(2026, 10, 25, 9)
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order
+            SET cancelled_at = :when
+            WHERE tenant_id = :t AND id = :id
+            """
+        ),
+        {"t": tenant_id, "id": open_po_id, "when": soft_delete_at},
+    )
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order_line
+            SET cancelled_at = :when
+            WHERE tenant_id = :t AND id = :id AND cancelled_at IS NULL
+            """
+        ),
+        {"t": tenant_id, "id": open_line_id, "when": soft_delete_at},
+    )
+    _insert_po_metadata_correction(
+        conn,
+        tenant_id=tenant_id,
+        purchase_order_id=open_po_id,
+        reason="Ops QA: soft-delete unreceived OPEN order entered by mistake",
+        fields_changed=["cancelled_at", "lines_cancelled"],
+        before_values={"cancelled_at": None, "line_ids_cancelled": []},
+        after_values={
+            "cancelled_at": soft_delete_at.isoformat(),
+            "line_ids_cancelled": [str(open_line_id)],
+        },
+        actor_user_id=actor,
+        created_at=soft_delete_at,
+    )
+    restore_at = _at(2026, 10, 26, 11)
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order
+            SET cancelled_at = NULL
+            WHERE tenant_id = :t AND id = :id
+            """
+        ),
+        {"t": tenant_id, "id": open_po_id},
+    )
+    conn.execute(
+        text(
+            """
+            UPDATE purchase_order_line
+            SET cancelled_at = NULL
+            WHERE tenant_id = :t AND id = :id AND cancelled_at = :when
+            """
+        ),
+        {"t": tenant_id, "id": open_line_id, "when": soft_delete_at},
+    )
+    _insert_po_metadata_correction(
+        conn,
+        tenant_id=tenant_id,
+        purchase_order_id=open_po_id,
+        reason="Ops QA: restore OPEN order after confirming it was still needed",
+        fields_changed=["cancelled_at", "lines_restored"],
+        before_values={
+            "cancelled_at": soft_delete_at.isoformat(),
+            "line_ids_restored": [],
+        },
+        after_values={"cancelled_at": None, "line_ids_restored": [str(open_line_id)]},
+        actor_user_id=actor,
+        created_at=restore_at,
     )
 
     # Late October purchase requests still in flight
@@ -1071,6 +1441,7 @@ def seed(engine: Engine, *, force: bool) -> None:
                     "  - procurements: PO-OPS-01..04 + PO-OPS-OPEN on distinct dates",
                     "  - consumes: weekly through Aug/Sep/Oct",
                     "  - book correction: Sep 22 mistake → Sep 24 reverse",
+                    "  - audit history: ledger + transfer (Sep) + PO/line metadata + soft-delete/restore (Oct OPEN)",
                     f"  - transfers: completed Sep 8 + Oct 14 → {DEST_BIN_CODE}; cancelled Sep 15",
                 ]
             )

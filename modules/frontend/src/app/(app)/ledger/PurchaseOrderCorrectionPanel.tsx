@@ -23,6 +23,7 @@ type PoHit = {
   supplier_invoice_ref: string | null;
   invoice_date: string | null;
   receipt_backed: boolean;
+  cancelled_at: string | null;
 };
 
 type CorrectionResult = {
@@ -49,7 +50,11 @@ type PoLine = {
   can_substitute_item: boolean;
 };
 
-export default function PurchaseOrderCorrectionPanel() {
+export default function PurchaseOrderCorrectionPanel({
+  initialQuery = "",
+}: {
+  initialQuery?: string;
+}) {
   const t = useMessages();
   const { locale } = useLocale();
   const lg = t.ledger;
@@ -59,7 +64,7 @@ export default function PurchaseOrderCorrectionPanel() {
   const { sites } = useSelectedBin();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<CorrectionResult | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => initialQuery.trim());
   const [hits, setHits] = useState<PoHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [selected, setSelected] = useState<PoHit | null>(null);
@@ -75,8 +80,10 @@ export default function PurchaseOrderCorrectionPanel() {
   const [lineDrafts, setLineDrafts] = useState<Record<string, PoLine>>({});
   const [lineCancelFlags, setLineCancelFlags] = useState<Record<string, boolean>>({});
   const [lineSaving, setLineSaving] = useState<string | null>(null);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
 
   const editableSites = sites.filter((site) => site.is_active !== false);
+  const isSoftDeleted = Boolean(selected?.cancelled_at);
   const editableSuppliers = suppliers.filter((s) => s.is_active !== false);
   const activeItems = catalogItems.filter((item) => item.is_active !== false);
 
@@ -84,6 +91,13 @@ export default function PurchaseOrderCorrectionPanel() {
     void getSuppliers().then(setSuppliers).catch(() => undefined);
     void getInventoryItems().then(setCatalogItems).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    const seed = initialQuery.trim();
+    if (!seed) return;
+    setQuery(seed);
+    searchRef.current?.focus();
+  }, [initialQuery]);
 
   useEffect(() => {
     if (!selected) return;
@@ -203,12 +217,72 @@ export default function PurchaseOrderCorrectionPanel() {
     }
   }
 
+  async function runLifecycle(path: "ledger/purchase-order-soft-deletes" | "ledger/purchase-order-restores") {
+    if (!selected) {
+      setError({ title: lg.poSearchRequiredTitle, guidance: lg.poSearchRequiredGuidance });
+      return;
+    }
+    if (reason.trim().length < 3) {
+      setError({ title: lg.poReasonRequiredTitle, guidance: lg.poReasonRequiredGuidance });
+      return;
+    }
+    setLifecycleBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await apiFetch<CorrectionResult>(path, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          purchase_order_id: selected.purchase_order_id,
+          reason: reason.trim(),
+        },
+      });
+      setResult(response);
+      const refreshedHits = await apiFetch<{ items: PoHit[] }>("ledger/purchase-orders", {
+        searchParams: { q: selected.po_number, limit: "20" },
+      });
+      const hit =
+        refreshedHits.items?.find((row) => row.purchase_order_id === selected.purchase_order_id) ??
+        null;
+      if (hit) {
+        setSelected(hit);
+        setQuery(hit.receipt_backed ? hit.po_number.slice(0, 16) + "…" : hit.po_number);
+      } else if (path.endsWith("soft-deletes")) {
+        setSelected({
+          ...selected,
+          cancelled_at: new Date().toISOString(),
+          status: "CANCELLED",
+        });
+      } else {
+        setSelected({ ...selected, cancelled_at: null });
+      }
+      const refreshed = await apiFetch<{ items: PoLine[] }>(
+        `ledger/purchase-orders/${selected.purchase_order_id}/lines`,
+      );
+      const items = refreshed.items ?? [];
+      setLines(items);
+      const nextDraft: Record<string, PoLine> = {};
+      for (const line of items) nextDraft[line.line_id] = { ...line };
+      setLineDrafts(nextDraft);
+      setLineCancelFlags({});
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setLifecycleBusy(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setResult(null);
     if (!selected) {
       setError({ title: lg.poSearchRequiredTitle, guidance: lg.poSearchRequiredGuidance });
+      return;
+    }
+    if (isSoftDeleted) {
+      setError({ title: lg.poSoftDeletedBlockedTitle, guidance: lg.poSoftDeletedBlockedGuidance });
       return;
     }
     if (reason.trim().length < 3) {
@@ -314,6 +388,7 @@ export default function PurchaseOrderCorrectionPanel() {
                       · {hit.supplier_label}
                     </span>
                     <span className="text-xs text-ink-muted block mt-0.5">
+                      {hit.cancelled_at ? `${lg.poSoftDeletedBadge} · ` : ""}
                       {hit.status} · {hit.destination_site_label}
                       {hit.invoice_date ? ` · ${formatDate(hit.invoice_date, locale)}` : ""}
                     </span>
@@ -328,18 +403,27 @@ export default function PurchaseOrderCorrectionPanel() {
       {selected ? (
         <div className="grid gap-3 rounded border border-teal/30 bg-teal-soft/20 px-3 py-3 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <p className="font-medium">{lg.poSelectedTitle}</p>
+            <p className="font-medium">
+              {lg.poSelectedTitle}
+              {isSoftDeleted ? (
+                <span className="ml-2 text-xs font-normal text-block">{lg.poSoftDeletedBadge}</span>
+              ) : null}
+            </p>
             <button type="button" className="text-xs underline text-ink-muted" onClick={clearSelection}>
               {lg.clearSelection}
             </button>
           </div>
           <p className="code text-xs break-all">{selected.po_number}</p>
+          {isSoftDeleted ? (
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed">{lg.poSoftDeletedHint}</p>
+          ) : null}
           <dl className="grid gap-3 sm:grid-cols-2">
             <FormField label={p.destinationSite}>
               <select
                 value={siteId}
                 onChange={(event) => setSiteId(event.target.value)}
-                className="w-full border border-line px-2 py-1.5"
+                disabled={isSoftDeleted}
+                className="w-full border border-line px-2 py-1.5 disabled:opacity-50"
               >
                 {editableSites.map((site) => (
                   <option key={site.id} value={site.id}>
@@ -355,7 +439,8 @@ export default function PurchaseOrderCorrectionPanel() {
               <select
                 value={supplierId}
                 onChange={(event) => setSupplierId(event.target.value)}
-                className="w-full border border-line px-2 py-1.5"
+                disabled={isSoftDeleted}
+                className="w-full border border-line px-2 py-1.5 disabled:opacity-50"
               >
                 {editableSuppliers.map((supplier) => (
                   <option key={supplier.id} value={supplier.id}>
@@ -368,7 +453,8 @@ export default function PurchaseOrderCorrectionPanel() {
               <input
                 value={invoiceRef}
                 onChange={(event) => setInvoiceRef(event.target.value)}
-                className="w-full border border-line px-2 py-1.5"
+                disabled={isSoftDeleted}
+                className="w-full border border-line px-2 py-1.5 disabled:opacity-50"
               />
             </FormField>
             <FormField label={p.purchaseDate} description={p.purchaseDateHelp}>
@@ -376,7 +462,8 @@ export default function PurchaseOrderCorrectionPanel() {
                 type="date"
                 value={invoiceDate}
                 onChange={(event) => setInvoiceDate(event.target.value)}
-                className="w-full border border-line px-2 py-1.5"
+                disabled={isSoftDeleted}
+                className="w-full border border-line px-2 py-1.5 disabled:opacity-50"
               />
             </FormField>
           </dl>
@@ -390,7 +477,29 @@ export default function PurchaseOrderCorrectionPanel() {
               minLength={3}
             />
           </FormField>
-          {lines.length > 0 ? (
+          <div className="flex flex-wrap gap-2 border-t border-line/70 pt-3">
+            {!isSoftDeleted ? (
+              <button
+                type="button"
+                className="border border-block/60 bg-block-soft/40 text-block px-3 py-1.5 text-sm disabled:opacity-40"
+                disabled={lifecycleBusy || submitting}
+                onClick={() => void runLifecycle("ledger/purchase-order-soft-deletes")}
+              >
+                {lifecycleBusy ? lg.poPostWorking : lg.poSoftDelete}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="border border-teal/50 bg-teal-soft/40 text-teal-deep px-3 py-1.5 text-sm disabled:opacity-40"
+                disabled={lifecycleBusy || submitting}
+                onClick={() => void runLifecycle("ledger/purchase-order-restores")}
+              >
+                {lifecycleBusy ? lg.poPostWorking : lg.poRestore}
+              </button>
+            )}
+            <p className="text-xs text-ink-muted self-center max-w-prose">{lg.poLifecycleHelp}</p>
+          </div>
+          {lines.length > 0 && !isSoftDeleted ? (
             <div className="space-y-3 border-t border-line/70 pt-3">
               <p className="font-medium">{lg.poLinesTitle}</p>
               <p className="text-xs text-ink-muted">{lg.poLinesHint}</p>
@@ -520,7 +629,7 @@ export default function PurchaseOrderCorrectionPanel() {
 
       <button
         type="submit"
-        disabled={!selected || submitting}
+        disabled={!selected || submitting || isSoftDeleted || lifecycleBusy}
         className="bg-teal text-surface-raised px-4 py-2 justify-self-start disabled:opacity-40"
       >
         {submitting ? lg.poPostWorking : lg.poPostCorrection}

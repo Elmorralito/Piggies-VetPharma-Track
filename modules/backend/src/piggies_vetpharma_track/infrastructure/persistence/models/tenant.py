@@ -213,6 +213,12 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("'{}'::jsonb"),
     )
+    # Field → Calm Workshop tone for correction-audit chips (admin-configurable).
+    correction_audit_field_tones: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+    )
     procurement_status_highlight_mode: Mapped[str] = mapped_column(
         String(16),
         nullable=False,
