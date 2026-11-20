@@ -13,6 +13,17 @@ import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
 import {
+  PROCUREMENT_STATUS_HIGHLIGHT_MODES,
+  DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
+  type ProcurementStatusHighlightMode,
+} from "@/lib/procurementStatusVisual";
+import {
+  DEFAULT_PO_STATUS_TONES,
+  PO_HEADER_STATUSES,
+  mergePoStatusTones,
+  type PoStatusToneMap,
+} from "@/lib/poStatusTones";
+import {
   DEFAULT_RECEIPT_STATUS_ROW_TONES,
   RECEIPT_IMPORT_STATES,
   RECEIPT_STATUS_TONES,
@@ -284,6 +295,12 @@ export default function AdminConsolePage() {
   const [statusTones, setStatusTones] = useState<ReceiptStatusToneMap>(() =>
     mergeReceiptStatusRowTones(settings.receipt_status_row_tones),
   );
+  const [poStatusTones, setPoStatusTones] = useState<PoStatusToneMap>(() =>
+    mergePoStatusTones(settings.po_status_tones),
+  );
+  const [statusHighlightMode, setStatusHighlightMode] = useState<ProcurementStatusHighlightMode>(
+    settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
+  );
   const [platform, setPlatform] = useState<{ api: string; release: string } | "unavailable" | null>(
     null,
   );
@@ -297,6 +314,10 @@ export default function AdminConsolePage() {
     setRetentionRate(settings.receipt_retention_rate_percent ?? "0");
     setOtherDeductionRate(settings.receipt_other_deduction_rate_percent ?? "0");
     setStatusTones(mergeReceiptStatusRowTones(settings.receipt_status_row_tones));
+    setPoStatusTones(mergePoStatusTones(settings.po_status_tones));
+    setStatusHighlightMode(
+      settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
+    );
   }, [
     settings.count_variance_tolerance,
     settings.count_approver_threshold,
@@ -306,6 +327,8 @@ export default function AdminConsolePage() {
     settings.receipt_retention_rate_percent,
     settings.receipt_other_deduction_rate_percent,
     settings.receipt_status_row_tones,
+    settings.po_status_tones,
+    settings.procurement_status_highlight_mode,
   ]);
 
   useEffect(() => {
@@ -862,7 +885,11 @@ export default function AdminConsolePage() {
                     await apiFetch<TenantSettings>("tenant/settings", {
                       method: "PATCH",
                       idempotencyKey: newIdempotencyKey(),
-                      body: { receipt_status_row_tones: statusTones },
+                      body: {
+                        receipt_status_row_tones: statusTones,
+                        po_status_tones: poStatusTones,
+                        procurement_status_highlight_mode: statusHighlightMode,
+                      },
                     });
                     await refreshSettings();
                     setMessage(t.admin.settingsSaved);
@@ -875,8 +902,69 @@ export default function AdminConsolePage() {
               }}
             >
               <div>
-                <p className="font-medium text-sm">{t.admin.receiptStatusTonesTitle}</p>
-                <p className="text-ink-muted text-xs leading-relaxed mt-0.5">{t.admin.receiptStatusTonesHelp}</p>
+                <p className="font-medium text-sm">{t.admin.procurementStatusVisualTitle}</p>
+                <p className="text-ink-muted text-xs leading-relaxed mt-0.5">
+                  {t.admin.procurementStatusVisualHelp}
+                </p>
+              </div>
+              <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between">
+                <span className="font-medium">{t.admin.procurementStatusHighlightMode}</span>
+                <select
+                  className="vp-input min-h-9 min-w-[14rem] px-2 text-sm"
+                  value={statusHighlightMode}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setStatusHighlightMode(event.target.value as ProcurementStatusHighlightMode)
+                  }
+                >
+                  {PROCUREMENT_STATUS_HIGHLIGHT_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {t.admin.procurementStatusHighlightOption[mode]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
+                  {t.admin.poStatusTonesHeading}
+                </p>
+              </div>
+              <ul className="divide-y divide-line/70 border border-line/80">
+                {PO_HEADER_STATUSES.map((status) => (
+                  <li
+                    key={status}
+                    className="flex flex-wrap items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <span className="min-w-0 flex items-center gap-2">
+                      <span
+                        className="vp-tone-swatch"
+                        data-tone={poStatusTones[status]}
+                        aria-hidden
+                      />
+                      <span className="text-sm font-medium">{t.procurement.poStatus[status]}</span>
+                    </span>
+                    <select
+                      className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
+                      value={poStatusTones[status]}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const tone = event.target.value as ReceiptStatusTone;
+                        setPoStatusTones((prev) => ({ ...prev, [status]: tone }));
+                      }}
+                    >
+                      {RECEIPT_STATUS_TONES.map((tone) => (
+                        <option key={tone} value={tone}>
+                          {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
+                  {t.admin.receiptStatusTonesHeading}
+                </p>
               </div>
               <ul className="divide-y divide-line/70 border border-line/80">
                 {RECEIPT_IMPORT_STATES.map((state) => (
@@ -929,7 +1017,11 @@ export default function AdminConsolePage() {
                   type="button"
                   disabled={busy}
                   className="min-h-9 border border-line bg-surface-raised px-4 text-sm text-ink disabled:opacity-40"
-                  onClick={() => setStatusTones({ ...DEFAULT_RECEIPT_STATUS_ROW_TONES })}
+                  onClick={() => {
+                    setStatusTones({ ...DEFAULT_RECEIPT_STATUS_ROW_TONES });
+                    setPoStatusTones({ ...DEFAULT_PO_STATUS_TONES });
+                    setStatusHighlightMode(DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE);
+                  }}
                 >
                   {t.admin.receiptStatusTonesReset}
                 </button>

@@ -4,9 +4,16 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
+import { StatusToneChip } from "@/components/StatusToneChip";
 import { CloseIcon, EyeIcon, ThumbDownIcon, ThumbUpIcon } from "@/components/icons/NavIcons";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FocusAlert } from "@/components/FocusAlert";
+import {
+  StatusNotice,
+  statusNotice,
+  type StatusNoticeModel,
+} from "@/components/StatusNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
@@ -23,8 +30,12 @@ import { ApiClientError } from "@/lib/errors";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
 import {
+  normalizeProcurementStatusHighlightMode,
+  statusChipTone,
+  statusTableRowClass,
+} from "@/lib/procurementStatusVisual";
+import {
   mergeReceiptStatusRowTones,
-  receiptRowToneClass,
   type ReceiptImportState,
 } from "@/lib/receiptStatusTones";
 import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
@@ -260,6 +271,10 @@ export function ReceiptIntakeClient() {
     () => mergeReceiptStatusRowTones(settings.receipt_status_row_tones),
     [settings.receipt_status_row_tones],
   );
+  const statusHighlightMode = useMemo(
+    () => normalizeProcurementStatusHighlightMode(settings.procurement_status_highlight_mode),
+    [settings.procurement_status_highlight_mode],
+  );
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [supplierId, setSupplierId] = useState("");
   const [siteId, setSiteId] = useState("");
@@ -269,7 +284,15 @@ export function ReceiptIntakeClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [result, setResult] = useState<ReceiptImport | null>(null);
   const [history, setHistory] = useState<ReceiptImport[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<StatusNoticeModel | null>(null);
+
+  function existingOrderNotice(purchaseOrderId: string): StatusNoticeModel {
+    return statusNotice(p.receiptDraftExisting, {
+      tone: "info",
+      actionHref: `/procurement?tab=orders&po_id=${encodeURIComponent(purchaseOrderId)}`,
+      actionLabel: p.receiptDraftExistingAction,
+    });
+  }
   const [draftOrder, setDraftOrder] = useState<DraftOrder | null>(null);
   const draftSeq = useRef(0);
   /** One auto-catalog pass per opened import (avoids re-provision loops on draft refresh). */
@@ -414,12 +437,24 @@ export function ReceiptIntakeClient() {
     if (draftSeq.current !== seq) return;
     setDraftOrder(body);
     if (announce === "preview") {
-      if (body.purchase_order_id) setNotice(p.receiptDraftExisting);
+      if (body.purchase_order_id) setNotice(existingOrderNotice(body.purchase_order_id));
       return;
     }
-    if (body.created) setNotice(p.receiptDraftCreated);
-    else if (body.purchase_order_id) setNotice(p.receiptDraftExisting);
-    else if (body.lines.length > 0) setNotice(p.receiptDraftNone);
+    if (body.created) {
+      setNotice(
+        statusNotice(p.receiptDraftCreated, {
+          tone: "ok",
+          actionHref: body.purchase_order_id
+            ? `/procurement?tab=orders&po_id=${encodeURIComponent(body.purchase_order_id)}`
+            : "/procurement?tab=orders",
+          actionLabel: p.receiptDraftExistingAction,
+        }),
+      );
+    } else if (body.purchase_order_id) {
+      setNotice(existingOrderNotice(body.purchase_order_id));
+    } else if (body.lines.length > 0) {
+      setNotice(statusNotice(p.receiptDraftNone, { tone: "warn" }));
+    }
   }
 
   async function loadDraftPreview(importId: string) {
@@ -449,7 +484,12 @@ export function ReceiptIntakeClient() {
       setNotice(null);
       return;
     }
-    setNotice(p.receiptIntakeSameFile.replace("{chosen}", next.name).replace("{stored}", storedName));
+    setNotice(
+      statusNotice(
+        p.receiptIntakeSameFile.replace("{chosen}", next.name).replace("{stored}", storedName),
+        { tone: "info" },
+      ),
+    );
   }
 
   function cleanView() {
@@ -540,7 +580,7 @@ export function ReceiptIntakeClient() {
                 },
         },
       );
-      setNotice(formatProvisionSummary(provisioned, p));
+      setNotice(statusNotice(formatProvisionSummary(provisioned, p)));
       setLineName({});
       setLineProduct({});
       await loadDraftPreview(result.id);
@@ -717,7 +757,7 @@ export function ReceiptIntakeClient() {
         });
         setResult(updated);
         importId = updated.id;
-        setNotice(p.receiptSupplierChanged);
+        setNotice(statusNotice(p.receiptSupplierChanged, { tone: "info" }));
       }
 
       const body: Record<string, unknown> = {
@@ -767,7 +807,7 @@ export function ReceiptIntakeClient() {
       );
       setLineName({});
       setLineProduct({});
-      setNotice(formatProvisionSummary(provisioned, p));
+      setNotice(statusNotice(formatProvisionSummary(provisioned, p)));
       await loadDraftPreview(importId);
       setPendingProductRow(null);
     } catch (err) {
@@ -868,7 +908,12 @@ export function ReceiptIntakeClient() {
     if (!previewId) return;
     let cancelled = false;
     const seq = ++draftSeq.current;
-    const existingNotice = p.receiptDraftExisting;
+    const existingNoticeFor = (purchaseOrderId: string) =>
+      statusNotice(p.receiptDraftExisting, {
+        tone: "info",
+        actionHref: `/procurement?tab=orders&po_id=${encodeURIComponent(purchaseOrderId)}`,
+        actionLabel: p.receiptDraftExistingAction,
+      });
     const canAutoProvision =
       result?.state === "needs_review" || result?.state === "pending_approval";
 
@@ -935,9 +980,11 @@ export function ReceiptIntakeClient() {
                 ? `${p.receiptProvisionLinked.replace("{name}", linkedNames.join(", "))} · `
                 : "";
             setNotice(
-              lastProvision && linkedNames.length
-                ? `${linkedPrefix}${formatProvisionSummary(lastProvision, p)}`
-                : summary,
+              statusNotice(
+                lastProvision && linkedNames.length
+                  ? `${linkedPrefix}${formatProvisionSummary(lastProvision, p)}`
+                  : summary,
+              ),
             );
           } catch (err: unknown) {
             // Keep unmatched rows editable; operator can retry via the catalog button.
@@ -946,7 +993,7 @@ export function ReceiptIntakeClient() {
             if (!cancelled) setProvisioning(false);
           }
         } else if (body.purchase_order_id) {
-          setNotice(existingNotice);
+          setNotice(existingNoticeFor(body.purchase_order_id));
         }
       } catch (err: unknown) {
         if (cancelled || draftSeq.current !== seq) return;
@@ -961,6 +1008,7 @@ export function ReceiptIntakeClient() {
   }, [
     auth.user_id,
     p.receiptDraftExisting,
+    p.receiptDraftExistingAction,
     p.receiptProvisionDone,
     p.receiptProvisionLinked,
     p.receiptProvisionSummary,
@@ -1041,7 +1089,7 @@ export function ReceiptIntakeClient() {
         body: { supplier_id: supplierId },
       });
       setResult(body);
-      setNotice(p.receiptSupplierChanged);
+      setNotice(statusNotice(p.receiptSupplierChanged, { tone: "info" }));
       await loadDraftPreview(body.id);
       loadHistory();
     } catch (err) {
@@ -1065,7 +1113,7 @@ export function ReceiptIntakeClient() {
       setResult(body);
       setSiteId(body.destination_site_id);
       setBarnId(body.destination_barn_id);
-      setNotice(p.receiptDestinationChanged);
+      setNotice(statusNotice(p.receiptDestinationChanged, { tone: "info" }));
       await loadDraftPreview(body.id);
       loadHistory();
     } catch (err) {
@@ -1136,7 +1184,11 @@ export function ReceiptIntakeClient() {
           setFile(null);
           if (fileInputRef.current) fileInputRef.current.value = "";
           const storedName = existing.document?.original_filename ?? "";
-          setNotice(p.receiptIntakeDuplicateOpened.replace("{filename}", storedName));
+          setNotice(
+            statusNotice(p.receiptIntakeDuplicateOpened.replace("{filename}", storedName), {
+              tone: "info",
+            }),
+          );
           loadHistory();
         } catch (openErr) {
           setError(formatApiError(openErr));
@@ -1171,7 +1223,7 @@ export function ReceiptIntakeClient() {
       </header>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
-      {notice ? <p className="vp-success text-sm font-medium">{notice}</p> : null}
+      {notice ? <StatusNotice notice={notice} /> : null}
 
       <form
         onSubmit={onSubmit}
@@ -1500,9 +1552,12 @@ export function ReceiptIntakeClient() {
                     </div>
                     <p className="text-ink-muted">{p.receiptAiFeedbackHint}</p>
                     {result.extraction.ai_assist.lines.some((row) => row.requires_medical_compliance_review) ? (
-                      <p className="vp-callout-warn vp-inline-warn px-2.5 py-1.5 text-[0.8125rem] leading-snug text-pretty">
+                      <FocusAlert
+                        focusKey={`ai-medical:${result.id}`}
+                        className="vp-callout-warn vp-inline-warn px-2.5 py-1.5 text-[0.8125rem] leading-snug text-pretty"
+                      >
                         {p.receiptAiMedicalWarning}
-                      </p>
+                      </FocusAlert>
                     ) : null}
                     <ul className="max-h-56 space-y-0.5 overflow-y-auto">
                       {result.extraction.ai_assist.lines.map((row) => {
@@ -1802,12 +1857,13 @@ export function ReceiptIntakeClient() {
                     const open = result?.id === item.id;
                     const tone =
                       statusTones[item.state as ReceiptImportState] ?? statusTones.uploaded;
+                    const rowTint = statusTableRowClass(tone, statusHighlightMode, open);
                     return (
                       <tr
                         key={item.id}
                         data-tone={tone}
                         data-open={open ? "true" : "false"}
-                        className={`border-t border-line/80 align-top ${receiptRowToneClass(tone, open)}`}
+                        className={`border-t border-line/80 align-top ${rowTint}`}
                       >
                         {historyPrefs.visibleColumns.map((col) => {
                           if (col.id === "file") {
@@ -1847,9 +1903,10 @@ export function ReceiptIntakeClient() {
                           if (col.id === "state") {
                             return (
                               <td key={col.id} className="px-3 py-2.5">
-                                <span className="vp-receipt-state" data-tone={tone}>
-                                  {receiptStateLabel(item.state, p)}
-                                </span>
+                                <StatusToneChip
+                                  label={receiptStateLabel(item.state, p)}
+                                  tone={statusChipTone(tone, statusHighlightMode)}
+                                />
                               </td>
                             );
                           }

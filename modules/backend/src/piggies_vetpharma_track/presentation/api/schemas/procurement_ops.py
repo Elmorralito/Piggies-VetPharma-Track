@@ -166,6 +166,19 @@ class CancelPurchaseOrderRequestBody(BaseModel):
     cancelled_at: datetime | None = None
 
 
+class PurchaseOrderLineReceiptResponse(BaseModel):
+    """Receive fact with optional ledger txn for corrections (FR-4.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    receipt_id: UUID
+    quantity: Decimal
+    qty_uom: str
+    received_at: datetime
+    input_transaction_id: UUID | None
+    already_corrected: bool = False
+
+
 class PurchaseOrderLineResponse(BaseModel):
     """One purchase order line with ordered quantity and unit cost."""
 
@@ -181,6 +194,7 @@ class PurchaseOrderLineResponse(BaseModel):
     qty_received: Decimal
     line_status: str
     cancelled_at: datetime | None
+    receipts: list[PurchaseOrderLineReceiptResponse] = Field(default_factory=list)
 
 
 class PurchaseOrderSummaryResponse(BaseModel):

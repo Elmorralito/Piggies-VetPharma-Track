@@ -37,6 +37,18 @@ import {
 } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
 
+import { StatusToneChip } from "@/components/StatusToneChip";
+import {
+  normalizeProcurementStatusHighlightMode,
+  statusChipTone,
+  statusTableRowClass,
+} from "@/lib/procurementStatusVisual";
+import {
+  mergePoStatusTones,
+  type PoHeaderStatus,
+  type PoStatusToneMap,
+} from "@/lib/poStatusTones";
+
 import { PoReceipts } from "./PoReceipts";
 import { oversizedReceipt, RECEIPT_ACCEPT, uploadReceipts } from "./receipts";
 
@@ -85,22 +97,24 @@ function OrderFact({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-const PO_STATUS_TONE: Record<string, string> = {
-  DRAFT: "border-warn/50 bg-warn-soft text-warn font-medium",
-  CONFIRMED: "border-teal/40 bg-teal-soft/70 text-teal-deep font-medium",
-  PARTIALLY_RECEIVED: "border-teal/40 bg-teal-soft/50 text-teal-deep",
-  FULLY_RECEIVED: "border-line bg-surface-sunken text-ink-muted",
-  CANCELLED: "border-line bg-surface-sunken text-ink-muted line-through",
-};
-
-function PoStatusBadge({ status, label }: { status: string; label: string }) {
-  const tone = PO_STATUS_TONE[status] ?? "border-line bg-surface-sunken text-ink";
+function PoStatusBadge({
+  status,
+  label,
+  poStatusTones,
+  highlightMode,
+}: {
+  status: string;
+  label: string;
+  poStatusTones: PoStatusToneMap;
+  highlightMode: ReturnType<typeof normalizeProcurementStatusHighlightMode>;
+}) {
+  const semantic = poStatusTones[status as PoHeaderStatus] ?? "neutral";
   return (
-    <span
-      className={`inline-flex max-w-full items-center rounded-sm border px-2 py-0.5 text-xs whitespace-normal ${tone}`}
-    >
-      {label}
-    </span>
+    <StatusToneChip
+      label={label}
+      tone={statusChipTone(semantic, highlightMode)}
+      struck={status === "CANCELLED"}
+    />
   );
 }
 
@@ -120,6 +134,9 @@ function OrderDetail({
   onError,
   onProvisionCatalog,
   receiptBacked,
+  ledgerEnabled,
+  poStatusTones,
+  statusHighlightMode,
 }: {
   po: PurchaseOrderDetail;
   supplierName: string | null;
@@ -136,6 +153,9 @@ function OrderDetail({
   onError: (error: { title: string; guidance: string }) => void;
   onProvisionCatalog?: () => void;
   receiptBacked: boolean;
+  ledgerEnabled: boolean;
+  poStatusTones: PoStatusToneMap;
+  statusHighlightMode: ReturnType<typeof normalizeProcurementStatusHighlightMode>;
 }) {
   const t = useMessages();
   const { locale } = useLocale();
@@ -175,7 +195,12 @@ function OrderDetail({
           <AuditStamp author={po.author_display_name || po.author_email} createdAt={po.created_at} />
         </OrderFact>
         <OrderFact label={c.status}>
-          <PoStatusBadge status={po.status} label={status} />
+          <PoStatusBadge
+            status={po.status}
+            label={status}
+            poStatusTones={poStatusTones}
+            highlightMode={statusHighlightMode}
+          />
         </OrderFact>
         <OrderFact label={p.supplierOption}>{supplierName ?? "—"}</OrderFact>
         <OrderFact label={p.destinationSite}>
@@ -317,6 +342,34 @@ function OrderDetail({
                       {line.unit_cost ? ` × ${formatMoney(Number(line.unit_cost), line.currency)}` : ""}
                       {` · ${line.cancelled_at ? c.cancelled : (p.lineStatus[line.line_status] ?? line.line_status)}`}
                     </p>
+                    {ledgerEnabled && (line.receipts?.length ?? 0) > 0 ? (
+                      <ul className="mt-2 space-y-1 border-t border-line/60 pt-2 text-ink-muted">
+                        {line.receipts!.map((receipt) => (
+                          <li key={receipt.receipt_id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-mono tabular-nums">
+                              {trimQty(receipt.quantity)} {receipt.qty_uom}
+                            </span>
+                            <span>·</span>
+                            <span className="tabular-nums">{formatDate(receipt.received_at, locale)}</span>
+                            {receipt.input_transaction_id ? (
+                              <>
+                                <span>·</span>
+                                {receipt.already_corrected ? (
+                                  <span className="text-block">{p.ledgerReceiptCorrected}</span>
+                                ) : (
+                                  <Link
+                                    href={`/ledger?txn=${encodeURIComponent(receipt.input_transaction_id)}`}
+                                    className="underline text-teal-deep underline-offset-2"
+                                  >
+                                    {p.openLedgerCorrection}
+                                  </Link>
+                                )}
+                              </>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
                     {total !== null ? (
@@ -417,6 +470,15 @@ function itemsForRequestedProduct(
 
 type Supplier = { id: string; code: string; name: string };
 
+type PurchaseOrderLineReceipt = {
+  receipt_id: string;
+  quantity: string;
+  qty_uom: string;
+  received_at: string;
+  input_transaction_id: string | null;
+  already_corrected: boolean;
+};
+
 type PurchaseOrderLine = {
   line_id: string;
   line_number: number;
@@ -428,6 +490,7 @@ type PurchaseOrderLine = {
   qty_received: string;
   line_status: string;
   cancelled_at: string | null;
+  receipts?: PurchaseOrderLineReceipt[];
 };
 
 type PurchaseOrderSummary = {
@@ -552,6 +615,14 @@ export default function ProcurementClient() {
   const tab = resolveTab(searchParams.get("tab"));
   const requestFilter = resolveRequestFilter(searchParams.get("pr_status"));
   const { selectedBinId, sites, auth, settings } = useSelectedBin();
+  const statusHighlightMode = useMemo(
+    () => normalizeProcurementStatusHighlightMode(settings.procurement_status_highlight_mode),
+    [settings.procurement_status_highlight_mode],
+  );
+  const poStatusTones = useMemo(
+    () => mergePoStatusTones(settings.po_status_tones),
+    [settings.po_status_tones],
+  );
   const destinationSite = useMemo(
     () => siteForBin(sites, selectedBinId),
     [sites, selectedBinId],
@@ -1742,8 +1813,11 @@ export default function ProcurementClient() {
                     </thead>
                     <tbody>
                       {orderPaging.pageRows.map((po) => {
+                        const rowTone =
+                          poStatusTones[po.status as PoHeaderStatus] ?? "neutral";
+                        const rowTint = statusTableRowClass(rowTone, statusHighlightMode);
                         return (
-                            <tr key={po.id} className="border-t border-line align-top">
+                            <tr key={po.id} className={`border-t border-line align-top ${rowTint}`}>
                               {orderPrefs.visibleColumns.map((col) => {
                                 if (col.id === "number") {
                                   return (
@@ -1769,6 +1843,8 @@ export default function ProcurementClient() {
                                       <PoStatusBadge
                                         status={po.status}
                                         label={p.poStatus[po.status] ?? po.status}
+                                        poStatusTones={poStatusTones}
+                                        highlightMode={statusHighlightMode}
                                       />
                                     </td>
                                   );
@@ -1887,6 +1963,9 @@ export default function ProcurementClient() {
             onProvisionCatalog={
               catalogBusy ? undefined : () => void provisionPoCatalog(openOrder.id)
             }
+            ledgerEnabled={settings.ledger_module_enabled}
+            poStatusTones={poStatusTones}
+            statusHighlightMode={statusHighlightMode}
           />
         ) : (
           <p className="text-sm text-ink-muted">{c.loading}</p>

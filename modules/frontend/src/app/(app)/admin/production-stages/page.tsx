@@ -3,6 +3,7 @@
 import { FormEvent, Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FeedbackFlash } from "@/components/FeedbackFlash";
 import { FormField } from "@/components/FormField";
 import { LocaleNameAddOns } from "@/components/LocaleNameAddOns";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -266,16 +267,15 @@ export default function AdminProductionStagesPage() {
       </header>
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {feedback ? (
-        <p
-          role="status"
+        <FeedbackFlash
+          tone={feedback.tone}
+          text={feedback.text}
           className={
             feedback.tone === "ok"
               ? "vp-success text-sm font-medium break-words"
               : "text-sm text-block break-words"
           }
-        >
-          {feedback.text}
-        </p>
+        />
       ) : null}
       <form
         onSubmit={(event) => void onCreate(event)}

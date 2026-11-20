@@ -38,6 +38,8 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     receipt_retention_rate_percent: Decimal = Decimal("0")
     receipt_other_deduction_rate_percent: Decimal = Decimal("0")
     receipt_status_row_tones: dict[str, str] | None = None
+    po_status_tones: dict[str, str] | None = None
+    procurement_status_highlight_mode: str = "chip"
     dashboard_purchasing_enabled: bool = True
     dashboard_monthly_enabled: bool = True
     dashboard_stock_enabled: bool = True
@@ -81,6 +83,8 @@ class TenantSettingsRepository(Protocol):
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,
         receipt_status_row_tones: dict[str, str] | None = None,
+        po_status_tones: dict[str, str] | None = None,
+        procurement_status_highlight_mode: str | None = None,
         dashboard_purchasing_enabled: bool | None = None,
         dashboard_monthly_enabled: bool | None = None,
         dashboard_stock_enabled: bool | None = None,

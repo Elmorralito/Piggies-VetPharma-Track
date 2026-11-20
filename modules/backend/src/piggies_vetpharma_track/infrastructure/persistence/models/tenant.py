@@ -208,6 +208,16 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("'{}'::jsonb"),
     )
+    po_status_tones: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        server_default=text("'{}'::jsonb"),
+    )
+    procurement_status_highlight_mode: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        server_default=text("'chip'"),
+    )
     # Dashboard tabs besides Summary. Summary stays available.
     dashboard_purchasing_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     dashboard_monthly_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))

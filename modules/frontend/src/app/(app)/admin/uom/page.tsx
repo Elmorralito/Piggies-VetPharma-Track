@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FeedbackFlash } from "@/components/FeedbackFlash";
 import { FormField } from "@/components/FormField";
 import { LocaleNameAddOns } from "@/components/LocaleNameAddOns";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -313,16 +314,7 @@ export default function AdminUomPage() {
         <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
           {a.uomCreateType}
         </button>
-        {typeFeedback ? (
-          <p
-            role="status"
-            className={`text-sm font-semibold tracking-tight ${
-              typeFeedback.tone === "ok" ? "vp-success" : "vp-warn"
-            }`}
-          >
-            {typeFeedback.text}
-          </p>
-        ) : null}
+        {typeFeedback ? <FeedbackFlash tone={typeFeedback.tone} text={typeFeedback.text} /> : null}
       </form>
 
       <form onSubmit={(event) => void createUnit(event)} className="space-y-4 vp-panel">
@@ -368,16 +360,7 @@ export default function AdminUomPage() {
         <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
           {a.uomCreateUnit}
         </button>
-        {unitFeedback ? (
-          <p
-            role="status"
-            className={`text-sm font-semibold tracking-tight ${
-              unitFeedback.tone === "ok" ? "vp-success" : "vp-warn"
-            }`}
-          >
-            {unitFeedback.text}
-          </p>
-        ) : null}
+        {unitFeedback ? <FeedbackFlash tone={unitFeedback.tone} text={unitFeedback.text} /> : null}
       </form>
 
       <section className="vp-panel space-y-3">

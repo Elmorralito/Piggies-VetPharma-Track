@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
@@ -810,7 +811,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 </button>
               ) : null}
               {scenarioMessage ? <p className="vp-success text-sm">{scenarioMessage}</p> : null}
-              {scenarioError ? <p className="text-sm text-warn">{scenarioError}</p> : null}
+              {scenarioError ? (
+                <FocusAlert focusKey={scenarioError} className="text-sm text-warn font-medium">
+                  {scenarioError}
+                </FocusAlert>
+              ) : null}
             </div>
           ) : null}
           <div className="col-span-2 flex flex-wrap items-center gap-2">
@@ -888,15 +893,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       )}
 
       {aiError ? (
-        <div
-          role="alert"
+        <FocusAlert
+          focusKey={aiError}
           className="vp-print-hide flex items-center justify-between gap-3 border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
         >
           <span>{aiError}</span>
           <button type="button" className="text-xs underline" onClick={() => setAiError(null)}>
             {copy.aiDismiss}
           </button>
-        </div>
+        </FocusAlert>
       ) : null}
       {aiTriage ? <AiTriagePanel data={aiTriage} onDismiss={() => setAiTriage(null)} /> : null}
       {aiAnalysis ? (

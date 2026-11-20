@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -416,9 +417,12 @@ export default function ConsumePage() {
                 {m.binPrefix}
               </p>
               {!selectedBinId ? (
-                <p className="vp-callout-warn px-3 py-2.5 text-sm text-pretty min-h-11 flex items-center">
+                <FocusAlert
+                  focusKey="consume-select-bin"
+                  className="vp-callout-warn px-3 py-2.5 text-sm text-pretty min-h-11 flex items-center"
+                >
                   {c.selectBinSpine}
-                </p>
+                </FocusAlert>
               ) : (
                 <p
                   className="min-h-11 flex items-center rounded-sm border border-line/70 bg-surface-sunken/50 px-2.5 py-2 code text-sm text-ink break-all leading-snug"

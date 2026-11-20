@@ -3,6 +3,7 @@
 import Link from "next/link";
 
 import { useMessages } from "@/i18n/LocaleProvider";
+import { useFocusAlert } from "@/lib/useFocusAlert";
 
 type Props = {
   title: string;
@@ -12,11 +13,16 @@ type Props = {
 
 export function ErrorPanel({ title, guidance, complianceHref }: Props) {
   const t = useMessages();
-  if (!title.trim() && !guidance.trim()) return null;
+  const active = Boolean(title.trim() || guidance.trim());
+  const rootRef = useFocusAlert(active, `${title}\n${guidance}`);
+
+  if (!active) return null;
   return (
     <div
+      ref={rootRef}
+      tabIndex={-1}
       role="alert"
-      className="rounded border border-block/40 bg-block-soft px-4 py-3.5 text-ink shadow-[var(--shadow-soft)]"
+      className="rounded border border-block/40 bg-block-soft px-4 py-3.5 text-ink shadow-[var(--shadow-soft)] outline-none focus-visible:ring-2 focus-visible:ring-block/40 focus-visible:ring-offset-2"
     >
       <p className="font-semibold text-block tracking-tight">{title}</p>
       {guidance.trim() ? (

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 
+import { FocusAlert } from "@/components/FocusAlert";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { formatApiError } from "@/lib/api";
 import {
@@ -126,7 +127,11 @@ export function InsightsPhase7Panel() {
     <section id="insights-phase7" className="space-y-4" data-testid="insights-phase7">
       <h2 className="text-lg font-semibold tracking-tight">{copy.reportingCurrency}</h2>
       <p className="text-sm text-ink-muted max-w-3xl">{copy.configTemplateHint}</p>
-      {error ? <p className="text-sm text-warn">{error}</p> : null}
+      {error ? (
+        <FocusAlert focusKey={error} className="text-sm text-warn font-medium">
+          {error}
+        </FocusAlert>
+      ) : null}
       {message ? <p className="vp-success text-sm">{message}</p> : null}
       <form onSubmit={(event) => void saveCurrency(event)} className="flex flex-wrap items-end gap-3">
         <label className="space-y-1">
