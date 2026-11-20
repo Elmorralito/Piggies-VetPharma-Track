@@ -6,6 +6,8 @@ import { AuditStamp } from "@/components/AuditStamp";
 import { CustomCodeEditor } from "@/components/CustomCodeEditor";
 import { CustomCodeField } from "@/components/CustomCodeField";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FeedbackFlash } from "@/components/FeedbackFlash";
+import { FocusAlert } from "@/components/FocusAlert";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
@@ -196,7 +198,11 @@ function IdentificationNumberField({
         className="w-full border border-line px-2.5 py-2"
         onChange={(event) => onChange(event.target.value)}
       />
-      {error ? <p className="mt-1 text-sm vp-warn">{error}</p> : null}
+      {error ? (
+        <FocusAlert focusKey={error} className="mt-1 text-sm vp-warn">
+          {error}
+        </FocusAlert>
+      ) : null}
     </FormField>
   );
 }
@@ -820,14 +826,7 @@ export default function SuppliersPage() {
           </ul>
         </div>
       ) : null}
-      {feedback ? (
-        <p
-          role="status"
-          className={`text-sm font-semibold tracking-tight ${feedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
-        >
-          {feedback.text}
-        </p>
-      ) : null}
+      {feedback ? <FeedbackFlash tone={feedback.tone} text={feedback.text} /> : null}
 
       <RegisterSupplierForm
         types={identifierTypes}

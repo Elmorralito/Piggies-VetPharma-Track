@@ -18,9 +18,17 @@ from piggies_vetpharma_track.application.use_cases.manage_tenant_settings import
 )
 from piggies_vetpharma_track.domain.consumption_tracking import MAX_LOOKBACK_PERIODS, MIN_LOOKBACK_PERIODS
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.procurement.po_status_tones import (
+    DEFAULT_PO_STATUS_TONES,
+    normalize_po_status_tones,
+)
 from piggies_vetpharma_track.domain.procurement.receipt_status_tones import (
     DEFAULT_RECEIPT_STATUS_ROW_TONES,
     normalize_receipt_status_row_tones,
+)
+from piggies_vetpharma_track.domain.procurement.status_highlight_mode import (
+    PROCUREMENT_STATUS_HIGHLIGHT_MODES,
+    normalize_procurement_status_highlight_mode,
 )
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
@@ -36,6 +44,7 @@ TrackingGranularity = Literal["week", "month"]
 TrackingToleranceMode = Literal["percent", "stddev"]
 TenantLocale = Literal["en_US", "es_LATAM"]
 ReceiptStatusTone = Literal["neutral", "info", "warn", "ok", "danger", "teal"]
+ProcurementStatusHighlightMode = Literal["chip", "row", "none"]
 
 
 class TenantSettingsResponse(BaseModel):
@@ -66,6 +75,8 @@ class TenantSettingsResponse(BaseModel):
     receipt_retention_rate_percent: Decimal
     receipt_other_deduction_rate_percent: Decimal
     receipt_status_row_tones: dict[str, ReceiptStatusTone]
+    po_status_tones: dict[str, ReceiptStatusTone]
+    procurement_status_highlight_mode: ProcurementStatusHighlightMode
     dashboard_purchasing_enabled: bool
     dashboard_monthly_enabled: bool
     dashboard_stock_enabled: bool
@@ -106,6 +117,8 @@ class UpdateTenantSettingsRequest(BaseModel):
     receipt_retention_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_status_row_tones: dict[str, ReceiptStatusTone] | None = None
+    po_status_tones: dict[str, ReceiptStatusTone] | None = None
+    procurement_status_highlight_mode: ProcurementStatusHighlightMode | None = None
     dashboard_purchasing_enabled: bool | None = None
     dashboard_monthly_enabled: bool | None = None
     dashboard_stock_enabled: bool | None = None
@@ -141,6 +154,8 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.receipt_retention_rate_percent,
             self.receipt_other_deduction_rate_percent,
             self.receipt_status_row_tones,
+            self.po_status_tones,
+            self.procurement_status_highlight_mode,
             self.dashboard_purchasing_enabled,
             self.dashboard_monthly_enabled,
             self.dashboard_stock_enabled,
@@ -159,11 +174,29 @@ class UpdateTenantSettingsRequest(BaseModel):
                 )
             except ValueError as exc:
                 raise ValueError(str(exc)) from exc
+        if self.po_status_tones is not None:
+            try:
+                object.__setattr__(
+                    self,
+                    "po_status_tones",
+                    normalize_po_status_tones(dict(self.po_status_tones)),
+                )
+            except ValueError as exc:
+                raise ValueError(str(exc)) from exc
+        if (
+            self.procurement_status_highlight_mode is not None
+            and self.procurement_status_highlight_mode not in PROCUREMENT_STATUS_HIGHLIGHT_MODES
+        ):
+            raise ValueError(
+                f"procurement_status_highlight_mode must be one of {', '.join(PROCUREMENT_STATUS_HIGHLIGHT_MODES)}"
+            )
         return self
 
 
 def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
-    tones = settings.receipt_status_row_tones or DEFAULT_RECEIPT_STATUS_ROW_TONES
+    receipt_tones = settings.receipt_status_row_tones or DEFAULT_RECEIPT_STATUS_ROW_TONES
+    po_tones = settings.po_status_tones or DEFAULT_PO_STATUS_TONES
+    highlight_mode = normalize_procurement_status_highlight_mode(settings.procurement_status_highlight_mode)
     return TenantSettingsResponse(
         allow_access_requests=settings.allow_access_requests,
         pen_bin_hierarchy_enabled=settings.pen_bin_hierarchy_enabled,
@@ -189,7 +222,9 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         receipt_iva_rate_percent=settings.receipt_iva_rate_percent,
         receipt_retention_rate_percent=settings.receipt_retention_rate_percent,
         receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
-        receipt_status_row_tones=tones,  # type: ignore[arg-type]
+        receipt_status_row_tones=receipt_tones,  # type: ignore[arg-type]
+        po_status_tones=po_tones,  # type: ignore[arg-type]
+        procurement_status_highlight_mode=highlight_mode,  # type: ignore[arg-type]
         dashboard_purchasing_enabled=settings.dashboard_purchasing_enabled,
         dashboard_monthly_enabled=settings.dashboard_monthly_enabled,
         dashboard_stock_enabled=settings.dashboard_stock_enabled,
@@ -253,6 +288,8 @@ def update_tenant_settings(
                 receipt_status_row_tones=(
                     None if body.receipt_status_row_tones is None else dict(body.receipt_status_row_tones)
                 ),
+                po_status_tones=(None if body.po_status_tones is None else dict(body.po_status_tones)),
+                procurement_status_highlight_mode=body.procurement_status_highlight_mode,
                 dashboard_purchasing_enabled=body.dashboard_purchasing_enabled,
                 dashboard_monthly_enabled=body.dashboard_monthly_enabled,
                 dashboard_stock_enabled=body.dashboard_stock_enabled,

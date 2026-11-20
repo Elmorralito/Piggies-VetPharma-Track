@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderDetail,
+    PurchaseOrderLineSnapshot,
     SupplierContactRecord,
     SupplierSnapshot,
 )
@@ -83,6 +84,7 @@ from piggies_vetpharma_track.presentation.api.schemas.procurement_ops import (
     CreatePurchaseOrderRequestBody,
     CreateSupplierRequestBody,
     PurchaseOrderDetailResponse,
+    PurchaseOrderLineReceiptResponse,
     PurchaseOrderLineResponse,
     PurchaseOrderListResponse,
     PurchaseOrderSummaryResponse,
@@ -108,6 +110,32 @@ router = APIRouter(
 )
 
 
+def _po_line_response(line: PurchaseOrderLineSnapshot) -> PurchaseOrderLineResponse:
+    return PurchaseOrderLineResponse(
+        line_id=line.line_id,
+        line_number=line.line_number,
+        item_id=line.item_id,
+        qty_ordered=line.qty_ordered,
+        qty_uom=line.qty_uom,
+        unit_cost=line.unit_cost,
+        currency=line.currency,
+        qty_received=line.qty_received,
+        line_status=line.line_status,
+        cancelled_at=line.cancelled_at,
+        receipts=[
+            PurchaseOrderLineReceiptResponse(
+                receipt_id=receipt.receipt_id,
+                quantity=receipt.quantity,
+                qty_uom=receipt.qty_uom,
+                received_at=receipt.received_at,
+                input_transaction_id=receipt.input_transaction_id,
+                already_corrected=receipt.already_corrected,
+            )
+            for receipt in line.receipts
+        ],
+    )
+
+
 def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailResponse:
     return PurchaseOrderDetailResponse(
         id=detail.id,
@@ -116,21 +144,7 @@ def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailRespo
         po_number=detail.po_number,
         confirmed_at=detail.confirmed_at,
         status=detail.status,
-        lines=[
-            PurchaseOrderLineResponse(
-                line_id=line.line_id,
-                line_number=line.line_number,
-                item_id=line.item_id,
-                qty_ordered=line.qty_ordered,
-                qty_uom=line.qty_uom,
-                unit_cost=line.unit_cost,
-                currency=line.currency,
-                qty_received=line.qty_received,
-                line_status=line.line_status,
-                cancelled_at=line.cancelled_at,
-            )
-            for line in detail.lines
-        ],
+        lines=[_po_line_response(line) for line in detail.lines],
         supplier_invoice_ref=detail.supplier_invoice_ref,
         cancelled_at=detail.cancelled_at,
         purchase_request_id=detail.purchase_request_id,
@@ -334,25 +348,7 @@ def list_purchase_orders(
                 author_display_name=item.author_display_name,
                 receipt_filename=item.receipt_filename,
                 line_count=item.line_count,
-                lines=(
-                    [
-                        PurchaseOrderLineResponse(
-                            line_id=line.line_id,
-                            line_number=line.line_number,
-                            item_id=line.item_id,
-                            qty_ordered=line.qty_ordered,
-                            qty_uom=line.qty_uom,
-                            unit_cost=line.unit_cost,
-                            currency=line.currency,
-                            qty_received=line.qty_received,
-                            line_status=line.line_status,
-                            cancelled_at=line.cancelled_at,
-                        )
-                        for line in item.lines
-                    ]
-                    if item.lines is not None
-                    else None
-                ),
+                lines=([_po_line_response(line) for line in item.lines] if item.lines is not None else None),
             )
             for item in result.items
         ],

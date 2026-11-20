@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { FocusAlert } from "@/components/FocusAlert";
 import { GlobalSearchBox } from "@/components/GlobalSearchBox";
 import { useMessages } from "@/i18n/LocaleProvider";
 import {
@@ -258,9 +259,12 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
         </kbd>
       </div>
       {error ? (
-        <p className="mt-1 text-[11px] leading-snug vp-warn break-words" role="status">
+        <FocusAlert
+          focusKey={error}
+          className="mt-1 text-[11px] leading-snug vp-warn break-words"
+        >
           {error}
-        </p>
+        </FocusAlert>
       ) : null}
     </div>
   );

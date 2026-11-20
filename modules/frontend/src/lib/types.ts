@@ -48,6 +48,10 @@ export type TenantSettings = {
   receipt_other_deduction_rate_percent?: string;
   /** State → Calm Workshop tone for stored-receipts rows (merged with defaults server-side). */
   receipt_status_row_tones?: Record<string, string>;
+  /** PO header status → tone (same tokens as receipt history). */
+  po_status_tones?: Record<string, string>;
+  /** Where to apply status color on PO list + stored receipts: chip | row | none. */
+  procurement_status_highlight_mode?: "chip" | "row" | "none";
   dashboard_purchasing_enabled?: boolean;
   dashboard_monthly_enabled?: boolean;
   dashboard_stock_enabled?: boolean;

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FeedbackFlash } from "@/components/FeedbackFlash";
 import { FormField } from "@/components/FormField";
 import { LocaleNameAddOns } from "@/components/LocaleNameAddOns";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -220,14 +221,7 @@ export default function AdminIdentifierTypesPage() {
         <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">
           {a.identifierTypeCreate}
         </button>
-        {feedback ? (
-          <p
-            role="status"
-            className={`text-sm font-semibold tracking-tight ${feedback.tone === "ok" ? "vp-success" : "vp-warn"}`}
-          >
-            {feedback.text}
-          </p>
-        ) : null}
+        {feedback ? <FeedbackFlash tone={feedback.tone} text={feedback.text} /> : null}
       </form>
 
       <section className="vp-panel space-y-3">

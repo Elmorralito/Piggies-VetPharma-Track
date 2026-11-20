@@ -9141,6 +9141,56 @@
         "title": "PurchaseOrderDetailResponse",
         "type": "object"
       },
+      "PurchaseOrderLineReceiptResponse": {
+        "additionalProperties": false,
+        "description": "Receive fact with optional ledger txn for corrections (FR-4.3).",
+        "properties": {
+          "already_corrected": {
+            "default": false,
+            "title": "Already Corrected",
+            "type": "boolean"
+          },
+          "input_transaction_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Transaction Id"
+          },
+          "qty_uom": {
+            "title": "Qty Uom",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "receipt_id": {
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "received_at": {
+            "format": "date-time",
+            "title": "Received At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "quantity",
+          "qty_uom",
+          "received_at",
+          "input_transaction_id"
+        ],
+        "title": "PurchaseOrderLineReceiptResponse",
+        "type": "object"
+      },
       "PurchaseOrderLineResponse": {
         "additionalProperties": false,
         "description": "One purchase order line with ordered quantity and unit cost.",
@@ -9190,6 +9240,13 @@
           "qty_uom": {
             "title": "Qty Uom",
             "type": "string"
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderLineReceiptResponse"
+            },
+            "title": "Receipts",
+            "type": "array"
           },
           "unit_cost": {
             "title": "Unit Cost",
@@ -13491,6 +13548,21 @@
             "title": "Pen Bin Hierarchy Enabled",
             "type": "boolean"
           },
+          "po_status_tones": {
+            "additionalProperties": {
+              "enum": [
+                "neutral",
+                "info",
+                "warn",
+                "ok",
+                "danger",
+                "teal"
+              ],
+              "type": "string"
+            },
+            "title": "Po Status Tones",
+            "type": "object"
+          },
           "procurement_orders_enabled": {
             "title": "Procurement Orders Enabled",
             "type": "boolean"
@@ -13502,6 +13574,15 @@
           "procurement_requests_enabled": {
             "title": "Procurement Requests Enabled",
             "type": "boolean"
+          },
+          "procurement_status_highlight_mode": {
+            "enum": [
+              "chip",
+              "row",
+              "none"
+            ],
+            "title": "Procurement Status Highlight Mode",
+            "type": "string"
           },
           "receipt_iva_rate_percent": {
             "title": "Receipt Iva Rate Percent",
@@ -13593,6 +13674,8 @@
           "receipt_retention_rate_percent",
           "receipt_other_deduction_rate_percent",
           "receipt_status_row_tones",
+          "po_status_tones",
+          "procurement_status_highlight_mode",
           "dashboard_purchasing_enabled",
           "dashboard_monthly_enabled",
           "dashboard_stock_enabled",
@@ -15006,6 +15089,28 @@
             ],
             "title": "Pen Bin Hierarchy Enabled"
           },
+          "po_status_tones": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "enum": [
+                    "neutral",
+                    "info",
+                    "warn",
+                    "ok",
+                    "danger",
+                    "teal"
+                  ],
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Po Status Tones"
+          },
           "procurement_orders_enabled": {
             "anyOf": [
               {
@@ -15038,6 +15143,22 @@
               }
             ],
             "title": "Procurement Requests Enabled"
+          },
+          "procurement_status_highlight_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "chip",
+                  "row",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Procurement Status Highlight Mode"
           },
           "receipt_iva_rate_percent": {
             "anyOf": [

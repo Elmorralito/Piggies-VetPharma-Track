@@ -928,6 +928,66 @@ button.vp-badge-warn:disabled {
   color: var(--warn);
 }
 
+/* Status callouts — same visual weight as ErrorPanel; label + color, never color alone. */
+.vp-status-notice {
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow-soft);
+  animation: vp-status-notice-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vp-status-notice a {
+  color: inherit;
+}
+
+.vp-status-notice--ok {
+  border-color: color-mix(in srgb, var(--ok) 42%, var(--line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--ok-soft) 88%, var(--surface-raised)),
+    color-mix(in srgb, var(--ok-soft) 55%, var(--surface))
+  );
+  color: color-mix(in srgb, var(--ok) 82%, var(--ink));
+}
+
+.vp-status-notice--info {
+  border-color: color-mix(in srgb, var(--teal) 40%, var(--line));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--teal-soft) 78%, var(--surface-raised)),
+    color-mix(in srgb, var(--teal-soft) 42%, var(--surface))
+  );
+  color: var(--teal-deep);
+}
+
+.vp-status-notice--warn {
+  border-color: color-mix(in srgb, var(--warn) 48%, var(--line));
+  background: linear-gradient(
+    180deg,
+    var(--warn-soft),
+    color-mix(in srgb, var(--warn-soft) 70%, var(--surface))
+  );
+  color: color-mix(in srgb, var(--warn) 78%, var(--ink));
+}
+
+@keyframes vp-status-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.35rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vp-status-notice {
+    animation: none;
+  }
+}
+
 /* Receipt AI assist — vote feedback (Operate: teal = helpful, warn = not helpful) */
 .vp-ai-assist-panel {
   margin-top: 0.5rem;

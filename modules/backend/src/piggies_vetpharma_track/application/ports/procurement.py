@@ -116,6 +116,18 @@ class CreatePurchaseOrderRequest:
     created_by_user_id: UUID | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class PurchaseOrderLineReceiptSnapshot:
+    """One append-only receive fact and its ledger movement (FR-3.3 / FR-4.3)."""
+
+    receipt_id: UUID
+    quantity: Decimal
+    qty_uom: str
+    received_at: datetime
+    input_transaction_id: UUID | None
+    already_corrected: bool = False
+
+
 # pylint: disable-next=too-many-instance-attributes
 @dataclass(frozen=True, slots=True)
 class PurchaseOrderLineSnapshot:
@@ -131,6 +143,7 @@ class PurchaseOrderLineSnapshot:
     qty_received: Decimal
     line_status: str
     cancelled_at: datetime | None
+    receipts: tuple[PurchaseOrderLineReceiptSnapshot, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

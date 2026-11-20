@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleDisabledNotice } from "@/components/ModuleDisabledNotice";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
@@ -207,8 +208,8 @@ export default function LedgerCorrectionsPage() {
       ) : null}
 
       {repointNotice ? (
-        <div
-          role="status"
+        <FocusAlert
+          focusKey={`${repointNotice.from}:${repointNotice.to}:${repointNotice.count}`}
           className="rounded border border-warn/50 bg-warn-soft px-4 py-3.5 text-sm text-ink shadow-[var(--shadow-soft)] space-y-1"
         >
           <p className="font-medium text-warn">{lg.repointBannerTitle}</p>
@@ -219,7 +220,7 @@ export default function LedgerCorrectionsPage() {
               .replace("{count}", String(repointNotice.count))}
           </p>
           <p className="text-ink-muted text-xs leading-relaxed">{lg.repointBannerHint}</p>
-        </div>
+        </FocusAlert>
       ) : null}
 
       <form onSubmit={submit} className="grid gap-4 vp-panel">

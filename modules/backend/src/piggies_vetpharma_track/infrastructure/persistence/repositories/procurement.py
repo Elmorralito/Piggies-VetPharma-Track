@@ -9,7 +9,7 @@ from uuid import UUID
 
 from sqlalchemy import and_, delete, func, inspect, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.procurement import (
@@ -17,6 +17,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     CreateSupplierRequest,
     PurchaseOrderDetail,
     PurchaseOrderLineInput,
+    PurchaseOrderLineReceiptSnapshot,
     PurchaseOrderLineSnapshot,
     PurchaseOrderSummary,
     SupplierContactRecord,
@@ -53,9 +54,11 @@ from piggies_vetpharma_track.domain.procurement.purchase_order import (
 from piggies_vetpharma_track.infrastructure.persistence.author_lookup import author_of, load_authors
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
+from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
+    PurchaseOrderLineReceipt,
     Supplier,
     SupplierContact,
     SupplierIdentifierType,
@@ -164,8 +167,52 @@ def _line_qty_received(line: PurchaseOrderLine) -> Decimal:
     return total
 
 
-def _line_snapshot(line: PurchaseOrderLine) -> PurchaseOrderLineSnapshot:
+def _corrected_ledger_txn_ids(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    txn_ids: list[UUID],
+) -> set[UUID]:
+    if not txn_ids:
+        return set()
+    correction = aliased(InputTransaction)
+    rows = session.execute(
+        select(correction.corrects_transaction_id).where(
+            correction.tenant_id == tenant_id,
+            correction.corrects_transaction_id.in_(txn_ids),
+            correction.source_count_line_id.is_(None),
+        )
+    ).scalars()
+    return {row for row in rows if row is not None}
+
+
+def _line_receipt_snapshots(
+    line: PurchaseOrderLine,
+    *,
+    corrected_txn_ids: set[UUID],
+) -> tuple[PurchaseOrderLineReceiptSnapshot, ...]:
+    return tuple(
+        PurchaseOrderLineReceiptSnapshot(
+            receipt_id=receipt.id,
+            quantity=receipt.quantity,
+            qty_uom=receipt.qty_uom,
+            received_at=receipt.received_at,
+            input_transaction_id=None if receipt.input_transaction is None else receipt.input_transaction.id,
+            already_corrected=(
+                receipt.input_transaction.id in corrected_txn_ids if receipt.input_transaction is not None else False
+            ),
+        )
+        for receipt in sorted(line.receipts, key=lambda row: row.received_at)
+    )
+
+
+def _line_snapshot(
+    line: PurchaseOrderLine,
+    *,
+    corrected_txn_ids: set[UUID] | None = None,
+) -> PurchaseOrderLineSnapshot:
     qty_received = _line_qty_received(line)
+    corrected = corrected_txn_ids or set()
     return PurchaseOrderLineSnapshot(
         line_id=line.id,
         line_number=line.line_number,
@@ -181,10 +228,16 @@ def _line_snapshot(line: PurchaseOrderLine) -> PurchaseOrderLineSnapshot:
             cancelled_at=line.cancelled_at,
         ),
         cancelled_at=line.cancelled_at,
+        receipts=_line_receipt_snapshots(line, corrected_txn_ids=corrected),
     )
 
 
-def _po_detail(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = None) -> PurchaseOrderDetail:
+def _po_detail(
+    po: PurchaseOrder,
+    authors: dict[UUID, tuple[str, str]] | None = None,
+    *,
+    corrected_txn_ids: set[UUID] | None = None,
+) -> PurchaseOrderDetail:
     line_views = tuple(
         PurchaseOrderLineReceiptView(
             qty_ordered=line.qty_ordered,
@@ -204,7 +257,10 @@ def _po_detail(po: PurchaseOrder, authors: dict[UUID, tuple[str, str]] | None = 
             lines=line_views,
             cancelled_at=po.cancelled_at,
         ),
-        lines=tuple(_line_snapshot(line) for line in sorted(po.lines, key=lambda row: row.line_number)),
+        lines=tuple(
+            _line_snapshot(line, corrected_txn_ids=corrected_txn_ids)
+            for line in sorted(po.lines, key=lambda row: row.line_number)
+        ),
         supplier_invoice_ref=po.supplier_invoice_ref,
         cancelled_at=po.cancelled_at,
         purchase_request_id=po.purchase_request_id,
@@ -267,7 +323,14 @@ class SqlAlchemyProcurementRepository:
 
     def _po_detail_with_author(self, tenant_id: UUID, po: PurchaseOrder) -> PurchaseOrderDetail:
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[po.created_by_user_id])
-        return _po_detail(po, authors)
+        txn_ids = [
+            receipt.input_transaction.id
+            for line in po.lines
+            for receipt in line.receipts
+            if receipt.input_transaction is not None
+        ]
+        corrected = _corrected_ledger_txn_ids(self._session, tenant_id=tenant_id, txn_ids=txn_ids)
+        return _po_detail(po, authors, corrected_txn_ids=corrected)
 
     def list_suppliers(  # pylint: disable=too-many-locals
         self,
@@ -842,6 +905,8 @@ class SqlAlchemyProcurementRepository:
                 PurchaseOrder.id == purchase_order_id,
             )
             .options(
-                selectinload(PurchaseOrder.lines).selectinload(PurchaseOrderLine.receipts),
+                selectinload(PurchaseOrder.lines)
+                .selectinload(PurchaseOrderLine.receipts)
+                .selectinload(PurchaseOrderLineReceipt.input_transaction),
             )
         ).scalar_one_or_none()
