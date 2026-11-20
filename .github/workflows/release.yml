@@ -10,13 +10,12 @@ on:
 # contents:write — tag + GitHub Release via GITHUB_TOKEN
 # actions:write — dispatch docker-release.yml after tagging (GITHUB_TOKEN tag
 # pushes do not trigger other workflows; workflow_dispatch is the exception)
-# pull-requests:read + checks:write — assert the squash-merged PR was green
-# before tagging (Checks REST list needs write for GITHUB_TOKEN; read 403s)
+# pull-requests:read — assert the squash-merged PR was green before tagging
+# (GraphQL statusCheckRollup; Checks REST check-runs 403s even with checks:write)
 permissions:
   contents: write
   actions: write
   pull-requests: read
-  checks: write
 
 concurrency:
   group: semantic-release
