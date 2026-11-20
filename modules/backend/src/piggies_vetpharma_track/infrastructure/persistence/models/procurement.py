@@ -18,7 +18,7 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     Boolean,
@@ -31,10 +31,12 @@ from sqlalchemy import (
     LargeBinary,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, deferred, mapped_column, relationship
 
 from piggies_vetpharma_track.infrastructure.persistence.base import Base, TimestampMixin
@@ -434,6 +436,94 @@ class PurchaseOrderLineReceipt(TimestampMixin, Base):
     input_transaction: Mapped[InputTransaction | None] = relationship(
         back_populates="purchase_order_line_receipt",
         uselist=False,
+    )
+
+
+class PurchaseOrderLineMetadataCorrection(Base):
+    """Append-only audit of line-level fixes on purchase order lines."""
+
+    __tablename__ = "purchase_order_line_metadata_correction"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_order_line_id"],
+            ["purchase_order_line.tenant_id", "purchase_order_line.id"],
+            name="fk_po_line_metadata_correction_line",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_po_line_metadata_correction_actor",
+        ),
+        CheckConstraint("char_length(trim(reason)) >= 3", name="po_line_metadata_correction_reason_len"),
+        Index(
+            "ix_po_line_metadata_correction_tenant_line",
+            "tenant_id",
+            "purchase_order_line_id",
+            "created_at",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    purchase_order_line_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    fields_changed: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    before_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    after_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+
+class PurchaseOrderMetadataCorrection(Base):
+    """Append-only audit of header-field fixes on confirmed or draft purchase orders."""
+
+    __tablename__ = "purchase_order_metadata_correction"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "purchase_order_id"],
+            ["purchase_order.tenant_id", "purchase_order.id"],
+            name="fk_po_metadata_correction_po",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_po_metadata_correction_actor",
+        ),
+        CheckConstraint("char_length(trim(reason)) >= 3", name="po_metadata_correction_reason_len"),
+        Index(
+            "ix_po_metadata_correction_tenant_po_created",
+            "tenant_id",
+            "purchase_order_id",
+            "created_at",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    purchase_order_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    fields_changed: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    before_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    after_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        nullable=False,
     )
 
 

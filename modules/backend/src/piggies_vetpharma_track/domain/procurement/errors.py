@@ -115,6 +115,84 @@ class PurchaseOrderAlreadyConfirmedError(ProcurementDomainError):
         super().__init__(message)
 
 
+class PurchaseOrderMetadataReasonRequiredError(ProcurementDomainError):
+    """Audited PO metadata corrections require an operator reason."""
+
+    error_code = "PO_METADATA_REASON_REQUIRED"
+
+    def __init__(self, message: str = "A correction reason of at least three characters is required") -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderSupplierChangeBlockedError(ProcurementDomainError):
+    """Supplier cannot change after any line has received quantity."""
+
+    error_code = "PO_SUPPLIER_CHANGE_BLOCKED"
+
+    def __init__(
+        self,
+        message: str = "Supplier cannot change after stock has been received on this order",
+    ) -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderMetadataNoopError(ProcurementDomainError):
+    """Correction request did not change any allowed fields."""
+
+    error_code = "PO_METADATA_NOOP"
+
+    def __init__(self, message: str = "No purchase order fields were changed") -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderLineQtyBelowReceivedError(ProcurementDomainError):
+    """Ordered quantity cannot fall below what was already received."""
+
+    error_code = "PO_LINE_QTY_BELOW_RECEIVED"
+
+    def __init__(
+        self,
+        message: str = "Ordered quantity cannot be less than quantity already received",
+    ) -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderLinePricingLockedError(ProcurementDomainError):
+    """Line price/UOM cannot change after receipts exist."""
+
+    error_code = "PO_LINE_PRICING_LOCKED"
+
+    def __init__(
+        self,
+        message: str = "Unit cost, currency, and UOM cannot change after receipts were posted",
+    ) -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderLineCancelBlockedError(ProcurementDomainError):
+    """Line cannot be cancelled while receipts remain."""
+
+    error_code = "PO_LINE_CANCEL_BLOCKED"
+
+    def __init__(
+        self,
+        message: str = "Cancel the line only when nothing was received, or reverse receipts in the ledger first",
+    ) -> None:
+        super().__init__(message)
+
+
+class PurchaseOrderLineItemLockedError(ProcurementDomainError):
+    """Catalog item on a line cannot change after receipts exist."""
+
+    error_code = "PO_LINE_ITEM_LOCKED"
+
+    def __init__(
+        self,
+        message: str = "Substitute the catalog item only when nothing was received on this line",
+    ) -> None:
+        super().__init__(message)
+
+
 class DuplicateSupplierCodeError(ProcurementDomainError):
     """class DuplicateSupplierCodeError."""
 

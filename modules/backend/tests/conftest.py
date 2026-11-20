@@ -68,6 +68,8 @@ def db_engine(migrated_engine: Engine) -> Iterator[Engine]:
                 "replenishment_request, stock_policy, "
                 "purchase_request_line, purchase_request, "
                 "purchase_order_line_receipt, inventory_lot, "
+                "purchase_order_line_metadata_correction, purchase_order_metadata_correction, "
+                "stock_transfer_metadata_correction, "
                 "purchase_order_line, purchase_order, supplier, supplier_identifier_type, "
                 "feed_batch, ration_line, ration, "
                 "vfd, animal_group, "

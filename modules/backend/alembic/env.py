@@ -8,6 +8,17 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+try:
+    from piggies_vetpharma_track.infrastructure.persistence.alembic_stamp_repair import (
+        repair_legacy_0099_stamp,
+    )
+except ModuleNotFoundError:  # pragma: no cover - hotfix sidecar next to env.py
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from alembic_stamp_repair import repair_legacy_0099_stamp
+
 from piggies_vetpharma_track.infrastructure.persistence.models import Base
 
 config = context.config
@@ -51,6 +62,7 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
+        repair_legacy_0099_stamp(connection)
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
 
         with context.begin_transaction():

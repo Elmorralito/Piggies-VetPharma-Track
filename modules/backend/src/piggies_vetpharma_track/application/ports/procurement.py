@@ -130,6 +130,14 @@ class PurchaseOrderLineReceiptSnapshot:
 
 # pylint: disable-next=too-many-instance-attributes
 @dataclass(frozen=True, slots=True)
+class PurchaseOrderLineAnchor:
+    """Minimal line pointer for auth before correction writes."""
+
+    line_id: UUID
+    purchase_order_id: UUID
+
+
+@dataclass(frozen=True, slots=True)
 class PurchaseOrderLineSnapshot:
     """class PurchaseOrderLineSnapshot."""
 
@@ -261,6 +269,13 @@ class ProcurementRepository(Protocol):
         tenant_id: UUID,
         purchase_order_id: UUID,
     ) -> PurchaseOrderDetail: ...
+
+    def get_purchase_order_line_anchor(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_line_id: UUID,
+    ) -> PurchaseOrderLineAnchor: ...
 
     def find_purchase_order_by_number(
         self,

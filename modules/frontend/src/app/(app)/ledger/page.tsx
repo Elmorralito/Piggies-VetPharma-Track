@@ -12,6 +12,9 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { formatDateTime } from "@/lib/formatDate";
 
+import PurchaseOrderCorrectionPanel from "./PurchaseOrderCorrectionPanel";
+import TransferCorrectionPanel from "./TransferCorrectionPanel";
+
 type CorrectionResult = {
   correction_transaction_id: string;
   original_transaction_id: string;
@@ -53,6 +56,9 @@ export default function LedgerCorrectionsPage() {
     to: string;
     count: number;
   } | null>(null);
+  const [correctionTab, setCorrectionTab] = useState<"movements" | "purchase_orders" | "transfers">(
+    "movements",
+  );
 
   // Deep link: /ledger?txn=<uuid>, or Phase 3 seeds. Corrections search is free-text;
   // prefer item_code (searchable) over item_id (opaque UUID).
@@ -190,11 +196,51 @@ export default function LedgerCorrectionsPage() {
       <header>
         <ModuleTitle title={lg.title} helpSlug="ledger" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{lg.subtitle}</p>
+        <div className="mt-4 flex flex-wrap gap-2 border-b border-line">
+          <button
+            type="button"
+            className={`px-3 py-2 text-sm border-b-2 -mb-px ${
+              correctionTab === "movements"
+                ? "border-teal text-ink font-medium"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+            onClick={() => setCorrectionTab("movements")}
+          >
+            {lg.tabMovements}
+          </button>
+          <button
+            type="button"
+            className={`px-3 py-2 text-sm border-b-2 -mb-px ${
+              correctionTab === "purchase_orders"
+                ? "border-teal text-ink font-medium"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+            onClick={() => setCorrectionTab("purchase_orders")}
+          >
+            {lg.tabPurchaseOrders}
+          </button>
+          <button
+            type="button"
+            className={`px-3 py-2 text-sm border-b-2 -mb-px ${
+              correctionTab === "transfers"
+                ? "border-teal text-ink font-medium"
+                : "border-transparent text-ink-muted hover:text-ink"
+            }`}
+            onClick={() => setCorrectionTab("transfers")}
+          >
+            {lg.tabTransfers}
+          </button>
+        </div>
       </header>
 
-      {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
+      {correctionTab === "purchase_orders" ? <PurchaseOrderCorrectionPanel /> : null}
+      {correctionTab === "transfers" ? <TransferCorrectionPanel /> : null}
 
-      {result ? (
+      {correctionTab === "movements" && error ? (
+        <ErrorPanel title={error.title} guidance={error.guidance} />
+      ) : null}
+
+      {correctionTab === "movements" && result ? (
         <div className="vp-list px-4 py-3 text-sm space-y-1">
           <p className="font-medium text-teal-deep">{lg.correctionPosted}</p>
           <p className="code text-xs">
@@ -207,7 +253,7 @@ export default function LedgerCorrectionsPage() {
         </div>
       ) : null}
 
-      {repointNotice ? (
+      {correctionTab === "movements" && repointNotice ? (
         <FocusAlert
           focusKey={`${repointNotice.from}:${repointNotice.to}:${repointNotice.count}`}
           className="rounded border border-warn/50 bg-warn-soft px-4 py-3.5 text-sm text-ink shadow-[var(--shadow-soft)] space-y-1"
@@ -223,6 +269,7 @@ export default function LedgerCorrectionsPage() {
         </FocusAlert>
       ) : null}
 
+      {correctionTab === "movements" ? (
       <form onSubmit={submit} className="grid gap-4 vp-panel">
         <div>
           <p className="font-medium">{lg.formTitle}</p>
@@ -375,6 +422,7 @@ export default function LedgerCorrectionsPage() {
           {lg.postCorrection}
         </button>
       </form>
+      ) : null}
     </div>
   );
 }

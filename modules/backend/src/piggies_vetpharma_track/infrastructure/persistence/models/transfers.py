@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     CheckConstraint,
@@ -18,9 +18,11 @@ from sqlalchemy import (
     Index,
     Numeric,
     String,
+    Text,
     Uuid,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from piggies_vetpharma_track.domain.transfers import TRANSFER_STATUSES
@@ -162,3 +164,50 @@ class StockTransfer(TimestampMixin, Base):
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="stock_transfers")
     inventory_lot: Mapped[InventoryLot] = relationship(back_populates="stock_transfers")
     actor: Mapped[AppUser | None] = relationship(back_populates="stock_transfers")
+
+
+class StockTransferMetadataCorrection(Base):
+    """Append-only audit of initiated-transfer header fixes from the corrections module."""
+
+    __tablename__ = "stock_transfer_metadata_correction"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "stock_transfer_id"],
+            ["stock_transfer.tenant_id", "stock_transfer.id"],
+            name="fk_stock_transfer_metadata_correction_xfer",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_stock_transfer_metadata_correction_actor",
+        ),
+        CheckConstraint(
+            "char_length(trim(reason)) >= 3",
+            name="stock_transfer_metadata_correction_reason_len",
+        ),
+        Index(
+            "ix_stock_transfer_metadata_correction_tenant_xfer",
+            "tenant_id",
+            "stock_transfer_id",
+            "created_at",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    stock_transfer_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    fields_changed: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    before_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    after_values: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        nullable=False,
+    )

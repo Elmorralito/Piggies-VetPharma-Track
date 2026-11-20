@@ -51,6 +51,16 @@ from piggies_vetpharma_track.application.use_cases.consume_inventory import Cons
 from piggies_vetpharma_track.application.use_cases.correct_ledger_entry import (
     CorrectLedgerEntryHandler,
 )
+from piggies_vetpharma_track.application.use_cases.correct_purchase_order_metadata import (
+    CorrectPurchaseOrderMetadataHandler,
+    SearchPurchaseOrdersForCorrectionHandler,
+)
+from piggies_vetpharma_track.application.use_cases.corrections_phase2 import (
+    CorrectPurchaseOrderLineHandler,
+    CorrectStockTransferMetadataHandler,
+    ListPurchaseOrderLinesForCorrectionHandler,
+    SearchTransfersForCorrectionHandler,
+)
 from piggies_vetpharma_track.application.use_cases.create_inventory_item import (
     CreateInventoryItemHandler,
 )
@@ -392,8 +402,16 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.production_
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_auto_receiver import (
     SqlAlchemyPurchaseOrderAutoReceiver,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_metadata_correction import (
+    SqlAlchemyPurchaseOrderLineCorrectionReader,
+    SqlAlchemyPurchaseOrderLineMetadataCorrector,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_line_receiver import (
     SqlAlchemyPurchaseOrderLineReceiver,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_order_metadata_correction import (
+    SqlAlchemyPurchaseOrderMetadataCorrectionQuery,
+    SqlAlchemyPurchaseOrderMetadataCorrector,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.purchase_request import (
     SqlAlchemyPurchaseRequestRepository,
@@ -418,6 +436,10 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_query
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer import (
     SqlAlchemyStockTransferWriter,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.stock_transfer_metadata_correction import (
+    SqlAlchemyStockTransferMetadataCorrectionQuery,
+    SqlAlchemyStockTransferMetadataCorrector,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_access_request_repository import (
     SqlAlchemyTenantAccessRequestRepository,
@@ -1205,6 +1227,69 @@ def get_search_ledger_transactions_handler(
     return SearchLedgerTransactionsHandler(
         ledger=SqlAlchemyLedgerTransactionQuery(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_search_purchase_orders_for_correction_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SearchPurchaseOrdersForCorrectionHandler:
+    """PO metadata correction search (ledger writers at destination site)."""
+    return SearchPurchaseOrdersForCorrectionHandler(
+        query=SqlAlchemyPurchaseOrderMetadataCorrectionQuery(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_correct_purchase_order_metadata_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CorrectPurchaseOrderMetadataHandler:
+    """Audited PO header corrections under ledger.correct permission."""
+    return CorrectPurchaseOrderMetadataHandler(
+        corrector=SqlAlchemyPurchaseOrderMetadataCorrector(session),
+        orders=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_list_purchase_order_lines_for_correction_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListPurchaseOrderLinesForCorrectionHandler:
+    return ListPurchaseOrderLinesForCorrectionHandler(
+        reader=SqlAlchemyPurchaseOrderLineCorrectionReader(session),
+        orders=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+    )
+
+
+def get_correct_purchase_order_line_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CorrectPurchaseOrderLineHandler:
+    return CorrectPurchaseOrderLineHandler(
+        corrector=SqlAlchemyPurchaseOrderLineMetadataCorrector(session),
+        orders=SqlAlchemyProcurementRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_search_transfers_for_correction_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> SearchTransfersForCorrectionHandler:
+    return SearchTransfersForCorrectionHandler(
+        query=SqlAlchemyStockTransferMetadataCorrectionQuery(session),
+        grants=SqlAlchemySiteRoleGrantRepository(session),
+    )
+
+
+def get_correct_stock_transfer_metadata_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> CorrectStockTransferMetadataHandler:
+    return CorrectStockTransferMetadataHandler(
+        corrector=SqlAlchemyStockTransferMetadataCorrector(session),
+        transfers=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
     )
 
 

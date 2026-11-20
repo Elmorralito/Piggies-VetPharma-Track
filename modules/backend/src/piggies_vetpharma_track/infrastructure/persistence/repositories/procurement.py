@@ -16,6 +16,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     CreatePurchaseOrderRequest,
     CreateSupplierRequest,
     PurchaseOrderDetail,
+    PurchaseOrderLineAnchor,
     PurchaseOrderLineInput,
     PurchaseOrderLineReceiptSnapshot,
     PurchaseOrderLineSnapshot,
@@ -678,6 +679,22 @@ class SqlAlchemyProcurementRepository:
         if po is None:
             raise PurchaseOrderNotFoundError()
         return self._po_detail_with_author(tenant_id, po)
+
+    def get_purchase_order_line_anchor(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_line_id: UUID,
+    ) -> PurchaseOrderLineAnchor:
+        row = self._session.execute(
+            select(PurchaseOrderLine.id, PurchaseOrderLine.purchase_order_id).where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.id == purchase_order_line_id,
+            )
+        ).one_or_none()
+        if row is None:
+            raise PurchaseOrderLineNotFoundError()
+        return PurchaseOrderLineAnchor(line_id=row[0], purchase_order_id=row[1])
 
     def find_purchase_order_by_number(
         self,
