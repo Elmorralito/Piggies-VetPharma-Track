@@ -108,10 +108,11 @@ git fetch origin main
 
 ### Deploy scripts
 
-| Script                                                              | Purpose                                                                         |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`deploy/scripts/deploy-dev.sh`](../deploy/scripts/deploy-dev.sh)   | Local Compose stack (`up` / `down` / `logs` / `wait`)                           |
-| [`deploy/scripts/deploy-helm.sh`](../deploy/scripts/deploy-helm.sh) | Dispatch Helm upgrade/template to Papita hub (used by `papita-helm-deploy.yml`) |
+| Script                                                                      | Purpose                                                                                  |
+| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`deploy/scripts/deploy-dev.sh`](../deploy/scripts/deploy-dev.sh)           | Local Compose stack (`up` / `down` / `logs` / `wait`)                                    |
+| [`deploy/scripts/deploy-helm.sh`](../deploy/scripts/deploy-helm.sh)         | Dispatch Helm upgrade/template to Papita hub (used by `papita-helm-deploy.yml`)          |
+| [`deploy/scripts/post-helm-smoke.sh`](../deploy/scripts/post-helm-smoke.sh) | Post-upgrade smoke (hub `reusable-helm` + manual); OpenAPI #203 + edge/in-cluster health |
 
 ```bash
 ./deploy/scripts/deploy-dev.sh up --build
