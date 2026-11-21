@@ -6,8 +6,9 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from piggies_vetpharma_track.domain.catalog.tags import normalize_product_tags
 from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
 
 
@@ -43,6 +44,16 @@ class CreateReferenceProductRequestBody(BaseModel):
     how_to_apply: str | None = Field(default=None, max_length=2000)
     warnings: str | None = Field(default=None, max_length=2000)
     medical: MedicalProductAttributesBody | None = None
+    tags: list[str] | None = None
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, value: list[str] | None) -> list[str] | None:
+        """Normalize / dedupe tags; reject over-limit values."""
+        try:
+            return normalize_product_tags(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class UpdateReferenceProductRequestBody(BaseModel):
@@ -63,6 +74,16 @@ class UpdateReferenceProductRequestBody(BaseModel):
     clear_warnings: bool = False
     medical: MedicalProductAttributesBody | None = None
     is_active: bool | None = None
+    tags: list[str] | None = None
+
+    @field_validator("tags")
+    @classmethod
+    def normalize_tags(cls, value: list[str] | None) -> list[str] | None:
+        """Normalize / dedupe tags; reject over-limit values."""
+        try:
+            return normalize_product_tags(value)
+        except ValueError as exc:
+            raise ValueError(str(exc)) from exc
 
     @model_validator(mode="after")
     def require_at_least_one_change(self) -> UpdateReferenceProductRequestBody:
@@ -82,6 +103,7 @@ class UpdateReferenceProductRequestBody(BaseModel):
                 self.clear_warnings,
                 self.medical is not None,
                 self.is_active is not None,
+                self.tags is not None,
             )
         )
         if not touched:
@@ -145,6 +167,7 @@ class ReferenceProductResponse(BaseModel):
     how_to_apply: str | None = None
     warnings: str | None = None
     medical: MedicalProductAttributesResponse | None = None
+    tags: list[str] = Field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

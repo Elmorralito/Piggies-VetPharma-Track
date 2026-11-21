@@ -187,6 +187,40 @@ class ReferenceProduct(TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="reference_products")
     inventory_items: Mapped[list[InventoryItem]] = relationship(back_populates="reference_product")
+    tags: Mapped[list[ReferenceProductTag]] = relationship(
+        back_populates="reference_product",
+        cascade="all, delete-orphan",
+    )
+
+
+class ReferenceProductTag(Base):
+    """Free-form label attached to a reference product (filterable / searchable)."""
+
+    __tablename__ = "reference_product_tag"
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        ForeignKeyConstraint(
+            ["tenant_id", "reference_product_id"],
+            ["reference_product.tenant_id", "reference_product.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "char_length(btrim(tag)) > 0 AND tag = lower(btrim(tag)) AND tag !~ '[[:space:]]{2,}'",
+            name="normalized",
+        ),
+        Index("ix_reference_product_tag_tenant_tag", "tenant_id", "tag"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    reference_product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    tag: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        nullable=False,
+    )
+
+    reference_product: Mapped[ReferenceProduct] = relationship(back_populates="tags")
 
 
 class InventoryItem(TimestampMixin, Base):

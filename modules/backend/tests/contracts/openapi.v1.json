@@ -4228,6 +4228,20 @@
             ],
             "title": "Stage Applicability"
           },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
+          },
           "warnings": {
             "anyOf": [
               {
@@ -11660,6 +11674,13 @@
             ],
             "title": "Stage Applicability"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "updated_at": {
             "anyOf": [
               {
@@ -13343,6 +13364,162 @@
           "cancelled_at"
         ],
         "title": "StockTransferResponse",
+        "type": "object"
+      },
+      "SupersetEmbedTokenRequest": {
+        "description": "Request body for ``POST /v1/insights/embed-token``.",
+        "properties": {
+          "barn_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Barn Id",
+            "type": "array"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "dashboard_kind": {
+            "default": "overview",
+            "enum": [
+              "panel",
+              "overview",
+              "purchasing",
+              "monthly",
+              "stock",
+              "waste",
+              "expiry",
+              "balance"
+            ],
+            "title": "Dashboard Kind",
+            "type": "string"
+          },
+          "item_class": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Item Class",
+            "type": "array"
+          },
+          "item_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Item Id",
+            "type": "array"
+          },
+          "reference_product_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Reference Product Id",
+            "type": "array"
+          },
+          "site_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Site Id",
+            "type": "array"
+          },
+          "stage_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Stage Id",
+            "type": "array"
+          },
+          "supplier_id": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Supplier Id",
+            "type": "array"
+          }
+        },
+        "title": "SupersetEmbedTokenRequest",
+        "type": "object"
+      },
+      "SupersetEmbedTokenResponse": {
+        "description": "Response for ``POST /v1/insights/embed-token``.",
+        "properties": {
+          "cost_visible": {
+            "title": "Cost Visible",
+            "type": "boolean"
+          },
+          "dashboard_id": {
+            "title": "Dashboard Id",
+            "type": "string"
+          },
+          "dashboard_kind": {
+            "enum": [
+              "panel",
+              "overview",
+              "purchasing",
+              "monthly",
+              "stock",
+              "waste",
+              "expiry",
+              "balance"
+            ],
+            "title": "Dashboard Kind",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "expires_in_seconds": {
+            "title": "Expires In Seconds",
+            "type": "integer"
+          },
+          "guest_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guest Token"
+          },
+          "rls_clauses": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rls Clauses",
+            "type": "array"
+          },
+          "superset_public_url": {
+            "title": "Superset Public Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "superset_public_url",
+          "dashboard_kind",
+          "dashboard_id",
+          "expires_in_seconds",
+          "cost_visible",
+          "rls_clauses"
+        ],
+        "title": "SupersetEmbedTokenResponse",
         "type": "object"
       },
       "SupplierContactBody": {
@@ -15584,6 +15761,20 @@
               }
             ],
             "title": "Stage Applicability"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tags"
           },
           "warnings": {
             "anyOf": [
@@ -20797,6 +20988,53 @@
         "summary": "Display Config",
         "tags": [
           "insights-admin"
+        ]
+      }
+    },
+    "/api/v1/insights/embed-token": {
+      "post": {
+        "description": "Mint a short-lived Apache Superset Guest JWT scoped to the caller's tenant and site horizon.",
+        "operationId": "superset_embed_token_api_v1_insights_embed_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupersetEmbedTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupersetEmbedTokenResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Superset Embed Token",
+        "tags": [
+          "insights"
         ]
       }
     },
@@ -29931,6 +30169,23 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
             }
           }
         ],

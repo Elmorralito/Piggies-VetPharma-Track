@@ -141,6 +141,8 @@ export function GlobalSearchBar({ sites, selectedBinId, className }: Props) {
       const trimmed = nextQ.trim();
       if (trimmed) params.set("q", nextQ);
       else params.delete("q");
+      // Free-text search replaces an exact tag chip filter.
+      params.delete("tag");
       const qs = params.toString();
       router.replace(qs ? `/catalog?${qs}` : "/catalog");
     },

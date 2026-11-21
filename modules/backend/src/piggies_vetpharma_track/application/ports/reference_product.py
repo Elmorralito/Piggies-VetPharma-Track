@@ -43,6 +43,7 @@ class ReferenceProductSnapshot:  # pylint: disable=too-many-instance-attributes
     how_to_apply: str | None = None
     warnings: str | None = None
     medical: ReferenceProductMedical | None = None
+    tags: tuple[str, ...] = ()
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -61,6 +62,7 @@ class CreateReferenceProductRequest:  # pylint: disable=too-many-instance-attrib
     how_to_apply: str | None = None
     warnings: str | None = None
     medical: ReferenceProductMedical | None = None
+    tags: list[str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +82,7 @@ class UpdateReferenceProductRequest:  # pylint: disable=too-many-instance-attrib
     clear_warnings: bool = False
     medical: ReferenceProductMedical | None = None
     is_active: bool | None = None
+    tags: list[str] | None = None
 
 
 class ReferenceProductRepository(Protocol):
@@ -92,6 +95,7 @@ class ReferenceProductRepository(Protocol):
         page: PageRequest,
         include_inactive: bool = False,
         q: str | None = None,
+        tag: str | None = None,
     ) -> PageResult[ReferenceProductSnapshot]:
         """Return one page of products ordered by (code, id)."""
 

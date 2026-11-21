@@ -123,6 +123,15 @@ class Settings(BaseSettings):
     finsentqwen_timeout_seconds: float = Field(default=20.0, ge=1.0, le=90.0)
     ai_cache_ttl_seconds: int = Field(default=600, ge=30, le=3600)
 
+    # Optional Apache Superset BI embedded dashboard integration (/bi subpath on VM 235 172.16.20.12:8088).
+    # When superset_embed_enabled is false, /insights continues using the native SQL views/UI seamlessly.
+    superset_embed_enabled: bool = False
+    superset_public_url: str = "/bi"
+    superset_internal_url: str = "http://172.16.20.12:8088/bi"
+    superset_guest_token_secret: str = ""
+    superset_guest_token_exp_seconds: int = Field(default=300, ge=60, le=3600)
+    superset_guest_token_audience: str = "piggies-superset"
+
     @field_validator("kev_base_url", "finsentqwen_base_url")
     @classmethod
     def require_http_ai_base_url(cls, value: str) -> str:

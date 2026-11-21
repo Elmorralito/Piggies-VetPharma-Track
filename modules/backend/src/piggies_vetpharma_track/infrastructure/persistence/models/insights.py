@@ -260,3 +260,34 @@ class FxRate(TimestampMixin, Base):
     rate: Mapped[Decimal] = mapped_column(Numeric(18, 8), nullable=False)
     effective_on: Mapped[date] = mapped_column(Date, nullable=False)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+
+
+INSIGHTS_AI_ASSESSMENT_KINDS = ("triage", "financial_analysis")
+
+
+class InsightsAiAssessmentSnapshot(Base):
+    """Persisted Kev-0.8B and FinSentQwen-14B assessments for SQL BI views (v_bi_ai_assessments)."""
+
+    __tablename__ = "insights_ai_assessment_snapshot"
+    __table_args__ = (
+        CheckConstraint(
+            _in_list("kind", INSIGHTS_AI_ASSESSMENT_KINDS),
+            name="ck_insights_ai_assessment_snapshot_kind",
+        ),
+        ForeignKeyConstraint(["tenant_id"], ["tenant.id"]),
+        Index("ix_insights_ai_snapshot_tenant_kind_eval", "tenant_id", "kind", "evaluated_at"),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    scope_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32), primary_key=True)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    degraded: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    overall_health: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    consensus_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    ensemble_risk_score: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    primary_bottleneck: Mapped[str] = mapped_column(String(64), nullable=False)
+    recommended_disposition: Mapped[str] = mapped_column(String(64), nullable=False)
+    escalate_noul: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)
+    payload_jsonb: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

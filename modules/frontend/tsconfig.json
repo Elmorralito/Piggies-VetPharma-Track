@@ -44,6 +44,7 @@
     "src/lib/insightsTriage.test.ts",
     "src/lib/formatDate.test.ts",
     "src/lib/supplierIdentification.test.ts",
-    "src/lib/receiptStatusTones.test.ts"
+    "src/lib/receiptStatusTones.test.ts",
+    "src/lib/supersetEmbed.test.ts"
   ]
 }

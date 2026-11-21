@@ -194,6 +194,33 @@ spec:
           port: {{ . }}
         {{- end }}
 {{- end }}
+{{- if and .Values.reportingBi.enabled .Values.reportingBi.vmCidrs }}
+---
+# API backend -> piggies-reporting Apache Superset VM (172.16.20.12:8088) on lab LAN.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $fullname }}-egress-reporting-bi
+  labels:
+    {{- include "piggies.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "piggies.instanceSelector" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- range .Values.reportingBi.vmCidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+      ports:
+        {{- range .Values.reportingBi.vmPorts }}
+        - protocol: TCP
+          port: {{ . }}
+        {{- end }}
+{{- end }}
 {{- if .Values.redis.enabled }}
 ---
 # Redis: only datastore clients; no egress.

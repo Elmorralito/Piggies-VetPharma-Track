@@ -34,6 +34,7 @@ import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
+import { resolveSupersetDashboardKind } from "@/lib/supersetEmbed";
 import type { InventoryItem } from "@/lib/types";
 
 import { AiTriagePanel, type AiTriagePayload } from "./AiTriagePanel";
@@ -43,6 +44,7 @@ import {
   type DeepFinancialAnalysisPayload,
 } from "./DeepFinancialAnalysisPanel";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
+import { SupersetEmbeddedCanvas } from "./SupersetEmbeddedCanvas";
 import type { ChartArchive } from "./balance/TrackingClient";
 import { defaultDashboardConfig, liveDashboardConfig, readDashboardConfig } from "./dashboardConfig";
 
@@ -908,7 +910,17 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         <DeepFinancialAnalysisPanel data={aiAnalysis} onDismiss={() => setAiAnalysis(null)} />
       ) : null}
 
-      <div className={canAnalyse ? "vp-print-live contents" : "contents"}>{children}</div>
+      <div className={canAnalyse ? "vp-print-live contents" : "contents"}>
+        {canAnalyse && resolveSupersetDashboardKind(pathname) ? (
+          <SupersetEmbeddedCanvas
+            dashboardKind={resolveSupersetDashboardKind(pathname)!}
+            refreshSeq={viewsRevision + (aiTriage ? 1 : 0) + (aiAnalysis ? 1 : 0)}
+            fallback={children}
+          />
+        ) : (
+          children
+        )}
+      </div>
     </div>
   );
 }

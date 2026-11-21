@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -42,6 +42,8 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_insights_purchasing_monthly_handler,
     get_insights_stock_handler,
     get_insights_waste_handler,
+    get_superset_embed_token_handler,
+    get_tenant_db_session,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.insights import (
@@ -60,6 +62,8 @@ from piggies_vetpharma_track.presentation.api.schemas.insights import (
     OverviewInsightsResponse,
     PurchasingInsightsResponse,
     StockInsightsResponse,
+    SupersetEmbedTokenRequest,
+    SupersetEmbedTokenResponse,
     TenantLocationFinancialAnalysisResponse,
     WasteInsightsResponse,
 )
@@ -252,6 +256,7 @@ def ai_triage(
     context: Context,
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     handler: Annotated[EvaluateInsightsAiTriageHandler, Depends(get_insights_ai_triage_handler)],
+    session: Annotated[Any, Depends(get_tenant_db_session)],
 ) -> AiTriageResponse | JSONResponse:
     """User-triggered on-demand Kev-0.8B triage over the filtered Insights horizon."""
 
@@ -266,7 +271,7 @@ def ai_triage(
         except ValueError as exc:
             raise _invalid(exc) from exc
         assessment = result.assessment
-        return status.HTTP_200_OK, AiTriageResponse(
+        response = AiTriageResponse(
             meta=MetaResponse.model_validate(result.meta),
             source=assessment.source,
             degraded=assessment.degraded,
@@ -283,8 +288,64 @@ def ai_triage(
             cached=result.cached,
             latency_ms=result.latency_ms,
         )
+        _persist_ai_snapshot(
+            session=session,
+            tenant_id=context.tenant_id,
+            kind="triage",
+            source=assessment.source,
+            degraded=assessment.degraded,
+            overall_health=assessment.overall_health,
+            consensus_status=None,
+            ensemble_risk_score=None,
+            primary_bottleneck=assessment.primary_bottleneck,
+            recommended_disposition=assessment.recommended_disposition,
+            escalate_noul=assessment.escalate_noul,
+            payload=response.model_dump(mode="json", exclude_none=True),
+        )
+        return status.HTTP_200_OK, response
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+def _persist_ai_snapshot(  # pylint: disable=too-many-arguments
+    *,
+    session: Any,
+    tenant_id: UUID,
+    kind: str,
+    source: str,
+    degraded: bool,
+    overall_health: str | None,
+    consensus_status: str | None,
+    ensemble_risk_score: Any,
+    primary_bottleneck: str,
+    recommended_disposition: str,
+    escalate_noul: Any,
+    payload: dict[str, object],
+) -> None:
+    """Best-effort write-through to insights_ai_assessment_snapshot for Superset v_bi_ai_assessments."""
+    try:
+        from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
+            InsightsAiAssessmentSnapshot,
+        )
+
+        snapshot = InsightsAiAssessmentSnapshot(
+            tenant_id=tenant_id,
+            scope_hash="latest",
+            kind=kind,
+            source=source,
+            degraded=degraded,
+            overall_health=overall_health,
+            consensus_status=consensus_status,
+            ensemble_risk_score=ensemble_risk_score,
+            primary_bottleneck=primary_bottleneck,
+            recommended_disposition=recommended_disposition,
+            escalate_noul=escalate_noul,
+            payload_jsonb=payload,
+        )
+        session.merge(snapshot)
+        session.commit()
+    except Exception:  # pylint: disable=broad-exception-caught
+        session.rollback()
 
 
 def _aspect_response(a: object) -> AspectScoreResponse:
@@ -301,6 +362,7 @@ def ai_analysis(
     context: Context,
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     handler: Annotated[RunDeepFinancialAnalysisHandler, Depends(get_deep_financial_analysis_handler)],
+    session: Annotated[Any, Depends(get_tenant_db_session)],
 ) -> TenantLocationFinancialAnalysisResponse | JSONResponse:
     """User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``)."""
 
@@ -315,7 +377,7 @@ def ai_analysis(
         except ValueError as exc:
             raise _invalid(exc) from exc
         an = result.analysis
-        return status.HTTP_200_OK, TenantLocationFinancialAnalysisResponse(
+        response = TenantLocationFinancialAnalysisResponse(
             meta=MetaResponse.model_validate(result.meta),
             source=an.source,
             degraded=an.degraded,
@@ -376,5 +438,53 @@ def ai_analysis(
             cached=result.cached,
             latency_ms=result.latency_ms,
         )
+        _persist_ai_snapshot(
+            session=session,
+            tenant_id=context.tenant_id,
+            kind="financial_analysis",
+            source=an.source,
+            degraded=an.degraded,
+            overall_health=an.tenant_analysis.health_status,
+            consensus_status=an.consensus_status,
+            ensemble_risk_score=an.ensemble_risk_score,
+            primary_bottleneck=an.primary_bottleneck,
+            recommended_disposition=an.recommended_disposition,
+            escalate_noul=an.escalate_noul,
+            payload=response.model_dump(mode="json", exclude_none=True),
+        )
+        return status.HTTP_200_OK, response
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.post("/embed-token", response_model=SupersetEmbedTokenResponse)
+def superset_embed_token(
+    body: SupersetEmbedTokenRequest,
+    context: Context,
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    handler: Annotated[Any, Depends(get_superset_embed_token_handler)],
+) -> SupersetEmbedTokenResponse | JSONResponse:
+    """Mint a short-lived Apache Superset Guest JWT scoped to the caller's tenant and site horizon."""
+
+    def execute() -> tuple[int, SupersetEmbedTokenResponse]:
+        try:
+            result = handler.handle(
+                tenant_id=context.tenant_id,
+                user_id=context.user_id,
+                dashboard_kind=body.dashboard_kind,
+                filters=InsightsFilters(
+                    site_ids=frozenset(body.site_id),
+                    barn_ids=frozenset(body.barn_id),
+                    item_ids=frozenset(body.item_id),
+                    item_classes=frozenset(body.item_class),
+                    reference_product_ids=frozenset(body.reference_product_id),
+                    supplier_ids=frozenset(body.supplier_id),
+                    stage_ids=frozenset(body.stage_id),
+                    currency=body.currency,
+                ),
+            )
+        except ValueError as exc:
+            raise _invalid(exc) from exc
+        return status.HTTP_200_OK, SupersetEmbedTokenResponse.model_validate(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)

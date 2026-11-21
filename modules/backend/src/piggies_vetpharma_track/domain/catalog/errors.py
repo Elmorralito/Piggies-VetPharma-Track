@@ -86,6 +86,20 @@ class InvalidStageApplicabilityError(CatalogDomainError):
         super().__init__(message, details=details)
 
 
+class InvalidProductTagsError(CatalogDomainError):
+    """Tag list failed normalization or exceeded limits."""
+
+    error_code = "INVALID_PRODUCT_TAGS"
+
+    def __init__(
+        self,
+        message: str = "Product tags are invalid",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class InvalidProductionStageError(CatalogDomainError):
     """Admin stage code or name is not usable."""
 

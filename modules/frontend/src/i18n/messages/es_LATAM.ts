@@ -1078,6 +1078,11 @@ export const es_LATAM: MessageCatalog = {
     stageAmbos: "Ambos",
     stageCeba: "Ceba",
     stageCria: "Cría",
+    tags: "Etiquetas",
+    tagsHelp:
+      "Etiquetas opcionales para filtrar (separadas por comas). Buscables desde la barra del catálogo.",
+    tagsPlaceholder: "p. ej. antibiótico, inyectable, maternidad",
+    filterByTag: "Filtrar catálogo por etiqueta {tag}",
     characteristics: "Características",
     characteristicsHelp:
       "Descripción opcional del producto — composición, forma u otros rasgos (todas las clases).",
@@ -1944,7 +1949,7 @@ export const es_LATAM: MessageCatalog = {
     label: "Buscar todo",
     catalogLabel: "Buscar en el catálogo",
     placeholder: "Busca lotes, SKUs, proveedores o números de OC… ( / )",
-    catalogProductsPlaceholder: "Filtrar productos de referencia por código o nombre…",
+    catalogProductsPlaceholder: "Filtrar productos de referencia por código, nombre o etiqueta…",
     catalogItemsPlaceholder: "Filtrar artículos de proveedor por código, nombre o presentación…",
     searching: "Buscando…",
     noResults: "Sin coincidencias en las ubicaciones a las que tienes acceso.",
