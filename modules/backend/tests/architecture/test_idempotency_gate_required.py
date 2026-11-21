@@ -41,7 +41,7 @@ def _decorator_methods(decorator: ast.AST) -> set[str]:
     return names
 
 
-def _uses_idempotency_gate(fn: ast.FunctionDef) -> bool:
+def _uses_idempotency_gate(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     for arg in fn.args.args + fn.args.kwonlyargs:
         if arg.annotation is None:
             continue
@@ -51,23 +51,48 @@ def _uses_idempotency_gate(fn: ast.FunctionDef) -> bool:
     return False
 
 
+def _find_offenders_in_tree(
+    tree: ast.AST,
+    *,
+    router_name: str,
+    allowlist: frozenset[tuple[str, str]] = ALLOWLIST,
+) -> list[str]:
+    offenders: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        mutating: set[str] = set()
+        for decorator in node.decorator_list:
+            mutating |= _decorator_methods(decorator)
+        if not mutating:
+            continue
+        if (router_name, node.name) in allowlist:
+            continue
+        if not _uses_idempotency_gate(node):
+            offenders.append(f"{router_name}:{node.name}")
+    return offenders
+
+
 def test_mutating_routes_require_idempotency_gate() -> None:
     offenders: list[str] = []
     for path in sorted(ROUTERS_ROOT.glob("*.py")):
         if path.name == "__init__.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        for node in tree.body:
-            if not isinstance(node, ast.FunctionDef):
-                continue
-            mutating = set()
-            for decorator in node.decorator_list:
-                mutating |= _decorator_methods(decorator)
-            if not mutating:
-                continue
-            key = (path.name, node.name)
-            if key in ALLOWLIST:
-                continue
-            if not _uses_idempotency_gate(node):
-                offenders.append(f"{path.name}:{node.name}")
+        offenders.extend(_find_offenders_in_tree(tree, router_name=path.name))
     assert offenders == [], "mutating routes missing get_idempotency_gate / IdempotencyGate: " + ", ".join(offenders)
+
+
+def test_async_mutating_routes_are_checked_by_guard() -> None:
+    sample = ast.parse(
+        """
+@router.post("/missing")
+async def create_without_gate() -> None:
+    pass
+
+@router.delete("/guarded")
+async def delete_with_gate(gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)]) -> None:
+    pass
+""",
+    )
+    assert _find_offenders_in_tree(sample, router_name="sample.py") == ["sample.py:create_without_gate"]

@@ -137,8 +137,9 @@ workerOutbox:
   resources: {}
 
 # Remaining background workers (same backend image, `docker-entrypoint.sh <role>`).
-# Defaults stay off; values.public.yaml enables receiptExtract (intake otherwise sticks
-# in extracting). Pre-prod enables the full set for Compose parity.
+# Defaults stay off; values.public.yaml and values.preprod.yaml run Hatchet
+# `orchestrator.heavy` / `orchestrator.realtime` instead. Enable these legacy
+# Deployments only in standalone environments without Hatchet.
 workers:
   projector:
     # -- Stock read-model projector (`projector`).
@@ -187,9 +188,10 @@ barelyAi:
   kevTimeoutSeconds: ""
   finsentqwenTimeoutSeconds: ""
 
-# Hatchet offload (#171/#173/#174). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
-# and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers enabled
-# during dual-run cutover; disable them once the matching Hatchet worker is healthy.
+# Hatchet offload (#171/#173/#174/#175). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
+# and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers
+# (`workerOutbox`, `workers.projector|scans|receiptExtract`) disabled when the matching
+# Hatchet worker is enabled to avoid duplicate DB polling.
 orchestrator:
   # -- Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values).
   existingSecret: ""

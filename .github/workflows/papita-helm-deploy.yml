@@ -56,8 +56,11 @@ jobs:
           INPUT_EVENT: ${{ inputs.hub_event }}
         run: |
           set -euo pipefail
-          # Per-run input wins; else Environment/repo var; else latest.
+          # Per-run input wins; else derive semver from vX.Y.Z ref; else Environment/repo var; else latest.
           tag="${INPUT_TAG:-}"
+          if [[ -z "${tag}" && "${INPUT_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            tag="${INPUT_REF#v}"
+          fi
           if [[ -z "${tag}" ]]; then
             tag="${PAPITA_HELM_IMAGE_TAG:-latest}"
           fi
