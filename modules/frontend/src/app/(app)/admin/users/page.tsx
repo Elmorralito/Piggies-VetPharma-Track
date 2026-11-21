@@ -1,12 +1,18 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
-import { TablePagination, usePagedList } from "@/components/table-prefs";
+import {
+  PrefsTable,
+  PrefsTablePanel,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasTenantAdmin } from "@/lib/acl";
@@ -21,6 +27,13 @@ type TenantUser = {
   display_name_provisional: boolean;
   is_active: boolean;
   site_role_grants: SiteRoleGrant[];
+};
+
+type RoleDefinition = {
+  code: string;
+  name: string;
+  is_system: boolean;
+  permissions: string[];
 };
 
 type UserActivityItem = {
@@ -53,6 +66,16 @@ const ACTIVITY_CATEGORY_KINDS: Record<Exclude<ActivityCategory, "all">, readonly
   ],
   compliance: ["vfd_issued"],
 };
+
+const FALLBACK_ROLES: RoleDefinition[] = [
+  { code: "inventory_manager", name: "Inventory manager", is_system: true, permissions: [] },
+  { code: "approver", name: "Approver", is_system: true, permissions: [] },
+  { code: "veterinarian", name: "Veterinarian", is_system: true, permissions: [] },
+  { code: "procurement_requests", name: "Purchase requests", is_system: true, permissions: [] },
+  { code: "procurement_orders", name: "Purchase orders", is_system: true, permissions: [] },
+  { code: "procurement_receive", name: "Receive at site", is_system: true, permissions: [] },
+  { code: "director", name: "Director", is_system: true, permissions: [] },
+];
 
 function PencilIcon({ className }: { className?: string }) {
   return (
@@ -117,30 +140,74 @@ function formatActivityLabel(
 }
 
 export default function AdminUsersPage() {
-  const { auth } = useSelectedBin();
+  const { auth, sites } = useSelectedBin();
   const t = useMessages();
   const { locale } = useLocale();
-  const tablePaginationLabels = t.tablePagination;
   const [users, setUsers] = useState<TenantUser[]>([]);
-  const userPaging = usePagedList(users);
+  const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [openUserId, setOpenUserId] = useState<string | null>(null);
   const [openPanel, setOpenPanel] = useState<RowPanel>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [listBusy, setListBusy] = useState(false);
   const [activityByUser, setActivityByUser] = useState<Record<string, UserActivityItem[]>>({});
   const [activityLoadingId, setActivityLoadingId] = useState<string | null>(null);
   const [historyCategory, setHistoryCategory] = useState<ActivityCategory>("all");
   const [historyFrom, setHistoryFrom] = useState("");
   const [historyTo, setHistoryTo] = useState("");
 
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "label", label: t.admin.usersColLabel, defaultOrder: 0 },
+      { id: "email", label: t.admin.usersColEmail, defaultOrder: 1 },
+      { id: "profile", label: t.admin.usersColProfile, defaultOrder: 2 },
+      { id: "roles", label: t.admin.usersColRoles, defaultOrder: 3, sortable: false },
+      { id: "status", label: t.admin.usersColStatus, defaultOrder: 4 },
+      { id: "id", label: t.admin.usersColId, defaultOrder: 5, defaultVisible: false },
+      { id: "actions", label: "", pinned: "last", sortable: false },
+    ],
+    [t.admin],
+  );
+
+  const prefs = useTablePrefs("admin.users", columns, { userId: auth?.user_id });
+  const sortRows = prefs.sortRows;
+  const sorted = useMemo(
+    () =>
+      sortRows(users, (row, columnId) => {
+        switch (columnId) {
+          case "label":
+            return row.admin_label;
+          case "email":
+            return row.email;
+          case "profile":
+            return row.display_name_provisional ? "" : row.display_name;
+          case "status":
+            return row.is_active ? "1" : "0";
+          case "id":
+            return row.id;
+          default:
+            return "";
+        }
+      }),
+    [users, sortRows],
+  );
+  const userPaging = usePagedList(sorted, prefs.pageSize);
+
   const load = useCallback(async () => {
+    setListBusy(true);
     try {
-      const body = await apiFetch<{ items: TenantUser[] }>("admin/users");
-      setUsers(body.items ?? []);
+      const [userBody, roleRows] = await Promise.all([
+        apiFetch<{ items: TenantUser[] }>("admin/users"),
+        apiFetch<RoleDefinition[]>("authorization/roles").catch(() => [] as RoleDefinition[]),
+      ]);
+      setUsers(userBody.items ?? []);
+      setRoles(roleRows);
       setError(null);
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      setListBusy(false);
     }
   }, []);
 
@@ -314,6 +381,288 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function assign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
+    try {
+      await apiFetch("authorization/site-role-grants", {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          user_id: String(form.get("user_id")),
+          role_code: String(form.get("role_code")),
+          site_id: String(form.get("site_id")),
+        },
+      });
+      setMessage(t.admin.assignSuccess);
+      setError(null);
+      formEl.reset();
+      await load();
+    } catch (err) {
+      setError(formatApiError(err));
+      setMessage(null);
+    }
+  }
+
+  function renderUserCell(col: TableColumnDef, user: TenantUser) {
+    switch (col.id) {
+      case "label":
+        return (
+          <span className="font-medium text-ink flex flex-wrap items-center gap-2">
+            <span>{user.admin_label}</span>
+            {!user.is_active ? (
+              <span className="text-xs font-semibold uppercase tracking-wide text-block">
+                {t.admin.userInactiveBadge}
+              </span>
+            ) : null}
+          </span>
+        );
+      case "email":
+        return <span className="text-ink-muted">{user.email}</span>;
+      case "profile":
+        return (
+          <span className="text-xs text-ink-muted">
+            {user.display_name_provisional
+              ? t.admin.profileNamePending
+              : `${t.admin.profileName}: ${user.display_name}`}
+          </span>
+        );
+      case "roles":
+        return user.site_role_grants.length > 0 ? (
+          <span className="text-xs text-ink-muted">
+            {user.site_role_grants
+              .map((g) => `${g.role_code}@${g.site_id.slice(0, 8)}`)
+              .join(" · ")}
+          </span>
+        ) : (
+          <span className="text-xs text-ink-muted">—</span>
+        );
+      case "status":
+        return (
+          <span className="text-xs text-ink-muted">
+            {user.is_active ? t.admin.userActiveSwitchOn : t.admin.userActiveSwitchOff}
+          </span>
+        );
+      case "id":
+        return <span className="code text-xs text-ink-muted">{user.id}</span>;
+      case "actions": {
+        const showEdit = openUserId === user.id && openPanel === "edit";
+        const showHistory = openUserId === user.id && openPanel === "history";
+        const rowBusy = busyId === user.id;
+        return (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
+                showEdit
+                  ? "border-teal bg-teal/10 text-teal-deep"
+                  : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
+              }`}
+              aria-expanded={showEdit}
+              aria-label={t.admin.userActionEdit}
+              title={t.admin.userActionEdit}
+              disabled={rowBusy}
+              onClick={() => togglePanel(user.id, "edit")}
+            >
+              <PencilIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
+                showHistory
+                  ? "border-teal bg-teal/10 text-teal-deep"
+                  : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
+              }`}
+              aria-expanded={showHistory}
+              aria-label={t.admin.userActionHistory}
+              title={t.admin.userActionHistory}
+              disabled={rowBusy}
+              onClick={() => togglePanel(user.id, "history")}
+            >
+              <ActivityIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={user.is_active}
+              aria-label={
+                user.is_active ? t.admin.userActionDeactivate : t.admin.userAlreadyInactive
+              }
+              title={
+                user.is_active ? t.admin.userActionDeactivate : t.admin.userAlreadyInactive
+              }
+              disabled={rowBusy || !user.is_active}
+              onClick={() => {
+                if (user.is_active) void deactivateUser(user);
+              }}
+              className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
+            >
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                  user.is_active ? "bg-teal" : "bg-line"
+                }`}
+                aria-hidden="true"
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
+                    user.is_active ? "translate-x-4" : "translate-x-0.5"
+                  }`}
+                />
+              </span>
+              <span className="text-xs text-ink-muted whitespace-nowrap">
+                {user.is_active ? t.admin.userActiveSwitchOn : t.admin.userActiveSwitchOff}
+              </span>
+            </button>
+          </div>
+        );
+      }
+      default:
+        return null;
+    }
+  }
+
+  function renderUserDetail(user: TenantUser) {
+    const showEdit = openUserId === user.id && openPanel === "edit";
+    const showHistory = openUserId === user.id && openPanel === "history";
+    const rowBusy = busyId === user.id;
+    if (!showEdit && !showHistory) return null;
+    const colSpan = prefs.visibleColumns.length;
+
+    return (
+      <tr key={`${user.id}-detail`} className="border-t border-line bg-surface-raised/40">
+        <td colSpan={colSpan} className="px-3 py-3">
+          {showEdit ? (
+            <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
+              <p className="font-medium text-sm">{t.admin.updateUser}</p>
+              <p className="text-sm text-ink-muted">
+                {user.email} · <span className="code text-xs">{user.id}</span>
+              </p>
+              <form
+                onSubmit={(event) => void updateUser(event, user.id)}
+                className="grid gap-4 sm:grid-cols-2"
+              >
+                <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp}>
+                  <input
+                    name="admin_label"
+                    defaultValue={user.admin_label}
+                    key={`label-${user.id}-${user.admin_label}`}
+                    className="w-full border border-line px-2.5 py-2"
+                    disabled={rowBusy || !user.is_active}
+                  />
+                </FormField>
+                <FormField label={t.admin.newPassword} description={t.admin.newPasswordHelp}>
+                  <input
+                    name="password"
+                    type="password"
+                    minLength={8}
+                    key={`pw-${user.id}`}
+                    className="w-full border border-line px-2.5 py-2"
+                    disabled={rowBusy || !user.is_active}
+                  />
+                </FormField>
+                <button
+                  type="submit"
+                  disabled={rowBusy || !user.is_active}
+                  className="sm:col-span-2 bg-teal text-surface-raised px-4 py-2 w-fit disabled:opacity-40"
+                >
+                  {t.admin.updateUser}
+                </button>
+              </form>
+              {!user.is_active ? (
+                <p className="text-sm text-ink-muted">{t.admin.userInactiveEditHint}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {showHistory ? (
+            <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
+              <div className="space-y-1">
+                <p className="font-medium text-sm">{t.admin.userHistoryTitle}</p>
+                <p className="text-xs text-ink-muted">{t.admin.userHistorySourceNote}</p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["all", t.admin.userHistoryFilterAll],
+                    ["access", t.admin.userHistoryFilterAccess],
+                    ["ops", t.admin.userHistoryFilterOps],
+                    ["compliance", t.admin.userHistoryFilterCompliance],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setHistoryCategoryAndReload(user.id, value)}
+                    className={`border px-2.5 py-1 text-xs ${
+                      historyCategory === value
+                        ? "border-teal bg-teal/10 text-ink"
+                        : "border-line text-ink-muted"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="space-y-1 text-xs text-ink-muted">
+                  <span>{t.admin.userHistoryFrom}</span>
+                  <input
+                    type="date"
+                    value={historyFrom}
+                    onChange={(event) => setHistoryFrom(event.target.value)}
+                    className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+                  />
+                </label>
+                <label className="space-y-1 text-xs text-ink-muted">
+                  <span>{t.admin.userHistoryTo}</span>
+                  <input
+                    type="date"
+                    value={historyTo}
+                    onChange={(event) => setHistoryTo(event.target.value)}
+                    className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => applyHistoryDates(user.id)}
+                  className="border border-line px-3 py-1.5 text-sm text-ink"
+                >
+                  {t.admin.userHistoryApplyFilters}
+                </button>
+              </div>
+              {activityLoadingId === user.id ? (
+                <p className="text-sm text-ink-muted">{t.admin.userHistoryLoading}</p>
+              ) : (activityByUser[user.id] ?? []).length === 0 ? (
+                <p className="text-sm text-ink-muted">
+                  {historyFiltersActive
+                    ? t.admin.userHistoryEmptyFiltered
+                    : t.admin.userHistoryEmpty}
+                </p>
+              ) : (
+                <ol className="space-y-2 max-h-80 overflow-y-auto">
+                  {(activityByUser[user.id] ?? []).map((item) => (
+                    <li
+                      key={`${item.kind}-${item.occurred_at}-${item.ref_id ?? ""}`}
+                      className="border-l-2 border-teal/40 pl-3 py-1"
+                    >
+                      <p className="text-sm text-ink">
+                        {formatActivityLabel(t.admin.userHistoryKind, item)}
+                      </p>
+                      <p className="text-xs text-ink-muted tabular-nums">
+                        {formatDateTime(item.occurred_at, locale)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ) : null}
+        </td>
+      </tr>
+    );
+  }
+
   return (
     <div className="space-y-6 w-full min-w-0">
       <header>
@@ -359,258 +708,100 @@ export default function AdminUsersPage() {
         </form>
       </section>
 
-      <section className="vp-panel space-y-3">
-        <p className="font-medium">{t.admin.usersTitle}</p>
-        {users.length === 0 ? (
-          <p className="text-sm text-ink-muted">{t.admin.noUsers}</p>
-        ) : (
-          <>
-          <ul className="divide-y divide-line">
-            {userPaging.pageRows.map((user) => {
-              const isOpen = openUserId === user.id;
-              const showEdit = isOpen && openPanel === "edit";
-              const showHistory = isOpen && openPanel === "history";
-              const rowBusy = busyId === user.id;
-              return (
-                <li key={user.id} className="py-3 space-y-3">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 space-y-1">
-                      <p className="font-medium text-ink flex flex-wrap items-center gap-2">
-                        <span>{user.admin_label}</span>
-                        {!user.is_active ? (
-                          <span className="text-xs font-semibold uppercase tracking-wide text-block">
-                            {t.admin.userInactiveBadge}
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="text-sm text-ink-muted">{user.email}</p>
-                      <p className="text-xs text-ink-muted">
-                        {user.display_name_provisional
-                          ? t.admin.profileNamePending
-                          : `${t.admin.profileName}: ${user.display_name}`}
-                      </p>
-                      <p className="code text-xs text-ink-muted">{user.id}</p>
-                      {user.site_role_grants.length > 0 ? (
-                        <p className="text-xs text-ink-muted">
-                          {user.site_role_grants
-                            .map((g) => `${g.role_code}@${g.site_id.slice(0, 8)}`)
-                            .join(" · ")}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
-                          showEdit
-                            ? "border-teal bg-teal/10 text-teal-deep"
-                            : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
-                        }`}
-                        aria-expanded={showEdit}
-                        aria-label={t.admin.userActionEdit}
-                        title={t.admin.userActionEdit}
-                        disabled={rowBusy}
-                        onClick={() => togglePanel(user.id, "edit")}
-                      >
-                        <PencilIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        className={`inline-flex h-9 w-9 items-center justify-center rounded-sm border text-ink transition-colors disabled:opacity-40 ${
-                          showHistory
-                            ? "border-teal bg-teal/10 text-teal-deep"
-                            : "border-line/80 bg-surface-raised/70 hover:bg-teal-soft/70"
-                        }`}
-                        aria-expanded={showHistory}
-                        aria-label={t.admin.userActionHistory}
-                        title={t.admin.userActionHistory}
-                        disabled={rowBusy}
-                        onClick={() => togglePanel(user.id, "history")}
-                      >
-                        <ActivityIcon className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={user.is_active}
-                        aria-label={
-                          user.is_active
-                            ? t.admin.userActionDeactivate
-                            : t.admin.userAlreadyInactive
-                        }
-                        title={
-                          user.is_active
-                            ? t.admin.userActionDeactivate
-                            : t.admin.userAlreadyInactive
-                        }
-                        disabled={rowBusy || !user.is_active}
-                        onClick={() => {
-                          if (user.is_active) void deactivateUser(user);
-                        }}
-                        className="inline-flex items-center gap-2 rounded-sm border border-line/80 bg-surface-raised/70 px-2 py-1.5 disabled:opacity-50"
-                      >
-                        <span
-                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                            user.is_active ? "bg-teal" : "bg-line"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 rounded-full bg-surface-raised shadow-sm transition-transform ${
-                              user.is_active ? "translate-x-4" : "translate-x-0.5"
-                            }`}
-                          />
-                        </span>
-                        <span className="text-xs text-ink-muted whitespace-nowrap">
-                          {user.is_active
-                            ? t.admin.userActiveSwitchOn
-                            : t.admin.userActiveSwitchOff}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
+      <form onSubmit={(event) => void assign(event)} className="space-y-4 vp-panel">
+        <div>
+          <p className="font-medium">{t.admin.grantAssignTitle}</p>
+          <p className="text-xs text-ink-muted mt-1">{t.admin.grantAssignHelp}</p>
+        </div>
+        <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
+          {users.length > 0 ? (
+            <select name="user_id" required className="w-full border border-line px-2.5 py-2">
+              <option value="">{t.admin.userId}</option>
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.admin_label} — {u.email}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              name="user_id"
+              required
+              placeholder="uuid"
+              className="w-full border border-line px-2.5 py-2 code text-xs"
+            />
+          )}
+        </FormField>
+        <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
+          <select name="role_code" required className="w-full border border-line px-2.5 py-2">
+            {(roles.length > 0 ? roles : FALLBACK_ROLES).map((role) => (
+              <option key={role.code} value={role.code}>
+                {role.name} ({role.code})
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
+          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+            <option value="">{t.admin.site}</option>
+            {sites.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} — {s.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+          {t.admin.assign}
+        </button>
+      </form>
 
-                  {showEdit ? (
-                    <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
-                      <p className="font-medium text-sm">{t.admin.updateUser}</p>
-                      <p className="text-sm text-ink-muted">
-                        {user.email} · <span className="code text-xs">{user.id}</span>
-                      </p>
-                      <form
-                        onSubmit={(event) => void updateUser(event, user.id)}
-                        className="grid gap-4 sm:grid-cols-2"
-                      >
-                        <FormField label={t.admin.adminLabel} description={t.admin.adminLabelHelp}>
-                          <input
-                            name="admin_label"
-                            defaultValue={user.admin_label}
-                            key={`label-${user.id}-${user.admin_label}`}
-                            className="w-full border border-line px-2.5 py-2"
-                            disabled={rowBusy || !user.is_active}
-                          />
-                        </FormField>
-                        <FormField label={t.admin.newPassword} description={t.admin.newPasswordHelp}>
-                          <input
-                            name="password"
-                            type="password"
-                            minLength={8}
-                            key={`pw-${user.id}`}
-                            className="w-full border border-line px-2.5 py-2"
-                            disabled={rowBusy || !user.is_active}
-                          />
-                        </FormField>
-                        <button
-                          type="submit"
-                          disabled={rowBusy || !user.is_active}
-                          className="sm:col-span-2 bg-teal text-surface-raised px-4 py-2 w-fit disabled:opacity-40"
-                        >
-                          {t.admin.updateUser}
-                        </button>
-                      </form>
-                      {!user.is_active ? (
-                        <p className="text-sm text-ink-muted">{t.admin.userInactiveEditHint}</p>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {showHistory ? (
-                    <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
-                      <div className="space-y-1">
-                        <p className="font-medium text-sm">{t.admin.userHistoryTitle}</p>
-                        <p className="text-xs text-ink-muted">{t.admin.userHistorySourceNote}</p>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(
-                          [
-                            ["all", t.admin.userHistoryFilterAll],
-                            ["access", t.admin.userHistoryFilterAccess],
-                            ["ops", t.admin.userHistoryFilterOps],
-                            ["compliance", t.admin.userHistoryFilterCompliance],
-                          ] as const
-                        ).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            onClick={() => setHistoryCategoryAndReload(user.id, value)}
-                            className={`border px-2.5 py-1 text-xs ${
-                              historyCategory === value
-                                ? "border-teal bg-teal/10 text-ink"
-                                : "border-line text-ink-muted"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-end gap-2">
-                        <label className="space-y-1 text-xs text-ink-muted">
-                          <span>{t.admin.userHistoryFrom}</span>
-                          <input
-                            type="date"
-                            value={historyFrom}
-                            onChange={(event) => setHistoryFrom(event.target.value)}
-                            className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
-                          />
-                        </label>
-                        <label className="space-y-1 text-xs text-ink-muted">
-                          <span>{t.admin.userHistoryTo}</span>
-                          <input
-                            type="date"
-                            value={historyTo}
-                            onChange={(event) => setHistoryTo(event.target.value)}
-                            className="block border border-line bg-surface px-2 py-1.5 text-sm text-ink"
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => applyHistoryDates(user.id)}
-                          className="border border-line px-3 py-1.5 text-sm text-ink"
-                        >
-                          {t.admin.userHistoryApplyFilters}
-                        </button>
-                      </div>
-                      {activityLoadingId === user.id ? (
-                        <p className="text-sm text-ink-muted">{t.admin.userHistoryLoading}</p>
-                      ) : (activityByUser[user.id] ?? []).length === 0 ? (
-                        <p className="text-sm text-ink-muted">
-                          {historyFiltersActive
-                            ? t.admin.userHistoryEmptyFiltered
-                            : t.admin.userHistoryEmpty}
-                        </p>
-                      ) : (
-                        <ol className="space-y-2 max-h-80 overflow-y-auto">
-                          {(activityByUser[user.id] ?? []).map((item) => (
-                            <li
-                              key={`${item.kind}-${item.occurred_at}-${item.ref_id ?? ""}`}
-                              className="border-l-2 border-teal/40 pl-3 py-1"
-                            >
-                              <p className="text-sm text-ink">
-                                {formatActivityLabel(t.admin.userHistoryKind, item)}
-                              </p>
-                              <p className="text-xs text-ink-muted tabular-nums">
-                                {formatDateTime(item.occurred_at, locale)}
-                              </p>
-                            </li>
-                          ))}
-                        </ol>
-                      )}
-                    </div>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-          <TablePagination
-            labels={tablePaginationLabels}
-            pageIndex={userPaging.pageIndex}
-            pageCount={userPaging.pageCount}
-            total={userPaging.total}
-            pageSize={userPaging.pageSize}
-            onPageChange={userPaging.setPageIndex}
-          />
-          </>
-        )}
-      </section>
+      <PrefsTablePanel
+        title={t.admin.usersTitle}
+        prefs={prefs}
+        prefsLabels={t.tablePrefs}
+        showPrefs={users.length > 0}
+        aria-busy={listBusy || undefined}
+        refresh={{
+          label: t.common.refresh,
+          busyLabel: t.common.refreshing,
+          busy: listBusy,
+          onClick: () => void load(),
+        }}
+      >
+        <PrefsTable
+          prefs={prefs}
+          rows={userPaging.pageRows}
+          getRowKey={(row) => row.id}
+          renderCell={renderUserCell}
+          renderBody={({ columns: cols, rows, renderCell }) =>
+            rows.map((user) => (
+              <Fragment key={user.id}>
+                <tr className="border-t border-line align-top">
+                  {cols.map((col) => (
+                    <td
+                      key={col.id}
+                      className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`.trim()}
+                    >
+                      {renderCell(col, user)}
+                    </td>
+                  ))}
+                </tr>
+                {renderUserDetail(user)}
+              </Fragment>
+            ))
+          }
+          empty={<p className="text-sm text-ink-muted">{t.admin.noUsers}</p>}
+          pagination={{
+            labels: t.tablePagination,
+            pageIndex: userPaging.pageIndex,
+            pageCount: userPaging.pageCount,
+            total: userPaging.total,
+            pageSize: userPaging.pageSize,
+            onPageChange: userPaging.setPageIndex,
+          }}
+        />
+      </PrefsTablePanel>
     </div>
   );
 }

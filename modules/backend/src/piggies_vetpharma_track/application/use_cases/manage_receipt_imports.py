@@ -24,11 +24,13 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.authorization import has_tenant_admin
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_INTAKE
+from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_READ, RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.procurement.attachment import CONTENT_TYPE_PDF
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     IllegalImportTransitionError,
+    ReceiptImportCancelForbiddenError,
     ReceiptImportNotFoundError,
     ReceiptImportStateConflictError,
 )
@@ -79,7 +81,7 @@ class CreateReceiptImportHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=command.destination_site_id)),
-            RECEIPTS_INTAKE,
+            RECEIPTS_WRITE,
         )
         try:
             self._repo.require_active_destination(
@@ -115,14 +117,14 @@ class ListReceiptImportsHandler:
         self._authorizer = authorizer
 
     def handle(self, *, context: AuthContext, limit: int = 50) -> tuple[ReceiptImportSnapshot, ...]:
-        """Return imports whose destination site the caller may intake."""
+        """Return imports whose destination site the caller may read."""
         visible: list[ReceiptImportSnapshot] = []
         for snapshot in self._repo.list_recent(tenant_id=context.tenant_id, limit=limit):
             try:
                 self._authorizer.assert_ledger_write(
                     context,
                     AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
-                    RECEIPTS_INTAKE,
+                    RECEIPTS_READ,
                 )
             except AuthorizationError:
                 continue
@@ -148,7 +150,7 @@ class GetReceiptImportHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
-            RECEIPTS_INTAKE,
+            RECEIPTS_READ,
         )
         return snapshot
 
@@ -181,7 +183,7 @@ class AttachReceiptDocumentHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
-                RECEIPTS_INTAKE,
+                RECEIPTS_WRITE,
             )
             if current.state != STATE_UPLOADED or current.document is not None:
                 raise ReceiptImportStateConflictError(
@@ -269,8 +271,11 @@ class CancelReceiptImportHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
-                RECEIPTS_INTAKE,
+                RECEIPTS_WRITE,
             )
+            # Site write is not enough: deleting another operator's PDF/import is uploader- or admin-only.
+            if current.created_by_user_id != context.user_id and not has_tenant_admin(context.site_role_grants):
+                raise ReceiptImportCancelForbiddenError()
             if current.document is not None:
                 storage_key = current.document.storage_key
             try:
@@ -313,7 +318,7 @@ class ChangeReceiptSupplierHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
-                RECEIPTS_INTAKE,
+                RECEIPTS_WRITE,
             )
             result = self._repo.set_supplier(
                 tenant_id=context.tenant_id,
@@ -355,13 +360,13 @@ class ChangeReceiptDestinationHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
-                RECEIPTS_INTAKE,
+                RECEIPTS_WRITE,
             )
             if destination_site_id != current.destination_site_id:
                 self._authorizer.assert_ledger_write(
                     context,
                     AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=destination_site_id)),
-                    RECEIPTS_INTAKE,
+                    RECEIPTS_WRITE,
                 )
             result = self._repo.set_destination(
                 tenant_id=context.tenant_id,
@@ -396,7 +401,7 @@ class GetReceiptDocumentContentHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
-            RECEIPTS_INTAKE,
+            RECEIPTS_READ,
         )
         if snapshot.document is None:
             raise ReceiptImportNotFoundError("Receipt document not found")
@@ -428,7 +433,7 @@ class RequestExtractionHandler:
             self._authorizer.assert_ledger_write(
                 context,
                 AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
-                RECEIPTS_INTAKE,
+                RECEIPTS_WRITE,
             )
             if current.state == STATE_EXTRACTING:
                 result = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)

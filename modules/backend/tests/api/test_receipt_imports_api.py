@@ -344,9 +344,16 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     )
     assert hidden_content.status_code == 404
 
-    cannot_cancel = api_client.post(
+    cancel_extracting = api_client.post(
         f"/api/v1/procurement/receipt-imports/{import_id}/cancel",
         headers=with_fresh_idempotency(manager),
     )
-    assert cannot_cancel.status_code == 409
-    assert cannot_cancel.json()["error"]["error_code"] == "RECEIPT_IMPORT_STATE_CONFLICT"
+    assert cancel_extracting.status_code == 200, cancel_extracting.text
+    assert cancel_extracting.json()["state"] == "cancelled"
+    after_cancel = api_client.get(
+        f"/api/v1/procurement/receipt-imports/{import_id}",
+        headers=manager,
+    )
+    assert after_cancel.status_code == 404
+    assert _count(db_engine, "receipt_document_bundle") == 0
+    assert _count(db_engine, "receipt_import") == 0

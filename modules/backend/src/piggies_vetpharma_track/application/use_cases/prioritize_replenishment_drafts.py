@@ -32,6 +32,7 @@ from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.identity.permissions import (
     REPLENISHMENT_APPROVE,
     REPLENISHMENT_MANAGE,
+    permission_satisfied,
     permissions_for_role,
 )
 from piggies_vetpharma_track.domain.replenishment.kev_prioritizer import (
@@ -75,8 +76,8 @@ class PrioritizeReplenishmentDraftsHandler:
             for grant in grants
             if grant.site_id is not None
             and (
-                REPLENISHMENT_MANAGE in permissions_for_role(grant.role_code, stored)
-                or REPLENISHMENT_APPROVE in permissions_for_role(grant.role_code, stored)
+                permission_satisfied(permissions_for_role(grant.role_code, stored), REPLENISHMENT_MANAGE)
+                or permission_satisfied(permissions_for_role(grant.role_code, stored), REPLENISHMENT_APPROVE)
             )
         }
         if not is_admin and not authorized_sites:

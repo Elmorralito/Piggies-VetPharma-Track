@@ -56,7 +56,8 @@ export async function GET(request: NextRequest) {
         code_verifier: txn.codeVerifier,
       },
     });
-    if (!selection.selection_token || !selection.tenants?.length) {
+    // Empty tenants is valid: verified identity with no memberships can request access.
+    if (!selection.selection_token || !Array.isArray(selection.tenants)) {
       return failRedirect(origin, "sign_in_failed");
     }
     const dest = new URL("/login/select-tenant", origin);

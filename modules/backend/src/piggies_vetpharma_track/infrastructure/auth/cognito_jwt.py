@@ -63,9 +63,10 @@ class CognitoIdTokenVerifier:
             raise ExternalLoginRejectedError("bad_issuer")
         if not email or "@" not in email:
             raise ExternalLoginRejectedError("private_email")
-        # Do not require email_verified: Cognito Google federation often leaves it
-        # false unless the IdP attribute map includes email_verified. Platform
-        # access is already gated by PreSignUp / app_user allowlist + Hosted UI.
+        # Required: empty selection tickets can request tenant access by email.
+        # Cognito Google/GitHub IdPs must map ``email_verified`` (see FEDERATION.md).
+        if not _claim_email_verified(claims.get("email_verified")):
+            raise ExternalLoginRejectedError("unverified_email")
         profile_name = _profile_name(claims)
         return VerifiedCognitoIdentity(
             issuer=issuer,
@@ -73,6 +74,13 @@ class CognitoIdTokenVerifier:
             email=email,
             profile_name=profile_name,
         )
+
+
+def _claim_email_verified(raw: object) -> bool:
+    """Accept Cognito bool or stringified true (federated IdP attribute maps vary)."""
+    if raw is True:
+        return True
+    return bool(isinstance(raw, str) and raw.strip().lower() in {"true", "1"})
 
 
 def _profile_name(claims: dict[str, object]) -> str | None:

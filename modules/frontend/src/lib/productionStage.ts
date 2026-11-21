@@ -1,3 +1,6 @@
+import { getTenantDefaultLocale, isLocale, type Locale } from "@/i18n/locales";
+import { localizedEntityName } from "@/lib/localeNameOverrides";
+
 export type ProductionStage = {
   id: string;
   code: string;
@@ -12,9 +15,15 @@ export type ProductionStage = {
 export function stageLabel(
   stage: { code: string; name: string; name_es?: string | null },
   locale: string,
+  tenantDefault: Locale = getTenantDefaultLocale(),
 ): string {
-  if (locale === "es_LATAM" && stage.name_es) return stage.name_es;
-  return stage.name || stage.code;
+  const uiLocale: Locale = isLocale(locale) ? locale : tenantDefault;
+  const resolved = localizedEntityName(
+    { name: stage.name, name_es: stage.name_es },
+    uiLocale,
+    tenantDefault,
+  );
+  return resolved || stage.code;
 }
 
 /** Resolve a stored product stage code to the admin’s current label. */

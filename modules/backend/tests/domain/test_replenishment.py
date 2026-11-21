@@ -139,7 +139,4 @@ def test_reject_and_next_status_helpers() -> None:
             current_version=1,
             expected_version=1,
         )
-
-
-def test_version_bumps_after_decision() -> None:
     assert next_version_after_decision(current_version=1) == 2

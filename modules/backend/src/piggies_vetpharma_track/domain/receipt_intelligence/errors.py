@@ -109,6 +109,15 @@ class ReceiptOrderUploaderError(AuthorizationError):
         super().__init__("Only the user who stored this receipt can load the purchase order")
 
 
+class ReceiptImportCancelForbiddenError(AuthorizationError):
+    """Only the uploader or a tenant admin may cancel/delete an in-progress import."""
+
+    error_code = "RECEIPT_IMPORT_CANCEL_FORBIDDEN"
+
+    def __init__(self) -> None:
+        super().__init__("Only the user who stored this receipt, or an organization admin, can delete it")
+
+
 class ReceiptImportStateConflictError(ReceiptIntelligenceError):
     """The import is not in a state that accepts this command."""
 

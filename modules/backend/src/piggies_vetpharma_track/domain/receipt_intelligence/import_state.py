@@ -36,7 +36,7 @@ IMPORT_STATES: frozenset[str] = frozenset(
 # Permitted next states. ``finalized`` is terminal for this machine.
 _TRANSITIONS: dict[str, frozenset[str]] = {
     STATE_UPLOADED: frozenset({STATE_EXTRACTING, STATE_CANCELLED}),
-    STATE_EXTRACTING: frozenset({STATE_NEEDS_REVIEW, STATE_FAILED}),
+    STATE_EXTRACTING: frozenset({STATE_NEEDS_REVIEW, STATE_FAILED, STATE_CANCELLED}),
     STATE_NEEDS_REVIEW: frozenset(
         {STATE_PENDING_APPROVAL, STATE_EXTRACTING, STATE_CANCELLED, STATE_CANCELLED_BY_APPROVER}
     ),

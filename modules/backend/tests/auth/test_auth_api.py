@@ -179,17 +179,18 @@ def test_token_rejects_bad_password(auth_client: TestClient, db_engine: Engine) 
     assert wrong.json()["error"]["error_code"] == "INVALID_CREDENTIALS"
 
 
-def test_me_rejects_missing_bearer(auth_client: TestClient) -> None:
-    response = auth_client.get("/api/v1/auth/me")
-    assert response.status_code == 401
-    assert response.json()["error"]["error_code"] == "INVALID_TOKEN"
-
-
-def test_me_rejects_garbage_token(auth_client: TestClient) -> None:
-    response = auth_client.get(
-        "/api/v1/auth/me",
-        headers={"Authorization": "Bearer not-a-jwt"},
-    )
+@pytest.mark.parametrize(
+    "headers",
+    [
+        None,
+        {"Authorization": "Bearer not-a-jwt"},
+    ],
+)
+def test_me_rejects_missing_or_garbage_token(
+    auth_client: TestClient,
+    headers: dict[str, str] | None,
+) -> None:
+    response = auth_client.get("/api/v1/auth/me", headers=headers)
     assert response.status_code == 401
     assert response.json()["error"]["error_code"] == "INVALID_TOKEN"
 

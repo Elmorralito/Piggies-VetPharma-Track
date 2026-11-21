@@ -181,12 +181,21 @@ const OPEN: ModuleAccess = { roles: null };
 
 /** Shared access rules for nav, help guides, and optional help sections. */
 export const MODULE_ACCESS = {
-  locations: { roles: ["inventory_manager"], permissions: ["locations.manage"] },
-  suppliers: { roles: ["inventory_manager"], permissions: ["suppliers.manage"] },
-  catalog: { roles: ["inventory_manager"], permissions: ["catalog.manage"] },
+  locations: {
+    roles: ["inventory_manager"],
+    permissions: ["locations.read", "locations.write", "locations.manage"],
+  },
+  suppliers: {
+    roles: ["inventory_manager"],
+    permissions: ["suppliers.read", "suppliers.write", "suppliers.manage"],
+  },
+  catalog: {
+    roles: ["inventory_manager"],
+    permissions: ["catalog.read", "catalog.write", "catalog.manage"],
+  },
   consume: {
     roles: ["inventory_manager"],
-    permissions: ["stock.consume"],
+    permissions: ["stock.read", "stock.write", "stock.consume"],
     moduleFlag: "consume_module_enabled",
   },
   procurement: {
@@ -197,7 +206,18 @@ export const MODULE_ACCESS = {
       "procurement_orders",
       "procurement_receive",
     ],
-    permissions: ["procurement.requests", "procurement.orders", "procurement.receive", "procurement.approve"],
+    permissions: [
+      "procurement.requests",
+      "procurement.requests.read",
+      "procurement.requests.write",
+      "procurement.orders",
+      "procurement.orders.read",
+      "procurement.orders.write",
+      "procurement.receive",
+      "procurement.receive.read",
+      "procurement.receive.write",
+      "procurement.approve",
+    ],
     moduleFlagsAny: [
       "procurement_requests_enabled",
       "procurement_orders_enabled",
@@ -206,38 +226,54 @@ export const MODULE_ACCESS = {
   },
   procurementRequests: {
     roles: ["inventory_manager", "approver", "procurement_requests", "procurement_orders"],
-    permissions: ["procurement.requests", "procurement.approve", "procurement.orders"],
+    permissions: [
+      "procurement.requests",
+      "procurement.requests.read",
+      "procurement.requests.write",
+      "procurement.approve",
+      "procurement.orders",
+      "procurement.orders.read",
+      "procurement.orders.write",
+    ],
     moduleFlag: "procurement_requests_enabled",
   },
   procurementOrders: {
     roles: ["inventory_manager", "procurement_orders"],
-    permissions: ["procurement.orders"],
+    permissions: ["procurement.orders", "procurement.orders.read", "procurement.orders.write"],
     moduleFlag: "procurement_orders_enabled",
   },
   procurementReceive: {
     roles: ["inventory_manager", "procurement_receive"],
-    permissions: ["procurement.receive"],
+    permissions: ["procurement.receive", "procurement.receive.read", "procurement.receive.write"],
     moduleFlag: "procurement_receive_enabled",
   },
-  receiptIntake: { roles: ["inventory_manager"], permissions: ["receipts.intake"] },
+  receiptIntake: {
+    roles: ["inventory_manager"],
+    permissions: ["receipts.read", "receipts.write", "receipts.intake"],
+  },
   transfers: {
     roles: ["inventory_manager"],
-    permissions: ["transfers.manage"],
+    permissions: ["transfers.read", "transfers.write", "transfers.manage"],
     moduleFlag: "transfers_module_enabled",
   },
   ledger: {
     roles: ["inventory_manager"],
-    permissions: ["ledger.correct"],
+    permissions: ["ledger.read", "ledger.write", "ledger.correct"],
     moduleFlag: "ledger_module_enabled",
   },
   replenishment: {
     roles: ["inventory_manager", "approver"],
-    permissions: ["replenishment.manage", "replenishment.approve"],
+    permissions: [
+      "replenishment.read",
+      "replenishment.write",
+      "replenishment.manage",
+      "replenishment.approve",
+    ],
     moduleFlag: "replenishment_module_enabled",
   },
   replenishmentManage: {
     roles: ["inventory_manager"],
-    permissions: ["replenishment.manage"],
+    permissions: ["replenishment.read", "replenishment.write", "replenishment.manage"],
     moduleFlag: "replenishment_module_enabled",
   },
   replenishmentApprove: {
@@ -247,12 +283,12 @@ export const MODULE_ACCESS = {
   },
   compliance: {
     roles: ["veterinarian", "inventory_manager"],
-    permissions: ["compliance.manage"],
+    permissions: ["compliance.read", "compliance.write", "compliance.manage"],
     moduleFlag: "compliance_module_enabled",
   },
   feedMill: {
     roles: ["inventory_manager"],
-    permissions: ["feed_mill.manage"],
+    permissions: ["feed_mill.read", "feed_mill.write", "feed_mill.manage"],
     moduleFlag: "feed_mill_module_enabled",
   },
   insights: {
@@ -267,7 +303,7 @@ export const MODULE_ACCESS = {
   adminConsole: { roles: [ROLE_TENANT_ADMIN] },
   adminGrants: {
     roles: [ROLE_TENANT_ADMIN, "inventory_manager"],
-    permissions: ["grants.assign"],
+    permissions: ["grants.read", "grants.write", "grants.assign"],
   },
 } as const satisfies Record<string, ModuleAccess>;
 

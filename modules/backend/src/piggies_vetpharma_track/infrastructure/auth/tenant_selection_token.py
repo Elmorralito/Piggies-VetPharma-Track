@@ -43,8 +43,16 @@ class JwtTenantSelectionTokenService:
         subject: str = "",
         profile_name: str | None = None,
     ) -> str:
-        """Return a 5-minute ticket naming the tenants this proof may enter."""
-        if proof not in {PROOF_PASSWORD, PROOF_OAUTH} or not tenants:
+        """Return a 5-minute ticket naming the tenants this proof may enter.
+
+        Password tickets must list ≥1 tenant. OAuth tickets may be empty so a
+        verified identity with no memberships can still submit an access request.
+        """
+        if proof not in {PROOF_PASSWORD, PROOF_OAUTH}:
+            raise InvalidTokenError()
+        if proof == PROOF_PASSWORD and not tenants:
+            raise InvalidTokenError()
+        if proof == PROOF_OAUTH and not tenants and (not provider or not issuer or not subject):
             raise InvalidTokenError()
         now = datetime.now(UTC)
         payload: dict[str, Any] = {
@@ -91,6 +99,10 @@ class JwtTenantSelectionTokenService:
         if not isinstance(provider, str) or not isinstance(issuer, str) or not isinstance(subject, str):
             raise InvalidTokenError()
         self._require_proof(proof, provider, issuer, subject)
+        tenants = self._tenants(payload.get("tenants"))
+        # Password proofs are always membership-bound; empty lists are only for OAuth access requests.
+        if proof == PROOF_PASSWORD and not tenants:
+            raise InvalidTokenError()
         raw_profile = payload.get("profile_name")
         profile_name = raw_profile.strip()[:255] if isinstance(raw_profile, str) and raw_profile.strip() else None
         return TenantSelection(
@@ -99,7 +111,7 @@ class JwtTenantSelectionTokenService:
             provider=provider,
             issuer=issuer,
             subject=subject,
-            tenants=self._tenants(payload.get("tenants")),
+            tenants=tenants,
             profile_name=profile_name,
         )
 
@@ -113,8 +125,10 @@ class JwtTenantSelectionTokenService:
         raise InvalidTokenError()
 
     def _tenants(self, raw_tenants: object) -> tuple[TenantChoice, ...]:
-        if not isinstance(raw_tenants, list) or not raw_tenants:
+        if not isinstance(raw_tenants, list):
             raise InvalidTokenError()
+        if not raw_tenants:
+            return ()
         tenants: list[TenantChoice] = []
         for item in raw_tenants:
             if not isinstance(item, dict):

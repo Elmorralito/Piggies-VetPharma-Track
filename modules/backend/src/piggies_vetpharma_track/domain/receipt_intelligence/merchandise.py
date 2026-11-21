@@ -31,7 +31,10 @@ from uuid import UUID
 
 from rapidfuzz import fuzz
 
-from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import is_receipt_boilerplate_line
+from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import (
+    has_product_signal,
+    is_receipt_boilerplate_line,
+)
 
 _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
@@ -81,23 +84,32 @@ _HEADER_WORDS = frozenset(
         "DESCRIPCION",
         "DESCUENTO",
         "DTO",
+        "ITEM",
+        "ITEMS",
         "IVA",
         "LOTE",
         "NETO",
+        "P",  # short column glyph on some DIAN layouts ("DESC % P CERO")
+        "PCT",
+        "PORC",
         "PRECIO",
         "PRODUCTO",
         "REF",
         "REFERENCIA",
         "TOTAL",
+        "UM",
         "UN",
         "UND",
+        "UNIDAD",
         "UNIT",
         "UNITARIO",
         "VALOR",
         "VENC",
         "VENCIMIENTO",
+        "CERO",  # "P CERO" / zero-rate IVA column
     }
 )
+_MIN_HEADER_STRIP = 2
 _MAX_LINE_DISCOUNT = Decimal("0.5")
 
 
@@ -232,7 +244,37 @@ def normalize_merchandise_line(text: str) -> str:
     """Collapse OCR/PDF whitespace noise before merchandise parsing."""
     cleaned = text.replace("\u00ad", "").replace("\xa0", " ").replace("\u2009", " ")
     cleaned = cleaned.replace("–", "-").replace("—", "-")
-    return re.sub(r"[ \t]+", " ", cleaned).strip()
+    cleaned = re.sub(r"[ \t]+", " ", cleaned).strip()
+    # OCR often glues the table header onto the first product row.
+    return strip_column_header_prefix(cleaned)
+
+
+def strip_column_header_prefix(text: str) -> str:
+    """Drop a leading run of column titles glued onto a product (or keep text unchanged).
+
+    Example: ``1 ITEM CODIGO … TOTAL LIPTOSA NIDO …`` → ``1 LIPTOSA NIDO …``.
+    Requires at least ``_MIN_HEADER_STRIP`` header tokens so a lone ``TOTAL`` /
+    ``IVA`` product word is not eaten.
+    """
+    tokens = text.split()
+    if len(tokens) < _MIN_HEADER_STRIP + 1:
+        return text
+    start = 0
+    # Preserve a short row index (``1``, ``12``) before the header run.
+    if _NUMBER_TOKEN.fullmatch(tokens[0]) and len(tokens[0]) <= 4:
+        start = 1
+    header_end = start
+    while header_end < len(tokens):
+        folded = _fold(tokens[header_end])
+        if not folded or folded in _HEADER_WORDS:
+            header_end += 1
+            continue
+        break
+    stripped_count = header_end - start
+    if stripped_count < _MIN_HEADER_STRIP:
+        return text
+    kept = [*tokens[:start], *tokens[header_end:]]
+    return " ".join(kept) if kept else text
 
 
 def parse_merchandise(
@@ -666,15 +708,24 @@ def _is_skippable(text: str) -> bool:
 
 
 def _is_column_header(folded: str) -> bool:
-    """A row made only of table column titles, such as ``VALOR UN BRUTO``."""
+    """A row made only of table column titles, such as ``VALOR UN BRUTO`` / ``ITEM CODIGO…``."""
     words = folded.split()
-    return len(words) >= 2 and all(word in _HEADER_WORDS for word in words)
+    if len(words) < 2:
+        return False
+    if all(word in _HEADER_WORDS for word in words):
+        return True
+    # Majority header vocabulary with no leftover product signal (glued noise crumbs).
+    hits = sum(1 for word in words if word in _HEADER_WORDS)
+    if hits < 3 or hits / len(words) < 0.75:
+        return False
+    return not has_product_signal(folded)
 
 
 def _clean_name(text: str) -> str:
     without_lot = _LOTE.sub(" ", text)
     without_expiry = _VENC.sub(" ", without_lot)
-    return re.sub(r"\s+", " ", without_expiry).strip(" -")
+    cleaned = re.sub(r"\s+", " ", without_expiry).strip(" -")
+    return strip_column_header_prefix(cleaned)
 
 
 def _names_align(description: str, item_name: str) -> bool:

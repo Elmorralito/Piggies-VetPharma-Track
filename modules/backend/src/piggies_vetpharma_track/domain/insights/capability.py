@@ -6,7 +6,10 @@ from collections.abc import Iterable, Mapping
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.authorization import has_tenant_admin
-from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
+from piggies_vetpharma_track.domain.identity.permissions import (
+    permission_satisfied,
+    permissions_for_role,
+)
 
 
 def holds_permission(
@@ -19,4 +22,6 @@ def holds_permission(
     materialised = tuple(grants)
     if has_tenant_admin(materialised):
         return True
-    return any(permission in permissions_for_role(grant.role_code, stored) for grant in materialised)
+    return any(
+        permission_satisfied(permissions_for_role(grant.role_code, stored), permission) for grant in materialised
+    )

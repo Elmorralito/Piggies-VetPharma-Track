@@ -1,22 +1,26 @@
 "use client";
 
-import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
+import {
+  PrefsTable,
+  PrefsTablePanel,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { grantRoleCodes, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
-
-type DirectoryUser = {
-  id: string;
-  email: string;
-  admin_label: string;
-  display_name: string;
-};
+import {
+  groupPermissionsBySection,
+  permissionCapabilityLabel,
+  type PermissionSectionId,
+} from "@/lib/permissionSections";
 
 type RoleDefinition = {
   code: string;
@@ -30,30 +34,64 @@ type PermissionItem = {
   label: string;
 };
 
+const FALLBACK_ROLES: RoleDefinition[] = [
+  { code: "inventory_manager", name: "Inventory manager", is_system: true, permissions: [] },
+  { code: "approver", name: "Approver", is_system: true, permissions: [] },
+  { code: "veterinarian", name: "Veterinarian", is_system: true, permissions: [] },
+  { code: "procurement_requests", name: "Purchase requests", is_system: true, permissions: [] },
+  { code: "procurement_orders", name: "Purchase orders", is_system: true, permissions: [] },
+  { code: "procurement_receive", name: "Receive at site", is_system: true, permissions: [] },
+  { code: "director", name: "Director", is_system: true, permissions: [] },
+];
+
 export default function GrantsPage() {
   const { sites, auth } = useSelectedBin();
   const t = useMessages();
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [users, setUsers] = useState<DirectoryUser[]>([]);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [catalog, setCatalog] = useState<PermissionItem[]>([]);
+  const [listBusy, setListBusy] = useState(false);
 
   const codes = grantRoleCodes(auth);
   const isAdmin = hasTenantAdmin(auth);
   const canManage = isAdmin || codes.has("inventory_manager");
+  // Tenant admins assign from /admin/users; inventory managers keep assign here.
+  const showAssignForm = canManage && !isAdmin;
 
-  const loadUsers = useCallback(async () => {
-    if (!isAdmin) return;
-    try {
-      const body = await apiFetch<{ items: DirectoryUser[] }>("admin/users");
-      setUsers(body.items ?? []);
-    } catch {
-      setUsers([]);
-    }
-  }, [isAdmin]);
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "code", label: t.admin.rolesColCode, defaultOrder: 0 },
+      { id: "name", label: t.admin.rolesColName, defaultOrder: 1 },
+      { id: "kind", label: t.admin.rolesColKind, defaultOrder: 2 },
+      { id: "permissions", label: t.admin.rolesColPermissions, defaultOrder: 3, sortable: false },
+    ],
+    [t.admin],
+  );
+
+  const prefs = useTablePrefs("admin.roles", columns, { userId: auth?.user_id });
+  const permissionSections = useMemo(() => groupPermissionsBySection(catalog), [catalog]);
+  const sortRows = prefs.sortRows;
+  const sorted = useMemo(
+    () =>
+      sortRows(roles, (row, columnId) => {
+        switch (columnId) {
+          case "code":
+            return row.code;
+          case "name":
+            return row.name;
+          case "kind":
+            return row.is_system ? "0" : "1";
+          default:
+            return "";
+        }
+      }),
+    [roles, sortRows],
+  );
+  const paging = usePagedList(sorted, prefs.pageSize);
 
   const loadRoles = useCallback(async () => {
+    setListBusy(true);
     try {
       const [roleRows, permissionRows] = await Promise.all([
         apiFetch<RoleDefinition[]>("authorization/roles"),
@@ -61,15 +99,17 @@ export default function GrantsPage() {
       ]);
       setRoles(roleRows);
       setCatalog(permissionRows);
+      setError(null);
     } catch (err) {
       setError(formatApiError(err));
+    } finally {
+      setListBusy(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadUsers();
     void loadRoles();
-  }, [loadUsers, loadRoles]);
+  }, [loadRoles]);
 
   async function createRole(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -98,7 +138,8 @@ export default function GrantsPage() {
 
   async function assign(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formEl = event.currentTarget;
+    const form = new FormData(formEl);
     try {
       await apiFetch("authorization/site-role-grants", {
         method: "POST",
@@ -111,7 +152,7 @@ export default function GrantsPage() {
       });
       setMessage(t.admin.assignSuccess);
       setError(null);
-      await loadUsers();
+      formEl.reset();
     } catch (err) {
       setError(formatApiError(err));
       setMessage(null);
@@ -147,6 +188,14 @@ export default function GrantsPage() {
     return site.name || site.code;
   }
 
+  function permissionLabel(code: string): string {
+    if (code === "api_tokens.manage" || code === "api_tokens.write") {
+      return t.admin.permissionApiTokens;
+    }
+    const item = catalog.find((row) => row.code === code);
+    return item?.label ?? code;
+  }
+
   if (!canManage) {
     return (
       <div className="max-w-xl">
@@ -160,15 +209,7 @@ export default function GrantsPage() {
 
   return (
     <div className="space-y-6 w-full min-w-0">
-      <header className="space-y-2">
-        <p className="text-sm">
-          <Link
-            href={hasTenantAdmin(auth) ? "/admin/user-management" : "/account"}
-            className="underline text-ink-muted hover:text-ink"
-          >
-            {hasTenantAdmin(auth) ? t.admin.backToUserManagement : t.admin.backToConsole}
-          </Link>
-        </p>
+      <header>
         <ModuleTitle title={t.admin.grantsTitle} helpSlug="admin" helpAnchor="grants" />
         <p className="text-ink-muted mt-1.5 leading-relaxed max-w-2xl">{t.admin.grantsSubtitle}</p>
       </header>
@@ -210,6 +251,101 @@ export default function GrantsPage() {
         )}
       </section>
 
+      <PrefsTablePanel
+        title={t.admin.rolesTableTitle}
+        description={t.admin.rolesTableHelp}
+        prefs={prefs}
+        prefsLabels={t.tablePrefs}
+        showPrefs={roles.length > 0}
+        aria-busy={listBusy || undefined}
+        refresh={{
+          label: t.common.refresh,
+          busyLabel: t.common.refreshing,
+          busy: listBusy,
+          onClick: () => void loadRoles(),
+        }}
+      >
+        <PrefsTable
+          prefs={prefs}
+          rows={paging.pageRows}
+          getRowKey={(row) => row.code}
+          renderCell={(col, row) => {
+            switch (col.id) {
+              case "code":
+                return <span className="code text-xs">{row.code}</span>;
+              case "name":
+                return <span className="font-medium">{row.name}</span>;
+              case "kind":
+                return (
+                  <span className="text-xs text-ink-muted">
+                    {row.is_system ? t.admin.roleKindSystem : t.admin.roleKindCustom}
+                  </span>
+                );
+              case "permissions":
+                return (
+                  <span className="text-xs text-ink-muted">
+                    {row.permissions.length > 0
+                      ? row.permissions.map(permissionLabel).join(" · ")
+                      : "—"}
+                  </span>
+                );
+              default:
+                return null;
+            }
+          }}
+          empty={<p className="text-sm text-ink-muted">{t.admin.rolesEmpty}</p>}
+          pagination={{
+            labels: t.tablePagination,
+            pageIndex: paging.pageIndex,
+            pageCount: paging.pageCount,
+            total: paging.total,
+            pageSize: paging.pageSize,
+            onPageChange: paging.setPageIndex,
+          }}
+        />
+      </PrefsTablePanel>
+
+      {showAssignForm ? (
+        <form onSubmit={(event) => void assign(event)} className="space-y-4 vp-panel">
+          <div>
+            <p className="font-medium">{t.admin.grantAssignTitle}</p>
+            <p className="text-xs text-ink-muted mt-1">{t.admin.grantAssignHelp}</p>
+          </div>
+          <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
+            <input
+              name="user_id"
+              required
+              placeholder="uuid"
+              className="w-full border border-line px-2.5 py-2 code text-xs"
+            />
+          </FormField>
+          <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
+            <select name="role_code" required className="w-full border border-line px-2.5 py-2">
+              {(roles.length > 0 ? roles : FALLBACK_ROLES)
+                .filter((role) => role.code !== ROLE_TENANT_ADMIN || codes.has("inventory_manager"))
+                .map((role) => (
+                  <option key={role.code} value={role.code}>
+                    {role.name} ({role.code})
+                  </option>
+                ))}
+            </select>
+          </FormField>
+          <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
+            <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+              <option value="">{t.admin.site}</option>
+              {sites.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} — {s.name}
+                </option>
+              ))}
+            </select>
+          </FormField>
+          <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+            {t.admin.assign}
+          </button>
+        </form>
+      ) : null}
+
       {isAdmin ? (
         <form onSubmit={createRole} className="space-y-4 vp-panel">
           <div>
@@ -222,78 +358,51 @@ export default function GrantsPage() {
           <FormField label={t.admin.customRoleName} description={t.admin.customRoleHelp}>
             <input name="name" required className="w-full border border-line px-2.5 py-2" />
           </FormField>
-          <fieldset className="grid gap-2 sm:grid-cols-2">
-            {catalog.map((item) => (
-              <label key={item.code} className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name={`perm-${item.code}`} />
-                <span>
-                  {item.code === "api_tokens.manage" ? t.admin.permissionApiTokens : item.label}
-                </span>
-              </label>
-            ))}
+          <fieldset className="space-y-5 min-w-0">
+            <legend className="sr-only">{t.admin.customRolePermissionsLegend}</legend>
+            <p className="text-xs text-ink-muted leading-relaxed max-w-2xl">
+              {t.admin.customRolePermissionsHelp}
+            </p>
+            {permissionSections.map((section) => {
+              const sectionTitle =
+                t.admin.permissionSection[section.id as PermissionSectionId | "other"] ??
+                section.id;
+              return (
+                <div
+                  key={section.id}
+                  className="space-y-2 border-t border-line/80 pt-4 first:border-t-0 first:pt-0"
+                >
+                  <p className="text-sm font-medium text-ink tracking-tight">{sectionTitle}</p>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {section.items.map((item) => {
+                      const capability = permissionCapabilityLabel(item.code, item.label, {
+                        read: t.admin.permissionRead,
+                        write: t.admin.permissionWrite,
+                      });
+                      return (
+                        <label
+                          key={item.code}
+                          className="flex items-center gap-2.5 text-sm text-ink min-h-11 px-1 -mx-1 rounded-sm hover:bg-surface-raised/60"
+                        >
+                          <input
+                            type="checkbox"
+                            name={`perm-${item.code}`}
+                            className="size-4 shrink-0 border-line accent-teal"
+                          />
+                          <span className="min-w-0 leading-snug">{capability}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </fieldset>
           <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
             {t.admin.customRoleCreate}
           </button>
         </form>
       ) : null}
-
-      <form onSubmit={assign} className="space-y-4 vp-panel">
-        <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
-          {isAdmin && users.length > 0 ? (
-            <select name="user_id" required className="w-full border border-line px-2.5 py-2">
-              <option value="">{t.admin.userId}</option>
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.admin_label} — {u.email}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              name="user_id"
-              required
-              placeholder="uuid"
-              className="w-full border border-line px-2.5 py-2 code text-xs"
-            />
-          )}
-        </FormField>
-        <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
-          <select name="role_code" required className="w-full border border-line px-2.5 py-2">
-            {(roles.length > 0
-              ? roles
-              : [
-                  { code: "inventory_manager", name: "Inventory manager", is_system: true, permissions: [] },
-                  { code: "approver", name: "Approver", is_system: true, permissions: [] },
-                  { code: "veterinarian", name: "Veterinarian", is_system: true, permissions: [] },
-                  { code: "procurement_requests", name: "Purchase requests", is_system: true, permissions: [] },
-                  { code: "procurement_orders", name: "Purchase orders", is_system: true, permissions: [] },
-                  { code: "procurement_receive", name: "Receive at site", is_system: true, permissions: [] },
-                  { code: "director", name: "Director", is_system: true, permissions: [] },
-                ]
-            )
-              .filter((role) => role.code !== ROLE_TENANT_ADMIN || isAdmin || codes.has("inventory_manager"))
-              .map((role) => (
-                <option key={role.code} value={role.code}>
-                  {role.name} ({role.code})
-                </option>
-              ))}
-          </select>
-        </FormField>
-        <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
-          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
-            <option value="">{t.admin.site}</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.code} — {s.name}
-              </option>
-            ))}
-          </select>
-        </FormField>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
-          {t.admin.assign}
-        </button>
-      </form>
     </div>
   );
 }
