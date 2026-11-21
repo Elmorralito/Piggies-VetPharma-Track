@@ -103,6 +103,7 @@ def _product_response(product: ReferenceProductSnapshot) -> ReferenceProductResp
         how_to_apply=product.how_to_apply,
         warnings=product.warnings,
         medical=_medical_response(product.medical),
+        tags=list(product.tags),
         created_at=product.created_at,
         updated_at=product.updated_at,
     )
@@ -140,6 +141,7 @@ def list_reference_products(  # pylint: disable=too-many-positional-arguments
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
     q: Annotated[str | None, Query(max_length=128)] = None,
+    tag: Annotated[str | None, Query(max_length=64)] = None,
 ) -> ReferenceProductListResponse:
     """List reference products, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -149,6 +151,7 @@ def list_reference_products(  # pylint: disable=too-many-positional-arguments
             cursor=cursor,
             include_inactive=include_inactive,
             q=q,
+            tag=tag,
         ),
     )
     return ReferenceProductListResponse(
@@ -194,6 +197,7 @@ def create_reference_product(
                 how_to_apply=body.how_to_apply,
                 warnings=body.warnings,
                 medical=medical,
+                tags=body.tags,
             ),
         )
         return status.HTTP_201_CREATED, _product_response(result)
@@ -238,6 +242,7 @@ def update_reference_product(
                 clear_warnings=body.clear_warnings,
                 medical=medical,
                 is_active=body.is_active,
+                tags=body.tags,
             ),
         )
         return status.HTTP_200_OK, _product_response(result)

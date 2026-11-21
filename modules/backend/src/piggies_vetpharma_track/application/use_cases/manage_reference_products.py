@@ -32,6 +32,7 @@ class ListReferenceProductsCommand:
     cursor: str | None = None
     include_inactive: bool = False
     q: str | None = None
+    tag: str | None = None
 
 
 class ListReferenceProductsHandler:
@@ -52,6 +53,7 @@ class ListReferenceProductsHandler:
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             include_inactive=command.include_inactive,
             q=command.q,
+            tag=command.tag,
         )
 
 
@@ -69,6 +71,7 @@ class CreateReferenceProductCommand:  # pylint: disable=too-many-instance-attrib
     how_to_apply: str | None = None
     warnings: str | None = None
     medical: ReferenceProductMedical | None = None
+    tags: list[str] | None = None
 
 
 class CreateReferenceProductHandler:
@@ -113,6 +116,7 @@ class CreateReferenceProductHandler:
                     how_to_apply=command.how_to_apply,
                     warnings=command.warnings,
                     medical=command.medical,
+                    tags=command.tags,
                 ),
             )
             self._uow.commit()
@@ -140,6 +144,7 @@ class UpdateReferenceProductCommand:  # pylint: disable=too-many-instance-attrib
     clear_warnings: bool = False
     medical: ReferenceProductMedical | None = None
     is_active: bool | None = None
+    tags: list[str] | None = None
 
 
 class UpdateReferenceProductHandler:
@@ -182,6 +187,7 @@ class UpdateReferenceProductHandler:
                     clear_warnings=command.clear_warnings,
                     medical=command.medical,
                     is_active=command.is_active,
+                    tags=command.tags,
                 ),
             )
             self._uow.commit()

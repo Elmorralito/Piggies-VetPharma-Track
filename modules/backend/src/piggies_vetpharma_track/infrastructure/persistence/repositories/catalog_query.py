@@ -42,12 +42,14 @@ from piggies_vetpharma_track.domain.catalog.errors import (
     DuplicateReferenceProductNameError,
     InvalidCatalogPriceError,
     InvalidItemClassError,
+    InvalidProductTagsError,
     InvalidStageApplicabilityError,
     InvalidStorageConditionError,
     InventoryItemNotFoundError,
     MedicalAttributesRequiredError,
     ReferenceProductNotFoundError,
 )
+from piggies_vetpharma_track.domain.catalog.tags import normalize_product_tags, normalize_tag
 from piggies_vetpharma_track.domain.platform.cursor import (
     CursorDecodeError,
     decode_cursor,
@@ -62,6 +64,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     MedicalProduct,
     ProductionStage,
     ReferenceProduct,
+    ReferenceProductTag,
     UomConversion,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.compliance import Vfd
@@ -241,7 +244,11 @@ def _parse_medical_attrs(
     return None, None, None, None, None
 
 
-def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
+def _to_product(
+    row: ReferenceProduct,
+    *,
+    tags: tuple[str, ...] = (),
+) -> ReferenceProductSnapshot:
     return ReferenceProductSnapshot(
         id=row.id,
         code=row.code,
@@ -255,9 +262,57 @@ def _to_product(row: ReferenceProduct) -> ReferenceProductSnapshot:
         how_to_apply=row.how_to_apply,
         warnings=row.warnings,
         medical=_product_medical(row),
+        tags=tags,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
+
+
+def _tags_map(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    product_ids: list[UUID],
+) -> dict[UUID, tuple[str, ...]]:
+    if not product_ids:
+        return {}
+    rows = session.execute(
+        select(ReferenceProductTag.reference_product_id, ReferenceProductTag.tag)
+        .where(
+            ReferenceProductTag.tenant_id == tenant_id,
+            ReferenceProductTag.reference_product_id.in_(product_ids),
+        )
+        .order_by(ReferenceProductTag.tag.asc())
+    ).all()
+    out: dict[UUID, list[str]] = {pid: [] for pid in product_ids}
+    for product_id, tag in rows:
+        out.setdefault(product_id, []).append(tag)
+    return {pid: tuple(tags) for pid, tags in out.items()}
+
+
+def _replace_product_tags(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    product_id: UUID,
+    tags: list[str],
+) -> tuple[str, ...]:
+    session.execute(
+        delete(ReferenceProductTag).where(
+            ReferenceProductTag.tenant_id == tenant_id,
+            ReferenceProductTag.reference_product_id == product_id,
+        )
+    )
+    for tag in tags:
+        session.add(
+            ReferenceProductTag(
+                tenant_id=tenant_id,
+                reference_product_id=product_id,
+                tag=tag,
+            )
+        )
+    session.flush()
+    return tuple(tags)
 
 
 def _audit(authors: dict[UUID, AuthorLabel], user_id: UUID | None) -> tuple[str | None, str | None]:
@@ -338,19 +393,48 @@ class SqlAlchemyCatalogRepository:
         page: PageRequest,
         include_inactive: bool = False,
         q: str | None = None,
+        tag: str | None = None,
     ) -> PageResult[ReferenceProductSnapshot]:
         """function list_products."""
         limit = page.clamped_limit()
         statement = select(ReferenceProduct).where(ReferenceProduct.tenant_id == tenant_id)
         if not include_inactive:
             statement = statement.where(ReferenceProduct.is_active.is_(True))
+        exact_tag: str | None = None
+        if tag is not None and tag.strip():
+            try:
+                exact_tag = normalize_tag(tag)
+            except ValueError as exc:
+                raise InvalidProductTagsError(str(exc)) from exc
+            if exact_tag is None:
+                raise InvalidProductTagsError("tag filter is empty")
+        if exact_tag:
+            statement = statement.where(
+                select(ReferenceProductTag.tag)
+                .where(
+                    ReferenceProductTag.tenant_id == tenant_id,
+                    ReferenceProductTag.reference_product_id == ReferenceProduct.id,
+                    ReferenceProductTag.tag == exact_tag,
+                )
+                .exists()
+            )
         needle = (q or "").strip()
         if needle:
             pattern = f"%{needle}%"
+            tag_match = (
+                select(ReferenceProductTag.tag)
+                .where(
+                    ReferenceProductTag.tenant_id == tenant_id,
+                    ReferenceProductTag.reference_product_id == ReferenceProduct.id,
+                    ReferenceProductTag.tag.ilike(pattern),
+                )
+                .exists()
+            )
             statement = statement.where(
                 or_(
                     ReferenceProduct.code.ilike(pattern),
                     ReferenceProduct.name.ilike(pattern),
+                    tag_match,
                 )
             )
         if page.cursor is not None:
@@ -370,7 +454,12 @@ class SqlAlchemyCatalogRepository:
         rows = list(self._session.execute(statement).scalars().all())
         has_more = len(rows) > limit
         page_rows = rows[:limit]
-        items = tuple(_to_product(row) for row in page_rows)
+        tags_by_id = _tags_map(
+            self._session,
+            tenant_id=tenant_id,
+            product_ids=[row.id for row in page_rows],
+        )
+        items = tuple(_to_product(row, tags=tags_by_id.get(row.id, ())) for row in page_rows)
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
@@ -461,7 +550,8 @@ class SqlAlchemyCatalogRepository:
         row = self._load_product(tenant_id=tenant_id, product_id=product_id)
         if row is None:
             raise ReferenceProductNotFoundError()
-        return _to_product(row)
+        tags = _tags_map(self._session, tenant_id=tenant_id, product_ids=[product_id]).get(product_id, ())
+        return _to_product(row, tags=tags)
 
     def create_product(
         self,
@@ -476,6 +566,11 @@ class SqlAlchemyCatalogRepository:
 
         stage = _optional_text(request.stage_applicability)
         _assert_stage(self._session, tenant_id=tenant_id, stage=stage)
+
+        try:
+            tags = normalize_product_tags(request.tags) or []
+        except ValueError as exc:
+            raise InvalidProductTagsError(str(exc)) from exc
 
         (
             requires_vfd,
@@ -513,9 +608,15 @@ class SqlAlchemyCatalogRepository:
                 code=request.code,
                 name=request.name,
             )
-        return _to_product(product)
+        tag_tuple = _replace_product_tags(
+            self._session,
+            tenant_id=tenant_id,
+            product_id=product.id,
+            tags=tags,
+        )
+        return _to_product(product, tags=tag_tuple)
 
-    def update_product(  # pylint: disable=too-many-branches
+    def update_product(  # pylint: disable=too-many-branches,too-many-statements
         self,
         *,
         tenant_id: UUID,
@@ -579,6 +680,20 @@ class SqlAlchemyCatalogRepository:
         if request.is_active is not None:
             row.is_active = request.is_active
 
+        tags: tuple[str, ...] | None = None
+        if request.tags is not None:
+            try:
+                normalized = normalize_product_tags(request.tags)
+            except ValueError as exc:
+                raise InvalidProductTagsError(str(exc)) from exc
+            assert normalized is not None
+            tags = _replace_product_tags(
+                self._session,
+                tenant_id=tenant_id,
+                product_id=product_id,
+                tags=normalized,
+            )
+
         try:
             self._session.flush()
         except IntegrityError as exc:
@@ -587,7 +702,9 @@ class SqlAlchemyCatalogRepository:
                 code=row.code,
                 name=row.name,
             )
-        return _to_product(row)
+        if tags is None:
+            tags = _tags_map(self._session, tenant_id=tenant_id, product_ids=[product_id]).get(product_id, ())
+        return _to_product(row, tags=tags)
 
     def deactivate_product(self, *, tenant_id: UUID, product_id: UUID) -> ReferenceProductSnapshot:
         """function deactivate_product."""
@@ -596,7 +713,8 @@ class SqlAlchemyCatalogRepository:
             raise ReferenceProductNotFoundError()
         row.is_active = False
         self._session.flush()
-        return _to_product(row)
+        tags = _tags_map(self._session, tenant_id=tenant_id, product_ids=[product_id]).get(product_id, ())
+        return _to_product(row, tags=tags)
 
     def delete_product(
         self,

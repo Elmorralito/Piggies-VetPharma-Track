@@ -111,9 +111,28 @@ type ReferenceProduct = {
   how_to_apply?: string | null;
   warnings?: string | null;
   medical?: ProductMedical | null;
+  tags?: string[];
   created_at?: string | null;
   updated_at?: string | null;
 };
+
+const MAX_PRODUCT_TAGS = 20;
+const MAX_TAG_LENGTH = 64;
+/** Enough for 20×64 tags plus separators in the free-text field. */
+const TAGS_INPUT_MAX_LENGTH = MAX_PRODUCT_TAGS * (MAX_TAG_LENGTH + 2);
+
+function parseTagsInput(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;]+/)) {
+    const tag = part.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!tag || tag.length > MAX_TAG_LENGTH || seen.has(tag)) continue;
+    seen.add(tag);
+    out.push(tag);
+    if (out.length >= MAX_PRODUCT_TAGS) break;
+  }
+  return out;
+}
 
 function lastUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
   return row.updated_at ?? row.created_at ?? "";
@@ -258,6 +277,7 @@ export default function CatalogClient() {
   const tab = resolveTab(searchParams.get("tab"));
   const view = resolveView(searchParams.get("view"));
   const query = searchParams.get("q") ?? "";
+  const tagFilter = (searchParams.get("tag") ?? "").trim().toLowerCase();
   const deferredQuery = useDeferredValue(query);
   const queryNorm = deferredQuery.trim().toLowerCase();
 
@@ -354,7 +374,7 @@ export default function CatalogClient() {
   const listAbort = useRef<AbortController | null>(null);
 
   const replaceCatalogParams = useCallback(
-    (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null }) => {
+    (patch: { tab?: CatalogTab; view?: CatalogView; q?: string | null; tag?: string | null }) => {
       const params = new URLSearchParams(searchParams.toString());
       const nextTab = patch.tab ?? resolveTab(params.get("tab"));
       const nextView = patch.view ?? resolveView(params.get("view"));
@@ -367,7 +387,16 @@ export default function CatalogClient() {
         if (trimmed) params.set("q", patch.q!);
         else params.delete("q");
       }
-      if (nextTab === "create") params.delete("q");
+      if (patch.tag !== undefined) {
+        const trimmed = patch.tag?.trim() ?? "";
+        if (trimmed) params.set("tag", trimmed.toLowerCase());
+        else params.delete("tag");
+      }
+      if (nextTab === "create") {
+        params.delete("q");
+        params.delete("tag");
+      }
+      if (nextView === "items") params.delete("tag");
       const qs = params.toString();
       router.replace(qs ? `/catalog?${qs}` : "/catalog");
     },
@@ -517,6 +546,7 @@ export default function CatalogClient() {
               include_inactive: "true",
               ...(cursor ? { cursor } : {}),
               ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+              ...(tagFilter ? { tag: tagFilter } : {}),
             },
           },
         );
@@ -529,7 +559,7 @@ export default function CatalogClient() {
         if (listAbort.current === controller) setListBusy(false);
       }
     },
-    [classSeed, deferredQuery, productPrefs.pageSize, queryNorm],
+    [classSeed, deferredQuery, productPrefs.pageSize, queryNorm, tagFilter],
   );
 
   const loadItemPage = useCallback(
@@ -729,6 +759,8 @@ export default function CatalogClient() {
     if (howToApply) body.how_to_apply = howToApply;
     const warnings = String(form.get("warnings") || "").trim();
     if (warnings) body.warnings = warnings;
+    const tags = parseTagsInput(String(form.get("tags") || ""));
+    if (tags.length) body.tags = tags;
     if (itemClass === "medical_product") {
       const activeIngredient = String(form.get("active_ingredient") || "").trim();
       body.medical = {
@@ -796,12 +828,14 @@ export default function CatalogClient() {
     const characteristics = String(form.get("characteristics") || "").trim();
     const howToApply = String(form.get("how_to_apply") || "").trim();
     const warnings = String(form.get("warnings") || "").trim();
+    const tags = parseTagsInput(String(form.get("tags") || ""));
     const body: Record<string, unknown> = {
       name: productName,
       clear_stage_applicability: !stage,
       clear_characteristics: !characteristics,
       clear_how_to_apply: !howToApply,
       clear_warnings: !warnings,
+      tags,
     };
     if (stage) body.stage_applicability = stage;
     if (characteristics) body.characteristics = characteristics;
@@ -824,11 +858,12 @@ export default function CatalogClient() {
       };
     }
     try {
-      await apiFetch(`products/${product.id}`, {
+      const updated = await apiFetch<ReferenceProduct>(`products/${product.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
         body,
       });
+      setDetailExtras((prev) => ({ ...prev, [updated.id]: updated }));
       setMessage(cat.productUpdated);
       setEditProductId(null);
       await loadProductPage(productPageCursor);
@@ -1565,6 +1600,17 @@ export default function CatalogClient() {
             ) : null}
           </FormField>
           <div className="sm:col-span-2">
+            <FormField label={cat.tags} description={cat.tagsHelp}>
+              <input
+                name="tags"
+                maxLength={TAGS_INPUT_MAX_LENGTH}
+                placeholder={cat.tagsPlaceholder}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                autoComplete="off"
+              />
+            </FormField>
+          </div>
+          <div className="sm:col-span-2">
             <FormField label={cat.characteristics} description={cat.characteristicsHelp}>
               <textarea
                 name="characteristics"
@@ -1854,6 +1900,29 @@ export default function CatalogClient() {
                                   {cat.productInactiveBadge}
                                 </span>
                               ) : null}
+                              {product.tags && product.tags.length > 0 ? (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {product.tags.map((tag) => (
+                                    <button
+                                      key={tag}
+                                      type="button"
+                                      className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted hover:border-teal/50 hover:text-teal"
+                                      aria-label={cat.filterByTag.replace("{tag}", tag)}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        replaceCatalogParams({
+                                          tab: "browse",
+                                          view: "products",
+                                          q: null,
+                                          tag,
+                                        });
+                                      }}
+                                    >
+                                      {tag}
+                                    </button>
+                                  ))}
+                                </div>
+                              ) : null}
                               {product.characteristics || product.how_to_apply || product.warnings ? (
                                 <p className="text-xs text-ink-muted mt-0.5">
                                   {[
@@ -2001,6 +2070,18 @@ export default function CatalogClient() {
                                   ) : null}
                                 </select>
                               </FormField>
+                              <div className="sm:col-span-2">
+                                <FormField label={cat.tags} description={cat.tagsHelp}>
+                                  <input
+                                    name="tags"
+                                    maxLength={TAGS_INPUT_MAX_LENGTH}
+                                    defaultValue={(product.tags ?? []).join(", ")}
+                                    placeholder={cat.tagsPlaceholder}
+                                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                    autoComplete="off"
+                                  />
+                                </FormField>
+                              </div>
                               <div className="sm:col-span-2">
                                 <FormField
                                   label={cat.characteristics}
@@ -2380,6 +2461,32 @@ export default function CatalogClient() {
               />
             </SpecField>
             <SpecField label={c.name}>{detailProduct.name}</SpecField>
+            {detailProduct.tags && detailProduct.tags.length > 0 ? (
+              <div className="sm:col-span-2">
+                <SpecField label={cat.tags}>
+                  <div className="flex flex-wrap gap-1">
+                    {detailProduct.tags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-xs text-ink-muted hover:border-teal/50 hover:text-teal"
+                        aria-label={cat.filterByTag.replace("{tag}", tag)}
+                        onClick={() =>
+                          replaceCatalogParams({
+                            tab: "browse",
+                            view: "products",
+                            q: null,
+                            tag,
+                          })
+                        }
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </SpecField>
+              </div>
+            ) : null}
             <SpecField label={cat.classColumn}>
               {itemClassLabel(detailProduct.item_class, cat)}
             </SpecField>
