@@ -461,25 +461,30 @@ def ai_analysis(
 def superset_embed_token(
     body: SupersetEmbedTokenRequest,
     context: Context,
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     handler: Annotated[Any, Depends(get_superset_embed_token_handler)],
-) -> SupersetEmbedTokenResponse:
+) -> SupersetEmbedTokenResponse | JSONResponse:
     """Mint a short-lived Apache Superset Guest JWT scoped to the caller's tenant and site horizon."""
-    try:
-        result = handler.handle(
-            tenant_id=context.tenant_id,
-            user_id=context.user_id,
-            dashboard_kind=body.dashboard_kind,
-            filters=InsightsFilters(
-                site_ids=frozenset(body.site_id),
-                barn_ids=frozenset(body.barn_id),
-                item_ids=frozenset(body.item_id),
-                item_classes=frozenset(body.item_class),
-                reference_product_ids=frozenset(body.reference_product_id),
-                supplier_ids=frozenset(body.supplier_id),
-                stage_ids=frozenset(body.stage_id),
-                currency=body.currency,
-            ),
-        )
-    except ValueError as exc:
-        raise _invalid(exc) from exc
-    return SupersetEmbedTokenResponse.model_validate(result)
+
+    def execute() -> tuple[int, SupersetEmbedTokenResponse]:
+        try:
+            result = handler.handle(
+                tenant_id=context.tenant_id,
+                user_id=context.user_id,
+                dashboard_kind=body.dashboard_kind,
+                filters=InsightsFilters(
+                    site_ids=frozenset(body.site_id),
+                    barn_ids=frozenset(body.barn_id),
+                    item_ids=frozenset(body.item_id),
+                    item_classes=frozenset(body.item_class),
+                    reference_product_ids=frozenset(body.reference_product_id),
+                    supplier_ids=frozenset(body.supplier_id),
+                    stage_ids=frozenset(body.stage_id),
+                    currency=body.currency,
+                ),
+            )
+        except ValueError as exc:
+            raise _invalid(exc) from exc
+        return status.HTTP_200_OK, SupersetEmbedTokenResponse.model_validate(result)
+
+    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
