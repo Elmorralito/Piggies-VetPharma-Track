@@ -777,6 +777,68 @@ main button.underline:active:not(:disabled) {
   background: color-mix(in srgb, var(--block-soft) 70%, transparent);
 }
 
+/* Receipt intake: PDF evidence stays beside review on wide viewports. */
+.vp-receipt-pdf-frame {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 14rem;
+  height: min(52dvh, 28rem);
+  max-height: min(80dvh, 48rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  resize: vertical;
+}
+
+.vp-receipt-pdf-frame::after {
+  content: "";
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.2rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      135deg,
+      transparent 45%,
+      color-mix(in srgb, var(--ink-muted) 55%, transparent) 46% 52%,
+      transparent 53% 62%,
+      color-mix(in srgb, var(--ink-muted) 55%, transparent) 63% 69%,
+      transparent 70%
+    );
+  opacity: 0.85;
+}
+
+@media (min-width: 1024px) {
+  .vp-receipt-pdf-frame {
+    /* Fill sticky column; height comes from the panel flex parent. */
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    resize: none;
+  }
+
+  .vp-receipt-pdf-frame::after {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .vp-receipt-pdf-frame {
+    flex: 0 0 auto;
+    height: min(48dvh, 22rem);
+    max-height: 22rem;
+    resize: none;
+  }
+
+  .vp-receipt-pdf-frame::after {
+    display: none;
+  }
+}
+
 .vp-receipt-row--teal {
   background: color-mix(in srgb, var(--teal-soft) 55%, transparent);
 }
