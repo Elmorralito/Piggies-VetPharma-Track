@@ -31,3 +31,45 @@ export function resolveLocale(raw: string | null | undefined): Locale {
   if (raw && isLocale(raw)) return raw;
   return DEFAULT_LOCALE;
 }
+
+/**
+ * Map browser / Accept-Language tags to a supported app locale.
+ * Prefers the first matching language in the list (navigator.languages order).
+ */
+export function localeFromUserAgent(
+  languages: readonly string[] | null | undefined,
+): Locale | null {
+  if (!languages?.length) return null;
+  for (const raw of languages) {
+    const tag = raw.trim().toLowerCase();
+    if (!tag) continue;
+    const primary = tag.split("-")[0] ?? "";
+    if (primary === "es") return "es_LATAM";
+    if (primary === "en") return "en_US";
+  }
+  return null;
+}
+
+/**
+ * Initial UI locale before tenant settings load.
+ * Explicit storage wins; otherwise follow the user agent; else default.
+ */
+export function resolveInitialLocale(stored: string | null | undefined): Locale {
+  if (stored && isLocale(stored)) return stored;
+  if (typeof navigator !== "undefined") {
+    const fromUa = localeFromUserAgent(navigator.languages ?? [navigator.language]);
+    if (fromUa) return fromUa;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** Module-level tenant default for entity-name fallbacks (set from LocaleProvider). */
+let tenantDefaultLocale: Locale = DEFAULT_LOCALE;
+
+export function getTenantDefaultLocale(): Locale {
+  return tenantDefaultLocale;
+}
+
+export function setTenantDefaultLocale(locale: Locale): void {
+  tenantDefaultLocale = locale;
+}

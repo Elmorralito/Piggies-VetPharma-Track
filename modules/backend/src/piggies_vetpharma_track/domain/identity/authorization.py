@@ -12,7 +12,11 @@ from uuid import UUID
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.permissions import API_TOKENS_MANAGE, permissions_for_role
+from piggies_vetpharma_track.domain.identity.permissions import (
+    API_TOKENS_MANAGE,
+    permission_satisfied,
+    permissions_for_role,
+)
 from piggies_vetpharma_track.domain.identity.roles import (
     ROLE_APPROVER,
     ROLE_DISPATCH,
@@ -52,7 +56,9 @@ def has_api_token_permission(
     grant_list = tuple(grants)
     if has_tenant_admin(grant_list):
         return True
-    return any(API_TOKENS_MANAGE in permissions_for_role(grant.role_code, stored) for grant in grant_list)
+    return any(
+        permission_satisfied(permissions_for_role(grant.role_code, stored), API_TOKENS_MANAGE) for grant in grant_list
+    )
 
 
 def assert_is_tenant_admin(grants: Iterable[SiteRoleGrant]) -> None:
@@ -126,7 +132,8 @@ def has_permission_at_site(
     if has_tenant_admin(grants):
         return True
     return any(
-        grant.site_id == site_id and permission in permissions_for_role(grant.role_code, stored) for grant in grants
+        grant.site_id == site_id and permission_satisfied(permissions_for_role(grant.role_code, stored), permission)
+        for grant in grants
     )
 
 
@@ -139,7 +146,7 @@ def has_permission_at_any_site(
     """True when any grant bundles ``permission`` (or tenant_admin)."""
     if has_tenant_admin(grants):
         return True
-    return any(permission in permissions_for_role(grant.role_code, stored) for grant in grants)
+    return any(permission_satisfied(permissions_for_role(grant.role_code, stored), permission) for grant in grants)
 
 
 def assert_permission_at_site(

@@ -1,4 +1,5 @@
-import type { Locale } from "@/i18n/locales";
+import { getTenantDefaultLocale, type Locale } from "@/i18n/locales";
+import { localizedEntityName } from "@/lib/localeNameOverrides";
 
 /** Default ``name`` plus optional Spanish label for es_LATAM. */
 export type LocalizedIdentifierTypeName = {
@@ -9,9 +10,7 @@ export type LocalizedIdentifierTypeName = {
 export function identifierTypeDisplayName(
   type: LocalizedIdentifierTypeName,
   locale: Locale,
+  tenantDefault: Locale = getTenantDefaultLocale(),
 ): string {
-  if (locale === "es_LATAM" && type.name_es?.trim()) {
-    return type.name_es.trim();
-  }
-  return type.name;
+  return localizedEntityName(type, locale, tenantDefault);
 }

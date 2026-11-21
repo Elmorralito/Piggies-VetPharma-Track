@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { FormField } from "@/components/FormField";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { setApiGetCacheScope } from "@/lib/api";
 
@@ -22,6 +23,7 @@ export default function SelectTenantClient() {
   const requestAbort = useRef<AbortController | null>(null);
   const requestLock = useRef(false);
   const [tenants, setTenants] = useState<TenantChoice[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -30,20 +32,32 @@ export default function SelectTenantClient() {
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
   const [requestError, setRequestError] = useState(false);
 
+  const noMemberships = loaded && !error && tenants.length === 0;
+  const accessPanelOpen = requestOpen || noMemberships;
+
   useEffect(() => {
     let cancelled = false;
     void fetch("/api/auth/oauth/tenants", { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
       .then((body: { tenants?: TenantChoice[] } | null) => {
         if (cancelled) return;
-        if (body?.tenants && body.tenants.length > 0) {
+        if (body && Array.isArray(body.tenants)) {
           setTenants(body.tenants);
+          setLoaded(true);
+          // First-time / no-org identities: open the request form immediately.
+          if (body.tenants.length === 0) {
+            setRequestOpen(true);
+          }
           return;
         }
         setError(true);
+        setLoaded(true);
       })
       .catch(() => {
-        if (!cancelled) setError(true);
+        if (!cancelled) {
+          setError(true);
+          setLoaded(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -112,7 +126,8 @@ export default function SelectTenantClient() {
   }
 
   function onDiscloseKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key !== "Escape" || !requestOpen || signingOut) return;
+    // First-time identities keep the request panel open (no memberships to choose).
+    if (event.key !== "Escape" || !requestOpen || noMemberships || signingOut) return;
     event.preventDefault();
     setRequestOpen(false);
     toggleRef.current?.focus();
@@ -167,7 +182,7 @@ export default function SelectTenantClient() {
   return (
     <div className="tenant-shell">
       <section className="tenant-desk" aria-labelledby="tenant-choose-title">
-        <div className="tenant-desk__brand">
+        <div className="tenant-desk__brand flex items-center justify-between gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- static brand mark */}
           <img
             src="/brand/wink-mark.png"
@@ -177,10 +192,13 @@ export default function SelectTenantClient() {
             className="vp-brand-mark"
             decoding="async"
           />
+          <LanguageSwitcher compact className="border-line bg-surface-raised" />
         </div>
         <header className="tenant-desk__header">
-          <h1 id="tenant-choose-title">{t.login.chooseTenantTitle}</h1>
-          <p>{t.login.chooseTenantGuidance}</p>
+          <h1 id="tenant-choose-title">
+            {noMemberships ? t.login.noMembershipsTitle : t.login.chooseTenantTitle}
+          </h1>
+          <p>{noMemberships ? t.login.noMembershipsGuidance : t.login.chooseTenantGuidance}</p>
         </header>
 
         {error ? (
@@ -198,103 +216,111 @@ export default function SelectTenantClient() {
           />
         ) : null}
 
-        <ul className="tenant-list">
-          {tenants.map((tenant, index) => {
-            const selecting = busy && selectedSlug === tenant.slug;
-            return (
-              <li
-                key={tenant.slug}
-                className="tenant-list__item"
-                style={{ ["--tenant-i" as string]: String(Math.min(index, 5)) }}
-              >
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void choose(tenant.slug)}
-                  className={`tenant-choice${selecting ? " tenant-choice--busy" : ""}`}
-                  aria-busy={selecting || undefined}
+        {tenants.length > 0 ? (
+          <ul className="tenant-list">
+            {tenants.map((tenant, index) => {
+              const selecting = busy && selectedSlug === tenant.slug;
+              return (
+                <li
+                  key={tenant.slug}
+                  className="tenant-list__item"
+                  style={{ ["--tenant-i" as string]: String(Math.min(index, 5)) }}
                 >
-                  <span className="tenant-choice__name">{tenant.name}</span>
-                  <span className="tenant-choice__slug code">{tenant.slug}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void choose(tenant.slug)}
+                    className={`tenant-choice${selecting ? " tenant-choice--busy" : ""}`}
+                    aria-busy={selecting || undefined}
+                  >
+                    <span className="tenant-choice__name">{tenant.name}</span>
+                    <span className="tenant-choice__slug code">{tenant.slug}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
 
         <div className="tenant-secondary">
           <div className="tenant-disclose" onKeyDown={onDiscloseKeyDown}>
-            <button
-              ref={toggleRef}
-              id={toggleId}
-              type="button"
-              className="tenant-link"
-              aria-expanded={requestOpen}
-              aria-controls={panelId}
-              aria-label={requestOpen ? t.login.accessRequestHide : t.login.accessRequestShow}
-              disabled={signingOut || (busy && selectedSlug !== null)}
-              onClick={toggleRequest}
-            >
-              <span className="tenant-link__labels" aria-hidden="true">
-                <span className={requestOpen ? "tenant-link__label--off" : undefined}>
-                  {t.login.accessRequestShow}
+            {!noMemberships ? (
+              <button
+                ref={toggleRef}
+                id={toggleId}
+                type="button"
+                className="tenant-link"
+                aria-expanded={requestOpen}
+                aria-controls={panelId}
+                aria-label={requestOpen ? t.login.accessRequestHide : t.login.accessRequestShow}
+                disabled={signingOut || (busy && selectedSlug !== null)}
+                onClick={toggleRequest}
+              >
+                <span className="tenant-link__labels" aria-hidden="true">
+                  <span className={requestOpen ? "tenant-link__label--off" : undefined}>
+                    {t.login.accessRequestShow}
+                  </span>
+                  <span className={requestOpen ? undefined : "tenant-link__label--off"}>
+                    {t.login.accessRequestHide}
+                  </span>
                 </span>
-                <span className={requestOpen ? undefined : "tenant-link__label--off"}>
-                  {t.login.accessRequestHide}
-                </span>
+              </button>
+            ) : (
+              <span id={toggleId} className="sr-only">
+                {t.login.accessRequestShow}
               </span>
-            </button>
+            )}
 
             <div
               ref={panelRef}
               id={panelId}
               role="region"
               aria-labelledby={toggleId}
-              className={`tenant-request${requestOpen ? " tenant-request--open" : ""}`}
-              inert={!requestOpen}
-              aria-hidden={!requestOpen || undefined}
+              className={`tenant-request${accessPanelOpen ? " tenant-request--open" : ""}`}
+              inert={!accessPanelOpen}
+              aria-hidden={!accessPanelOpen || undefined}
             >
               <div className="tenant-request__clip">
                 <div className="tenant-request__pad">
-                <form
-                  onSubmit={(event) => void requestAccess(event)}
-                  className="tenant-request__form"
-                  aria-busy={(busy && selectedSlug === null) || undefined}
-                >
-                  <p className="tenant-request__guidance">{t.login.accessRequestGuidance}</p>
-                  <FormField
-                    label={t.login.accessRequestSlug}
-                    description={t.login.accessRequestSlugHelp}
+                  <form
+                    onSubmit={(event) => void requestAccess(event)}
+                    className="tenant-request__form"
+                    aria-busy={(busy && selectedSlug === null) || undefined}
                   >
-                    <input
-                      name="tenant_slug"
-                      required
-                      maxLength={100}
-                      pattern=".*\S.*"
-                      autoComplete="off"
-                      spellCheck={false}
-                      disabled={busy || signingOut}
-                      className="login-field"
-                    />
-                  </FormField>
-                  <FormField
-                    label={t.login.accessRequestMessage}
-                    description={t.login.accessRequestMessageHelp}
-                  >
-                    <textarea
-                      name="message"
-                      maxLength={500}
-                      rows={3}
-                      disabled={busy || signingOut}
-                      className="login-field"
-                    />
-                  </FormField>
-                  <button type="submit" disabled={busy || signingOut} className="login-primary">
-                    {busy && selectedSlug === null
-                      ? t.login.accessRequestSubmitting
-                      : t.login.accessRequestSubmit}
-                  </button>
-                </form>
+                    <p className="tenant-request__guidance">{t.login.accessRequestGuidance}</p>
+                    <FormField
+                      label={t.login.accessRequestSlug}
+                      description={t.login.accessRequestSlugHelp}
+                    >
+                      <input
+                        name="tenant_slug"
+                        required
+                        maxLength={100}
+                        pattern=".*\S.*"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={busy || signingOut}
+                        className="login-field"
+                      />
+                    </FormField>
+                    <FormField
+                      label={t.login.accessRequestMessage}
+                      description={t.login.accessRequestMessageHelp}
+                    >
+                      <textarea
+                        name="message"
+                        maxLength={500}
+                        rows={3}
+                        disabled={busy || signingOut}
+                        className="login-field"
+                      />
+                    </FormField>
+                    <button type="submit" disabled={busy || signingOut} className="login-primary">
+                      {busy && selectedSlug === null
+                        ? t.login.accessRequestSubmitting
+                        : t.login.accessRequestSubmit}
+                    </button>
+                  </form>
                 </div>
               </div>
             </div>

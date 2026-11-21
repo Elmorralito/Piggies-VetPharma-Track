@@ -24,7 +24,10 @@ from uuid import UUID
 
 from piggies_vetpharma_track.domain.identity.auth_context import SiteRoleGrant
 from piggies_vetpharma_track.domain.identity.authorization import has_tenant_admin
-from piggies_vetpharma_track.domain.identity.permissions import permissions_for_role
+from piggies_vetpharma_track.domain.identity.permissions import (
+    permission_satisfied,
+    permissions_for_role,
+)
 from piggies_vetpharma_track.domain.identity.roles import ROLE_APPROVER, ROLE_DISPATCH
 from piggies_vetpharma_track.domain.search.scope import SiteScope, narrow_scope
 
@@ -127,7 +130,10 @@ def insights_site_scope(
                 grant.site_id
                 for grant in materialised
                 if grant.role_code in wanted_roles
-                or not wanted_permissions.isdisjoint(permissions_for_role(grant.role_code, stored))
+                or any(
+                    permission_satisfied(permissions_for_role(grant.role_code, stored), permission)
+                    for permission in wanted_permissions
+                )
             }
         )
     )

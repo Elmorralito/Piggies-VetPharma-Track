@@ -59,8 +59,15 @@ class SqlAlchemyTenantAccessRequestRepository:
             allow_access_requests=bool(row.allow_access_requests),
         )
 
-    def count_recent_by_sub(self, *, requester_sub: str, since: datetime) -> int:
-        """Count recent pending/created rows visible under the current RLS bind.
+    def count_recent_by_sub(
+        self,
+        *,
+        requester_sub: str,
+        requester_iss: str,
+        requester_provider: str,
+        since: datetime,
+    ) -> int:
+        """Count recent rows for this provider/issuer/subject under the current RLS bind.
 
         Callers must bind the target tenant first. Cross-tenant probing is
         throttled separately via the HTTP attempt rate limit.
@@ -70,16 +77,27 @@ class SqlAlchemyTenantAccessRequestRepository:
             .select_from(TenantAccessRequest)
             .where(
                 TenantAccessRequest.requester_sub == requester_sub,
+                TenantAccessRequest.requester_iss == requester_iss,
+                TenantAccessRequest.requester_provider == requester_provider,
                 TenantAccessRequest.created_at >= since,
             )
         )
         return int(self._session.execute(statement).scalar_one())
 
-    def find_pending(self, *, tenant_id: UUID, requester_sub: str) -> TenantAccessRequestRecord | None:
+    def find_pending(
+        self,
+        *,
+        tenant_id: UUID,
+        requester_sub: str,
+        requester_iss: str,
+        requester_provider: str,
+    ) -> TenantAccessRequestRecord | None:
         self._bind_tenant(tenant_id)
         statement = select(TenantAccessRequest).where(
             TenantAccessRequest.tenant_id == tenant_id,
             TenantAccessRequest.requester_sub == requester_sub,
+            TenantAccessRequest.requester_iss == requester_iss,
+            TenantAccessRequest.requester_provider == requester_provider,
             TenantAccessRequest.status == "pending",
         )
         row = self._session.execute(statement).scalar_one_or_none()

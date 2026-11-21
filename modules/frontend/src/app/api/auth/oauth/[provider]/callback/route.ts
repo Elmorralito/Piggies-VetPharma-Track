@@ -61,7 +61,8 @@ export async function GET(
         state: transaction.state,
       },
     });
-    if (token.selection_required && token.selection_token && token.tenants && token.tenants.length > 0) {
+    // Empty tenants is valid: verified identity with no memberships can request access.
+    if (token.selection_required && token.selection_token && Array.isArray(token.tenants)) {
       const destination = new URL("/login/select-tenant", publicRequestOrigin(request));
       const response = applyAuthResponseHeaders(NextResponse.redirect(destination, 303));
       clearOAuthTransactionCookie(response);

@@ -37,7 +37,7 @@ class CompleteCognitoLoginCommand:
 
 
 class CompleteCognitoLoginHandler:
-    """Return a choice ticket for existing users. Never creates users or grants."""
+    """Return a choice ticket. Unknown identities get an empty tenant list for access requests."""
 
     def __init__(
         self,
@@ -66,7 +66,10 @@ class CompleteCognitoLoginHandler:
         )
         accounts = _eligible(bound, by_email, identity.subject)
         if not accounts:
-            raise ExternalLoginRejectedError(_empty_reason(bound, by_email, identity.subject))
+            reason = _empty_reason(bound, by_email, identity.subject)
+            # Unknown identities get an empty choice ticket so they can request access.
+            if reason != "unknown_user":
+                raise ExternalLoginRejectedError(reason)
         choices = tuple(
             TenantChoice(slug=item.tenant_slug, name=item.tenant_name, user_id=item.user.user_id) for item in accounts
         )

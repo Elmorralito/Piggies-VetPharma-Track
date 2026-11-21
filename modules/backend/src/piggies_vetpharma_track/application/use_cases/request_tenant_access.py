@@ -62,10 +62,10 @@ class RequestTenantAccessHandler:
             selection = self._selection_tokens.read(command.selection_token)
         except (InvalidTokenError, TokenExpiredError) as exc:
             raise ExternalLoginRejectedError("bad_selection") from exc
-        # v1: must already belong to ≥1 tenant (ticket always non-empty today).
-        if not selection.tenants:
-            raise ExternalLoginRejectedError("bad_selection")
+        # Password tickets always name ≥1 tenant. OAuth may be empty (first request).
         if selection.proof == PROOF_PASSWORD:
+            if not selection.tenants:
+                raise ExternalLoginRejectedError("bad_selection")
             provider = "password"
             issuer = ""
             subject = selection.email
@@ -94,8 +94,20 @@ class RequestTenantAccessHandler:
             # Bind tenant RLS before membership / pending / create (FORCE RLS).
             if (
                 self._requests.email_is_member(tenant_id=target.tenant_id, email=selection.email)
-                or self._requests.find_pending(tenant_id=target.tenant_id, requester_sub=subject) is not None
-                or self._requests.count_recent_by_sub(requester_sub=subject, since=since) >= _MAX_REQUESTS_PER_HOUR
+                or self._requests.find_pending(
+                    tenant_id=target.tenant_id,
+                    requester_sub=subject,
+                    requester_iss=issuer,
+                    requester_provider=provider,
+                )
+                is not None
+                or self._requests.count_recent_by_sub(
+                    requester_sub=subject,
+                    requester_iss=issuer,
+                    requester_provider=provider,
+                    since=since,
+                )
+                >= _MAX_REQUESTS_PER_HOUR
             ):
                 self._uow.commit()
                 return RequestTenantAccessResult()

@@ -17,7 +17,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_INTAKE
+from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
@@ -106,7 +106,7 @@ class SubmitReceiptAiAssistFeedbackHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=import_row.destination_site_id)),
-            RECEIPTS_INTAKE,
+            RECEIPTS_WRITE,
         )
         if import_row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             raise ReceiptImportStateConflictError(details={"state": import_row.state})
@@ -174,7 +174,7 @@ class ListReceiptAiAssistFeedbackHandler:
         self._authorizer.assert_ledger_write(
             context,
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=import_row.destination_site_id)),
-            RECEIPTS_INTAKE,
+            RECEIPTS_WRITE,
         )
         rows = self._session.scalars(
             select(ReceiptAiAssistFeedback)

@@ -33,7 +33,7 @@ import {
 import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
-import type { ProductionStage } from "@/lib/productionStage";
+import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
 
 import { AiTriagePanel, type AiTriagePayload } from "./AiTriagePanel";
@@ -666,7 +666,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               <option value="">{copy.allStages}</option>
               {stages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
-                  {stage.code} · {locale === "es_LATAM" && stage.name_es ? stage.name_es : stage.name}
+                  {stage.code} · {stageLabel(stage, locale)}
                 </option>
               ))}
             </select>

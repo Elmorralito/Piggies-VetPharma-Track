@@ -70,7 +70,7 @@ _CITY_REGION_RE = re.compile(
 )
 
 _PRODUCT_SIGNAL_RE = re.compile(
-    r"\b(?:unidad|und\.?|fco|frasco|blla|bolsa|caja|tablet(?:as?)?|dosis|amp|iny|"
+    r"\b(?:unidad|und\.?|fco|frasco|blla|bolsa|bto|caja|tablet(?:as?)?|dosis|amp|iny|"
     r"alcohol|vacuna|vitamina|amoxicil|ivermect|porcilis|butazin|premezcla|"
     r"mineral|concentrad|suero|antiparas|desparasit)\b|"
     r"(?<!\d)\d{1,3}(?:-\d{1,3}){2,}-\d+\b|"

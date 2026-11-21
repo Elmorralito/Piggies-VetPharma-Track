@@ -15,7 +15,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import (
     has_product_signal,
     is_receipt_boilerplate_line,
 )
-from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import parse_merchandise
+from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
+    parse_merchandise,
+    strip_column_header_prefix,
+)
 
 LineKind = Literal[
     "merchandise_item",
@@ -270,11 +273,12 @@ def select_receipt_lines_for_triage(
             continue
         if not _should_rescue_ocr_line(row.raw_text, candidates=candidates):
             continue
+        cleaned = strip_column_header_prefix(row.raw_text.strip())
         selected.append(
             ReceiptLineInput(
                 line_index=row.line_index,
                 page_number=row.page_number,
-                raw_text=row.raw_text.strip(),
+                raw_text=cleaned,
                 parser_miss=True,
             )
         )

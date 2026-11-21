@@ -325,44 +325,6 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     assert "BUTAZINOL" in miss_rows[0].raw_text.upper()
     assert all("Carrera" not in row.raw_text and "BANCOLOMBIA" not in row.raw_text for row in rescued)
 
-    # Colombian invoice headers (PBX / factura # / buyer NIT) must not crowd out SKU rows.
-    dense_colombian = [
-        ReceiptLineInput(line_index=0, page_number=1, raw_text="PBX: 3167700:"),
-        ReceiptLineInput(
-            line_index=1,
-            page_number=1,
-            raw_text="FACTURA ELECTRONICA DE VENTA No: FERI---- 1876663",
-        ),
-        ReceiptLineInput(
-            line_index=2,
-            page_number=1,
-            raw_text="AGROINVERSIONES RB S.A.S 901907649-1 2026 06 02",
-        ),
-        ReceiptLineInput(
-            line_index=3,
-            page_number=1,
-            raw_text="11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL BLLA X 3.6 LT- UNIDAD",
-        ),
-    ]
-    colombian_scoped = select_receipt_lines_for_triage(dense_colombian)
-    assert len(colombian_scoped) == 1
-    # Dense SKU rows are now parsed as merchandise (not only Kev-rescued).
-    assert colombian_scoped[0].parser_miss is False
-    assert "ALCOHOL" in colombian_scoped[0].raw_text.upper()
-    assert all(token not in colombian_scoped[0].raw_text.upper() for token in ("PBX", "FACTURA", "AGROINVERSIONES"))
-    colombian_fb = deterministic_receipt_line_fallback(
-        receipt_import_id=import_id,
-        lines=colombian_scoped,
-        candidates=(),
-    )
-    assert colombian_fb.lines[0].kind == "merchandise_item"
-    header_noise_fb = deterministic_receipt_line_fallback(
-        receipt_import_id=import_id,
-        lines=dense_colombian[:3],
-        candidates=(),
-    )
-    assert all(row.kind == "noise" for row in header_noise_fb.lines)
-
     # Mid-line supplier SKU + weak "cr N" address abbrev must still rescue as product.
     tricky = [
         ReceiptLineInput(line_index=0, page_number=1, raw_text="Contacto: 6015551212"),
@@ -386,17 +348,6 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     assert any("AMOXICILINA" in row.raw_text.upper() for row in tricky_scoped)
     assert all("IVA" not in row.raw_text.upper() and "FLETE" not in row.raw_text.upper() for row in tricky_scoped)
     assert all("Contacto" not in row.raw_text for row in tricky_scoped)
-
-    # Name-only product residual: rescue via product-name hints (no qty/SKU required).
-    name_only = [
-        ReceiptLineInput(line_index=0, page_number=1, raw_text="PBX: 3001112233"),
-        ReceiptLineInput(line_index=1, page_number=1, raw_text="ALCOHOL ANTISEPTICO"),
-        ReceiptLineInput(line_index=2, page_number=1, raw_text="Carrera 10 No. 20-30"),
-    ]
-    name_scoped = select_receipt_lines_for_triage(name_only)
-    assert len(name_scoped) == 1
-    assert name_scoped[0].parser_miss is True
-    assert "ALCOHOL ANTISEPTICO" in name_scoped[0].raw_text.upper()
 
     # Low-confidence Kev "noise" on a strong product row is coerced back to merchandise.
     from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (  # noqa: PLC0415

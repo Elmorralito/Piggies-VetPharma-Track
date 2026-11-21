@@ -310,6 +310,19 @@ export function EyeIcon(props: IconProps) {
   );
 }
 
+export function TrashIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M3.5 6.5h17" />
+      <path d="M8.5 6.5V4.75h7V6.5" />
+      <path d="M18.25 6.5 17.2 20.5H6.8L5.75 6.5" />
+      <path d="M10 11v5.5" />
+      <path d="M14 11v5.5" />
+    </>,
+    props,
+  );
+}
+
 export function OrderDetailIcon(props: IconProps) {
   return strokeIcon(
     <>

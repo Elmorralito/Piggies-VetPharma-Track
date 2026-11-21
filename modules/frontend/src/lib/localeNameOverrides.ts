@@ -102,3 +102,22 @@ export function formatLocaleNameSummary(stored: StoredLocaleNames, tenantDefault
   }
   return parts.length > 1 ? parts.join(" · ") : "";
 }
+
+/**
+ * Display name for the active UI locale, falling back to the tenant default locale,
+ * then any non-empty stored value. Use in workbench lists/forms so tenant default
+ * language is enforced when the UI locale has no override.
+ */
+export function localizedEntityName(
+  stored: StoredLocaleNames,
+  locale: Locale,
+  tenantDefault: Locale = locale,
+): string {
+  const preferred = storedValue(stored, locale);
+  if (preferred) return preferred;
+  if (tenantDefault !== locale) {
+    const fallback = storedValue(stored, tenantDefault);
+    if (fallback) return fallback;
+  }
+  return stored.name.trim() || (stored.name_es ?? "").trim();
+}

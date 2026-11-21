@@ -24,14 +24,12 @@ const KPI_CODES = [
   "insufficient_history",
 ] as const;
 
-const LOCALES = ["en_US.ts", "es_LATAM.ts"] as const;
-
 describe("Insights KPI codes have help in both locales", () => {
-  for (const file of LOCALES) {
-    it(file, () => {
+  it("en_US and es_LATAM include every code", () => {
+    for (const file of ["en_US.ts", "es_LATAM.ts"] as const) {
       const text = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
       const missing = KPI_CODES.filter((code) => !text.includes(`\`${code}\``));
-      assert.deepEqual(missing, []);
-    });
-  }
+      assert.deepEqual(missing, [], file);
+    }
+  });
 });

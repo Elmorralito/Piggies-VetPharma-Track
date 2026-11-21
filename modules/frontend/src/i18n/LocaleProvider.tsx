@@ -13,8 +13,10 @@ import {
   DEFAULT_LOCALE,
   LOCALE_STORAGE_KEY,
   type Locale,
+  getTenantDefaultLocale,
   isLocale,
-  resolveLocale,
+  resolveInitialLocale,
+  setTenantDefaultLocale,
 } from "@/i18n/locales";
 import { en_US, type MessageCatalog } from "@/i18n/messages/en_US";
 import { es_LATAM } from "@/i18n/messages/es_LATAM";
@@ -35,16 +37,24 @@ export function getActiveLocale(): Locale {
   return activeLocale;
 }
 
+export { getTenantDefaultLocale };
+
 type LocaleContextValue = {
   locale: Locale;
+  /** Organization default; used for entity-name fallbacks when the UI locale has no override. */
+  tenantDefaultLocale: Locale;
   messages: MessageCatalog;
   setLocale: (locale: Locale) => void;
-  /** Apply tenant default only when the user has no personal preference stored. */
+  /**
+   * Apply tenant default when the user has no explicit preference in storage.
+   * User-agent detection alone does not block this — only a stored choice does.
+   */
   applyTenantDefaultLocale: (locale: Locale) => void;
 };
 
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
+  tenantDefaultLocale: DEFAULT_LOCALE,
   messages: en_US,
   setLocale: () => undefined,
   applyTenantDefaultLocale: () => undefined,
@@ -52,9 +62,10 @@ const LocaleContext = createContext<LocaleContextValue>({
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
+  const [tenantDefaultLocale, setTenantDefaultLocaleState] = useState<Locale>(DEFAULT_LOCALE);
 
   useEffect(() => {
-    const resolved = resolveLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
+    const resolved = resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
     setLocaleState(resolved);
     activeLocale = resolved;
     activeMessages = catalogs[resolved];
@@ -72,6 +83,8 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const applyTenantDefaultLocale = useCallback((next: Locale) => {
+    setTenantDefaultLocaleState(next);
+    setTenantDefaultLocale(next);
     const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
     if (stored && isLocale(stored)) return;
     setLocaleState(next);
@@ -80,11 +93,12 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo(
     () => ({
       locale,
+      tenantDefaultLocale,
       messages: catalogs[locale],
       setLocale,
       applyTenantDefaultLocale,
     }),
-    [locale, setLocale, applyTenantDefaultLocale],
+    [locale, tenantDefaultLocale, setLocale, applyTenantDefaultLocale],
   );
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;

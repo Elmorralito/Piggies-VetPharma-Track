@@ -43,11 +43,25 @@ class TenantAccessRequestRepository(Protocol):
     def find_tenant_by_slug(self, *, slug: str) -> TargetTenantRef | None:
         """Resolve slug without implying existence to the caller."""
 
-    def count_recent_by_sub(self, *, requester_sub: str, since: datetime) -> int:
-        """Count requests created by this subject since ``since`` (rate limit)."""
+    def count_recent_by_sub(
+        self,
+        *,
+        requester_sub: str,
+        requester_iss: str,
+        requester_provider: str,
+        since: datetime,
+    ) -> int:
+        """Count requests created by this identity since ``since`` (rate limit)."""
 
-    def find_pending(self, *, tenant_id: UUID, requester_sub: str) -> TenantAccessRequestRecord | None:
-        """Return an open pending request for this subject in the tenant, if any."""
+    def find_pending(
+        self,
+        *,
+        tenant_id: UUID,
+        requester_sub: str,
+        requester_iss: str,
+        requester_provider: str,
+    ) -> TenantAccessRequestRecord | None:
+        """Return an open pending request for this identity in the tenant, if any."""
 
     def email_is_member(self, *, tenant_id: UUID, email: str) -> bool:
         """True when an app_user with this email already exists in the tenant."""

@@ -51,7 +51,8 @@ export async function POST(request: NextRequest) {
       token: null,
       body: { id_token: idToken },
     });
-    if (token.selection_required && token.selection_token && token.tenants && token.tenants.length > 0) {
+    // Empty tenants is valid: verified identity with no memberships can request access.
+    if (token.selection_required && token.selection_token && Array.isArray(token.tenants)) {
       const response = applyAuthResponseHeaders(
         NextResponse.json({ ok: true, next: "/login/select-tenant" }),
       );
