@@ -83,6 +83,17 @@ export function downloadCsv(sheet: TabularSheet, filename: string) {
   triggerDownload(blob, filename.endsWith(".csv") ? filename : `${filename}.csv`);
 }
 
+/** Download server-generated CSV (RFC 4180) with a UTF-8 BOM for Excel. */
+export function downloadCsvText(filename: string, csv: string) {
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  triggerDownload(blob, filename.endsWith(".csv") ? filename : `${filename}.csv`);
+}
+
+/** Save a blob returned from ``apiFetchBlob`` (attachment responses). */
+export function downloadBlob(blob: Blob, filename: string) {
+  triggerDownload(blob, filename.endsWith(".csv") ? filename : `${filename}.csv`);
+}
+
 export function downloadExcel(sheet: TabularSheet, filename: string) {
   const blob = new Blob([toSpreadsheetMl(sheet)], {
     type: "application/vnd.ms-excel;charset=utf-8",

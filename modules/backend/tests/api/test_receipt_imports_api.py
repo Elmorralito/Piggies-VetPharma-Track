@@ -344,6 +344,21 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     )
     assert hidden_content.status_code == 404
 
+    feedback = api_client.post(
+        f"/api/v1/procurement/receipt-imports/{import_id}/ai-assist/feedback",
+        headers=with_fresh_idempotency(manager),
+        json={
+            "line_index": 0,
+            "page_number": 1,
+            "raw_text": "Ibuprofeno 500mg",
+            "kind_shown": "merchandise",
+            "vote": "up",
+            "assist_source": "kev",
+        },
+    )
+    assert feedback.status_code == 200, feedback.text
+    assert _count(db_engine, "receipt_ai_assist_feedback") == 1
+
     cancel_extracting = api_client.post(
         f"/api/v1/procurement/receipt-imports/{import_id}/cancel",
         headers=with_fresh_idempotency(manager),
@@ -357,3 +372,34 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     assert after_cancel.status_code == 404
     assert _count(db_engine, "receipt_document_bundle") == 0
     assert _count(db_engine, "receipt_import") == 0
+    assert _count(db_engine, "receipt_ai_assist_feedback") == 1
+    with db_engine.connect() as conn:
+        detached = conn.execute(
+            text("SELECT receipt_import_id FROM receipt_ai_assist_feedback LIMIT 1"),
+        ).scalar_one()
+    assert detached is None
+
+    archived = api_client.get(
+        "/api/v1/procurement/receipt-ai-assist/detached-feedback",
+        headers=manager,
+    )
+    assert archived.status_code == 200, archived.text
+    archived_body = archived.json()
+    assert archived_body["next_cursor"] is None
+    items = archived_body["items"]
+    assert len(items) == 1
+    assert items[0]["receipt_import_id"] is None
+    assert items[0]["source_receipt_import_id"] == import_id
+    assert items[0]["vote"] == "up"
+
+    viewer_archived = api_client.get(
+        "/api/v1/procurement/receipt-ai-assist/detached-feedback",
+        headers=viewer,
+    )
+    assert viewer_archived.status_code == 403, viewer_archived.text
+
+    export_forbidden = api_client.get(
+        "/api/v1/procurement/receipt-ai-assist/detached-feedback/export",
+        headers=manager,
+    )
+    assert export_forbidden.status_code == 403, export_forbidden.text

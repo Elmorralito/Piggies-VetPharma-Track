@@ -172,7 +172,8 @@ class ReceiptAiAssistFeedbackResponse(BaseModel):
     """One stored feedback row for review."""
 
     id: UUID
-    receipt_import_id: UUID
+    receipt_import_id: UUID | None
+    source_receipt_import_id: UUID | None
     line_index: int
     page_number: int
     raw_text: str
@@ -190,6 +191,13 @@ class ReceiptAiAssistFeedbackListResponse(BaseModel):
     """Votes stored against one receipt import."""
 
     items: list[ReceiptAiAssistFeedbackResponse]
+
+
+class ReceiptAiAssistDetachedFeedbackListResponse(BaseModel):
+    """Detached votes after import delete (cursor-paginated)."""
+
+    items: list[ReceiptAiAssistFeedbackResponse]
+    next_cursor: str | None = None
 
 
 class ExtractionSummaryResponse(BaseModel):

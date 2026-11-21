@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, delete, select
+from sqlalchemy import and_, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -60,6 +60,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.procurement impor
     Supplier,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import (
+    ReceiptAiAssistFeedback,
     ReceiptDocumentBundle,
     ReceiptExtractionRun,
     ReceiptImport,
@@ -565,7 +566,8 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             aggregate_type="receipt_import",
             aggregate_id=row.id,
             payload={
-                "state": row.state,
+                "state": STATE_CANCELLED,
+                "prior_state": row.state,
                 "cancelled_by_user_id": None if cancelled_by_user_id is None else str(cancelled_by_user_id),
                 "created_by_user_id": str(row.created_by_user_id),
                 "original_filename": None if bundle is None else bundle.original_filename,
@@ -759,8 +761,23 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             line.cancelled_at = now
         self._session.flush()
 
+    def _detach_ai_assist_feedback(self, tenant_id: UUID, receipt_import_id: UUID) -> None:
+        """Break the live FK so feedback survives; ``source_receipt_import_id`` keeps provenance."""
+        self._session.execute(
+            update(ReceiptAiAssistFeedback)
+            .where(
+                ReceiptAiAssistFeedback.tenant_id == tenant_id,
+                ReceiptAiAssistFeedback.receipt_import_id == receipt_import_id,
+            )
+            .values(receipt_import_id=None)
+        )
+        self._session.flush()
+
     def _purge_import(self, tenant_id: UUID, row: ReceiptImport) -> None:
-        """Delete extraction evidence, the import, and its PDF when nothing else points at the file."""
+        """Delete extraction evidence, the import, and its PDF when nothing else points at the file.
+
+        AI-assist feedback rows are kept for tuning review; only the import link is cleared.
+        """
         run_ids = list(
             self._session.scalars(
                 select(ReceiptExtractionRun.id).where(
@@ -789,6 +806,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                     ReceiptExtractionRun.receipt_import_id == row.id,
                 )
             )
+        self._detach_ai_assist_feedback(tenant_id, row.id)
         bundle_id = row.source_bundle_id
         self._session.delete(row)
         self._session.flush()

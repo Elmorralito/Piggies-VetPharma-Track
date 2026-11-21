@@ -10739,6 +10739,34 @@
         "title": "ReasonTotalResponse",
         "type": "object"
       },
+      "ReceiptAiAssistDetachedFeedbackListResponse": {
+        "description": "Detached votes after import delete (cursor-paginated).",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptAiAssistFeedbackResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ReceiptAiAssistDetachedFeedbackListResponse",
+        "type": "object"
+      },
       "ReceiptAiAssistFeedbackListResponse": {
         "description": "Votes stored against one receipt import.",
         "properties": {
@@ -10884,9 +10912,28 @@
             "title": "Reason"
           },
           "receipt_import_id": {
-            "format": "uuid",
-            "title": "Receipt Import Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Import Id"
+          },
+          "source_receipt_import_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Receipt Import Id"
           },
           "updated_at": {
             "format": "date-time",
@@ -10901,6 +10948,7 @@
         "required": [
           "id",
           "receipt_import_id",
+          "source_receipt_import_id",
           "line_index",
           "page_number",
           "raw_text",
@@ -29018,6 +29066,104 @@
           }
         ],
         "summary": "Review Purchase Order Receipt",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-ai-assist/detached-feedback": {
+      "get": {
+        "description": "List AI-assist votes kept after their receipt import was deleted (tuning review).",
+        "operationId": "list_detached_receipt_ai_assist_feedback_api_v1_procurement_receipt_ai_assist_detached_feedback_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAiAssistDetachedFeedbackListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Detached Receipt Ai Assist Feedback",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-ai-assist/detached-feedback/export": {
+      "get": {
+        "description": "Stream CSV of detached AI-assist votes (tenant administrator, up to 20_000 rows).",
+        "operationId": "export_detached_receipt_ai_assist_feedback_api_v1_procurement_receipt_ai_assist_detached_feedback_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV attachment"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Detached Receipt Ai Assist Feedback",
         "tags": [
           "procurement"
         ]

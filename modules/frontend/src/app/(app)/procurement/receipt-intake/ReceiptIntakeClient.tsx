@@ -27,7 +27,7 @@ import {
   type TableColumnDef,
 } from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, apiFetchBlob, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
@@ -41,6 +41,7 @@ import {
   type ReceiptImportState,
 } from "@/lib/receiptStatusTones";
 import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
+import { downloadBlob } from "@/lib/tabularDownload";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
@@ -85,6 +86,21 @@ type ReceiptAiLineSuggestion = {
   parser_miss?: boolean;
   pending_new_product?: boolean;
   near_matches?: ReceiptAiNearMatch[];
+};
+
+type ReceiptAiAssistFeedbackRow = {
+  id: string;
+  receipt_import_id: string | null;
+  source_receipt_import_id: string | null;
+  line_index: number;
+  page_number: number;
+  raw_text: string;
+  kind_shown: string;
+  vote: string;
+  reason: string | null;
+  assist_source: string;
+  parser_miss: boolean;
+  updated_at: string;
 };
 
 type ReceiptAiAssistPayload = {
@@ -294,6 +310,10 @@ export function ReceiptIntakeClient() {
   const [result, setResult] = useState<ReceiptImport | null>(null);
   const [history, setHistory] = useState<ReceiptImport[]>([]);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
+  const [detachedFeedback, setDetachedFeedback] = useState<ReceiptAiAssistFeedbackRow[]>([]);
+  const [detachedFeedbackBusy, setDetachedFeedbackBusy] = useState(false);
+  const [detachedFeedbackExportBusy, setDetachedFeedbackExportBusy] = useState(false);
+  const [detachedNextCursor, setDetachedNextCursor] = useState<string | null>(null);
   const [notice, setNotice] = useState<StatusNoticeModel | null>(null);
 
   function existingOrderNotice(purchaseOrderId: string): StatusNoticeModel {
@@ -422,6 +442,12 @@ export function ReceiptIntakeClient() {
   const historyPaging = usePagedList(sortedHistory, historyPrefs.pageSize);
 
   const activeSites = useMemo(() => sites.filter((site) => site.is_active), [sites]);
+  const canReviewDetachedFeedback = useMemo(
+    () =>
+      hasTenantAdmin(auth) ||
+      activeSites.some((site) => hasPermission(auth, "receipts.write", site.id)),
+    [auth, activeSites],
+  );
   const barns = useMemo(() => {
     const site = activeSites.find((item) => item.id === siteId);
     return (site?.barns ?? []).filter((barn) => barn.is_active);
@@ -896,17 +922,76 @@ export function ReceiptIntakeClient() {
     isReceiptUploader &&
     !result.extraction?.submission_blocked;
 
+  function loadDetachedFeedback(options?: { append?: boolean; cursor?: string | null }) {
+    if (!canReviewDetachedFeedback) {
+      setDetachedFeedback([]);
+      setDetachedNextCursor(null);
+      return;
+    }
+    const append = options?.append === true;
+    setDetachedFeedbackBusy(true);
+    apiFetch<{ items: ReceiptAiAssistFeedbackRow[]; next_cursor: string | null }>(
+      "procurement/receipt-ai-assist/detached-feedback",
+      {
+        searchParams: {
+          limit: "25",
+          ...(options?.cursor ? { cursor: options.cursor } : {}),
+        },
+      },
+    )
+      .then((body) => {
+        setDetachedFeedback((prev) => (append ? [...prev, ...body.items] : body.items));
+        setDetachedNextCursor(body.next_cursor);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof ApiClientError && err.status === 403) {
+          setDetachedFeedback([]);
+          setDetachedNextCursor(null);
+          return;
+        }
+        if (!append) {
+          setDetachedFeedback([]);
+          setDetachedNextCursor(null);
+        }
+      })
+      .finally(() => setDetachedFeedbackBusy(false));
+  }
+
+  async function exportDetachedFeedbackCsv() {
+    if (!hasTenantAdmin(auth) || detachedFeedbackExportBusy) return;
+    setDetachedFeedbackExportBusy(true);
+    setError(null);
+    try {
+      const { blob, filename } = await apiFetchBlob("procurement/receipt-ai-assist/detached-feedback/export");
+      downloadBlob(blob, filename ?? "receipt-ai-detached-feedback.csv");
+      setNotice(statusNotice(p.receiptAiDetachedFeedbackExport, { tone: "info" }));
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setDetachedFeedbackExportBusy(false);
+    }
+  }
+
   function loadHistory() {
     setHistoryRefreshing(true);
     apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", { searchParams: { limit: "50" } })
       .then((body) => setHistory(body.items))
       .catch((err: unknown) => setError(formatApiError(err)))
-      .finally(() => setHistoryRefreshing(false));
+      .finally(() => {
+        setHistoryRefreshing(false);
+        loadDetachedFeedback();
+      });
   }
 
   useEffect(() => {
     loadHistory();
   }, []);
+
+  useEffect(() => {
+    if (!canReviewDetachedFeedback) {
+      setDetachedFeedback([]);
+    }
+  }, [canReviewDetachedFeedback]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2169,6 +2254,84 @@ export function ReceiptIntakeClient() {
           </>
         )}
       </section>
+
+      {canReviewDetachedFeedback && detachedFeedback.length > 0 ? (
+        <section className="vp-panel space-y-3 w-full min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <p className="font-semibold tracking-tight text-balance">{p.receiptAiDetachedFeedbackTitle}</p>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {hasTenantAdmin(auth) ? (
+                <button
+                  type="button"
+                  className="min-h-10 border border-line px-3 text-sm disabled:opacity-50"
+                  disabled={detachedFeedbackExportBusy}
+                  onClick={() => void exportDetachedFeedbackCsv()}
+                >
+                  {detachedFeedbackExportBusy ? t.common.refreshing : p.receiptAiDetachedFeedbackExport}
+                </button>
+              ) : null}
+              <TableRefreshButton
+                label={t.common.refresh}
+                busyLabel={t.common.refreshing}
+                busy={detachedFeedbackBusy}
+                onClick={() => loadDetachedFeedback()}
+              />
+            </div>
+          </div>
+          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {p.receiptAiDetachedFeedbackHelp}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[40rem] text-sm vp-list">
+              <thead className="text-left text-ink-muted">
+                <tr>
+                  <th className="px-3 py-2">{p.receiptAiDetachedFeedbackImport}</th>
+                  <th className="px-3 py-2">{p.receiptIntakeLines}</th>
+                  <th className="px-3 py-2">{p.receiptAiFeedbackGroup}</th>
+                  <th className="px-3 py-2">{p.receiptAiDetachedFeedbackWhen}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {detachedFeedback.map((row) => (
+                  <tr key={row.id} className="border-t border-line/80 align-top">
+                    <td className="px-3 py-2 font-mono text-xs text-ink-muted whitespace-nowrap">
+                      {(row.source_receipt_import_id ?? row.receipt_import_id ?? "—").slice(0, 8)}
+                    </td>
+                    <td className="px-3 py-2 max-w-md">
+                      <p className="font-mono text-xs text-ink break-words">{row.raw_text}</p>
+                      <span className="text-xs text-ink-muted">
+                        P{row.page_number} · L{row.line_index} · {aiKindLabel(row.kind_shown, p)}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 text-ink whitespace-nowrap">
+                      {row.vote === "up" ? p.receiptAiFeedbackUp : p.receiptAiFeedbackDown}
+                      {row.reason ? (
+                        <span className="block text-xs text-ink-muted">{row.reason}</span>
+                      ) : null}
+                    </td>
+                    <td className={`${stampCellClass(false)} text-xs`}>
+                      {formatDateTime(row.updated_at, locale)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {detachedNextCursor ? (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                className="min-h-10 border border-line px-3 text-sm disabled:opacity-50"
+                disabled={detachedFeedbackBusy}
+                onClick={() => loadDetachedFeedback({ append: true, cursor: detachedNextCursor })}
+              >
+                {detachedFeedbackBusy ? t.common.refreshing : p.receiptAiDetachedFeedbackLoadMore}
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <DetailDialog
         open={pendingProductRow !== null}
         title={p.receiptAiPendingDialogTitle}

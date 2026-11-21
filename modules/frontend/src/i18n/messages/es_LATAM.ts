@@ -1397,6 +1397,13 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeLines: "Líneas extraídas",
     receiptIntakeHistory: "Comprobantes guardados",
     receiptIntakeHistoryEmpty: "Aún no hay comprobantes guardados en los sitios que puedes ingresar.",
+    receiptAiDetachedFeedbackTitle: "Comentarios IA de comprobantes eliminados",
+    receiptAiDetachedFeedbackHelp:
+      "Los votos en líneas de asistencia se conservan tras eliminar un comprobante para revisar etiquetas de afinado.",
+    receiptAiDetachedFeedbackWhen: "Guardado",
+    receiptAiDetachedFeedbackImport: "Comprobante anterior",
+    receiptAiDetachedFeedbackLoadMore: "Cargar más",
+    receiptAiDetachedFeedbackExport: "Exportar CSV",
     receiptIntakeFile: "Archivo",
     receiptIntakeReceiptDate: "Fecha del comprobante",
     receiptIntakeUploadedAt: "Cargado",
