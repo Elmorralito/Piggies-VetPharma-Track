@@ -344,6 +344,12 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     )
     assert hidden_content.status_code == 404
 
+    with db_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE receipt_import SET state = 'needs_review' WHERE id = :id"),
+            {"id": import_id},
+        )
+
     feedback = api_client.post(
         f"/api/v1/procurement/receipt-imports/{import_id}/ai-assist/feedback",
         headers=with_fresh_idempotency(manager),
