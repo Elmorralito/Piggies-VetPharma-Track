@@ -1,7 +1,7 @@
 """Allow AI assist feedback to outlive cancelled receipt imports.
 
 Revision ID: 0107_receipt_ai_feedback_detach_import
-Revises: 0106_feed_mill_phase1
+Revises: 0105_reference_product_tag
 Create Date: 2026-11-21 19:10:00.000000
 
 On cancel/purge, ``receipt_import_id`` is cleared so tuning labels stay in the
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0107_receipt_ai_feedback_detach_import"
-down_revision: str | None = "0106_feed_mill_phase1"
+down_revision: str | None = "0105_reference_product_tag"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
