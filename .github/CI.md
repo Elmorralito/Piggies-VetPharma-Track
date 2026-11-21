@@ -16,15 +16,15 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 
 | Workflow              | File                     | When                                                   | Purpose                                                                                   |
 | --------------------- | ------------------------ | ------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Code Quality Control  | `quality-control.yml`    | PR (skips `docs/**`); Mon 07:00 UTC; manual            | pre-commit lint/format (not re-run on `main` push)                                        |
-| Unittests Python      | `unittests-python.yml`   | PR (skips `docs/**`); Mon 07:00 UTC; manual            | domain 90% gate, OpenAPI snapshot, atomicity suite, pytest + Codecov (not on `main` push) |
+| Code Quality Control  | `quality-control.yml`    | All PRs; Mon 07:00 UTC; manual                         | pre-commit lint/format (not re-run on `main` push)                                        |
+| Unittests Python      | `unittests-python.yml`   | All PRs; Mon 07:00 UTC; manual                         | domain 90% gate, OpenAPI snapshot, atomicity suite, pytest + Codecov (not on `main` push) |
 | Secret Scan           | `gitleaks.yml`           | **Disabled** (manual `workflow_dispatch` only)         | Full-history secrets                                                                      |
 | Supply Chain Check    | `supply-chain-check.yml` | Deps/workflow paths; Mon 08:00 UTC                     | `poetry check --lock` + `pip-audit`                                                       |
 | CodeQL Python         | `codeql.yml`             | **Disabled** (manual `workflow_dispatch` only)         | Python SAST                                                                               |
 | Trivy Security Scan   | `trivy.yml`              | **Disabled** (manual `workflow_dispatch` only)         | Filesystem CVE + misconfig SARIF                                                          |
 | Bash Security         | `bash-security.yml`      | PR on `.github/scripts/**`                             | ShellCheck security codes + Semgrep                                                       |
 | Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                                      |
-| Frontend Quality      | `frontend-quality.yml`   | PR (skips `docs/**`); manual                           | ESLint, tsc, unit, Next build, Playwright smoke (not re-run on `main` push)               |
+| Frontend Quality      | `frontend-quality.yml`   | All PRs; manual                                        | ESLint, tsc, unit, Next build, Playwright smoke (not re-run on `main` push)               |
 | Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                                            |
 | Papita Helm deploy    | `papita-helm-deploy.yml` | After `docker-release` on a `v*` tag; manual           | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`)        |
 | Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline`                 |
@@ -41,13 +41,14 @@ Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / req
 
 Code Quality Control runs every hook below on each PR except `checkov`, which is a manual-stage hook run on PRs by `checkov.yml` (it needs Docker and is slower).
 
-| Hook                                 | Scope                        | Config                             | Purpose                                                                                                        |
-| ------------------------------------ | ---------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `hadolint`                           | `**/Dockerfile`              | `.hadolint.yaml`                   | Dockerfile best practices + security; warnings fail                                                            |
-| `helm-docs-built`                    | chart `values.yaml` / gotmpl | `deploy/helm/*/README.md.gotmpl`   | Regenerates chart `README.md` values table from `# --` comments                                                |
-| `helm-validate`                      | `deploy/helm/**`             | `.github/scripts/helm_validate.sh` | `helm lint --strict` + `helm template \| kubeconform -strict` per values file (`values.yaml`, `values.*.yaml`) |
-| `checkov` (manual)                   | Dockerfiles + chart          | `.checkov.yaml`                    | Deep IaC scan (Docker image bundles helm); fails only on findings not in `deploy/helm/.checkov.baseline`       |
-| `yamllint`, `check-yaml`, `prettier` | YAML (not `templates/`)      | `.yamllint`                        | Style / syntax; Helm templates are excluded (Go templating is not YAML)                                        |
+| Hook                                 | Scope                        | Config                                      | Purpose                                                                                                        |
+| ------------------------------------ | ---------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `hadolint`                           | `**/Dockerfile`              | `.hadolint.yaml`                            | Dockerfile best practices + security; warnings fail                                                            |
+| `helm-docs-built`                    | chart `values.yaml` / gotmpl | `deploy/helm/*/README.md.gotmpl`            | Regenerates chart `README.md` values table from `# --` comments                                                |
+| `helm-validate`                      | `deploy/helm/**`             | `.github/scripts/helm_validate.sh`          | `helm lint --strict` + `helm template \| kubeconform -strict` per values file (`values.yaml`, `values.*.yaml`) |
+| `checkov` (manual)                   | Dockerfiles + chart          | `.checkov.yaml`                             | Deep IaC scan (Docker image bundles helm); fails only on findings not in `deploy/helm/.checkov.baseline`       |
+| `openapi-contract`                   | backend API routers/schemas  | `.github/scripts/openapi_contract_check.sh` | Verifies `openapi.v1.json` matches live FastAPI schema before commit (NFR-5.4)                                 |
+| `yamllint`, `check-yaml`, `prettier` | YAML (not `templates/`)      | `.yamllint`                                 | Style / syntax; Helm templates are excluded (Go templating is not YAML)                                        |
 
 ```bash
 pre-commit run hadolint --all-files

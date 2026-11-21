@@ -26,7 +26,7 @@ cd "${ROOT}"
 CLIENT_ID="${PAPITA_CLIENT_ID:-piggies-vetpharma-track}"
 HUB_REPO="${PAPITA_HUB_REPO:-Elmorralito/papita-terraform-proxmox-lab}"
 HUB_EVENT="papita-helm-upgrade"
-IMAGE_TAG="latest"
+IMAGE_TAG=""
 REF=""
 DRY_RUN=0
 
@@ -192,16 +192,20 @@ dispatch() {
 
 main() {
   parse_args "$@"
-  IMAGE_TAG="${IMAGE_TAG:-latest}"
-  [[ -n "${IMAGE_TAG}" ]] || die "image_tag is empty (pass --image-tag or rely on default latest)"
-
   local tag repo ref token=""
+  repo="$(resolve_repository)"
+  ref="$(resolve_ref)"
+  if [[ -z "${IMAGE_TAG}" ]]; then
+    if [[ "${ref}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      IMAGE_TAG="${ref#v}"
+    else
+      IMAGE_TAG="latest"
+    fi
+  fi
   tag="$(normalize_image_tag "${IMAGE_TAG}")"
   if [[ "${IMAGE_TAG}" != "${tag}" ]]; then
     log "INFO" "Normalized image_tag: ${IMAGE_TAG} -> ${tag}"
   fi
-  repo="$(resolve_repository)"
-  ref="$(resolve_ref)"
   if ((!DRY_RUN)); then
     token="$(resolve_token)"
   fi

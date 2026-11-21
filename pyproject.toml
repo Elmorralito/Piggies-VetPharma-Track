@@ -197,6 +197,11 @@ commit_parser = "conventional"
 allow_zero_version = false
 build_command = ""
 
+[tool.semantic_release.commit_parser_options]
+# Squash-merged PR commits on main already carry the canonical summary in their
+# subject line; do not re-parse bullet lines inside the squash commit body.
+parse_squash_commits = false
+
 [tool.semantic_release.branches.main]
 match = "main"
 prerelease = false

@@ -81,6 +81,14 @@ repos:
         always_run: true
         require_serial: true
 
+      - id: openapi-contract
+        name: OpenAPI contract snapshot (NFR-5.4)
+        entry: /bin/bash .github/scripts/openapi_contract_check.sh
+        language: system
+        files: "^modules/backend/(src/piggies_vetpharma_track/presentation/api/|tests/contracts/)"
+        pass_filenames: false
+        require_serial: true
+
   - repo: https://github.com/igorshubovych/markdownlint-cli
     rev: v0.50.0
     hooks:

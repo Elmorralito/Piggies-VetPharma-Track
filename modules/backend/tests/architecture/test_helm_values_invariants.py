@@ -1,0 +1,37 @@
+"""Architecture guard: Helm overlays with Hatchet enabled must keep legacy workers disabled."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+HELM_DIR = Path(__file__).resolve().parents[4] / "deploy" / "helm" / "piggies-vetpharma"
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert isinstance(data, dict), f"Expected mapping in {path}"
+    return data
+
+
+def test_hatchet_overlays_keep_legacy_pollers_disabled() -> None:
+    base = _load_yaml(HELM_DIR / "values.yaml")
+    assert base["workerOutbox"]["enabled"] is False
+    for role in ("projector", "scans", "receiptExtract"):
+        assert base["workers"][role]["enabled"] is False
+
+    for overlay_name in ("values.public.yaml", "values.preprod.yaml"):
+        overlay = _load_yaml(HELM_DIR / overlay_name)
+        orch = overlay.get("orchestrator", {})
+        assert orch.get("heavy", {}).get("enabled") is True, f"{overlay_name} must enable orchestrator.heavy"
+        assert orch.get("realtime", {}).get("enabled") is True, f"{overlay_name} must enable orchestrator.realtime"
+        assert overlay.get("workerOutbox", {}).get("enabled", False) is False, (
+            f"{overlay_name} must not enable legacy workerOutbox alongside orchestrator.realtime"
+        )
+        workers = overlay.get("workers", {})
+        for role in ("projector", "scans", "receiptExtract"):
+            assert workers.get(role, {}).get("enabled", False) is False, (
+                f"{overlay_name} must not enable legacy workers.{role} alongside Hatchet orchestrator"
+            )
