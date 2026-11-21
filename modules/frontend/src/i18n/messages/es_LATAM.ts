@@ -1425,6 +1425,8 @@ export const es_LATAM: MessageCatalog = {
     receiptDraftNoPrice: "sin precio",
     receiptIntakeTotals: "Totales",
     receiptIntakePreview: "PDF original",
+    receiptIntakePreviewOpen: "Abrir en pestaña nueva",
+    receiptIntakePreviewResizeHint: "Arrastre la esquina inferior derecha para cambiar el tamaño.",
     receiptChangeSupplier: "Cambiar proveedor",
     receiptChangeSupplierWorking: "Cambiando proveedor…",
     receiptSupplierChanged: "Proveedor actualizado. Las líneas que ya estaban en la orden quedaron anuladas.",

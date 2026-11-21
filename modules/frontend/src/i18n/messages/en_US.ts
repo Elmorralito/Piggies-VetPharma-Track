@@ -1387,6 +1387,8 @@ export const en_US = {
     receiptDraftNoPrice: "no price",
     receiptIntakeTotals: "Totals",
     receiptIntakePreview: "Original PDF",
+    receiptIntakePreviewOpen: "Open in new tab",
+    receiptIntakePreviewResizeHint: "Drag the bottom-right corner to resize the preview.",
     receiptChangeSupplier: "Change supplier",
     receiptChangeSupplierWorking: "Changing supplier…",
     receiptSupplierChanged: "Supplier updated. Lines already on the draft order were cleared.",

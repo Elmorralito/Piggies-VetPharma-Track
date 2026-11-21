@@ -1376,8 +1376,8 @@ export function ReceiptIntakeClient() {
       </form>
 
       {result?.document ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section className="vp-panel space-y-2 text-sm">
+        <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
+          <section className="vp-panel min-w-0 space-y-2 text-sm">
             <h3 className="font-medium">{p.receiptIntakeResult}</h3>
             <p>
               {p.receiptIntakeState}: {receiptStateLabel(result.state, p)}
@@ -1912,12 +1912,50 @@ export function ReceiptIntakeClient() {
               </button>
             </div>
           </section>
-          <section className="vp-panel space-y-2">
-            <h3 className="font-medium text-sm">{p.receiptIntakePreview}</h3>
+          <section
+            className="vp-panel flex min-w-0 flex-col gap-2 lg:sticky lg:top-20 lg:h-[calc(100dvh-5.5rem)]"
+            aria-labelledby="receipt-intake-preview-heading"
+          >
+            <div className="flex shrink-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div className="min-w-0">
+                <h3 id="receipt-intake-preview-heading" className="font-medium text-sm">
+                  {p.receiptIntakePreview}
+                </h3>
+                {result.document.original_filename ? (
+                  <p
+                    className="mt-0.5 truncate font-mono text-xs text-ink-muted"
+                    title={result.document.original_filename}
+                  >
+                    {result.document.original_filename}
+                  </p>
+                ) : null}
+              </div>
+              {previewUrl ? (
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="vp-help-link shrink-0 underline"
+                >
+                  {p.receiptIntakePreviewOpen}
+                </a>
+              ) : null}
+            </div>
             {previewUrl ? (
-              <iframe title={p.receiptIntakePreview} src={previewUrl} className="h-[32rem] w-full border border-line" />
+              <>
+                <div className="vp-receipt-pdf-frame">
+                  <iframe
+                    title={p.receiptIntakePreview}
+                    src={previewUrl}
+                    className="h-full w-full border-0"
+                  />
+                </div>
+                <p className="hidden shrink-0 text-xs text-ink-muted sm:block lg:hidden">
+                  {p.receiptIntakePreviewResizeHint}
+                </p>
+              </>
             ) : (
-              <p className="text-sm text-ink-muted">{p.receiptIntakeQueued}</p>
+              <p className="text-sm text-ink-muted text-pretty">{p.receiptIntakeQueued}</p>
             )}
           </section>
         </div>
