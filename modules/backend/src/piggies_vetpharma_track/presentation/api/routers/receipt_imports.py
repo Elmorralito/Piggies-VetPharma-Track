@@ -584,7 +584,7 @@ def ai_assist_receipt_import(
 
 
 def _feedback_response(item: object) -> ReceiptAiAssistFeedbackResponse:
-    return ReceiptAiAssistFeedbackResponse.model_validate(item)
+    return ReceiptAiAssistFeedbackResponse.model_validate(item, from_attributes=True)
 
 
 @router.post(
