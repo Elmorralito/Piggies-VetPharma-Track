@@ -1358,6 +1358,13 @@ export const en_US = {
     receiptIntakeLines: "Extracted lines",
     receiptIntakeHistory: "Stored receipts",
     receiptIntakeHistoryEmpty: "No stored receipts yet for the sites you can intake.",
+    receiptAiDetachedFeedbackTitle: "AI feedback from deleted receipts",
+    receiptAiDetachedFeedbackHelp:
+      "Thumbs on assist lines are kept after a receipt is deleted so you can review tuning labels later.",
+    receiptAiDetachedFeedbackWhen: "Saved",
+    receiptAiDetachedFeedbackImport: "Former receipt",
+    receiptAiDetachedFeedbackLoadMore: "Load more",
+    receiptAiDetachedFeedbackExport: "Export CSV",
     receiptIntakeFile: "File",
     receiptIntakeReceiptDate: "Receipt date",
     receiptIntakeUploadedAt: "Uploaded",

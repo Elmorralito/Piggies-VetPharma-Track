@@ -2,22 +2,29 @@
 
 from __future__ import annotations
 
+import csv
+import io
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.receipt_intelligence import ReceiptImportRepository
 from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
+from piggies_vetpharma_track.domain.platform.cursor import CursorDecodeError, decode_cursor, encode_cursor
+from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
@@ -32,6 +39,23 @@ FeedbackReason = Literal["should_be_noise", "should_be_merchandise", "wrong_cata
 
 _VALID_VOTES = frozenset({"up", "down"})
 _VALID_REASONS = frozenset({"should_be_noise", "should_be_merchandise", "wrong_catalog", "other"})
+_DETACHED_EXPORT_LIMIT = 20_000
+_DETACHED_EXPORT_CHUNK = 500
+_CSV_HEADERS = (
+    "id",
+    "source_receipt_import_id",
+    "line_index",
+    "page_number",
+    "raw_text",
+    "kind_shown",
+    "vote",
+    "reason",
+    "assist_source",
+    "parser_miss",
+    "created_by_user_id",
+    "created_at",
+    "updated_at",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,7 +63,8 @@ class ReceiptAiAssistFeedbackItem:  # pylint: disable=too-many-instance-attribut
     """One stored vote for review."""
 
     id: UUID
-    receipt_import_id: UUID
+    receipt_import_id: UUID | None
+    source_receipt_import_id: UUID | None
     line_index: int
     page_number: int
     raw_text: str
@@ -129,6 +154,7 @@ class SubmitReceiptAiAssistFeedbackHandler:
                 tenant_id=context.tenant_id,
                 id=uuid4(),
                 receipt_import_id=command.receipt_import_id,
+                source_receipt_import_id=command.receipt_import_id,
                 line_index=command.line_index,
                 page_number=command.page_number,
                 raw_text=raw[:2000],
@@ -142,6 +168,8 @@ class SubmitReceiptAiAssistFeedbackHandler:
             )
             self._session.add(row)
         else:
+            if existing.source_receipt_import_id is None:
+                existing.source_receipt_import_id = command.receipt_import_id
             existing.page_number = command.page_number
             existing.raw_text = raw[:2000]
             existing.kind_shown = command.kind_shown[:64]
@@ -153,6 +181,153 @@ class SubmitReceiptAiAssistFeedbackHandler:
             row = existing
         self._session.flush()
         return _to_item(row)
+
+
+def _csv_line(values: list[str]) -> str:
+    buffer = io.StringIO()
+    csv.writer(buffer, lineterminator="\r\n").writerow(values)
+    return buffer.getvalue()
+
+
+def _detached_feedback_page(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    page: PageRequest,
+    page_cap: int = 100,
+) -> PageResult[ReceiptAiAssistFeedback]:
+    limit = min(page.clamped_limit(), page_cap)
+    statement = select(ReceiptAiAssistFeedback).where(
+        ReceiptAiAssistFeedback.tenant_id == tenant_id,
+        ReceiptAiAssistFeedback.receipt_import_id.is_(None),
+    )
+    if page.cursor is not None:
+        try:
+            parts = decode_cursor(page.cursor)
+            cursor_at = datetime.fromisoformat(parts["updated_at"])
+            cursor_id = UUID(parts["id"])
+        except (CursorDecodeError, KeyError, ValueError) as exc:
+            raise InvalidCursorError("invalid detached feedback cursor") from exc
+        statement = statement.where(
+            or_(
+                ReceiptAiAssistFeedback.updated_at < cursor_at,
+                and_(
+                    ReceiptAiAssistFeedback.updated_at == cursor_at,
+                    ReceiptAiAssistFeedback.id < cursor_id,
+                ),
+            )
+        )
+    statement = statement.order_by(
+        ReceiptAiAssistFeedback.updated_at.desc(),
+        ReceiptAiAssistFeedback.id.desc(),
+    ).limit(limit + 1)
+    rows = list(session.scalars(statement).all())
+    has_more = len(rows) > limit
+    page_rows = rows[:limit]
+    next_cursor = None
+    if has_more and page_rows:
+        last = page_rows[-1]
+        next_cursor = encode_cursor({"updated_at": last.updated_at.isoformat(), "id": str(last.id)})
+    return PageResult(items=tuple(page_rows), next_cursor=next_cursor)
+
+
+def _feedback_row_csv(row: ReceiptAiAssistFeedback) -> list[str]:
+    source = row.source_receipt_import_id
+    return [
+        str(row.id),
+        "" if source is None else str(source),
+        str(row.line_index),
+        str(row.page_number),
+        row.raw_text,
+        row.kind_shown,
+        row.vote,
+        "" if row.reason is None else row.reason,
+        row.assist_source,
+        "true" if row.parser_miss else "false",
+        str(row.created_by_user_id),
+        row.created_at.isoformat(),
+        row.updated_at.isoformat(),
+    ]
+
+
+def _rows_to_csv(rows: tuple[ReceiptAiAssistFeedback, ...]) -> str:
+    buffer = io.StringIO()
+    buffer.write("\ufeff")
+    buffer.write(_csv_line(list(_CSV_HEADERS)))
+    for row in rows:
+        buffer.write(_csv_line(_feedback_row_csv(row)))
+    return buffer.getvalue()
+
+
+class ListDetachedReceiptAiAssistFeedbackHandler:
+    """List AI-assist votes whose receipt import was cancelled/deleted (tuning archive)."""
+
+    def __init__(
+        self,
+        *,
+        session: Session,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._session = session
+        self._authorizer = authorizer
+
+    def handle(self, *, context: AuthContext, page: PageRequest) -> PageResult[ReceiptAiAssistFeedbackItem]:
+        self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
+        result = _detached_feedback_page(self._session, tenant_id=context.tenant_id, page=page)
+        return PageResult(
+            items=tuple(_to_item(row) for row in result.items),
+            next_cursor=result.next_cursor,
+        )
+
+
+class ExportDetachedReceiptAiAssistFeedbackHandler:
+    """Stream CSV of detached votes (tenant administrator, up to 20_000 rows)."""
+
+    def __init__(
+        self,
+        *,
+        session: Session,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._session = session
+        self._authorizer = authorizer
+
+    def export_filename(self, *, context: AuthContext) -> str:
+        """Authorize and return the attachment file name."""
+        self._assert_export(context)
+        stamp = datetime.now(tz=UTC).strftime("%Y%m%d")
+        return f"receipt-ai-detached-feedback-{stamp}.csv"
+
+    def iter_csv(self, *, context: AuthContext) -> Iterator[str]:
+        """UTF-8 CSV body chunks (includes BOM and header); cursor-pages DB reads."""
+        self._assert_export(context)
+        yield "\ufeff"
+        yield _csv_line(list(_CSV_HEADERS))
+        cursor: str | None = None
+        emitted = 0
+        while emitted < _DETACHED_EXPORT_LIMIT:
+            remaining = _DETACHED_EXPORT_LIMIT - emitted
+            limit = min(_DETACHED_EXPORT_CHUNK, remaining)
+            page = _detached_feedback_page(
+                self._session,
+                tenant_id=context.tenant_id,
+                page=PageRequest(limit=limit, cursor=cursor),
+                page_cap=_DETACHED_EXPORT_CHUNK,
+            )
+            if not page.items:
+                break
+            for row in page.items:
+                yield _csv_line(_feedback_row_csv(row))
+                emitted += 1
+                if emitted >= _DETACHED_EXPORT_LIMIT:
+                    break
+            if emitted >= _DETACHED_EXPORT_LIMIT or page.next_cursor is None:
+                break
+            cursor = page.next_cursor
+
+    def _assert_export(self, context: AuthContext) -> None:
+        assert_is_tenant_admin(context.site_role_grants)
+        self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
 
 
 class ListReceiptAiAssistFeedbackHandler:
@@ -191,6 +366,7 @@ def _to_item(row: ReceiptAiAssistFeedback) -> ReceiptAiAssistFeedbackItem:
     return ReceiptAiAssistFeedbackItem(
         id=row.id,
         receipt_import_id=row.receipt_import_id,
+        source_receipt_import_id=row.source_receipt_import_id,
         line_index=row.line_index,
         page_number=row.page_number,
         raw_text=row.raw_text,

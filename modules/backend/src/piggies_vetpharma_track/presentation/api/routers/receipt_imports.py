@@ -8,9 +8,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
+from piggies_vetpharma_track.application.ports.pagination import PageRequest
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     ExtractionSummary,
     ReceiptImportSnapshot,
@@ -37,6 +38,8 @@ from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog imp
     ProvisionReceiptCatalogHandler,
 )
 from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
+    ExportDetachedReceiptAiAssistFeedbackHandler,
+    ListDetachedReceiptAiAssistFeedbackHandler,
     ListReceiptAiAssistFeedbackHandler,
     SubmitReceiptAiAssistFeedbackCommand,
     SubmitReceiptAiAssistFeedbackHandler,
@@ -54,9 +57,11 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_change_receipt_supplier_handler,
     get_create_receipt_import_handler,
     get_draft_receipt_purchase_order_handler,
+    get_export_detached_receipt_ai_assist_feedback_handler,
     get_get_receipt_document_content_handler,
     get_get_receipt_import_handler,
     get_idempotency_gate,
+    get_list_detached_receipt_ai_assist_feedback_handler,
     get_list_receipt_ai_assist_feedback_handler,
     get_list_receipt_imports_handler,
     get_provision_receipt_catalog_handler,
@@ -77,6 +82,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     PageArtifactResponse,
     ProvisionReceiptCatalogRequestBody,
     ProvisionReceiptCatalogResponse,
+    ReceiptAiAssistDetachedFeedbackListResponse,
     ReceiptAiAssistFeedbackListResponse,
     ReceiptAiAssistFeedbackRequestBody,
     ReceiptAiAssistFeedbackResponse,
@@ -240,6 +246,58 @@ def create_receipt_import(
         return status.HTTP_201_CREATED, _import_response(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@router.get(
+    "/receipt-ai-assist/detached-feedback",
+    response_model=ReceiptAiAssistDetachedFeedbackListResponse,
+)
+def list_detached_receipt_ai_assist_feedback(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        ListDetachedReceiptAiAssistFeedbackHandler,
+        Depends(get_list_detached_receipt_ai_assist_feedback_handler),
+    ],
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    cursor: Annotated[str | None, Query()] = None,
+) -> ReceiptAiAssistDetachedFeedbackListResponse:
+    """List AI-assist votes kept after their receipt import was deleted (tuning review)."""
+    page = handler.handle(context=context, page=PageRequest(limit=limit, cursor=cursor))
+    return ReceiptAiAssistDetachedFeedbackListResponse(
+        items=[_feedback_response(item) for item in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get(
+    "/receipt-ai-assist/detached-feedback/export",
+    response_class=StreamingResponse,
+    responses={
+        200: {
+            "content": {
+                "text/csv": {
+                    "schema": {"type": "string", "format": "binary"},
+                }
+            },
+            "description": "CSV attachment",
+        },
+        403: {"description": "Forbidden"},
+    },
+)
+def export_detached_receipt_ai_assist_feedback(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        ExportDetachedReceiptAiAssistFeedbackHandler,
+        Depends(get_export_detached_receipt_ai_assist_feedback_handler),
+    ],
+) -> StreamingResponse:
+    """Stream CSV of detached AI-assist votes (tenant administrator, up to 20_000 rows)."""
+    filename = handler.export_filename(context=context)
+    return StreamingResponse(
+        handler.iter_csv(context=context),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/receipt-imports", response_model=ReceiptImportListResponse)
@@ -526,7 +584,7 @@ def ai_assist_receipt_import(
 
 
 def _feedback_response(item: object) -> ReceiptAiAssistFeedbackResponse:
-    return ReceiptAiAssistFeedbackResponse.model_validate(item)
+    return ReceiptAiAssistFeedbackResponse.model_validate(item, from_attributes=True)
 
 
 @router.post(

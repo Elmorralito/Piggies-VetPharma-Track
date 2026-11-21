@@ -269,6 +269,8 @@ from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance im
     QueryWithdrawalClearanceHandler,
 )
 from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback import (
+    ExportDetachedReceiptAiAssistFeedbackHandler,
+    ListDetachedReceiptAiAssistFeedbackHandler,
     ListReceiptAiAssistFeedbackHandler,
     SubmitReceiptAiAssistFeedbackHandler,
 )
@@ -2222,6 +2224,26 @@ def get_list_receipt_ai_assist_feedback_handler(
     return ListReceiptAiAssistFeedbackHandler(
         session=session,
         imports=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+    )
+
+
+def get_list_detached_receipt_ai_assist_feedback_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListDetachedReceiptAiAssistFeedbackHandler:
+    """Compose tenant-wide archive of AI assist votes after import purge."""
+    return ListDetachedReceiptAiAssistFeedbackHandler(
+        session=session,
+        authorizer=_authorizer(session),
+    )
+
+
+def get_export_detached_receipt_ai_assist_feedback_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ExportDetachedReceiptAiAssistFeedbackHandler:
+    """Compose tenant-admin CSV export of detached AI assist votes."""
+    return ExportDetachedReceiptAiAssistFeedbackHandler(
+        session=session,
         authorizer=_authorizer(session),
     )
 
