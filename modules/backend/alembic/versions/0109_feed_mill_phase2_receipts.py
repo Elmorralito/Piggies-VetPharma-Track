@@ -7,8 +7,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0107_feed_mill_phase2_receipts"
-down_revision: str | None = "0106_feed_mill_phase1"
+revision: str = "0109_feed_mill_phase2_receipts"
+down_revision: str | None = "0108_feed_mill_phase1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

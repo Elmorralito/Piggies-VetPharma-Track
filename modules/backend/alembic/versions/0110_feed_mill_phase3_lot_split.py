@@ -1,7 +1,7 @@
 """Feed Mill Phase 3: relax completed transfer trigger for feed lot splits & snapshot transfer entry UoM.
 
-Revision ID: 0108_feed_mill_phase3_lot_split
-Revises: 0107_feed_mill_phase2_receipts
+Revision ID: 0110_feed_mill_phase3_lot_split
+Revises: 0109_feed_mill_phase2_receipts
 Create Date: 2026-11-23 11:00:00.000000
 """
 
@@ -10,8 +10,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0108_feed_mill_phase3_lot_split"
-down_revision: str | None = "0107_feed_mill_phase2_receipts"
+revision: str = "0110_feed_mill_phase3_lot_split"
+down_revision: str | None = "0109_feed_mill_phase2_receipts"
 branch_labels: tuple[str, ...] | None = None
 depends_on: tuple[str, ...] | None = None
 

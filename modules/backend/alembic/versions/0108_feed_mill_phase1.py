@@ -1,7 +1,7 @@
 """Feed mill phase 1: storage modes, bin kinds, weight conversions, snapshot cols.
 
-Revision ID: 0106_feed_mill_phase1
-Revises: 0105_reference_product_tag
+Revision ID: 0108_feed_mill_phase1
+Revises: 0107_receipt_ai_feedback_detach_import
 Create Date: 2026-11-21 18:30:00.000000
 """
 
@@ -12,8 +12,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0106_feed_mill_phase1"
-down_revision: str | None = "0105_reference_product_tag"
+revision: str = "0108_feed_mill_phase1"
+down_revision: str | None = "0107_receipt_ai_feedback_detach_import"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
