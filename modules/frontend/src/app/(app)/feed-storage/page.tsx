@@ -8,7 +8,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { apiFetch, formatApiError } from "@/lib/api";
-import type { UnitOption } from "@/lib/feedStorage";
+import { formatFeedQty, type UnitOption } from "@/lib/feedStorage";
 import { getInventoryItems } from "@/lib/referenceData";
 import type {
   FeedControlSignals,
@@ -23,12 +23,6 @@ import { ReceiptsTab } from "./ReceiptsTab";
 import { StorageTab } from "./StorageTab";
 
 type TabId = "storage" | "receipts" | "consumption" | "control";
-
-function fmtNum(val: string | number | null | undefined): string {
-  if (val == null || val === "") return "0";
-  const n = Number(val);
-  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(val);
-}
 
 export default function FeedStoragePage() {
   const t = useMessages();
@@ -221,7 +215,7 @@ export default function FeedStoragePage() {
           <div className="vp-tile">
             <p className="text-xs uppercase tracking-wider text-ink-muted">{fs.totalFeedWeight}</p>
             <p className="text-2xl font-bold tabular-nums text-ink mt-1">
-              {fmtNum(breakdown.total_weight)}{" "}
+              {formatFeedQty(breakdown.total_weight, 2, "0")}{" "}
               <span className="text-sm font-normal text-ink-muted">{weightUom}</span>
             </p>
           </div>
@@ -229,7 +223,7 @@ export default function FeedStoragePage() {
             <div className="vp-tile">
               <p className="text-xs uppercase tracking-wider text-ink-muted">{fs.sackStorageTotal}</p>
               <p className="text-xl font-semibold tabular-nums text-ink mt-1">
-                {fmtNum(breakdown.sack_storage_weight)}{" "}
+                {formatFeedQty(breakdown.sack_storage_weight, 2, "0")}{" "}
                 <span className="text-sm font-normal text-ink-muted">{weightUom}</span>
               </p>
             </div>
@@ -239,14 +233,14 @@ export default function FeedStoragePage() {
               <div className="vp-tile">
                 <p className="text-xs uppercase tracking-wider text-ink-muted">{fs.weightHopperTotal}</p>
                 <p className="text-xl font-semibold tabular-nums text-ink mt-1">
-                  {fmtNum(breakdown.weight_hopper_weight)}{" "}
+                  {formatFeedQty(breakdown.weight_hopper_weight, 2, "0")}{" "}
                   <span className="text-sm font-normal text-ink-muted">{weightUom}</span>
                 </p>
               </div>
               <div className="vp-tile">
                 <p className="text-xs uppercase tracking-wider text-ink-muted">{fs.volumeHopperTotal}</p>
                 <p className="text-xl font-semibold tabular-nums text-ink mt-1">
-                  {fmtNum(breakdown.volume_hopper_weight)}{" "}
+                  {formatFeedQty(breakdown.volume_hopper_weight, 2, "0")}{" "}
                   <span className="text-sm font-normal text-ink-muted">{weightUom}</span>
                 </p>
               </div>
@@ -256,7 +250,7 @@ export default function FeedStoragePage() {
             <div className="vp-tile">
               <p className="text-xs uppercase tracking-wider text-ink-muted">{fs.generalTotal}</p>
               <p className="text-xl font-semibold tabular-nums text-ink mt-1">
-                {fmtNum(breakdown.general_weight)}{" "}
+                {formatFeedQty(breakdown.general_weight, 2, "0")}{" "}
                 <span className="text-sm font-normal text-ink-muted">{weightUom}</span>
               </p>
             </div>

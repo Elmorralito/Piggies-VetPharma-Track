@@ -2284,6 +2284,10 @@ export const es_LATAM: MessageCatalog = {
         "El consumo está sobre su rango habitual. Verifica que los tratamientos y el uso de alimento estén bien registrados, y si un evento sanitario lo explica.",
       "consumed.below":
         "El consumo estuvo bajo su rango habitual el periodo pasado. Busca usos sin registrar o un conteo que necesite ajuste.",
+      "consumption_purchase_ratio.above":
+        "La razón consumo/compra está sobre su rango habitual. Revisa si el stock se agota más rápido que las llegadas o si faltan recepciones.",
+      "consumption_purchase_ratio.below":
+        "La razón consumo/compra está bajo su rango habitual. Busca consumo no registrado o recepciones inusualmente altas.",
       insufficient_history:
         "Aún no hay suficientes periodos cerrados para calcular el promedio. Las alertas empiezan después de {lookback} periodos {granularity} cerrados.",
       "insufficient_history.admin":

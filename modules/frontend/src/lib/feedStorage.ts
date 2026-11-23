@@ -151,6 +151,29 @@ function formatDecimal6(num: number): string {
   return fixed.replace(/\.?0+$/, "");
 }
 
+export function formatFeedQty(
+  val: string | number | null | undefined,
+  digits = 2,
+  emptyFallback = "—",
+): string {
+  if (val == null || val === "") return emptyFallback;
+  const n = Number(val);
+  return Number.isFinite(n)
+    ? n.toLocaleString(undefined, { maximumFractionDigits: digits })
+    : String(val);
+}
+
+export function findBinInTree(siteTree: SiteNode | null | undefined, binId: string): BinNode | null {
+  if (!siteTree || !binId) return null;
+  for (const barn of siteTree.barns) {
+    for (const pen of barn.pens) {
+      const bin = pen.bins.find((b) => b.id === binId);
+      if (bin) return bin;
+    }
+  }
+  return null;
+}
+
 /**
  * Pure client-side conversion preview matching `domain/feed_mill/weight.py`.
  * Server remains the authoritative source of truth at write time.

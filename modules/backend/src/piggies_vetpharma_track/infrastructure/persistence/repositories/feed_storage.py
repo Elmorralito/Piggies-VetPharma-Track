@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.feed_storage import (
@@ -236,6 +236,11 @@ class SqlAlchemyFeedStorageQuery:
             weight_uom=weight_uom,
             as_of=as_of,
         )
+        default_bin_filter = (
+            or_(Bin.code != "_DEFAULT", Bin.id.in_(tuple(per_bin_items.keys())))
+            if per_bin_items
+            else Bin.code != "_DEFAULT"
+        )
         rows = self._session.execute(
             select(Site, Barn, Pen, Bin)
             .select_from(Bin)
@@ -244,7 +249,7 @@ class SqlAlchemyFeedStorageQuery:
             .join(Site, and_(Site.tenant_id == Barn.tenant_id, Site.id == Barn.site_id))
             .where(
                 Bin.tenant_id == tenant_id,
-                Bin.code != "_DEFAULT",
+                default_bin_filter,
                 Bin.is_active.is_(True),
                 Bin.deleted_at.is_(None),
                 Barn.is_active.is_(True),

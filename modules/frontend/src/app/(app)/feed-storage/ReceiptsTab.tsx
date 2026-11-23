@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
@@ -10,7 +11,6 @@ import {
   allowedInboundUnitsForBin,
   effectiveBarnMode,
   isBinAllowedForMode,
-  previewBaseWeight,
   type UnitOption,
 } from "@/lib/feedStorage";
 import type { BarnNode, BinNode, InventoryItem, SiteNode } from "@/lib/types";
@@ -109,8 +109,9 @@ export function ReceiptsTab({
         }).catch(() => ({ items: [] })),
       ]);
       setSuppliers(supRes.items ?? []);
-      if ((supRes.items ?? []).length > 0 && !supplierId) {
-        setSupplierId(supRes.items[0].id);
+      const firstSupId = supRes.items?.[0]?.id;
+      if (firstSupId) {
+        setSupplierId((prev) => prev || firstSupId);
       }
       setOrders(
         (poRes.items ?? []).filter(
@@ -127,7 +128,7 @@ export function ReceiptsTab({
     } catch (err) {
       onError(formatApiError(err));
     }
-  }, [itemsById, onError, siteTree, supplierId]);
+  }, [itemsById, onError, siteTree]);
 
   useEffect(() => {
     void loadData();
@@ -324,16 +325,6 @@ export function ReceiptsTab({
                       const effectiveUom = allowedUnits.some((u) => u.code === draft.uom)
                         ? draft.uom
                         : (allowedUnits[0]?.code ?? ln.qty_uom);
-                      const preview =
-                        item && draft.qty
-                          ? previewBaseWeight({
-                              quantity: draft.qty,
-                              enteredUom: effectiveUom,
-                              baseUom: item.base_uom,
-                              sackWeight: item.sack_weight,
-                              bulkDensity: item.bulk_density,
-                            })
-                          : null;
 
                       return (
                         <div
@@ -420,11 +411,12 @@ export function ReceiptsTab({
                             >
                               {receivingLineId === ln.line_id ? t.common.saving : fs.receiptsReceiveSubmit}
                             </button>
-                            {preview?.ok ? (
-                              <p className="text-[11px] text-teal-deep tabular-nums">
-                                ≈ {preview.weight} {preview.baseUom}
-                              </p>
-                            ) : null}
+                            <FeedWeightPreview
+                              compact
+                              quantity={draft.qty}
+                              enteredUom={effectiveUom}
+                              item={item}
+                            />
                           </div>
                         </div>
                       );

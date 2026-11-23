@@ -2234,6 +2234,10 @@ export const en_US = {
         "Consumption is above its usual range. Check that treatments and feed use were recorded correctly, and whether a health event explains it.",
       "consumed.below":
         "Consumption was below its usual range last period. Look for unrecorded use or a count that needs adjusting.",
+      "consumption_purchase_ratio.above":
+        "Consumption vs. purchase ratio is above its usual range. Check whether stock is depleting faster than arrivals or receipts are missing.",
+      "consumption_purchase_ratio.below":
+        "Consumption vs. purchase ratio is below its usual range. Look for unrecorded feed usage or unusually large receipts.",
       insufficient_history:
         "Not enough closed periods for a baseline yet. Alerts start after {lookback} closed {granularity} periods.",
       "insufficient_history.admin":

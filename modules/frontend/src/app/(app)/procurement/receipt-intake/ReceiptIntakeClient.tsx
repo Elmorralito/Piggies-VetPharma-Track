@@ -1007,6 +1007,21 @@ export function ReceiptIntakeClient() {
 
   useEffect(() => {
     loadHistory();
+    const targetId = new URLSearchParams(window.location.search).get("import_id");
+    if (!targetId) return;
+    let cancelled = false;
+    apiFetch<ReceiptImport>(`procurement/receipt-imports/${targetId}`)
+      .then((item) => {
+        if (cancelled) return;
+        syncFormFromImport(item);
+        setResult(item);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(formatApiError(err));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -1033,6 +1048,7 @@ export function ReceiptIntakeClient() {
   // import's destination when reviewing history / in-progress extraction.
   useEffect(() => {
     if (result || !spineDestination) return;
+    if (new URLSearchParams(window.location.search).get("import_id")) return;
     setSiteId(spineDestination.siteId);
     setBarnId(spineDestination.barnId);
   }, [result, spineDestination?.siteId, spineDestination?.barnId]);

@@ -2,12 +2,17 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
-import { allowedCountUnitsForBin, previewBaseWeight, type UnitOption } from "@/lib/feedStorage";
+import {
+  allowedCountUnitsForBin,
+  findBinInTree,
+  formatFeedQty,
+  type UnitOption,
+} from "@/lib/feedStorage";
 import type {
-  BinNode,
   FeedBinStorage,
   FeedControlSignals,
   InventoryItem,
@@ -27,23 +32,6 @@ type Props = {
   onError: (err: { title: string; guidance: string }) => void;
   onSuccess: (msg: string) => void;
 };
-
-function fmtNum(val: string | number | null | undefined, digits = 2): string {
-  if (val == null || val === "") return "—";
-  const n = Number(val);
-  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: digits }) : String(val);
-}
-
-function findBinNode(siteTree: SiteNode | null, binId: string): BinNode | null {
-  if (!siteTree) return null;
-  for (const barn of siteTree.barns) {
-    for (const pen of barn.pens) {
-      const bin = pen.bins.find((b) => b.id === binId);
-      if (bin) return bin;
-    }
-  }
-  return null;
-}
 
 export function ControlTab({
   signals,
@@ -73,7 +61,7 @@ export function ControlTab({
     }
   }, [bins, countBinId]);
 
-  const countBinNode = useMemo(() => findBinNode(siteTree, countBinId), [countBinId, siteTree]);
+  const countBinNode = useMemo(() => findBinInTree(siteTree, countBinId), [countBinId, siteTree]);
   const selectedBinSummary = useMemo(
     () => bins.find((b) => b.bin_id === countBinId) ?? null,
     [bins, countBinId],
@@ -101,17 +89,6 @@ export function ControlTab({
       setCountUom(allowedCountUnits[0].code);
     }
   }, [allowedCountUnits, countUom]);
-
-  const preview = useMemo(() => {
-    if (!selectedItem || !countQty || !countUom) return null;
-    return previewBaseWeight({
-      quantity: countQty,
-      enteredUom: countUom,
-      baseUom: selectedItem.base_uom,
-      sackWeight: selectedItem.sack_weight,
-      bulkDensity: selectedItem.bulk_density,
-    });
-  }, [countQty, countUom, selectedItem]);
 
   async function submitCount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,20 +162,20 @@ export function ControlTab({
                       <span className="block code text-xs text-ink-muted">{row.item_code}</span>
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtNum(row.on_hand_weight)} {row.weight_uom}
+                      {formatFeedQty(row.on_hand_weight)} {row.weight_uom}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtNum(row.consumed_weight)} {row.weight_uom}
+                      {formatFeedQty(row.consumed_weight)} {row.weight_uom}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtNum(row.received_weight)} {row.weight_uom}
+                      {formatFeedQty(row.received_weight)} {row.weight_uom}
                     </td>
                     <td className="px-3 py-2 text-right tabular-nums">
-                      {fmtNum(row.avg_daily_consumed_weight)} {row.weight_uom}
+                      {formatFeedQty(row.avg_daily_consumed_weight)} {row.weight_uom}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{fmtNum(row.cover_days, 1)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatFeedQty(row.cover_days, 1)}</td>
                     <td className="px-3 py-2 text-right tabular-nums font-medium">
-                      {fmtNum(row.consumption_purchase_ratio, 3)}
+                      {formatFeedQty(row.consumption_purchase_ratio, 3)}
                     </td>
                   </tr>
                 ))}
@@ -232,16 +209,16 @@ export function ControlTab({
                       <td className="px-2.5 py-2 code text-xs">{row.po_number}</td>
                       <td className="px-2.5 py-2">{row.item_name}</td>
                       <td className="px-2.5 py-2 text-right tabular-nums">
-                        {fmtNum(row.ordered_weight)} {row.weight_uom}
+                        {formatFeedQty(row.ordered_weight)} {row.weight_uom}
                       </td>
                       <td className="px-2.5 py-2 text-right tabular-nums">
-                        {fmtNum(row.received_weight)} {row.weight_uom}
+                        {formatFeedQty(row.received_weight)} {row.weight_uom}
                       </td>
                       <td className="px-2.5 py-2 text-right tabular-nums text-warn font-semibold">
-                        +{fmtNum(row.over_receipt_weight)} {row.weight_uom}
+                        +{formatFeedQty(row.over_receipt_weight)} {row.weight_uom}
                       </td>
                       <td className="px-2.5 py-2 text-right tabular-nums">
-                        {row.over_receipt_sacks != null ? `+${fmtNum(row.over_receipt_sacks, 1)}` : fs.notSet}
+                        {row.over_receipt_sacks != null ? `+${formatFeedQty(row.over_receipt_sacks, 1)}` : fs.notSet}
                       </td>
                     </tr>
                   ))}
@@ -273,18 +250,18 @@ export function ControlTab({
                       <td className="px-2.5 py-2 code text-xs">{row.bin_code}</td>
                       <td className="px-2.5 py-2">{row.item_name}</td>
                       <td className="px-2.5 py-2 text-right tabular-nums">
-                        {fmtNum(row.expected_weight)} {row.weight_uom}
+                        {formatFeedQty(row.expected_weight)} {row.weight_uom}
                       </td>
                       <td className="px-2.5 py-2 text-right tabular-nums">
-                        {fmtNum(row.counted_weight)} {row.weight_uom}
+                        {formatFeedQty(row.counted_weight)} {row.weight_uom}
                       </td>
                       <td
                         className={`px-2.5 py-2 text-right tabular-nums font-semibold ${
                           Number(row.variance_weight) < 0 ? "text-block" : "text-teal-deep"
                         }`}
                       >
-                        {fmtNum(row.variance_weight)} {row.weight_uom}
-                        {row.variance_pct != null ? ` (${fmtNum(row.variance_pct, 1)}%)` : ""}
+                        {formatFeedQty(row.variance_weight)} {row.weight_uom}
+                        {row.variance_pct != null ? ` (${formatFeedQty(row.variance_pct, 1)}%)` : ""}
                       </td>
                     </tr>
                   ))}
@@ -355,20 +332,7 @@ export function ControlTab({
             </select>
           </FormField>
         </div>
-        {preview ? (
-          <p className={`text-xs ${preview.ok ? "text-teal-deep font-medium" : "text-block"}`}>
-            {preview.ok
-              ? fs.previewWillPost
-                  .replace("{weight}", preview.weight)
-                  .replace("{baseUom}", preview.baseUom)
-                  .replace("{factor}", preview.factor)
-              : preview.reason === "missing_sack_weight"
-                ? fs.previewMissingSackWeight
-                : preview.reason === "missing_bulk_density"
-                  ? fs.previewMissingBulkDensity
-                  : fs.previewNotConvertible}
-          </p>
-        ) : null}
+        <FeedWeightPreview quantity={countQty} enteredUom={countUom} item={selectedItem} />
         <button
           type="submit"
           disabled={busy || !countBinId || !countItemId || !countQty || !countUom}

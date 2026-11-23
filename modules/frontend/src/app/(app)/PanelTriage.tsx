@@ -35,7 +35,7 @@ type Summary = {
   replenishment_drafts: number | null;
 };
 
-const METRICS: BandMetric[] = ["ordered", "received", "consumed"];
+const METRICS: BandMetric[] = ["ordered", "received", "consumed", "consumption_purchase_ratio"];
 
 type ExpiryLot = {
   lot_code: string;
@@ -56,8 +56,8 @@ const TONE = { above: "text-block", below: "text-warn" } as const;
 
 const link = "underline underline-offset-2 text-teal hover:text-teal-deep";
 
-function flagged(metric: TrackedMetric): metric is TrackedMetric & { status: "above" | "below" } {
-  return metric.status === "above" || metric.status === "below";
+function flagged(metric: TrackedMetric | undefined): metric is TrackedMetric & { status: "above" | "below" } {
+  return Boolean(metric && (metric.status === "above" || metric.status === "below"));
 }
 
 function ActionLink({
@@ -143,6 +143,7 @@ export function PanelTriage() {
     ordered: tt.colOrdered,
     received: tt.colReceived,
     consumed: tt.colConsumed,
+    consumption_purchase_ratio: tt.colRatio,
   };
   const guidanceText = (key: GuidanceKey): string => {
     const lookback = String(settings.tracking_lookback_periods);
@@ -273,7 +274,12 @@ export function PanelTriage() {
                             .replace("{current}", qty(metric.current))
                             .replace("{lower}", qty(metric.lower))
                             .replace("{upper}", qty(metric.upper))
-                            .replaceAll("{uom}", row.quantity_uom)}
+                            .replaceAll(
+                              "{uom}",
+                              key === "consumption_purchase_ratio"
+                                ? t.feedStorage.ratioUnitless
+                                : row.quantity_uom,
+                            )}
                           {guidanceKey ? (
                             <span className="block text-pretty">{guidanceText(guidanceKey)}</span>
                           ) : null}

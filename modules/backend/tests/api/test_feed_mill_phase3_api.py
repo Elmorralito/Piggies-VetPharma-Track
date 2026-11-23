@@ -586,3 +586,36 @@ def test_phase3_partial_lot_split_storage_summary_and_control_signals(
         "consumed",
         "consumption_purchase_ratio",
     ]
+
+    # Simple-mode fallback: feed received into barn's _DEFAULT bin must still be included in weight totals.
+    with db_engine.connect() as conn:
+        default_bin_id = conn.execute(
+            text(
+                "SELECT b.id FROM bin b "
+                "JOIN pen p ON p.tenant_id = b.tenant_id AND p.id = b.pen_id "
+                "WHERE b.tenant_id = :tid AND p.barn_id = :bid AND b.code = '_DEFAULT'"
+            ),
+            {"tid": tenant_id, "bid": uuid.UUID(barn_both)},
+        ).scalar_one()
+    rec_def = auth_client.post(
+        "/api/v1/procurement/receive-line",
+        headers=with_fresh_idempotency(bearer_headers(token)),
+        json={
+            "purchase_order_line_id": line_ids[1],
+            "bin_id": str(default_bin_id),
+            "quantity": "2",
+            "qty_uom": "sack",
+            "unit_cost": "80000",
+            "currency": "COP",
+            "lot_code": "FEED-DEF-1",
+            "received_at": now.isoformat(),
+        },
+    )
+    assert rec_def.status_code == 201
+    summary_with_def = auth_client.get(
+        "/api/v1/feed-storage/summary",
+        headers=bearer_headers(token),
+        params={"site_id": str(site_id)},
+    ).json()
+    assert Decimal(summary_with_def["totals"]["general_weight"]) == Decimal("80")
+    assert Decimal(summary_with_def["totals"]["total_weight"]) == Decimal("2085")

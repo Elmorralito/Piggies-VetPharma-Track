@@ -2,10 +2,16 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
-import { allowedInboundUnitsForBin, previewBaseWeight, type UnitOption } from "@/lib/feedStorage";
+import {
+  allowedInboundUnitsForBin,
+  findBinInTree,
+  formatFeedQty,
+  type UnitOption,
+} from "@/lib/feedStorage";
 import type {
   FeedBinStorage,
   FeedStorageMode,
@@ -32,23 +38,6 @@ type Props = {
   onError: (err: { title: string; guidance: string }) => void;
   onSuccess: (msg: string) => void;
 };
-
-function fmtNum(val: string | number | null | undefined, digits = 2): string {
-  if (val == null || val === "") return "—";
-  const n = Number(val);
-  return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: digits }) : String(val);
-}
-
-function findBinNode(siteTree: SiteNode | null, binId: string) {
-  if (!siteTree) return null;
-  for (const barn of siteTree.barns) {
-    for (const pen of barn.pens) {
-      const match = pen.bins.find((b) => b.id === binId);
-      if (match) return match;
-    }
-  }
-  return null;
-}
 
 export function StorageTab({
   effectiveMode,
@@ -138,7 +127,7 @@ export function StorageTab({
   }, [itemId, sourceBinId]);
 
   const selectedItem = itemsById.get(itemId) ?? null;
-  const destBinNode = findBinNode(siteTree, destBinId);
+  const destBinNode = findBinInTree(siteTree, destBinId);
   const allowedTransferUnits = useMemo(
     () => allowedInboundUnitsForBin(destBinNode, units, selectedItem),
     [destBinNode, selectedItem, units],
@@ -150,17 +139,6 @@ export function StorageTab({
       setUom(allowedTransferUnits[0].code);
     }
   }, [allowedTransferUnits, uom]);
-
-  const preview = useMemo(() => {
-    if (!selectedItem || !qty) return null;
-    return previewBaseWeight({
-      quantity: qty,
-      enteredUom: uom,
-      baseUom: selectedItem.base_uom,
-      sackWeight: selectedItem.sack_weight,
-      bulkDensity: selectedItem.bulk_density,
-    });
-  }, [qty, selectedItem, uom]);
 
   async function onSubmitTransfer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -216,7 +194,7 @@ export function StorageTab({
                 {item.item_name}
               </span>
               <span className="font-semibold tabular-nums whitespace-nowrap">
-                {fmtNum(item.weight_in_tenant_uom)} {weightUom}
+                {formatFeedQty(item.weight_in_tenant_uom)} {weightUom}
               </span>
             </div>
             {bin.storage_kind === "sack_storage" ? (
@@ -224,9 +202,9 @@ export function StorageTab({
                 {item.sack_count
                   ? fs.sackSummary
                       .replace("{whole}", String(item.sack_count.whole_sacks))
-                      .replace("{open}", fmtNum(item.sack_count.open_remainder))
+                      .replace("{open}", formatFeedQty(item.sack_count.open_remainder))
                       .replaceAll("{uom}", item.base_uom)
-                      .replace("{sackWeight}", fmtNum(item.sack_count.sack_weight))
+                      .replace("{sackWeight}", formatFeedQty(item.sack_count.sack_weight))
                   : fs.sackSummaryMissingWeight}
               </p>
             ) : null}
@@ -253,7 +231,7 @@ export function StorageTab({
                       <p className="code text-xs text-ink-muted">{bin.bin_code}</p>
                     </div>
                     <span className="text-sm font-semibold tabular-nums text-teal-deep">
-                      {fmtNum(bin.total_weight)} {bin.weight_uom}
+                      {formatFeedQty(bin.total_weight)} {bin.weight_uom}
                     </span>
                   </header>
                   {renderBinItems(bin)}
@@ -285,7 +263,7 @@ export function StorageTab({
                         </p>
                       </div>
                       <span className="text-sm font-semibold tabular-nums text-teal-deep">
-                        {fmtNum(bin.total_weight)} {bin.weight_uom}
+                        {formatFeedQty(bin.total_weight)} {bin.weight_uom}
                       </span>
                     </header>
 
@@ -301,10 +279,10 @@ export function StorageTab({
                             </div>
                             <p className="text-xs font-medium tabular-nums text-ink">
                               {fs.hopperLevel
-                                .replace("{level}", fmtNum(hl.level, 1))
-                                .replace("{capacity}", fmtNum(hl.capacity, 1))
+                                .replace("{level}", formatFeedQty(hl.level, 1))
+                                .replace("{capacity}", formatFeedQty(hl.capacity, 1))
                                 .replace("{uom}", hl.capacity_uom ?? "")
-                                .replace("{pct}", fmtNum(hl.fill_pct, 1))}
+                                .replace("{pct}", formatFeedQty(hl.fill_pct, 1))}
                             </p>
                           </>
                         ) : (
@@ -344,7 +322,7 @@ export function StorageTab({
                     <p className="code text-xs text-ink-muted">{bin.bin_code}</p>
                   </div>
                   <span className="text-sm font-semibold tabular-nums text-teal-deep">
-                    {fmtNum(bin.total_weight)} {bin.weight_uom}
+                    {formatFeedQty(bin.total_weight)} {bin.weight_uom}
                   </span>
                 </header>
                 {renderBinItems(bin)}
@@ -400,7 +378,7 @@ export function StorageTab({
                 <option value="">{lotsLoading ? "…" : lots.length === 0 ? fs.transferNoLots : fs.transferSelectLot}</option>
                 {lots.map((l) => (
                   <option key={l.lot_id} value={l.lot_id}>
-                    {l.lot_code} ({fmtNum(l.quantity_on_hand)} kg)
+                    {l.lot_code} ({formatFeedQty(l.quantity_on_hand)} {selectedItem?.base_uom ?? "kg"})
                   </option>
                 ))}
               </select>
@@ -446,20 +424,7 @@ export function StorageTab({
               </select>
             </FormField>
           </div>
-          {preview ? (
-            <p className={`text-xs ${preview.ok ? "text-teal-deep font-medium" : "text-block"}`}>
-              {preview.ok
-                ? fs.previewWillPost
-                    .replace("{weight}", preview.weight)
-                    .replace("{baseUom}", preview.baseUom)
-                    .replace("{factor}", preview.factor)
-                : preview.reason === "missing_sack_weight"
-                  ? fs.previewMissingSackWeight
-                  : preview.reason === "missing_bulk_density"
-                    ? fs.previewMissingBulkDensity
-                    : fs.previewNotConvertible}
-            </p>
-          ) : null}
+          <FeedWeightPreview quantity={qty} enteredUom={uom} item={selectedItem} />
           <button
             type="submit"
             disabled={busy || !lotId || !qty}

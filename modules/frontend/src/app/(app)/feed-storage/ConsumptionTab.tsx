@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
+import { FeedWeightPreview } from "@/components/FeedWeightPreview";
 import { FormField } from "@/components/FormField";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
-import { allowedConsumeUnitsForBin, previewBaseWeight, type UnitOption } from "@/lib/feedStorage";
-import type { BinNode, FeedBinStorage, InventoryItem, SiteNode } from "@/lib/types";
+import { allowedConsumeUnitsForBin, findBinInTree, type UnitOption } from "@/lib/feedStorage";
+import type { FeedBinStorage, InventoryItem, SiteNode } from "@/lib/types";
 
 type LotOption = {
   lot_id: string;
@@ -25,17 +26,6 @@ type Props = {
   onError: (err: { title: string; guidance: string }) => void;
   onSuccess: (msg: string) => void;
 };
-
-function findBinNode(siteTree: SiteNode | null, binId: string): BinNode | null {
-  if (!siteTree) return null;
-  for (const barn of siteTree.barns) {
-    for (const pen of barn.pens) {
-      const bin = pen.bins.find((b) => b.id === binId);
-      if (bin) return bin;
-    }
-  }
-  return null;
-}
 
 export function ConsumptionTab({
   bins,
@@ -66,7 +56,7 @@ export function ConsumptionTab({
   }, [binId, bins]);
 
   const selectedSummaryBin = useMemo(() => bins.find((b) => b.bin_id === binId) ?? null, [binId, bins]);
-  const selectedBinNode = useMemo(() => findBinNode(siteTree, binId), [binId, siteTree]);
+  const selectedBinNode = useMemo(() => findBinInTree(siteTree, binId), [binId, siteTree]);
 
   const candidateItems = useMemo(() => {
     const inBinIds = new Set((selectedSummaryBin?.items ?? []).map((i) => i.item_id));
@@ -120,17 +110,6 @@ export function ConsumptionTab({
       cancelled = true;
     };
   }, [binId, fefoEnabled, itemId]);
-
-  const preview = useMemo(() => {
-    if (!selectedItem || !qty || !uom) return null;
-    return previewBaseWeight({
-      quantity: qty,
-      enteredUom: uom,
-      baseUom: selectedItem.base_uom,
-      sackWeight: selectedItem.sack_weight,
-      bulkDensity: selectedItem.bulk_density,
-    });
-  }, [qty, selectedItem, uom]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -245,20 +224,7 @@ export function ConsumptionTab({
         ) : null}
       </div>
 
-      {preview ? (
-        <p className={`text-xs ${preview.ok ? "text-teal-deep font-medium" : "text-block"}`}>
-          {preview.ok
-            ? fs.previewWillPost
-                .replace("{weight}", preview.weight)
-                .replace("{baseUom}", preview.baseUom)
-                .replace("{factor}", preview.factor)
-            : preview.reason === "missing_sack_weight"
-              ? fs.previewMissingSackWeight
-              : preview.reason === "missing_bulk_density"
-                ? fs.previewMissingBulkDensity
-                : fs.previewNotConvertible}
-        </p>
-      ) : null}
+      <FeedWeightPreview quantity={qty} enteredUom={uom} item={selectedItem} />
 
       <button
         type="submit"

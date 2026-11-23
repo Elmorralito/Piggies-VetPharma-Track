@@ -8,7 +8,7 @@
 /** Type-only — erased for node:test; keep free of runtime `@/` imports. */
 import type { AuthContext, TrackingRow, TrackingStatus } from "./types";
 
-export type BandMetric = "ordered" | "received" | "consumed";
+export type BandMetric = "ordered" | "received" | "consumed" | "consumption_purchase_ratio";
 
 export type GuidanceKey =
   | `${BandMetric}.above`
@@ -29,6 +29,7 @@ export type AlertKind =
   | `ordered.${"above" | "below"}`
   | `received.${"above" | "below"}`
   | `consumed.${"above" | "below"}`
+  | `consumption_purchase_ratio.${"above" | "below"}`
   | "excess"
   | "at_risk"
   | "stock_out"
@@ -103,10 +104,10 @@ export function resolveGuidanceKey(metric: BandMetric, status: TrackingStatus): 
 export function primaryBandAlert(
   row: TrackingRow,
 ): { metric: BandMetric; status: "above" | "below"; key: GuidanceKey } | null {
-  const order: BandMetric[] = ["ordered", "received", "consumed"];
+  const order: BandMetric[] = ["ordered", "received", "consumed", "consumption_purchase_ratio"];
   for (const status of ["above", "below"] as const) {
     for (const metric of order) {
-      if (row[metric].status === status) {
+      if (row[metric]?.status === status) {
         return { metric, status, key: `${metric}.${status}` };
       }
     }
@@ -116,6 +117,7 @@ export function primaryBandAlert(
 
 function relativeDistance(row: TrackingRow, metric: BandMetric): number {
   const m = row[metric];
+  if (!m) return 0;
   const current = Number(m.current);
   if (!Number.isFinite(current)) return 0;
   if (m.status === "above" && m.upper != null) {
@@ -212,6 +214,8 @@ export function bandAlertDeepLinks(row: TrackingRow, replenishmentOn: boolean): 
       labelKey: "primary",
     });
     links.push({ href: `/stock/consume${qs({ item_id: row.item_id })}`, labelKey: "secondary" });
+  } else if (kind === "consumption_purchase_ratio.above" || kind === "consumption_purchase_ratio.below") {
+    links.push({ href: "/feed-storage", labelKey: "primary" });
   }
 
   if (replenishmentOn) {
