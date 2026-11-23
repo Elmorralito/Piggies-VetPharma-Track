@@ -54,6 +54,11 @@ class StockTransfer(TimestampMixin, Base):
             name="fk_stock_transfer_lot_tenant_id_lot_id",
         ),
         ForeignKeyConstraint(
+            ["tenant_id", "destination_lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_stock_transfer_dest_lot_tenant_id_lot_id",
+        ),
+        ForeignKeyConstraint(
             ["tenant_id", "source_bin_id"],
             ["bin.tenant_id", "bin.id"],
             name="fk_stock_transfer_source_bin_tenant_id_bin_id",
@@ -90,6 +95,17 @@ class StockTransfer(TimestampMixin, Base):
         CheckConstraint(
             "source_bin_id <> destination_bin_id",
             name="stock_transfer_bins_distinct",
+        ),
+        CheckConstraint(
+            "("
+            "  (entered_quantity IS NULL AND entered_uom IS NULL AND conversion_factor IS NULL)"
+            "  OR ("
+            "    entered_quantity IS NOT NULL AND entered_quantity > 0"
+            "    AND entered_uom IS NOT NULL AND char_length(trim(entered_uom)) > 0"
+            "    AND conversion_factor IS NOT NULL AND conversion_factor > 0"
+            "  )"
+            ")",
+            name="stock_transfer_conversion_triplet",
         ),
         CheckConstraint(
             "("
@@ -147,6 +163,10 @@ class StockTransfer(TimestampMixin, Base):
     destination_bin_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
     quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    destination_lot_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    entered_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    entered_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    conversion_factor: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     outbound_transaction_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
@@ -162,7 +182,10 @@ class StockTransfer(TimestampMixin, Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="stock_transfers")
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="stock_transfers")
-    inventory_lot: Mapped[InventoryLot] = relationship(back_populates="stock_transfers")
+    inventory_lot: Mapped[InventoryLot] = relationship(
+        back_populates="stock_transfers",
+        foreign_keys="[StockTransfer.lot_id]",
+    )
     actor: Mapped[AppUser | None] = relationship(back_populates="stock_transfers")
 
 

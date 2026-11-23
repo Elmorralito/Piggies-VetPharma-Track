@@ -23,6 +23,8 @@ from piggies_vetpharma_track.application.ports.stock_transfer import (
     TransferRoute,
     UpdateStockTransferRequest,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
+from piggies_vetpharma_track.domain.feed_mill import STORAGE_MODE_BOTH, resolve_effective_storage_mode
 from piggies_vetpharma_track.domain.ledger import (
     MOVEMENT_TYPE_TRANSFER_IN,
     MOVEMENT_TYPE_TRANSFER_OUT,
@@ -39,6 +41,7 @@ from piggies_vetpharma_track.domain.transfers import (
     STATUS_CANCELLED,
     STATUS_COMPLETED,
     STATUS_INITIATED,
+    PartialTransferNotAllowedError,
     TransferLegFact,
     TransferNotFoundError,
     TransferStateConflictError,
@@ -49,13 +52,19 @@ from piggies_vetpharma_track.domain.transfers import (
     assert_paired_transfer_legs,
 )
 from piggies_vetpharma_track.domain.transfers.errors import FullLotTransferRequiredError
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
+from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
     emit_outbox,
 )
+
+
+def _split_lot_code(parent_code: str, transfer_id: UUID) -> str:
+    return f"{parent_code[:55]}-{transfer_id.hex[:8]}"
 
 
 def _snapshot(row: StockTransfer) -> StockTransferSnapshot:
@@ -67,8 +76,15 @@ def _snapshot(row: StockTransfer) -> StockTransferSnapshot:
             lot_id=row.lot_id,
             source_bin_id=row.source_bin_id,
             destination_bin_id=row.destination_bin_id,
-            amount=TransferQuantity(quantity=row.quantity, quantity_uom=row.quantity_uom),
+            amount=TransferQuantity(
+                quantity=row.quantity,
+                quantity_uom=row.quantity_uom,
+                entered_quantity=row.entered_quantity,
+                entered_uom=row.entered_uom,
+                conversion_factor=row.conversion_factor,
+            ),
         ),
+        destination_lot_id=row.destination_lot_id,
         legs=TransferLegRefs(
             outbound_transaction_id=row.outbound_transaction_id,
             inbound_transaction_id=row.inbound_transaction_id,
@@ -225,14 +241,16 @@ class SqlAlchemyStockTransferWriter:
             raise InsufficientStockError(
                 details={"lot_id": str(route.lot_id), "on_hand": str(on_hand)},
             )
-        if route.amount.quantity != on_hand:
-            raise FullLotTransferRequiredError(
-                details={
-                    "lot_id": str(route.lot_id),
-                    "requested": str(route.amount.quantity),
-                    "on_hand": str(on_hand),
-                },
-            )
+        self._assert_transfer_quantity_allowed(
+            tenant_id=tenant_id,
+            item_id=route.item_id,
+            lot_id=route.lot_id,
+            source_bin_id=route.source_bin_id,
+            destination_bin_id=route.destination_bin_id,
+            requested=route.amount.quantity,
+            on_hand=on_hand,
+            on_complete=False,
+        )
 
         row = StockTransfer(
             tenant_id=tenant_id,
@@ -244,6 +262,9 @@ class SqlAlchemyStockTransferWriter:
             destination_bin_id=route.destination_bin_id,
             quantity=route.amount.quantity,
             quantity_uom=route.amount.quantity_uom.strip(),
+            entered_quantity=route.amount.entered_quantity,
+            entered_uom=route.amount.entered_uom,
+            conversion_factor=route.amount.conversion_factor,
             actor_user_id=request.actor_user_id,
             initiated_at=request.initiated_at,
         )
@@ -297,7 +318,7 @@ class SqlAlchemyStockTransferWriter:
         self._session.flush()
         return _snapshot(transfer)
 
-    def complete(
+    def complete(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
@@ -339,22 +360,16 @@ class SqlAlchemyStockTransferWriter:
             bin_id=transfer.source_bin_id,
             lot_id=transfer.lot_id,
         )
-        if on_hand < transfer.quantity:
-            raise InsufficientStockError(
-                details={
-                    "lot_id": str(transfer.lot_id),
-                    "required": str(transfer.quantity),
-                    "on_hand": str(on_hand),
-                },
-            )
-        if on_hand != transfer.quantity:
-            raise FullLotTransferRequiredError(
-                details={
-                    "lot_id": str(transfer.lot_id),
-                    "required": str(transfer.quantity),
-                    "on_hand": str(on_hand),
-                },
-            )
+        is_partial = self._assert_transfer_quantity_allowed(
+            tenant_id=tenant_id,
+            item_id=transfer.item_id,
+            lot_id=transfer.lot_id,
+            source_bin_id=transfer.source_bin_id,
+            destination_bin_id=transfer.destination_bin_id,
+            requested=transfer.quantity,
+            on_hand=on_hand,
+            on_complete=True,
+        )
 
         outbound_qty = -transfer.quantity
         inbound_qty = transfer.quantity
@@ -369,6 +384,11 @@ class SqlAlchemyStockTransferWriter:
 
         outbound_id = uuid.uuid4()
         inbound_id = uuid.uuid4()
+        has_entry_snapshot = (
+            transfer.entered_quantity is not None
+            and transfer.entered_uom is not None
+            and transfer.conversion_factor is not None
+        )
 
         outbound = InputTransaction(
             tenant_id=tenant_id,
@@ -379,21 +399,46 @@ class SqlAlchemyStockTransferWriter:
             movement_type=MOVEMENT_TYPE_TRANSFER_OUT,
             quantity=outbound_qty,
             quantity_uom=transfer.quantity_uom,
+            entered_quantity=-transfer.entered_quantity if has_entry_snapshot else None,  # type: ignore[operator]
+            entered_uom=transfer.entered_uom if has_entry_snapshot else None,
+            conversion_factor=transfer.conversion_factor if has_entry_snapshot else None,
             occurred_at=request.completed_at,
             actor_user_id=request.actor_user_id or transfer.actor_user_id,
         )
         self._session.add(outbound)
         self._session.flush()
 
+        destination_lot_id = transfer.lot_id
+        inbound_lot_parent_id: UUID | None = None
+        if is_partial:
+            child_lot = InventoryLot(
+                tenant_id=tenant_id,
+                id=uuid.uuid4(),
+                item_id=lot.item_id,
+                bin_id=transfer.destination_bin_id,
+                purchase_order_line_id=lot.purchase_order_line_id,
+                parent_lot_id=lot.id,
+                lot_code=_split_lot_code(lot.lot_code, transfer.id),
+                expiry_date=lot.expiry_date,
+                received_at=lot.received_at,
+            )
+            self._session.add(child_lot)
+            self._session.flush()
+            destination_lot_id = child_lot.id
+            inbound_lot_parent_id = lot.id
+
         inbound = InputTransaction(
             tenant_id=tenant_id,
             id=inbound_id,
             item_id=transfer.item_id,
             bin_id=transfer.destination_bin_id,
-            lot_id=transfer.lot_id,
+            lot_id=destination_lot_id,
             movement_type=MOVEMENT_TYPE_TRANSFER_IN,
             quantity=inbound_qty,
             quantity_uom=transfer.quantity_uom,
+            entered_quantity=transfer.entered_quantity if has_entry_snapshot else None,
+            entered_uom=transfer.entered_uom if has_entry_snapshot else None,
+            conversion_factor=transfer.conversion_factor if has_entry_snapshot else None,
             occurred_at=request.completed_at,
             actor_user_id=request.actor_user_id or transfer.actor_user_id,
         )
@@ -419,20 +464,23 @@ class SqlAlchemyStockTransferWriter:
                 movement_type=MOVEMENT_TYPE_TRANSFER_IN,
                 item_id=transfer.item_id,
                 bin_id=transfer.destination_bin_id,
-                lot_id=transfer.lot_id,
+                lot_id=destination_lot_id,
                 quantity=inbound_qty,
             ),
+            inbound_lot_parent_id=inbound_lot_parent_id,
         )
 
         transfer.status = STATUS_COMPLETED
         transfer.outbound_transaction_id = outbound_id
         transfer.inbound_transaction_id = inbound_id
         transfer.completed_at = request.completed_at
+        transfer.destination_lot_id = destination_lot_id if is_partial else None
         if request.actor_user_id is not None:
             transfer.actor_user_id = request.actor_user_id
 
-        # Full-lot move: relocate the lot home bin so FEFO/consume keep working.
-        lot.bin_id = transfer.destination_bin_id
+        # Full-lot move relocates the lot home bin; partial split keeps parent at source.
+        if not is_partial:
+            lot.bin_id = transfer.destination_bin_id
         SqlAlchemyOutboxWriter(self._session).append(
             tenant_id=tenant_id,
             request=OutboxAppendRequest(
@@ -445,6 +493,7 @@ class SqlAlchemyStockTransferWriter:
                     "inbound_transaction_id": str(inbound_id),
                     "item_id": str(transfer.item_id),
                     "lot_id": str(transfer.lot_id),
+                    "destination_lot_id": str(destination_lot_id),
                     "quantity": str(transfer.quantity),
                     "quantity_uom": transfer.quantity_uom,
                 },
@@ -489,6 +538,64 @@ class SqlAlchemyStockTransferWriter:
         )
         self._session.flush()
         return _snapshot(transfer)
+
+    def _assert_transfer_quantity_allowed(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        lot_id: UUID,
+        source_bin_id: UUID,
+        destination_bin_id: UUID,
+        requested: Decimal,
+        on_hand: Decimal,
+        on_complete: bool,
+    ) -> bool:
+        """Validate full vs partial lot-split rules and return ``True`` if partial split."""
+        if requested > on_hand:
+            if on_complete:
+                raise InsufficientStockError(
+                    details={"lot_id": str(lot_id), "required": str(requested), "on_hand": str(on_hand)},
+                )
+            raise FullLotTransferRequiredError(
+                details={"lot_id": str(lot_id), "requested": str(requested), "on_hand": str(on_hand)},
+            )
+        if requested == on_hand:
+            return False
+
+        item = self._session.get(InventoryItem, (tenant_id, item_id))
+        if item is None or item.item_class != ITEM_CLASS_FEED_INGREDIENT:
+            raise FullLotTransferRequiredError(
+                details={"lot_id": str(lot_id), "requested": str(requested), "on_hand": str(on_hand)},
+            )
+        src_mode = self._effective_bin_storage_mode(tenant_id=tenant_id, bin_id=source_bin_id)
+        dst_mode = self._effective_bin_storage_mode(tenant_id=tenant_id, bin_id=destination_bin_id)
+        if src_mode != STORAGE_MODE_BOTH or dst_mode != STORAGE_MODE_BOTH:
+            raise PartialTransferNotAllowedError(
+                details={
+                    "lot_id": str(lot_id),
+                    "source_effective_mode": src_mode,
+                    "destination_effective_mode": dst_mode,
+                },
+            )
+        return True
+
+    def _effective_bin_storage_mode(self, *, tenant_id: UUID, bin_id: UUID) -> str:
+        row = self._session.execute(
+            select(Site.feed_storage_mode, Barn.feed_storage_mode.label("barn_mode"))
+            .select_from(Bin)
+            .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+            .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+            .join(Site, (Site.tenant_id == Barn.tenant_id) & (Site.id == Barn.site_id))
+            .where(Bin.tenant_id == tenant_id, Bin.id == bin_id)
+        ).one_or_none()
+        if row is None:
+            raise TransferNotFoundError(message="Bin not found", details={"bin_id": str(bin_id)})
+        effective, _ = resolve_effective_storage_mode(
+            site_mode=row.feed_storage_mode,
+            barn_mode=row.barn_mode,
+        )
+        return effective
 
     def _lot_on_hand(
         self,

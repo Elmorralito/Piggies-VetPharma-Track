@@ -34,7 +34,7 @@ def assert_distinct_bins(*, source_bin_id: UUID, destination_bin_id: UUID) -> No
         raise SameBinTransferError()
 
 
-def assert_paired_transfer_legs(
+def assert_paired_transfer_legs(  # pylint: disable=too-many-arguments
     *,
     item_id: UUID,
     source_bin_id: UUID,
@@ -43,11 +43,13 @@ def assert_paired_transfer_legs(
     quantity: Decimal,
     outbound: TransferLegFact,
     inbound: TransferLegFact,
+    inbound_lot_parent_id: UUID | None = None,
 ) -> None:
     """Require exactly one transfer_out and one transfer_in that mirror each other.
 
-    Legs must share item and lot, use opposite signed quantities of equal magnitude
-    matching ``quantity``, and sit on the declared source/destination bins.
+    Full transfers share ``lot_id`` on both legs. Partial lot-split transfers use
+    ``lot_id`` on the outbound leg and a child lot whose ``parent_lot_id == lot_id``
+    on the inbound leg.
     """
     if quantity <= 0:
         raise UnpairedTransferLegsError(
@@ -87,7 +89,8 @@ def assert_paired_transfer_legs(
                 "inbound_bin_id": str(inbound.bin_id),
             },
         )
-    if outbound.lot_id != lot_id or inbound.lot_id != lot_id:
+    inbound_is_split_child = inbound.lot_id is not None and inbound.lot_id != lot_id and inbound_lot_parent_id == lot_id
+    if outbound.lot_id != lot_id or (inbound.lot_id != lot_id and not inbound_is_split_child):
         raise UnpairedTransferLegsError(
             details={
                 "expected_lot_id": str(lot_id),

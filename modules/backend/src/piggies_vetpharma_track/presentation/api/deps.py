@@ -265,6 +265,10 @@ from piggies_vetpharma_track.application.use_cases.prioritize_replenishment_draf
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
     ProvisionReceiptCatalogHandler,
 )
+from piggies_vetpharma_track.application.use_cases.query_feed_storage import (
+    GetFeedControlSignalsHandler,
+    GetFeedStorageSummaryHandler,
+)
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceHandler,
@@ -367,6 +371,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.external_id
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
     SqlAlchemyFeedMillRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_storage import (
+    SqlAlchemyFeedStorageQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.global_search import (
     InventoryItemSearchSource,
@@ -1365,11 +1372,12 @@ def get_reconstruct_vfd_evidence_handler(
 def get_initiate_stock_transfer_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> InitiateStockTransferHandler:
-    """Compose initiate transfer with site authZ + SQLAlchemy writer + UoW."""
+    """Compose initiate transfer with site authZ + UoM compatibility + SQLAlchemy writer + UoW."""
     return InitiateStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        uom=_uom_compatibility(session),
     )
 
 
@@ -2808,4 +2816,24 @@ def get_insights_import_configuration_handler(
         admin=SqlAlchemyInsightsAdminRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         uow=_http_uow(session),
+    )
+
+
+def get_feed_storage_summary_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetFeedStorageSummaryHandler:
+    """Compose derived per-site/barn feed storage weight and hopper fill summary."""
+    return GetFeedStorageSummaryHandler(
+        query=SqlAlchemyFeedStorageQuery(session),
+        access=_insights_access(session),
+    )
+
+
+def get_feed_control_signals_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetFeedControlSignalsHandler:
+    """Compose derived feed ratio, cover days, over-receipts, and count variances."""
+    return GetFeedControlSignalsHandler(
+        query=SqlAlchemyFeedStorageQuery(session),
+        access=_insights_access(session),
     )

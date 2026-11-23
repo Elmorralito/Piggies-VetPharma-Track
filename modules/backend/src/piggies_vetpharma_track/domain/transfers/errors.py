@@ -84,3 +84,17 @@ class FullLotTransferRequiredError(TransferDomainError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class PartialTransferNotAllowedError(TransferDomainError):
+    """Partial lot-split transfers apply only to feed items in 'both' storage mode."""
+
+    error_code = "PARTIAL_TRANSFER_NOT_ALLOWED"
+
+    def __init__(
+        self,
+        message: str = "Partial lot-split transfers require a feed item and 'both' storage mode",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)

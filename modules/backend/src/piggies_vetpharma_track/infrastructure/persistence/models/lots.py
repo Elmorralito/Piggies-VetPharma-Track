@@ -121,5 +121,8 @@ class InventoryLot(TimestampMixin, Base):
         back_populates="inventory_lots",
     )
     transactions: Mapped[list[InputTransaction]] = relationship(back_populates="inventory_lot")
-    stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="inventory_lot")
+    stock_transfers: Mapped[list[StockTransfer]] = relationship(
+        back_populates="inventory_lot",
+        foreign_keys="[StockTransfer.lot_id]",
+    )
     expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="inventory_lot")

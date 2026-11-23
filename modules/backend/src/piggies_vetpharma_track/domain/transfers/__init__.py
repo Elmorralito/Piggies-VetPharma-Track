@@ -2,6 +2,7 @@
 
 from piggies_vetpharma_track.domain.transfers.errors import (
     FullLotTransferRequiredError,
+    PartialTransferNotAllowedError,
     SameBinTransferError,
     TransferDomainError,
     TransferNotFoundError,
@@ -27,6 +28,7 @@ from piggies_vetpharma_track.domain.transfers.status import (
 
 __all__ = [
     "FullLotTransferRequiredError",
+    "PartialTransferNotAllowedError",
     "STATUS_CANCELLED",
     "STATUS_COMPLETED",
     "STATUS_INITIATED",

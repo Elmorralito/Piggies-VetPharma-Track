@@ -1683,6 +1683,21 @@
             "title": "Period Start",
             "type": "string"
           },
+          "ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ratio"
+          },
+          "ratio_band": {
+            "$ref": "#/components/schemas/ChartMetricBandResponse",
+            "default": {}
+          },
           "received": {
             "title": "Received",
             "type": "string"
@@ -5643,6 +5658,65 @@
         "title": "ExtractionSummaryResponse",
         "type": "object"
       },
+      "FeedBarnStorageResponse": {
+        "additionalProperties": false,
+        "description": "Per-barn derived feed weight breakdown and bins.",
+        "properties": {
+          "barn_code": {
+            "title": "Barn Code",
+            "type": "string"
+          },
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "barn_name": {
+            "title": "Barn Name",
+            "type": "string"
+          },
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/FeedBinStorageResponse"
+            },
+            "title": "Bins",
+            "type": "array"
+          },
+          "breakdown": {
+            "$ref": "#/components/schemas/StorageKindBreakdownResponse"
+          },
+          "effective_feed_storage_mode": {
+            "title": "Effective Feed Storage Mode",
+            "type": "string"
+          },
+          "inherited_mode": {
+            "title": "Inherited Mode",
+            "type": "boolean"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "barn_id",
+          "barn_code",
+          "barn_name",
+          "site_id",
+          "effective_feed_storage_mode",
+          "inherited_mode",
+          "weight_uom",
+          "breakdown",
+          "bins"
+        ],
+        "title": "FeedBarnStorageResponse",
+        "type": "object"
+      },
       "FeedBatchListResponse": {
         "additionalProperties": false,
         "description": "Cursor-paginated page of feed batches.",
@@ -5720,6 +5794,581 @@
           "produced_at"
         ],
         "title": "FeedBatchResponse",
+        "type": "object"
+      },
+      "FeedBinItemBalanceResponse": {
+        "additionalProperties": false,
+        "description": "One feed item held inside a bin.",
+        "properties": {
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "sack_count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SackDerivedCountResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
+          },
+          "weight_in_base_uom": {
+            "title": "Weight In Base Uom",
+            "type": "string"
+          },
+          "weight_in_tenant_uom": {
+            "title": "Weight In Tenant Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "item_code",
+          "item_name",
+          "base_uom",
+          "weight_in_base_uom",
+          "weight_in_tenant_uom",
+          "sack_weight",
+          "bulk_density"
+        ],
+        "title": "FeedBinItemBalanceResponse",
+        "type": "object"
+      },
+      "FeedBinStorageResponse": {
+        "additionalProperties": false,
+        "description": "Feed bin summary with items and optional hopper fill level.",
+        "properties": {
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "bin_name": {
+            "title": "Bin Name",
+            "type": "string"
+          },
+          "hopper_level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HopperLevelResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedBinItemBalanceResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pen_id": {
+            "format": "uuid",
+            "title": "Pen Id",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "storage_kind": {
+            "title": "Storage Kind",
+            "type": "string"
+          },
+          "total_weight": {
+            "title": "Total Weight",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bin_id",
+          "bin_code",
+          "bin_name",
+          "pen_id",
+          "barn_id",
+          "site_id",
+          "storage_kind",
+          "weight_uom",
+          "total_weight",
+          "items"
+        ],
+        "title": "FeedBinStorageResponse",
+        "type": "object"
+      },
+      "FeedControlSignalsResponse": {
+        "additionalProperties": false,
+        "description": "Combined derived control signals: ratios, cover days, over-receipts, and count variances.",
+        "properties": {
+          "count_variances": {
+            "items": {
+              "$ref": "#/components/schemas/FeedCountVarianceSignalResponse"
+            },
+            "title": "Count Variances",
+            "type": "array"
+          },
+          "item_signals": {
+            "items": {
+              "$ref": "#/components/schemas/FeedItemControlSignalResponse"
+            },
+            "title": "Item Signals",
+            "type": "array"
+          },
+          "over_receipts": {
+            "items": {
+              "$ref": "#/components/schemas/FeedOverReceiptSignalResponse"
+            },
+            "title": "Over Receipts",
+            "type": "array"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          },
+          "window_days": {
+            "title": "Window Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "weight_uom",
+          "window_days",
+          "item_signals",
+          "over_receipts",
+          "count_variances"
+        ],
+        "title": "FeedControlSignalsResponse",
+        "type": "object"
+      },
+      "FeedCountVarianceSignalResponse": {
+        "additionalProperties": false,
+        "description": "Closed feed inventory count variance against expected ledger weight.",
+        "properties": {
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "count_id": {
+            "format": "uuid",
+            "title": "Count Id",
+            "type": "string"
+          },
+          "counted_weight": {
+            "title": "Counted Weight",
+            "type": "string"
+          },
+          "expected_weight": {
+            "title": "Expected Weight",
+            "type": "string"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "variance_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variance Pct"
+          },
+          "variance_weight": {
+            "title": "Variance Weight",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "count_id",
+          "closed_at",
+          "site_id",
+          "barn_id",
+          "bin_id",
+          "bin_code",
+          "item_id",
+          "item_code",
+          "item_name",
+          "weight_uom",
+          "expected_weight",
+          "counted_weight",
+          "variance_weight",
+          "variance_pct"
+        ],
+        "title": "FeedCountVarianceSignalResponse",
+        "type": "object"
+      },
+      "FeedItemControlSignalResponse": {
+        "additionalProperties": false,
+        "description": "Per-item consumption/purchase ratio and cover days at one site.",
+        "properties": {
+          "avg_daily_consumed_weight": {
+            "title": "Avg Daily Consumed Weight",
+            "type": "string"
+          },
+          "consumed_weight": {
+            "title": "Consumed Weight",
+            "type": "string"
+          },
+          "consumption_purchase_ratio": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consumption Purchase Ratio"
+          },
+          "cover_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Days"
+          },
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "on_hand_weight": {
+            "title": "On Hand Weight",
+            "type": "string"
+          },
+          "received_weight": {
+            "title": "Received Weight",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "site_code",
+          "site_name",
+          "item_id",
+          "item_code",
+          "item_name",
+          "weight_uom",
+          "on_hand_weight",
+          "consumed_weight",
+          "received_weight",
+          "consumption_purchase_ratio",
+          "avg_daily_consumed_weight",
+          "cover_days"
+        ],
+        "title": "FeedItemControlSignalResponse",
+        "type": "object"
+      },
+      "FeedOverReceiptSignalResponse": {
+        "additionalProperties": false,
+        "description": "Confirmed PO line where received weight/sacks exceeded ordered.",
+        "properties": {
+          "item_code": {
+            "title": "Item Code",
+            "type": "string"
+          },
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "item_name": {
+            "title": "Item Name",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "line_number": {
+            "title": "Line Number",
+            "type": "integer"
+          },
+          "ordered_sacks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Sacks"
+          },
+          "ordered_weight": {
+            "title": "Ordered Weight",
+            "type": "string"
+          },
+          "over_receipt_sacks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Receipt Sacks"
+          },
+          "over_receipt_weight": {
+            "title": "Over Receipt Weight",
+            "type": "string"
+          },
+          "po_number": {
+            "title": "Po Number",
+            "type": "string"
+          },
+          "purchase_order_id": {
+            "format": "uuid",
+            "title": "Purchase Order Id",
+            "type": "string"
+          },
+          "received_sacks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received Sacks"
+          },
+          "received_weight": {
+            "title": "Received Weight",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "po_number",
+          "line_id",
+          "line_number",
+          "site_id",
+          "site_code",
+          "site_name",
+          "item_id",
+          "item_code",
+          "item_name",
+          "weight_uom",
+          "ordered_weight",
+          "received_weight",
+          "over_receipt_weight",
+          "ordered_sacks",
+          "received_sacks",
+          "over_receipt_sacks"
+        ],
+        "title": "FeedOverReceiptSignalResponse",
+        "type": "object"
+      },
+      "FeedSiteStorageResponse": {
+        "additionalProperties": false,
+        "description": "Per-site derived feed weight breakdown and child barns.",
+        "properties": {
+          "barns": {
+            "items": {
+              "$ref": "#/components/schemas/FeedBarnStorageResponse"
+            },
+            "title": "Barns",
+            "type": "array"
+          },
+          "breakdown": {
+            "$ref": "#/components/schemas/StorageKindBreakdownResponse"
+          },
+          "feed_storage_mode": {
+            "title": "Feed Storage Mode",
+            "type": "string"
+          },
+          "site_code": {
+            "title": "Site Code",
+            "type": "string"
+          },
+          "site_id": {
+            "format": "uuid",
+            "title": "Site Id",
+            "type": "string"
+          },
+          "site_name": {
+            "title": "Site Name",
+            "type": "string"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "site_id",
+          "site_code",
+          "site_name",
+          "feed_storage_mode",
+          "weight_uom",
+          "breakdown",
+          "barns"
+        ],
+        "title": "FeedSiteStorageResponse",
+        "type": "object"
+      },
+      "FeedStorageSummaryResponse": {
+        "additionalProperties": false,
+        "description": "Top-level derived feed storage summary.",
+        "properties": {
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/FeedSiteStorageResponse"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/StorageKindBreakdownResponse"
+          },
+          "weight_uom": {
+            "title": "Weight Uom",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weight_uom",
+          "totals",
+          "sites"
+        ],
+        "title": "FeedStorageSummaryResponse",
         "type": "object"
       },
       "FinancialInsightItemResponse": {
@@ -6231,6 +6880,95 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HopperLevelResponse": {
+        "additionalProperties": false,
+        "description": "Derived fill level and percentage in the hopper's fixed capacity UoM.",
+        "properties": {
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity"
+          },
+          "capacity_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Kind"
+          },
+          "capacity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Uom"
+          },
+          "fill_available": {
+            "title": "Fill Available",
+            "type": "boolean"
+          },
+          "fill_pct": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Pct"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "missing_density_item_ids": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Missing Density Item Ids",
+            "type": "array"
+          },
+          "mixed_items": {
+            "title": "Mixed Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "capacity",
+          "capacity_uom",
+          "capacity_kind",
+          "level",
+          "fill_pct",
+          "fill_available",
+          "mixed_items"
+        ],
+        "title": "HopperLevelResponse",
         "type": "object"
       },
       "ImportResult": {
@@ -8074,7 +8812,8 @@
             "enum": [
               "ordered",
               "received",
-              "consumed"
+              "consumed",
+              "consumption_purchase_ratio"
             ],
             "title": "Metric",
             "type": "string"
@@ -12538,6 +13277,31 @@
         "title": "RuleBody",
         "type": "object"
       },
+      "SackDerivedCountResponse": {
+        "additionalProperties": false,
+        "description": "Derived whole sacks plus open-sack weight remainder.",
+        "properties": {
+          "open_remainder": {
+            "title": "Open Remainder",
+            "type": "string"
+          },
+          "sack_weight": {
+            "title": "Sack Weight",
+            "type": "string"
+          },
+          "whole_sacks": {
+            "title": "Whole Sacks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "whole_sacks",
+          "open_remainder",
+          "sack_weight"
+        ],
+        "title": "SackDerivedCountResponse",
+        "type": "object"
+      },
       "SaveOverrideRequest": {
         "additionalProperties": false,
         "description": "Set a value at the tenant level (``level=tenant``) or for one site, item class, or item.",
@@ -13739,10 +14503,55 @@
             ],
             "title": "Completed At"
           },
+          "conversion_factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Factor"
+          },
           "destination_bin_id": {
             "format": "uuid",
             "title": "Destination Bin Id",
             "type": "string"
+          },
+          "destination_lot_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Lot Id"
+          },
+          "entered_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Quantity"
+          },
+          "entered_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entered Uom"
           },
           "inbound_transaction_id": {
             "anyOf": [
@@ -13822,6 +14631,41 @@
           "cancelled_at"
         ],
         "title": "StockTransferResponse",
+        "type": "object"
+      },
+      "StorageKindBreakdownResponse": {
+        "additionalProperties": false,
+        "description": "Derived feed weights grouped by storage container kind.",
+        "properties": {
+          "general_weight": {
+            "title": "General Weight",
+            "type": "string"
+          },
+          "sack_storage_weight": {
+            "title": "Sack Storage Weight",
+            "type": "string"
+          },
+          "total_weight": {
+            "title": "Total Weight",
+            "type": "string"
+          },
+          "volume_hopper_weight": {
+            "title": "Volume Hopper Weight",
+            "type": "string"
+          },
+          "weight_hopper_weight": {
+            "title": "Weight Hopper Weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sack_storage_weight",
+          "weight_hopper_weight",
+          "volume_hopper_weight",
+          "general_weight",
+          "total_weight"
+        ],
+        "title": "StorageKindBreakdownResponse",
         "type": "object"
       },
       "SupersetEmbedTokenRequest": {
@@ -15384,6 +16228,16 @@
           "quantity_uom": {
             "title": "Quantity Uom",
             "type": "string"
+          },
+          "ratio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackedMetricResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "received": {
             "$ref": "#/components/schemas/TrackedMetricResponse"
@@ -21521,6 +22375,198 @@
         "summary": "Get Ration",
         "tags": [
           "feed-mill"
+        ]
+      }
+    },
+    "/api/v1/feed-storage/control": {
+      "get": {
+        "description": "Return feed consumption/purchase ratio, cover days, over-receipts, and count variances.",
+        "operationId": "get_feed_control_signals_api_v1_feed_storage_control_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barn Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedControlSignalsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Feed Control Signals",
+        "tags": [
+          "feed-storage"
+        ]
+      }
+    },
+    "/api/v1/feed-storage/summary": {
+      "get": {
+        "description": "Return derived feed weights per site/barn, storage-kind breakdown, and hopper fill levels.",
+        "operationId": "get_feed_storage_summary_api_v1_feed_storage_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "site_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barn Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "as_of",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "As Of"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedStorageSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Feed Storage Summary",
+        "tags": [
+          "feed-storage"
         ]
       }
     },

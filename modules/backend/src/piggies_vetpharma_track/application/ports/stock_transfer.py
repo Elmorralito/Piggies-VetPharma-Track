@@ -13,10 +13,13 @@ from piggies_vetpharma_track.application.ports.pagination import PageRequest, Pa
 
 @dataclass(frozen=True, slots=True)
 class TransferQuantity:
-    """Positive quantity with unit of measure for a transfer header."""
+    """Positive quantity with unit of measure and optional conversion snapshot."""
 
     quantity: Decimal
     quantity_uom: str
+    entered_quantity: Decimal | None = None
+    entered_uom: str | None = None
+    conversion_factor: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +68,7 @@ class StockTransferSnapshot:
     route: TransferRoute
     legs: TransferLegRefs
     times: TransferLifecycleTimes
+    destination_lot_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

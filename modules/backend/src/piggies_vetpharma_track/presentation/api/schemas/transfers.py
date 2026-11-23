@@ -61,6 +61,10 @@ class StockTransferResponse(BaseModel):
     destination_bin_id: UUID
     quantity: Decimal
     quantity_uom: str
+    entered_quantity: Decimal | None = None
+    entered_uom: str | None = None
+    conversion_factor: Decimal | None = None
+    destination_lot_id: UUID | None = None
     outbound_transaction_id: UUID | None
     inbound_transaction_id: UUID | None
     initiated_at: datetime
