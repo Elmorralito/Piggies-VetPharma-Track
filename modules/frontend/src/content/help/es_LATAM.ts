@@ -2379,6 +2379,103 @@ export const help_es: HelpContent = {
       terms: ["vfd", "vfd-version", "vfd-revocation", "animal-group", "dose-limit", "withdrawal-period", "withdrawal-clearance", "vfd-evidence", "medical-product"],
     },
 
+    "feed-storage": {
+      title: "Almacenamiento de alimento",
+      summary:
+        "Controla el peso total de alimento entre bodegas de sacos y tolvas por sitio o galpón, recibe facturas de alimento, registra consumo validado y revisa señales de control.",
+      audience: "Gestores de inventario, operadores de galpón, aprobadores y directores.",
+      sections: [
+        {
+          id: "overview",
+          title: "Para qué sirve Almacenamiento de alimento",
+          blocks: [
+            {
+              kind: "p",
+              text: "Cada movimiento de alimento registra el peso en masa canónica en el libro conservando la unidad ingresada (sacos, kg, ton, lb, L o m3). Esta vista suma los totales sin importar el contenedor y adapta sus pestañas al modo efectivo (Sacos, Tolvas o Ambos).",
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Antes de empezar",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Define el modo de almacenamiento en sitios/galpones y el tipo de ubicación (bodega de sacos o tolva con unidad fija de capacidad) en Ubicaciones.",
+                "Configura el peso por saco en artículos de alimento y la densidad aparente (kg/L) en productos de referencia para tolvas de volumen en Catálogo.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "storage",
+          title: "Almacenamiento y transferencias de saco a tolva",
+          blocks: [
+            {
+              kind: "p",
+              text: "Las bodegas calculan sacos enteros más peso abierto. Las tolvas muestran porcentaje de llenado en su unidad fija. En sitios/galpones con modo Ambos, las transferencias parciales de saco a tolva crean un lote hijo trazable en la tolva.",
+            },
+          ],
+        },
+        {
+          id: "receipts",
+          title: "Ingresos de alimento",
+          blocks: [
+            {
+              kind: "p",
+              text: "Carga facturas PDF de alimento o recibe líneas de órdenes de compra confirmadas directamente en ubicaciones permitidas por el modo.",
+            },
+          ],
+        },
+        {
+          id: "consume",
+          title: "Consumo",
+          blocks: [
+            {
+              kind: "p",
+              text: "Las bodegas aceptan sacos o unidades de masa; las tolvas aceptan consumo solo en su unidad fija de capacidad. La vista previa convierte al peso base antes de enviar.",
+            },
+          ],
+        },
+        {
+          id: "control",
+          title: "Señales de control",
+          blocks: [
+            {
+              kind: "p",
+              text: "Revisa la razón consumo/compra, días de cobertura, sobre-recepciones (en peso y sacos) y variaciones de conteo o medición física.",
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Reglas de fallo seguro",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Las tolvas de volumen muestran llenado no disponible si falta densidad aparente en algún producto almacenado.",
+                "El ingreso o consumo por sacos se bloquea si falta el peso del saco en el artículo.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Preguntas frecuentes",
+          blocks: [
+            {
+              kind: "p",
+              text: "¿Cómo se manejan sacos abiertos? Se derivan del residuo de peso menor a un saco completo, sin registros separados.",
+            },
+          ],
+        },
+      ],
+      related: ["locations", "catalog", "procurement", "consume", "transfers"],
+      terms: ["item-class", "inventory-item", "lot"],
+    },
+
     "feed-mill": {
       title: "Planta de alimento",
       summary:

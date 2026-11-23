@@ -28,10 +28,13 @@ type Transfer = {
   status: string;
   item_id: string;
   lot_id: string;
+  destination_lot_id?: string | null;
   source_bin_id: string;
   destination_bin_id: string;
   quantity: string;
   quantity_uom: string;
+  entered_quantity?: string | null;
+  entered_uom?: string | null;
   outbound_transaction_id: string | null;
   inbound_transaction_id: string | null;
 };
@@ -265,11 +268,31 @@ export default function TransfersPage() {
       if (col.id === "quantity") {
         const qty = transfer.quantity?.trim();
         if (!qty) return <span className="text-ink-muted">—</span>;
+        const hasEntered =
+          transfer.entered_quantity &&
+          transfer.entered_uom &&
+          transfer.entered_uom !== transfer.quantity_uom;
+        const isSplit =
+          transfer.destination_lot_id != null && transfer.destination_lot_id !== transfer.lot_id;
         return (
-          <span className="tabular-nums whitespace-nowrap">
-            {qty}
-            {transfer.quantity_uom ? ` ${transfer.quantity_uom}` : ""}
-          </span>
+          <div className="space-y-0.5">
+            <span className="tabular-nums whitespace-nowrap block">
+              {qty}
+              {transfer.quantity_uom ? ` ${transfer.quantity_uom}` : ""}
+            </span>
+            {hasEntered ? (
+              <span className="text-xs text-ink-muted tabular-nums block">
+                {tr.enteredPreview
+                  .replace("{qty}", transfer.entered_quantity ?? "")
+                  .replace("{uom}", transfer.entered_uom ?? "")}
+              </span>
+            ) : null}
+            {isSplit ? (
+              <span className="inline-block rounded-sm border border-teal/50 bg-teal-soft/50 px-1.5 py-0.5 text-[10px] font-medium text-teal-deep">
+                {tr.splitLotBadge}
+              </span>
+            ) : null}
+          </div>
         );
       }
       if (col.id === "status") {
@@ -335,9 +358,11 @@ export default function TransfersPage() {
       complete,
       itemById,
       tr.complete,
+      tr.enteredPreview,
       tr.legInboundLink,
       tr.legOutboundLink,
       tr.legPending,
+      tr.splitLotBadge,
       tr.status,
     ],
   );

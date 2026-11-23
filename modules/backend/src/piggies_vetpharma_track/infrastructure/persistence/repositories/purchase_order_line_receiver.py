@@ -42,6 +42,15 @@ class SqlAlchemyPurchaseOrderLineReceiver:
     def __init__(self, session: Session) -> None:
         self._session = session
 
+    def get_line_item_id(self, *, tenant_id: UUID, purchase_order_line_id: UUID) -> UUID | None:
+        """Return item_id for a PO line, or None when absent."""
+        return self._session.execute(
+            select(PurchaseOrderLine.item_id).where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.id == purchase_order_line_id,
+            )
+        ).scalar_one_or_none()
+
     def receive(
         self,
         *,
@@ -139,6 +148,9 @@ class SqlAlchemyPurchaseOrderLineReceiver:
             movement_type=MOVEMENT_TYPE_RECEIPT,
             quantity=request.valuation.quantity,
             quantity_uom=request.valuation.qty_uom,
+            entered_quantity=request.entered_quantity,
+            entered_uom=request.entered_uom,
+            conversion_factor=request.conversion_factor,
             unit_cost=request.valuation.unit_cost,
             currency=request.valuation.currency,
             occurred_at=request.received_at,

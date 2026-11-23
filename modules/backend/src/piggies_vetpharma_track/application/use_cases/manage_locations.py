@@ -69,6 +69,7 @@ class CreateSiteCommand:
     timezone: str = "UTC"
     country_code: str | None = None
     production_stage_id: UUID | None = None
+    feed_storage_mode: str = "both"
 
 
 class CreateSiteHandler:
@@ -91,6 +92,7 @@ class CreateSiteHandler:
                 country_code=country_code,
                 created_by_user_id=context.user_id,
                 production_stage_id=command.production_stage_id,
+                feed_storage_mode=command.feed_storage_mode,
             )
             self._uow.commit()
         except Exception:
@@ -107,6 +109,7 @@ class CreateBarnCommand:
     code: str
     name: str
     production_stage_id: UUID | None = None
+    feed_storage_mode: str | None = None
 
 
 class CreateBarnHandler:
@@ -142,6 +145,7 @@ class CreateBarnHandler:
                 name=command.name,
                 created_by_user_id=context.user_id,
                 production_stage_id=command.production_stage_id,
+                feed_storage_mode=command.feed_storage_mode,
             )
             # Always provision barn-level default storage so barn-only working
             # location can resolve to a stockable bin (pen/bin UI may hide these).
@@ -227,6 +231,7 @@ class CreateBinCommand:
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = None
     production_stage_id: UUID | None = None
+    storage_kind: str = "general"
 
 
 class CreateBinHandler:
@@ -264,6 +269,7 @@ class CreateBinHandler:
                 capacity_uom=command.capacity_uom,
                 created_by_user_id=context.user_id,
                 production_stage_id=command.production_stage_id,
+                storage_kind=command.storage_kind,
             )
             self._uow.commit()
         except Exception:
@@ -461,7 +467,7 @@ def _scope_for(kind: LocationKind, location_id: UUID) -> LocationScopeRef:
 
 
 @dataclass(frozen=True, slots=True)
-class UpdateSiteCommand:
+class UpdateSiteCommand:  # pylint: disable=too-many-instance-attributes
     """Application command: update site identity and locale."""
 
     site_id: UUID
@@ -471,6 +477,7 @@ class UpdateSiteCommand:
     country_code: str | None = None
     production_stage_id: UUID | None = None
     set_production_stage: bool = False
+    feed_storage_mode: str | None = None
 
 
 class UpdateSiteHandler:
@@ -506,6 +513,7 @@ class UpdateSiteHandler:
                 country_code=country_code,
                 production_stage_id=command.production_stage_id,
                 set_production_stage=command.set_production_stage,
+                feed_storage_mode=command.feed_storage_mode,
             )
             self._uow.commit()
         except Exception:
@@ -523,6 +531,8 @@ class UpdateBarnCommand:
     name: str
     production_stage_id: UUID | None = None
     set_production_stage: bool = False
+    feed_storage_mode: str | None = None
+    set_feed_storage_mode: bool = False
 
 
 class UpdateBarnHandler:
@@ -554,6 +564,8 @@ class UpdateBarnHandler:
                 name=command.name,
                 production_stage_id=command.production_stage_id,
                 set_production_stage=command.set_production_stage,
+                feed_storage_mode=command.feed_storage_mode,
+                set_feed_storage_mode=command.set_feed_storage_mode,
             )
             self._uow.commit()
         except Exception:
@@ -615,7 +627,7 @@ class UpdatePenHandler:
 
 
 @dataclass(frozen=True, slots=True)
-class UpdateBinCommand:
+class UpdateBinCommand:  # pylint: disable=too-many-instance-attributes
     """Application command: update bin identity, capacity, and optional stage."""
 
     bin_id: UUID
@@ -625,6 +637,7 @@ class UpdateBinCommand:
     capacity_uom: str | None = None
     production_stage_id: UUID | None = None
     set_production_stage: bool = False
+    storage_kind: str | None = None
 
 
 class UpdateBinHandler:
@@ -662,6 +675,7 @@ class UpdateBinHandler:
                 production_stage_id=command.production_stage_id,
                 set_production_stage=command.set_production_stage,
                 capacity_uom=command.capacity_uom,
+                storage_kind=command.storage_kind,
             )
             self._uow.commit()
         except Exception:

@@ -90,6 +90,7 @@ export const SelectedBinContext = createContext<BinContextValue>({
     tracking_tolerance_value: "25",
     default_locale: "en_US",
     session_idle_timeout_minutes: 15,
+    feed_weight_uom: "kg",
   },
   selectBin: () => undefined,
   refreshSettings: async () => undefined,
@@ -128,6 +129,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     tracking_tolerance_value: "25",
     default_locale: "en_US",
     session_idle_timeout_minutes: 15,
+    feed_weight_uom: "kg",
   });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
@@ -148,6 +150,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       dashboard_waste_enabled: body.dashboard_waste_enabled !== false,
       dashboard_balance_enabled: body.dashboard_balance_enabled !== false,
       session_idle_timeout_minutes: body.session_idle_timeout_minutes ?? 15,
+      feed_weight_uom: body.feed_weight_uom ?? "kg",
     };
   }
 

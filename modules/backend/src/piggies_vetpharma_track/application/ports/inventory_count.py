@@ -53,6 +53,8 @@ class UpsertInventoryCountLineRequest:
     item_id: UUID
     counted_qty: Decimal
     quantity_uom: str
+    entered_qty: Decimal | None = None
+    entered_uom: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

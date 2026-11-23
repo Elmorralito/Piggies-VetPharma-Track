@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,7 @@ from piggies_vetpharma_track.domain.catalog.errors import (
     UomTypeNotFoundError,
     UomUnknownError,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.catalog import UomType, UomUnit
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import UomConversion, UomType, UomUnit
 
 # code, English name, Spanish name, units (code, en, es)
 _DEFAULTS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = (
@@ -28,15 +29,26 @@ _DEFAULTS: tuple[tuple[str, str, str, tuple[tuple[str, str, str], ...]], ...] = 
         "mass",
         "Mass",
         "Masa",
-        (("kg", "Kilogram", "Kilogramo"), ("g", "Gram", "Gramo"), ("mg", "Milligram", "Miligramo")),
+        (
+            ("kg", "Kilogram", "Kilogramo"),
+            ("g", "Gram", "Gramo"),
+            ("mg", "Milligram", "Miligramo"),
+            ("ton", "Metric Ton", "Tonelada"),
+            ("lb", "Pound", "Libra"),
+        ),
     ),
     (
         "volume",
         "Volume",
         "Volumen",
-        (("L", "Liter", "Litro"), ("ml", "Milliliter", "Mililitro")),
+        (
+            ("L", "Liter", "Litro"),
+            ("ml", "Milliliter", "Mililitro"),
+            ("m3", "Cubic Meter", "Metro cúbico"),
+        ),
     ),
     ("count", "Count", "Conteo", (("ea", "Each", "Unidad"),)),
+    ("packaging", "Packaging", "Empaque", (("sack", "Sack / Bag", "Bulto / Saco"),)),
     ("dose", "Dose", "Dosis", (("dose", "Dose", "Dosis"), ("doses", "Doses", "Dosis"))),
 )
 
@@ -263,3 +275,29 @@ class SqlAlchemyUomCatalogRepository:
                     unit.name_es = unit_name_es
         self._session.flush()
         return self.list_types(tenant_id=tenant_id, include_inactive=True)
+
+    def list_conversion_factors(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+    ) -> dict[tuple[str, str], Decimal]:
+        """Return directional (from_uom, to_uom) → factor map; item overrides win."""
+        rows = (
+            self._session.execute(
+                select(UomConversion).where(
+                    UomConversion.tenant_id == tenant_id,
+                    or_(UomConversion.item_id.is_(None), UomConversion.item_id == item_id),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        factors: dict[tuple[str, str], Decimal] = {}
+        for row in rows:
+            if row.item_id is None:
+                factors[(row.from_uom, row.to_uom)] = Decimal(row.factor)
+        for row in rows:
+            if row.item_id is not None:
+                factors[(row.from_uom, row.to_uom)] = Decimal(row.factor)
+        return factors

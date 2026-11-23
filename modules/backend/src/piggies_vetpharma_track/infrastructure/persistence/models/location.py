@@ -63,6 +63,10 @@ class Site(TimestampMixin, Base):
             "country_code IS NULL OR (char_length(country_code) = 2 AND country_code = upper(country_code))",
             name="country_code_iso3166",
         ),
+        CheckConstraint(
+            "feed_storage_mode IN ('sacks', 'hoppers', 'both')",
+            name="feed_storage_mode_known",
+        ),
         Index("ix_site_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
     )
 
@@ -76,6 +80,11 @@ class Site(TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, server_default=text("'UTC'"))
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    feed_storage_mode: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        server_default=text("'both'"),
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
@@ -110,6 +119,10 @@ class Barn(TimestampMixin, Base):
             name="fk_barn_production_stage",
         ),
         UniqueConstraint("tenant_id", "site_id", "code"),
+        CheckConstraint(
+            "feed_storage_mode IS NULL OR feed_storage_mode IN ('sacks', 'hoppers', 'both')",
+            name="feed_storage_mode_known",
+        ),
         Index("ix_barn_tenant_id_site_id", "tenant_id", "site_id"),
         Index("ix_barn_tenant_id_created_by_user_id", "tenant_id", "created_by_user_id"),
     )
@@ -123,6 +136,7 @@ class Barn(TimestampMixin, Base):
     site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    feed_storage_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
@@ -204,6 +218,14 @@ class Bin(TimestampMixin, Base):
             ")",
             name="capacity_pair",
         ),
+        CheckConstraint(
+            "storage_kind IN ('general', 'sack_storage', 'hopper')",
+            name="storage_kind_known",
+        ),
+        CheckConstraint(
+            "storage_kind <> 'hopper' OR (capacity_quantity IS NOT NULL AND capacity_uom IS NOT NULL)",
+            name="hopper_requires_capacity",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -215,6 +237,11 @@ class Bin(TimestampMixin, Base):
     pen_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     code: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    storage_kind: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=text("'general'"),
+    )
     capacity_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     capacity_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
     production_stage_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)

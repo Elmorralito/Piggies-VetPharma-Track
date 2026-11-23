@@ -51,6 +51,7 @@ from piggies_vetpharma_track.domain.consumption_tracking import (
 )
 from piggies_vetpharma_track.domain.consumption_tracking.band import compute_band
 from piggies_vetpharma_track.domain.consumption_tracking.span import DisplaySpan, resolve_chart_span
+from piggies_vetpharma_track.domain.feed_mill import compute_consume_purchase_ratio
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
 from piggies_vetpharma_track.domain.insights import FactFilter, InsightsFilters, effective_filter
 from piggies_vetpharma_track.domain.ledger.movement import MOVEMENT_TYPE_CONSUMPTION, MOVEMENT_TYPE_RECEIPT
@@ -116,9 +117,11 @@ class ChartPoint:  # pylint: disable=too-many-instance-attributes
     ordered: Decimal | None
     received: Decimal
     consumed: Decimal
+    ratio: Decimal | None = None
     ordered_band: ChartMetricBand = ChartMetricBand()
     received_band: ChartMetricBand = ChartMetricBand()
     consumed_band: ChartMetricBand = ChartMetricBand()
+    ratio_band: ChartMetricBand = ChartMetricBand()
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,11 +155,17 @@ class TrackingRow:  # pylint: disable=too-many-instance-attributes
     received_from_suppliers: Decimal
     received_from_transfers: Decimal
     band: BandRules
+    ratio: TrackedMetric | None = None
     chart: tuple[ChartPoint, ...] = ()
 
     def metrics(self) -> tuple[tuple[str, TrackedMetric], ...]:
         """The metrics this row has, by name (no ordered metric at barn grain)."""
-        found = (("ordered", self.ordered), ("received", self.received), ("consumed", self.consumed))
+        found = (
+            ("ordered", self.ordered),
+            ("received", self.received),
+            ("consumed", self.consumed),
+            ("consumption_purchase_ratio", self.ratio),
+        )
         return tuple((name, metric) for name, metric in found if metric is not None)
 
     def alerts(self) -> tuple[tuple[str, str], ...]:
@@ -274,6 +283,7 @@ def _chart_points(  # pylint: disable=too-many-locals
     ordered_hist: list[Decimal] = []
     received_hist: list[Decimal] = []
     consumed_hist: list[Decimal] = []
+    ratio_hist: list[Decimal] = []
     points: list[ChartPoint] = []
     visible = set(span.starts)
     for start in timeline:
@@ -281,6 +291,7 @@ def _chart_points(  # pylint: disable=too-many-locals
         ordered = total.ordered if total is not None else _ZERO
         received = total.received if total is not None else _ZERO
         consumed = total.consumed if total is not None else _ZERO
+        ratio = compute_consume_purchase_ratio(consumed_weight=consumed, received_weight=received)
         if start in visible:
             points.append(
                 ChartPoint(
@@ -288,6 +299,7 @@ def _chart_points(  # pylint: disable=too-many-locals
                     ordered=ordered if with_orders else None,
                     received=received,
                     consumed=consumed,
+                    ratio=ratio,
                     ordered_band=(
                         _metric_band(ordered_hist, lookback=lookback, window=window)
                         if with_orders
@@ -295,11 +307,14 @@ def _chart_points(  # pylint: disable=too-many-locals
                     ),
                     received_band=_metric_band(received_hist, lookback=lookback, window=window),
                     consumed_band=_metric_band(consumed_hist, lookback=lookback, window=window),
+                    ratio_band=_metric_band(ratio_hist, lookback=lookback, window=window),
                 )
             )
         ordered_hist.append(ordered)
         received_hist.append(received)
         consumed_hist.append(consumed)
+        if ratio is not None:
+            ratio_hist.append(ratio)
     return tuple(points)
 
 
@@ -458,7 +473,7 @@ class _BandResolver:
             alerting=tuple(
                 metric
                 for metric in (tuple(cast("Sequence[str]", alerting)) if alerting is not None else TRACKING_METRICS)
-                if self._access.consume_module_enabled or metric != "consumed"
+                if self._access.consume_module_enabled or metric not in {"consumed", "consumption_purchase_ratio"}
             ),
             levels=tuple((key, value.level) for key, value in resolved.items()),
         )
@@ -826,6 +841,38 @@ class ListConsumptionTrackingHandler:
                 else (),
             )
 
+        def ratio_metric() -> TrackedMetric | None:
+            current_ratio = (
+                compute_consume_purchase_ratio(
+                    consumed_weight=current.consumed,
+                    received_weight=current.received,
+                )
+                if current is not None
+                else None
+            )
+            if current_ratio is None:
+                return None
+            ratio_points: list[PeriodQuantity] = []
+            for start in history_starts:
+                past = by_period.get(start)
+                if past is None:
+                    continue
+                past_ratio = compute_consume_purchase_ratio(
+                    consumed_weight=past.consumed,
+                    received_weight=past.received,
+                )
+                if past_ratio is not None:
+                    ratio_points.append(PeriodQuantity(period_start=start, quantity=past_ratio))
+            return TrackedMetric(
+                evaluation=evaluate_metric(
+                    current=current_ratio,
+                    history=[point.quantity for point in ratio_points],
+                    window=window,
+                    period_complete=period_complete,
+                ),
+                history=tuple(ratio_points) if keep_history else (),
+            )
+
         return TrackingRow(
             scope=scope,
             period_start=current_start,
@@ -834,6 +881,7 @@ class ListConsumptionTrackingHandler:
             ordered=metric("ordered") if with_orders else None,
             consumed=metric("consumed"),
             received=metric("received"),
+            ratio=ratio_metric(),
             received_from_suppliers=current.received_from_suppliers if current is not None else _ZERO,
             received_from_transfers=current.received_from_transfers if current is not None else _ZERO,
             band=band,

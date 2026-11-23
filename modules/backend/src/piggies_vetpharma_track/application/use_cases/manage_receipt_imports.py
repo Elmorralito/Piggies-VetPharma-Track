@@ -14,6 +14,7 @@ from piggies_vetpharma_track.application.ports.orchestrator import (
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     DocumentMetadata,
     DocumentStore,
+    EligibleReceiptBin,
     ReceiptImportRepository,
     ReceiptImportSnapshot,
     StoredDocument,
@@ -51,6 +52,8 @@ class CreateReceiptImportCommand:
     supplier_id: UUID
     destination_site_id: UUID
     destination_barn_id: UUID
+    intake_context: str = "general"
+    destination_bin_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,6 +92,8 @@ class CreateReceiptImportHandler:
                 supplier_id=command.supplier_id,
                 destination_site_id=command.destination_site_id,
                 destination_barn_id=command.destination_barn_id,
+                destination_bin_id=command.destination_bin_id,
+                intake_context=command.intake_context,
             )
             result = self._repo.add(
                 tenant_id=context.tenant_id,
@@ -96,6 +101,8 @@ class CreateReceiptImportHandler:
                 destination_site_id=command.destination_site_id,
                 destination_barn_id=command.destination_barn_id,
                 created_by_user_id=context.user_id,
+                intake_context=command.intake_context,
+                destination_bin_id=command.destination_bin_id,
             )
             self._uow.commit()
         except Exception:
@@ -353,6 +360,7 @@ class ChangeReceiptDestinationHandler:
         receipt_import_id: UUID,
         destination_site_id: UUID,
         destination_barn_id: UUID,
+        destination_bin_id: UUID | None = None,
     ) -> ReceiptImportSnapshot:
         """Update the receipt and its unconfirmed order. Does not post stock."""
         try:
@@ -373,12 +381,47 @@ class ChangeReceiptDestinationHandler:
                 receipt_import_id=receipt_import_id,
                 destination_site_id=destination_site_id,
                 destination_barn_id=destination_barn_id,
+                destination_bin_id=destination_bin_id,
             )
             self._uow.commit()
         except Exception:
             self._uow.rollback()
             raise
         return result
+
+
+class ListEligibleReceiptBinsHandler:
+    """List mode-filtered destination bins valid for a receipt import's site/barn."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        receipt_import_id: UUID,
+        barn_id: UUID | None = None,
+    ) -> tuple[EligibleReceiptBin, ...]:
+        """Return active bins matching the effective feed storage mode at the destination."""
+        snapshot = self._repo.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+        self._authorizer.assert_ledger_write(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=snapshot.destination_site_id)),
+            RECEIPTS_READ,
+        )
+        return self._repo.list_eligible_bins(
+            tenant_id=context.tenant_id,
+            site_id=snapshot.destination_site_id,
+            barn_id=barn_id,
+            intake_context=snapshot.intake_context,
+        )
 
 
 class GetReceiptDocumentContentHandler:

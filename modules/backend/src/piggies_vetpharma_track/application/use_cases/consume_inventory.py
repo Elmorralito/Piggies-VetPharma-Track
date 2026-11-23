@@ -173,25 +173,36 @@ class ConsumeInventoryHandler:
                         details={"item_id": str(line.item_id)},
                     )
 
-                self._uom.assert_quantity_matches_item(
+                resolved, is_feed = self._uom.resolve_for_bin(
                     tenant_id=context.tenant_id,
                     item_id=line.item_id,
+                    bin_id=command.bin_id,
+                    quantity=line.quantity,
                     quantity_uom=uom,
+                    operation="consume",
                 )
+                entered_quantity = (
+                    resolved.entered_quantity if (is_feed or resolved.entered_uom != resolved.base_uom) else None
+                )
+                entered_uom = resolved.entered_uom if entered_quantity is not None else None
+                conversion_factor = resolved.conversion_factor if entered_quantity is not None else None
 
                 result = self._consumer.consume(
                     tenant_id=context.tenant_id,
                     request=ConsumeInventoryRequest(
                         item_id=line.item_id,
                         bin_id=command.bin_id,
-                        quantity=line.quantity,
-                        quantity_uom=uom,
+                        quantity=resolved.base_quantity,
+                        quantity_uom=resolved.base_uom,
                         occurred_at=command.occurred_at,
                         actor_user_id=command.actor_user_id,
                         vfd_id=line.vfd_id,
                         lot_id=line.lot_id,
                         correlation_id=line.correlation_id,
                         dose_warning_threshold_ratio=line.dose_warning_threshold_ratio,
+                        entered_quantity=entered_quantity,
+                        entered_uom=entered_uom,
+                        conversion_factor=conversion_factor,
                     ),
                 )
                 line_results.append(

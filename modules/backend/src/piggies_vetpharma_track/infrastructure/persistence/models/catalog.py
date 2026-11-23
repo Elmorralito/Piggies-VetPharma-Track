@@ -151,6 +151,14 @@ class ReferenceProduct(TimestampMixin, Base):
             name="storage_condition_allowed",
         ),
         CheckConstraint(_MEDICAL_FIELDS_CHECK, name="medical_fields"),
+        CheckConstraint(
+            "bulk_density IS NULL OR bulk_density > 0",
+            name="bulk_density_positive",
+        ),
+        CheckConstraint(
+            f"bulk_density IS NULL OR item_class = '{ITEM_CLASS_FEED_INGREDIENT}'",
+            name="bulk_density_feed_only",
+        ),
         Index(
             "ix_reference_product_tenant_id_active",
             "tenant_id",
@@ -174,6 +182,7 @@ class ReferenceProduct(TimestampMixin, Base):
     characteristics: Mapped[str | None] = mapped_column(Text, nullable=True)
     how_to_apply: Mapped[str | None] = mapped_column(Text, nullable=True)
     warnings: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bulk_density: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     requires_vfd: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     withdrawal_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     storage_condition: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -360,6 +369,10 @@ class FeedIngredient(TimestampMixin, Base):
             f"item_class = '{ITEM_CLASS_FEED_INGREDIENT}'",
             name="feed_item_class",
         ),
+        CheckConstraint(
+            "sack_weight IS NULL OR sack_weight > 0",
+            name="sack_weight_positive",
+        ),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
@@ -369,6 +382,7 @@ class FeedIngredient(TimestampMixin, Base):
         nullable=False,
         server_default=text(f"'{ITEM_CLASS_FEED_INGREDIENT}'"),
     )
+    sack_weight: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
 
     inventory_item: Mapped[InventoryItem] = relationship(back_populates="feed_ingredient")
     ration_lines: Mapped[list[RationLine]] = relationship(back_populates="feed_ingredient")

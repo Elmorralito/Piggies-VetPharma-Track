@@ -313,6 +313,32 @@ export default function AdminConsolePage() {
   const [platform, setPlatform] = useState<{ api: string; release: string } | "unavailable" | null>(
     null,
   );
+  const [massUnits, setMassUnits] = useState<{ code: string; name: string }[]>([
+    { code: "kg", name: "Kilogram" },
+    { code: "g", name: "Gram" },
+    { code: "lb", name: "Pound" },
+    { code: "ton", name: "Metric ton" },
+  ]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch<{ items: { code: string; name: string; type_code: string }[] }>(
+          "uom/units",
+        );
+        const filtered = (res.items ?? [])
+          .filter((u) => u.type_code === "mass")
+          .map((u) => ({ code: u.code, name: u.name }));
+        if (!cancelled && filtered.length > 0) setMassUnits(filtered);
+      } catch {
+        // Keep fallback mass options when offline or restricted.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     setCountVariance(settings.count_variance_tolerance);
@@ -429,6 +455,25 @@ export default function AdminConsolePage() {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
         body: { default_locale: locale },
+      });
+      await refreshSettings();
+      setMessage(t.admin.settingsSaved);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function patchFeedWeightUom(uomCode: string) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await apiFetch<TenantSettings>("tenant/settings", {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body: { feed_weight_uom: uomCode },
       });
       await refreshSettings();
       setMessage(t.admin.settingsSaved);
@@ -678,6 +723,22 @@ export default function AdminConsolePage() {
               }}
             />
             <span className="text-ink-muted mt-1 block">{t.admin.sessionIdleHelp}</span>
+          </label>
+          <label className="vp-tile text-sm h-full block">
+            <span className="font-medium">{t.admin.feedWeightUomLabel}</span>
+            <select
+              className="mt-2 w-full border border-line px-2.5 py-2"
+              value={settings.feed_weight_uom ?? "kg"}
+              disabled={busy}
+              onChange={(event) => void patchFeedWeightUom(event.target.value)}
+            >
+              {massUnits.map((u) => (
+                <option key={u.code} value={u.code}>
+                  {u.code} — {u.name}
+                </option>
+              ))}
+            </select>
+            <span className="text-ink-muted mt-1 block">{t.admin.feedWeightUomHelp}</span>
           </label>
         </div>
       </TileSection>

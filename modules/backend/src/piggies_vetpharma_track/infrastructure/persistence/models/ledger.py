@@ -133,6 +133,17 @@ class InputTransaction(TimestampMixin, Base):
         ),
         CheckConstraint(
             "("
+            "  (entered_quantity IS NULL AND entered_uom IS NULL AND conversion_factor IS NULL)"
+            "  OR ("
+            "    entered_quantity IS NOT NULL"
+            "    AND entered_uom IS NOT NULL AND char_length(trim(entered_uom)) > 0"
+            "    AND conversion_factor IS NOT NULL AND conversion_factor > 0"
+            "  )"
+            ")",
+            name="conversion_snapshot_triplet",
+        ),
+        CheckConstraint(
+            "("
             "  movement_type <> 'receipt'"
             "  OR ("
             "    lot_id IS NOT NULL"
@@ -239,6 +250,9 @@ class InputTransaction(TimestampMixin, Base):
     movement_type: Mapped[str] = mapped_column(String(32), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
     quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    entered_quantity: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    entered_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    conversion_factor: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     unit_cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -132,6 +132,16 @@ class InventoryCountLine(TimestampMixin, Base):
             "char_length(trim(quantity_uom)) > 0",
             name="inventory_count_line_quantity_uom_nonempty",
         ),
+        CheckConstraint(
+            "("
+            "  (entered_qty IS NULL AND entered_uom IS NULL)"
+            "  OR ("
+            "    entered_qty IS NOT NULL AND entered_qty >= 0"
+            "    AND entered_uom IS NOT NULL AND char_length(trim(entered_uom)) > 0"
+            "  )"
+            ")",
+            name="entered_pair",
+        ),
         UniqueConstraint(
             "tenant_id",
             "count_id",
@@ -153,6 +163,8 @@ class InventoryCountLine(TimestampMixin, Base):
     counted_qty: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
     expected_qty: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     quantity_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    entered_qty: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    entered_uom: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     tenant: Mapped[Tenant] = relationship(
         back_populates="inventory_count_lines",

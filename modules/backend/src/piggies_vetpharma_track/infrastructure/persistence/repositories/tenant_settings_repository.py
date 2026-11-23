@@ -63,6 +63,7 @@ class SqlAlchemyTenantSettingsRepository:
             tracking_tolerance_value=Decimal(str(row.tracking_tolerance_value)),
             default_locale=str(row.default_locale),
             session_idle_timeout_minutes=int(row.session_idle_timeout_minutes),
+            feed_weight_uom=str(row.feed_weight_uom),
             receipt_iva_rate_percent=Decimal(str(row.receipt_iva_rate_percent)),
             receipt_retention_rate_percent=Decimal(str(row.receipt_retention_rate_percent)),
             receipt_other_deduction_rate_percent=Decimal(str(row.receipt_other_deduction_rate_percent)),
@@ -109,6 +110,7 @@ class SqlAlchemyTenantSettingsRepository:
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
         session_idle_timeout_minutes: int | None = None,
+        feed_weight_uom: str | None = None,
         receipt_iva_rate_percent: Decimal | None = None,
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,
@@ -168,6 +170,8 @@ class SqlAlchemyTenantSettingsRepository:
             row.default_locale = default_locale
         if session_idle_timeout_minutes is not None:
             row.session_idle_timeout_minutes = session_idle_timeout_minutes
+        if feed_weight_uom is not None:
+            row.feed_weight_uom = feed_weight_uom.strip()
         if receipt_iva_rate_percent is not None:
             row.receipt_iva_rate_percent = receipt_iva_rate_percent
         if receipt_retention_rate_percent is not None:

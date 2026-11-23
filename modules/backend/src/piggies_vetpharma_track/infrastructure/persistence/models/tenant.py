@@ -179,6 +179,12 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         server_default=text("'en_US'"),
     )
+    # Canonical weight unit for new feed items and derived site/barn totals.
+    feed_weight_uom: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=text("'kg'"),
+    )
     # Sliding idle timeout for owned JWTs (Redis-backed when REDIS_URL is set).
     session_idle_timeout_minutes: Mapped[int] = mapped_column(
         Integer,

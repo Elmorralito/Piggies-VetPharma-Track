@@ -17,11 +17,12 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import and_, delete, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, undefer
+from sqlalchemy.orm import Session, selectinload, undefer
 
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     CompletedExtraction,
     DocumentMetadata,
+    EligibleReceiptBin,
     ExtractionSummary,
     InvoiceSegmentWrite,
     LeasedExtractionRun,
@@ -30,8 +31,15 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     PageArtifactWrite,
     ReceiptImportSnapshot,
     StoredDocument,
+    SupplierCatalogCandidateRow,
     TableSegmentWrite,
     TotalComponentWrite,
+)
+from piggies_vetpharma_track.domain.feed_mill import (
+    BIN_STORAGE_GENERAL,
+    assert_bin_kind_allowed_for_mode,
+    is_bin_kind_allowed_for_mode,
+    resolve_effective_storage_mode,
 )
 from piggies_vetpharma_track.domain.procurement.errors import SupplierNotFoundError
 from piggies_vetpharma_track.domain.receipt_intelligence.assembly import refresh_assembly_gates
@@ -52,8 +60,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_UPLOADED,
     assert_transition,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
-from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Site
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+    InventoryItem,
+)
+from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
     PurchaseOrder,
     PurchaseOrderLine,
@@ -167,6 +177,8 @@ def _snapshot(
         receipt_date=None if linked is None else linked.invoice_date,
         approved_at=None if linked is None else linked.confirmed_at,
         cancelled_at=None if linked is None else linked.cancelled_at,
+        intake_context=row.intake_context,
+        destination_bin_id=row.destination_bin_id,
     )
 
 
@@ -240,15 +252,17 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def require_active_destination(
+    def require_active_destination(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
         supplier_id: UUID,
         destination_site_id: UUID,
         destination_barn_id: UUID,
+        destination_bin_id: UUID | None = None,
+        intake_context: str = "general",
     ) -> None:
-        """Supplier must exist and be active. Barn must be an active child of the site."""
+        """Supplier must exist and be active; barn and optional bin must be valid for the site."""
         supplier = self._session.scalar(
             select(Supplier.id).where(
                 Supplier.tenant_id == tenant_id,
@@ -267,16 +281,16 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 "Supplier is not active",
                 details={"supplier_id": str(supplier_id)},
             )
-        site = self._session.scalar(
-            select(Site.id).where(
+        site_row = self._session.scalar(
+            select(Site).where(
                 Site.tenant_id == tenant_id,
                 Site.id == destination_site_id,
                 Site.is_active.is_(True),
                 Site.deleted_at.is_(None),
             )
         )
-        barn = self._session.scalar(
-            select(Barn.id).where(
+        barn_row = self._session.scalar(
+            select(Barn).where(
                 Barn.tenant_id == tenant_id,
                 Barn.id == destination_barn_id,
                 Barn.site_id == destination_site_id,
@@ -284,15 +298,46 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 Barn.deleted_at.is_(None),
             )
         )
-        if site is None or barn is None:
+        if site_row is None or barn_row is None:
             raise ReceiptDestinationMismatchError(
                 details={
                     "destination_site_id": str(destination_site_id),
                     "destination_barn_id": str(destination_barn_id),
                 },
             )
+        if destination_bin_id is not None:
+            bin_row = self._session.scalar(
+                select(Bin)
+                .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+                .where(
+                    Bin.tenant_id == tenant_id,
+                    Bin.id == destination_bin_id,
+                    Pen.barn_id == destination_barn_id,
+                    Bin.is_active.is_(True),
+                    Bin.deleted_at.is_(None),
+                    Pen.is_active.is_(True),
+                    Pen.deleted_at.is_(None),
+                )
+            )
+            if bin_row is None:
+                raise ReceiptDestinationMismatchError(
+                    "Destination bin is missing, inactive, or outside the selected barn",
+                    details={
+                        "destination_barn_id": str(destination_barn_id),
+                        "destination_bin_id": str(destination_bin_id),
+                    },
+                )
+            if intake_context == "feed_mill" or bin_row.storage_kind != BIN_STORAGE_GENERAL:
+                effective_mode, _ = resolve_effective_storage_mode(
+                    site_mode=site_row.feed_storage_mode,
+                    barn_mode=barn_row.feed_storage_mode,
+                )
+                assert_bin_kind_allowed_for_mode(
+                    storage_kind=bin_row.storage_kind,
+                    effective_mode=effective_mode,
+                )
 
-    def add(
+    def add(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
@@ -300,6 +345,8 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         destination_site_id: UUID,
         destination_barn_id: UUID,
         created_by_user_id: UUID,
+        intake_context: str = "general",
+        destination_bin_id: UUID | None = None,
     ) -> ReceiptImportSnapshot:
         """Insert an uploaded import with no bundle."""
         row = ReceiptImport(
@@ -308,6 +355,8 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             supplier_id=supplier_id,
             destination_site_id=destination_site_id,
             destination_barn_id=destination_barn_id,
+            destination_bin_id=destination_bin_id,
+            intake_context=intake_context,
             source_bundle_id=None,
             state=STATE_UPLOADED,
             created_by_user_id=created_by_user_id,
@@ -510,6 +559,100 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         ).all()
         return tuple((row.id, row.name, row.base_uom, row.reference_product_id) for row in rows)
 
+    def list_supplier_catalog_candidates(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> tuple[SupplierCatalogCandidateRow, ...]:
+        """Active supplier items with feed sack_weight and bulk_density metadata."""
+        rows = self._session.scalars(
+            select(InventoryItem)
+            .where(
+                InventoryItem.tenant_id == tenant_id,
+                InventoryItem.supplier_id == supplier_id,
+                InventoryItem.is_active.is_(True),
+                InventoryItem.deleted_at.is_(None),
+            )
+            .options(
+                selectinload(InventoryItem.feed_ingredient),
+                selectinload(InventoryItem.reference_product),
+            )
+        ).all()
+        return tuple(
+            SupplierCatalogCandidateRow(
+                item_id=row.id,
+                name=row.name,
+                base_uom=row.base_uom,
+                reference_product_id=row.reference_product_id,
+                item_class=row.item_class,
+                sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
+                bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
+            )
+            for row in rows
+        )
+
+    def list_eligible_bins(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        barn_id: UUID | None = None,
+        intake_context: str = "general",
+    ) -> tuple[EligibleReceiptBin, ...]:
+        """List active user-visible bins under a site/barn allowed by effective feed storage mode."""
+        stmt = (
+            select(Bin, Pen, Barn, Site)
+            .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+            .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+            .join(Site, (Site.tenant_id == Barn.tenant_id) & (Site.id == Barn.site_id))
+            .where(
+                Bin.tenant_id == tenant_id,
+                Site.id == site_id,
+                Bin.code != "_DEFAULT",
+                Bin.is_active.is_(True),
+                Bin.deleted_at.is_(None),
+                Pen.is_active.is_(True),
+                Pen.deleted_at.is_(None),
+                Barn.is_active.is_(True),
+                Barn.deleted_at.is_(None),
+                Site.is_active.is_(True),
+                Site.deleted_at.is_(None),
+            )
+            .order_by(Barn.code, Pen.code, Bin.code)
+        )
+        if intake_context == "feed_mill":
+            stmt = stmt.where(Bin.storage_kind.in_(("sack_storage", "hopper")))
+        if barn_id is not None:
+            stmt = stmt.where(Barn.id == barn_id)
+        rows = self._session.execute(stmt).all()
+        eligible: list[EligibleReceiptBin] = []
+        for bin_row, pen_row, barn_row, site_row in rows:
+            effective_mode, _ = resolve_effective_storage_mode(
+                site_mode=site_row.feed_storage_mode,
+                barn_mode=barn_row.feed_storage_mode,
+            )
+            if not is_bin_kind_allowed_for_mode(
+                storage_kind=bin_row.storage_kind,
+                effective_mode=effective_mode,
+            ):
+                continue
+            eligible.append(
+                EligibleReceiptBin(
+                    bin_id=bin_row.id,
+                    bin_code=bin_row.code,
+                    bin_name=bin_row.name,
+                    pen_id=pen_row.id,
+                    barn_id=barn_row.id,
+                    barn_name=barn_row.name,
+                    storage_kind=bin_row.storage_kind,
+                    effective_feed_storage_mode=effective_mode,
+                    capacity_quantity=bin_row.capacity_quantity,
+                    capacity_uom=bin_row.capacity_uom,
+                )
+            )
+        return tuple(eligible)
+
     def find_import_id_by_document_sha256(
         self,
         *,
@@ -650,8 +793,9 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         receipt_import_id: UUID,
         destination_site_id: UUID,
         destination_barn_id: UUID,
+        destination_bin_id: UUID | None = None,
     ) -> ReceiptImportSnapshot:
-        """Move a reviewed receipt and its unconfirmed order onto another active site/barn."""
+        """Move a reviewed receipt and its unconfirmed order onto another active site/barn/bin."""
         row = self._session.scalar(
             select(ReceiptImport).where(
                 ReceiptImport.tenant_id == tenant_id,
@@ -670,8 +814,14 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             supplier_id=row.supplier_id,
             destination_site_id=destination_site_id,
             destination_barn_id=destination_barn_id,
+            destination_bin_id=destination_bin_id,
+            intake_context=row.intake_context,
         )
-        if row.destination_site_id == destination_site_id and row.destination_barn_id == destination_barn_id:
+        if (
+            row.destination_site_id == destination_site_id
+            and row.destination_barn_id == destination_barn_id
+            and row.destination_bin_id == destination_bin_id
+        ):
             return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
         bundle = self._bundle(tenant_id, row)
         if bundle is not None:
@@ -683,6 +833,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             )
         row.destination_site_id = destination_site_id
         row.destination_barn_id = destination_barn_id
+        row.destination_bin_id = destination_bin_id
         self._session.flush()
         return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
 

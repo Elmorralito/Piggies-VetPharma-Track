@@ -39,6 +39,7 @@ class BinNode:
     capacity_quantity: Decimal | None
     capacity_uom: str | None
     is_active: bool
+    storage_kind: str = "general"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
@@ -81,6 +82,9 @@ class BarnNode:
     name: str
     is_active: bool
     pens: tuple[PenNode, ...] = ()
+    feed_storage_mode: str | None = None
+    feed_storage_mode_inherited: bool = True
+    effective_feed_storage_mode: str = "both"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
@@ -104,6 +108,7 @@ class SiteNode:
     is_active: bool
     country_code: str | None = None
     barns: tuple[BarnNode, ...] = ()
+    feed_storage_mode: str = "both"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
@@ -148,6 +153,7 @@ class LocationWriter(Protocol):
         country_code: str | None = None,
         created_by_user_id: UUID | None = None,
         production_stage_id: UUID | None = None,
+        feed_storage_mode: str = "both",
     ) -> SiteNode:
         """Create a site under the tenant."""
 
@@ -160,6 +166,7 @@ class LocationWriter(Protocol):
         name: str,
         created_by_user_id: UUID | None = None,
         production_stage_id: UUID | None = None,
+        feed_storage_mode: str | None = None,
     ) -> BarnNode:
         """Create a barn under a site."""
 
@@ -175,7 +182,7 @@ class LocationWriter(Protocol):
     ) -> PenNode:
         """Create a pen under a barn."""
 
-    def create_bin(
+    def create_bin(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
@@ -186,6 +193,7 @@ class LocationWriter(Protocol):
         capacity_uom: str | None = None,
         created_by_user_id: UUID | None = None,
         production_stage_id: UUID | None = None,
+        storage_kind: str = "general",
     ) -> BinNode:
         """Create a bin under a pen."""
 
@@ -216,7 +224,7 @@ class LocationWriter(Protocol):
     def activate_bin(self, *, tenant_id: UUID, bin_id: UUID) -> BinNode:
         """Soft-reactivate a bin."""
 
-    def update_site(
+    def update_site(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
@@ -227,8 +235,9 @@ class LocationWriter(Protocol):
         country_code: str | None,
         production_stage_id: UUID | None = None,
         set_production_stage: bool = False,
+        feed_storage_mode: str | None = None,
     ) -> SiteNode:
-        """Update site identity, locale, and optional production stage."""
+        """Update site identity, locale, and optional production stage / feed storage mode."""
 
     def update_barn(
         self,
@@ -239,8 +248,10 @@ class LocationWriter(Protocol):
         name: str,
         production_stage_id: UUID | None = None,
         set_production_stage: bool = False,
+        feed_storage_mode: str | None = None,
+        set_feed_storage_mode: bool = False,
     ) -> BarnNode:
-        """Update barn code/name and optional production stage."""
+        """Update barn code/name and optional production stage / feed storage mode."""
 
     def update_pen(
         self,
@@ -254,7 +265,7 @@ class LocationWriter(Protocol):
     ) -> PenNode:
         """Update pen code/name and optional production stage."""
 
-    def update_bin(
+    def update_bin(  # pylint: disable=too-many-arguments
         self,
         *,
         tenant_id: UUID,
@@ -265,5 +276,6 @@ class LocationWriter(Protocol):
         capacity_uom: str | None = None,
         production_stage_id: UUID | None = None,
         set_production_stage: bool = False,
+        storage_kind: str | None = None,
     ) -> BinNode:
         """Update bin identity, capacity, and optional production stage."""

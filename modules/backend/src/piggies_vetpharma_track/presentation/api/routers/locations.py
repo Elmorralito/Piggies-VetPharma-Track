@@ -108,6 +108,7 @@ def _bin_response(node: BinNode) -> BinResponse:
         capacity_quantity=node.capacity_quantity,
         capacity_uom=node.capacity_uom,
         is_active=node.is_active,
+        storage_kind=node.storage_kind,
         created_at=node.created_at,
         author_email=node.author_email,
         author_display_name=node.author_display_name,
@@ -136,6 +137,9 @@ def _barn_response(node: BarnNode) -> BarnResponse:
         name=node.name,
         is_active=node.is_active,
         pens=[_pen_response(pen) for pen in node.pens],
+        feed_storage_mode=node.feed_storage_mode,
+        feed_storage_mode_inherited=node.feed_storage_mode_inherited,
+        effective_feed_storage_mode=node.effective_feed_storage_mode,
         created_at=node.created_at,
         author_email=node.author_email,
         author_display_name=node.author_display_name,
@@ -152,6 +156,7 @@ def _site_response(node: SiteNode) -> SiteResponse:
         country_code=node.country_code,
         is_active=node.is_active,
         barns=[_barn_response(barn) for barn in node.barns],
+        feed_storage_mode=node.feed_storage_mode,
         created_at=node.created_at,
         author_email=node.author_email,
         author_display_name=node.author_display_name,
@@ -191,6 +196,7 @@ def create_site(
                 timezone=body.timezone,
                 country_code=body.country_code,
                 production_stage_id=body.production_stage_id,
+                feed_storage_mode=body.feed_storage_mode,
             ),
         )
         return status.HTTP_201_CREATED, _site_response(result)
@@ -215,6 +221,7 @@ def create_barn(
                 code=body.code,
                 name=body.name,
                 production_stage_id=body.production_stage_id,
+                feed_storage_mode=body.feed_storage_mode,
             ),
         )
         return status.HTTP_201_CREATED, _barn_response(result)
@@ -243,6 +250,7 @@ def update_site(
                 country_code=body.country_code,
                 production_stage_id=body.production_stage_id,
                 set_production_stage="production_stage_id" in body.model_fields_set,
+                feed_storage_mode=body.feed_storage_mode,
             ),
         )
         return status.HTTP_200_OK, _site_response(result)
@@ -272,6 +280,8 @@ def update_barn(
                 name=body.name,
                 production_stage_id=body.production_stage_id,
                 set_production_stage="production_stage_id" in body.model_fields_set,
+                feed_storage_mode=body.feed_storage_mode,
+                set_feed_storage_mode="feed_storage_mode" in body.model_fields_set,
             ),
         )
         return status.HTTP_200_OK, _barn_response(result)
@@ -332,6 +342,7 @@ def update_bin(
                 capacity_uom=body.capacity_uom,
                 production_stage_id=body.production_stage_id,
                 set_production_stage="production_stage_id" in body.model_fields_set,
+                storage_kind=body.storage_kind,
             ),
         )
         return status.HTTP_200_OK, _bin_response(result)
@@ -410,6 +421,7 @@ def create_bin(
                 capacity_quantity=body.capacity_quantity,
                 capacity_uom=body.capacity_uom,
                 production_stage_id=body.production_stage_id,
+                storage_kind=body.storage_kind,
             ),
         )
         return status.HTTP_201_CREATED, _bin_response(result)

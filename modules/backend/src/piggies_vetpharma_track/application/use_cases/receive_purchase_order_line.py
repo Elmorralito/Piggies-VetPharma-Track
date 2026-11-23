@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import ROUND_HALF_EVEN, Decimal
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import (
@@ -21,6 +22,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_RECEIVE
 from piggies_vetpharma_track.domain.procurement.errors import ActualCostRequiredError
@@ -54,13 +56,15 @@ class ReceivePurchaseOrderLineHandler:
         locations: LocationSiteResolver,
         uow: UnitOfWork,
         authorizer: AuthorizeSiteScopedActionHandler | None = None,
+        uom: UomCompatibilityService | None = None,
     ) -> None:
         self._receiver = receiver
         self._locations = locations
         self._uow = uow
         self._authorizer = authorizer
+        self._uom = uom
 
-    def handle(
+    def handle(  # pylint: disable=too-many-locals
         self,
         *,
         tenant_id: UUID,
@@ -93,6 +97,43 @@ class ReceivePurchaseOrderLineHandler:
                 location=LocationScopeRef(bin_id=command.bin_id),
             )
 
+        quantity = command.valuation.quantity
+        qty_uom = command.valuation.qty_uom.strip()
+        unit_cost = command.valuation.unit_cost
+        entered_quantity: Decimal | None = None
+        entered_uom: str | None = None
+        conversion_factor: Decimal | None = None
+        if self._uom is not None:
+            lookup_item = getattr(self._receiver, "get_line_item_id", None)
+            item_id = (
+                lookup_item(
+                    tenant_id=tenant_id,
+                    purchase_order_line_id=command.purchase_order_line_id,
+                )
+                if callable(lookup_item)
+                else None
+            )
+            if item_id is not None:
+                resolved, is_feed = self._uom.resolve_for_bin(
+                    tenant_id=tenant_id,
+                    item_id=item_id,
+                    bin_id=command.bin_id,
+                    quantity=quantity,
+                    quantity_uom=qty_uom,
+                    operation="receive",
+                )
+                quantity = resolved.base_quantity
+                qty_uom = resolved.base_uom
+                if resolved.entered_uom != resolved.base_uom and resolved.conversion_factor > 0:
+                    unit_cost = (unit_cost / resolved.conversion_factor).quantize(
+                        Decimal("0.000001"),
+                        rounding=ROUND_HALF_EVEN,
+                    )
+                if is_feed or resolved.entered_uom != resolved.base_uom:
+                    entered_quantity = resolved.entered_quantity
+                    entered_uom = resolved.entered_uom
+                    conversion_factor = resolved.conversion_factor
+
         try:
             result = self._receiver.receive(
                 tenant_id=tenant_id,
@@ -100,15 +141,18 @@ class ReceivePurchaseOrderLineHandler:
                     purchase_order_line_id=command.purchase_order_line_id,
                     bin_id=command.bin_id,
                     valuation=ReceiptValuation(
-                        quantity=command.valuation.quantity,
-                        qty_uom=command.valuation.qty_uom.strip(),
-                        unit_cost=command.valuation.unit_cost,
+                        quantity=quantity,
+                        qty_uom=qty_uom,
+                        unit_cost=unit_cost,
                         currency=currency,
                     ),
                     lot_code=command.lot_code.strip(),
                     received_at=command.received_at,
                     expiry_date=command.expiry_date,
                     actor_user_id=command.actor_user_id,
+                    entered_quantity=entered_quantity,
+                    entered_uom=entered_uom,
+                    conversion_factor=conversion_factor,
                 ),
             )
             self._uow.commit()

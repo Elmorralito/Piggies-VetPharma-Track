@@ -99,6 +99,7 @@ def _to_row(row: TrackingRow) -> TrackingRowResponse:
         ordered=None if row.ordered is None else _to_metric(row.ordered, alerting="ordered" in alerting),
         consumed=_to_metric(row.consumed, alerting="consumed" in alerting),
         received=_to_metric(row.received, alerting="received" in alerting),
+        ratio=None if row.ratio is None else _to_metric(row.ratio, alerting="consumption_purchase_ratio" in alerting),
         received_from_suppliers=row.received_from_suppliers,
         received_from_transfers=row.received_from_transfers,
         band=BandRulesResponse(
@@ -114,9 +115,11 @@ def _to_row(row: TrackingRow) -> TrackingRowResponse:
                 ordered=point.ordered,
                 received=point.received,
                 consumed=point.consumed,
+                ratio=point.ratio,
                 ordered_band=_to_band(point.ordered_band),
                 received_band=_to_band(point.received_band),
                 consumed_band=_to_band(point.consumed_band),
+                ratio_band=_to_band(point.ratio_band),
             )
             for point in row.chart
         ],

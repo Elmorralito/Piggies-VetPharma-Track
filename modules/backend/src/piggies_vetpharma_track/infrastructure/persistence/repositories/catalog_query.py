@@ -7,6 +7,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any, NoReturn
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from piggies_vetpharma_track.application.ports.catalog_query import (
     InventoryItemDetail,
     InventoryItemSummary,
     MedicalProductAttributes,
+    UpdateInventoryItemRequest,
 )
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.reference_product import (
@@ -41,6 +43,7 @@ from piggies_vetpharma_track.domain.catalog.errors import (
     DuplicateReferenceProductCodeError,
     DuplicateReferenceProductNameError,
     InvalidCatalogPriceError,
+    InvalidFeedAttributesError,
     InvalidItemClassError,
     InvalidProductTagsError,
     InvalidStageApplicabilityError,
@@ -244,6 +247,62 @@ def _parse_medical_attrs(
     return None, None, None, None, None
 
 
+def _parse_feed_bulk_density(*, item_class: str, bulk_density: Decimal | None) -> Decimal | None:
+    if bulk_density is None:
+        return None
+    if item_class != ITEM_CLASS_FEED_INGREDIENT:
+        raise InvalidFeedAttributesError(
+            message="bulk_density is only valid for feed_ingredient reference products",
+            details={"item_class": item_class},
+        )
+    if bulk_density <= 0:
+        raise InvalidFeedAttributesError(
+            message="bulk_density must be positive",
+            details={"bulk_density": str(bulk_density)},
+        )
+    return bulk_density
+
+
+def _parse_item_price(*, unit_price: Decimal | None, currency: str | None) -> tuple[Decimal | None, str | None]:
+    normalized_currency = _optional_text(currency)
+    if normalized_currency is not None:
+        normalized_currency = normalized_currency.upper()
+    if (unit_price is None) != (normalized_currency is None):
+        raise InvalidCatalogPriceError(
+            details={
+                "unit_price": str(unit_price) if unit_price is not None else None,
+                "currency": normalized_currency,
+            },
+        )
+    if unit_price is not None and unit_price < 0:
+        raise InvalidCatalogPriceError(
+            message="unit_price must be non-negative",
+            details={"unit_price": str(unit_price)},
+        )
+    if normalized_currency is not None and (len(normalized_currency) != 3 or not normalized_currency.isalpha()):
+        raise InvalidCatalogPriceError(
+            message="currency must be a 3-letter ISO-4217 code",
+            details={"currency": normalized_currency},
+        )
+    return unit_price, normalized_currency
+
+
+def _parse_feed_sack_weight(*, item_class: str, sack_weight: Decimal | None) -> Decimal | None:
+    if sack_weight is None:
+        return None
+    if item_class != ITEM_CLASS_FEED_INGREDIENT:
+        raise InvalidFeedAttributesError(
+            message="sack_weight is only valid for feed_ingredient items",
+            details={"item_class": item_class},
+        )
+    if sack_weight <= 0:
+        raise InvalidFeedAttributesError(
+            message="sack_weight must be positive",
+            details={"sack_weight": str(sack_weight)},
+        )
+    return sack_weight
+
+
 def _to_product(
     row: ReferenceProduct,
     *,
@@ -261,6 +320,7 @@ def _to_product(
         characteristics=row.characteristics,
         how_to_apply=row.how_to_apply,
         warnings=row.warnings,
+        bulk_density=row.bulk_density,
         medical=_product_medical(row),
         tags=tags,
         created_at=row.created_at,
@@ -338,6 +398,8 @@ def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = No
         unit_price=row.unit_price,
         currency=row.currency,
         reference_product_id=row.reference_product_id,
+        sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
+        bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
         created_at=row.created_at,
         updated_at=row.updated_at,
         author_email=email,
@@ -366,6 +428,8 @@ def _to_detail(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = Non
         is_active=row.is_active,
         medical=medical,
         is_feed_ingredient=row.feed_ingredient is not None,
+        sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
+        bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
         presentation=row.presentation,
         stage_applicability=row.stage_applicability,
         supplier_sku=row.supplier_sku,
@@ -579,6 +643,7 @@ class SqlAlchemyCatalogRepository:
             controlled_schedule,
             active_ingredient,
         ) = _parse_medical_attrs(item_class=item_class, medical=request.medical)
+        bulk_density = _parse_feed_bulk_density(item_class=item_class, bulk_density=request.bulk_density)
 
         product = ReferenceProduct(
             tenant_id=tenant_id,
@@ -593,6 +658,7 @@ class SqlAlchemyCatalogRepository:
             characteristics=_optional_text(request.characteristics),
             how_to_apply=_optional_text(request.how_to_apply),
             warnings=_optional_text(request.warnings),
+            bulk_density=bulk_density,
             requires_vfd=requires_vfd,
             withdrawal_days=withdrawal_days,
             storage_condition=storage_condition,
@@ -662,6 +728,14 @@ class SqlAlchemyCatalogRepository:
             row.warnings = None
         elif request.warnings is not None:
             row.warnings = _optional_text(request.warnings)
+
+        if request.clear_bulk_density:
+            row.bulk_density = None
+        elif request.bulk_density is not None:
+            row.bulk_density = _parse_feed_bulk_density(
+                item_class=row.item_class,
+                bulk_density=request.bulk_density,
+            )
 
         if request.medical is not None:
             (
@@ -905,7 +979,14 @@ class SqlAlchemyCatalogRepository:
     ) -> PageResult[InventoryItemSummary]:
         """function list_items."""
         limit = page.clamped_limit()
-        statement = select(InventoryItem).where(InventoryItem.tenant_id == tenant_id)
+        statement = (
+            select(InventoryItem)
+            .where(InventoryItem.tenant_id == tenant_id)
+            .options(
+                selectinload(InventoryItem.feed_ingredient),
+                selectinload(InventoryItem.reference_product),
+            )
+        )
         if not include_inactive:
             statement = statement.where(InventoryItem.is_active.is_(True))
         needle = (q or "").strip()
@@ -957,38 +1038,19 @@ class SqlAlchemyCatalogRepository:
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
         return _to_detail(row, authors)
 
-    def create_item(  # pylint: disable=too-many-locals
+    def create_item(
         self,
         *,
         tenant_id: UUID,
         request: CreateInventoryItemRequest,
     ) -> InventoryItemDetail:
-        """function create_item."""
+        """Create a stockable inventory item linked to an active reference product."""
         product = self._load_product(tenant_id=tenant_id, product_id=request.reference_product_id)
         if product is None or not product.is_active:
             raise ReferenceProductNotFoundError()
 
-        unit_price = request.unit_price
-        currency = _optional_text(request.currency)
-        if currency is not None:
-            currency = currency.upper()
-        if (unit_price is None) != (currency is None):
-            raise InvalidCatalogPriceError(
-                details={
-                    "unit_price": str(unit_price) if unit_price is not None else None,
-                    "currency": currency,
-                },
-            )
-        if unit_price is not None and unit_price < 0:
-            raise InvalidCatalogPriceError(
-                message="unit_price must be non-negative",
-                details={"unit_price": str(unit_price)},
-            )
-        if currency is not None and (len(currency) != 3 or not currency.isalpha()):
-            raise InvalidCatalogPriceError(
-                message="currency must be a 3-letter ISO-4217 code",
-                details={"currency": currency},
-            )
+        unit_price, currency = _parse_item_price(unit_price=request.unit_price, currency=request.currency)
+        sack_weight = _parse_feed_sack_weight(item_class=product.item_class, sack_weight=request.sack_weight)
 
         if request.supplier_id is not None:
             supplier = self._session.execute(
@@ -1001,9 +1063,7 @@ class SqlAlchemyCatalogRepository:
                 raise SupplierNotFoundError()
 
         item_id = uuid.uuid4()
-        item_code = (request.code or "").strip()
-        if not item_code:
-            item_code = secrets.token_hex(4)
+        item_code = (request.code or "").strip() or secrets.token_hex(4)
         item_name = _product_name(request.name or "") or product.name
         item = InventoryItem(
             tenant_id=tenant_id,
@@ -1030,6 +1090,7 @@ class SqlAlchemyCatalogRepository:
                     tenant_id=tenant_id,
                     id=item_id,
                     item_class=ITEM_CLASS_FEED_INGREDIENT,
+                    sack_weight=sack_weight,
                 )
             )
         elif product.item_class == ITEM_CLASS_MEDICAL_PRODUCT:
@@ -1058,6 +1119,78 @@ class SqlAlchemyCatalogRepository:
         assert loaded is not None
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[loaded.created_by_user_id])
         return _to_detail(loaded, authors)
+
+    def update_item(  # pylint: disable=too-many-branches
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        request: UpdateInventoryItemRequest,
+    ) -> InventoryItemDetail:
+        """Update mutable fields on an inventory item, including feed sack_weight."""
+        row = self._load(tenant_id=tenant_id, item_id=item_id)
+        if row is None:
+            raise InventoryItemNotFoundError()
+
+        if request.name is not None:
+            row.name = _product_name(request.name)
+        if request.clear_presentation:
+            row.presentation = None
+        elif request.presentation is not None:
+            row.presentation = _optional_text(request.presentation)
+        if request.clear_supplier_sku:
+            row.supplier_sku = None
+        elif request.supplier_sku is not None:
+            row.supplier_sku = _optional_text(request.supplier_sku)
+        if request.clear_price:
+            row.unit_price = None
+            row.currency = None
+        elif request.unit_price is not None or request.currency is not None:
+            row.unit_price, row.currency = _parse_item_price(
+                unit_price=request.unit_price,
+                currency=request.currency,
+            )
+        if request.is_active is not None:
+            row.is_active = request.is_active
+            row.deleted_at = None if request.is_active else (row.deleted_at or datetime.now(tz=UTC))
+
+        self._apply_item_sack_weight_patch(tenant_id=tenant_id, row=row, request=request)
+        self._session.flush()
+        loaded = self._load(tenant_id=tenant_id, item_id=item_id)
+        assert loaded is not None
+        authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[loaded.created_by_user_id])
+        return _to_detail(loaded, authors)
+
+    def _apply_item_sack_weight_patch(
+        self,
+        *,
+        tenant_id: UUID,
+        row: InventoryItem,
+        request: UpdateInventoryItemRequest,
+    ) -> None:
+        if not request.clear_sack_weight and request.sack_weight is None:
+            return
+        if row.item_class != ITEM_CLASS_FEED_INGREDIENT:
+            raise InvalidFeedAttributesError(
+                message="sack_weight is only valid for feed_ingredient items",
+                details={"item_class": row.item_class},
+            )
+        new_weight = (
+            None
+            if request.clear_sack_weight
+            else _parse_feed_sack_weight(item_class=row.item_class, sack_weight=request.sack_weight)
+        )
+        if row.feed_ingredient is None:
+            self._session.add(
+                FeedIngredient(
+                    tenant_id=tenant_id,
+                    id=row.id,
+                    item_class=ITEM_CLASS_FEED_INGREDIENT,
+                    sack_weight=new_weight,
+                )
+            )
+            return
+        row.feed_ingredient.sack_weight = new_weight
 
     def deactivate_item(self, *, tenant_id: UUID, item_id: UUID) -> InventoryItemDetail:
         """function deactivate_item."""
@@ -1433,6 +1566,7 @@ class SqlAlchemyCatalogRepository:
             .options(
                 selectinload(InventoryItem.medical_product),
                 selectinload(InventoryItem.feed_ingredient),
+                selectinload(InventoryItem.reference_product),
             )
         ).scalar_one_or_none()
 

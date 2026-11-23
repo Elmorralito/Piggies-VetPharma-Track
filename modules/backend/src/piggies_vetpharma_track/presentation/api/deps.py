@@ -219,6 +219,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
     GetReceiptImportHandler,
+    ListEligibleReceiptBinsHandler,
     ListReceiptImportsHandler,
     RequestExtractionHandler,
 )
@@ -264,6 +265,10 @@ from piggies_vetpharma_track.application.use_cases.prioritize_replenishment_draf
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
     ProvisionReceiptCatalogHandler,
 )
+from piggies_vetpharma_track.application.use_cases.query_feed_storage import (
+    GetFeedControlSignalsHandler,
+    GetFeedStorageSummaryHandler,
+)
 from piggies_vetpharma_track.application.use_cases.query_stock import QueryStockHandler
 from piggies_vetpharma_track.application.use_cases.query_withdrawal_clearance import (
     QueryWithdrawalClearanceHandler,
@@ -306,6 +311,9 @@ from piggies_vetpharma_track.application.use_cases.select_external_tenant import
 from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     TriageReceiptImportHandler,
+)
+from piggies_vetpharma_track.application.use_cases.update_inventory_item import (
+    UpdateInventoryItemHandler,
 )
 from piggies_vetpharma_track.application.use_cases.update_my_profile import UpdateMyProfileHandler
 from piggies_vetpharma_track.application.use_cases.update_stock_transfer import (
@@ -363,6 +371,9 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.external_id
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_mill import (
     SqlAlchemyFeedMillRepository,
+)
+from piggies_vetpharma_track.infrastructure.persistence.repositories.feed_storage import (
+    SqlAlchemyFeedStorageQuery,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.global_search import (
     InventoryItemSearchSource,
@@ -905,6 +916,7 @@ def get_update_tenant_settings_handler(
         settings=SqlAlchemyTenantSettingsRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         sessions=sessions,
+        uom_catalog=SqlAlchemyUomCatalogRepository(session),
         uow=_http_uow(session),
     )
 
@@ -1193,6 +1205,7 @@ def _uom_compatibility(session: Session) -> UomCompatibilityService:
     return UomCompatibilityService(
         catalog=SqlAlchemyUomCatalogRepository(session),
         items=SqlAlchemyCatalogQuery(session),
+        bins=SqlAlchemyLocationSiteResolver(session),
     )
 
 
@@ -1216,6 +1229,7 @@ def get_receive_purchase_order_line_handler(
     return ReceivePurchaseOrderLineHandler(
         receiver=SqlAlchemyPurchaseOrderLineReceiver(session),
         locations=SqlAlchemyLocationSiteResolver(session),
+        uom=_uom_compatibility(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
     )
@@ -1358,11 +1372,12 @@ def get_reconstruct_vfd_evidence_handler(
 def get_initiate_stock_transfer_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> InitiateStockTransferHandler:
-    """Compose initiate transfer with site authZ + SQLAlchemy writer + UoW."""
+    """Compose initiate transfer with site authZ + UoM compatibility + SQLAlchemy writer + UoW."""
     return InitiateStockTransferHandler(
         writer=SqlAlchemyStockTransferWriter(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+        uom=_uom_compatibility(session),
     )
 
 
@@ -1417,6 +1432,7 @@ def get_upsert_inventory_count_line_handler(
     return UpsertInventoryCountLineHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
         authorizer=_authorizer(session),
+        uom=_uom_compatibility(session),
         uow=_http_uow(session),
     )
 
@@ -1451,6 +1467,7 @@ def get_complete_inventory_count_handler(
     return CompleteInventoryCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
         authorizer=_authorizer(session),
+        uom=_uom_compatibility(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
         uow=_http_uow(session),
     )
@@ -1538,6 +1555,17 @@ def get_create_inventory_item_handler(
 ) -> CreateInventoryItemHandler:
     """Compose catalog create with any-site ledger write + flush-only UoW."""
     return CreateInventoryItemHandler(
+        writer=SqlAlchemyCatalogQuery(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+    )
+
+
+def get_update_inventory_item_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateInventoryItemHandler:
+    """Compose catalog item update with any-site ledger write + flush-only UoW."""
+    return UpdateInventoryItemHandler(
         writer=SqlAlchemyCatalogQuery(session),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
@@ -1742,7 +1770,10 @@ def get_confirm_purchase_order_handler(
         uow=_http_uow(session),
         imports=SqlAlchemyReceiptImportRepository(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
-        auto_receiver=SqlAlchemyPurchaseOrderAutoReceiver(session),
+        auto_receiver=SqlAlchemyPurchaseOrderAutoReceiver(
+            session,
+            uom=_uom_compatibility(session),
+        ),
     )
 
 
@@ -2462,6 +2493,16 @@ def get_create_receipt_import_handler(
     )
 
 
+def get_list_eligible_receipt_bins_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListEligibleReceiptBinsHandler:
+    """Compose eligible destination-bin query filtered by feed storage mode."""
+    return ListEligibleReceiptBinsHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+    )
+
+
 def get_draft_receipt_purchase_order_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
     settings: Annotated[Settings, Depends(get_app_settings)],
@@ -2559,7 +2600,7 @@ def get_get_receipt_import_handler(
 
 
 def _receipt_extraction_dispatcher(
-    settings: Annotated[Settings, Depends(get_settings)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> ReceiptExtractionDispatcher:
     """Hatchet dispatcher when offload is enabled; otherwise no-op (legacy poller)."""
     if not settings.orchestrator_receipt_extract_enabled:
@@ -2775,4 +2816,24 @@ def get_insights_import_configuration_handler(
         admin=SqlAlchemyInsightsAdminRepository(session),
         grants=SqlAlchemySiteRoleGrantRepository(session),
         uow=_http_uow(session),
+    )
+
+
+def get_feed_storage_summary_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetFeedStorageSummaryHandler:
+    """Compose derived per-site/barn feed storage weight and hopper fill summary."""
+    return GetFeedStorageSummaryHandler(
+        query=SqlAlchemyFeedStorageQuery(session),
+        access=_insights_access(session),
+    )
+
+
+def get_feed_control_signals_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> GetFeedControlSignalsHandler:
+    """Compose derived feed ratio, cover days, over-receipts, and count variances."""
+    return GetFeedControlSignalsHandler(
+        query=SqlAlchemyFeedStorageQuery(session),
+        access=_insights_access(session),
     )

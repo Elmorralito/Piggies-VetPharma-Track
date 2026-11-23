@@ -141,6 +141,7 @@ export const HELP_ANCHORS = {
     "errors",
     "faq",
   ],
+  "feed-storage": ["overview", "before", "storage", "receipts", "consume", "control", "rules", "faq"],
   "feed-mill": ["overview", "before", "rations", "batches", "lists", "rules", "errors", "faq"],
   admin: [
     "overview",
@@ -291,6 +292,10 @@ export const MODULE_ACCESS = {
     permissions: ["feed_mill.read", "feed_mill.write", "feed_mill.manage"],
     moduleFlag: "feed_mill_module_enabled",
   },
+  feedStorage: {
+    roles: ["inventory_manager", "director", "approver"],
+    permissions: ["stock.read", "stock.consume", "receipts.read", "receipts.intake", "locations.read"],
+  },
   insights: {
     roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
     permissions: ["insights.view"],
@@ -342,6 +347,13 @@ export type NavModule = {
 /** Sidebar order. Every entry must name the manual page that documents it. */
 export const NAV_MODULES: readonly NavModule[] = [
   { href: "/", labelKey: "siteHome", helpSlug: "dashboard", access: OPEN, group: "daily" },
+  {
+    href: "/feed-storage",
+    labelKey: "feedStorage",
+    helpSlug: "feed-storage",
+    access: ACCESS.feedStorage,
+    group: "daily",
+  },
   {
     href: "/stock/consume",
     labelKey: "consume",

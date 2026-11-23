@@ -32,6 +32,9 @@ class ReceivePurchaseOrderLineRequest:  # pylint: disable=too-many-instance-attr
     actor_user_id: UUID | None = None
     # Off only for the automatic receipt, where no one is present to type an expiry date.
     enforce_medical_expiry: bool = True
+    entered_quantity: Decimal | None = None
+    entered_uom: str | None = None
+    conversion_factor: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

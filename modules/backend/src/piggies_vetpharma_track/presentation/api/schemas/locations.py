@@ -21,6 +21,7 @@ class CreateSiteRequest(BaseModel):
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
     production_stage_id: UUID | None = None
+    feed_storage_mode: str = Field(default="both", min_length=1, max_length=16)
 
 
 class CreateBarnRequest(BaseModel):
@@ -32,6 +33,7 @@ class CreateBarnRequest(BaseModel):
     code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
     production_stage_id: UUID | None = None
+    feed_storage_mode: str | None = Field(default=None, min_length=1, max_length=16)
 
 
 class CreatePenRequest(BaseModel):
@@ -56,6 +58,7 @@ class CreateBinRequest(BaseModel):
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = Field(default=None, max_length=32)
     production_stage_id: UUID | None = None
+    storage_kind: str = Field(default="general", min_length=1, max_length=32)
 
 
 class UpdateSiteRequest(BaseModel):
@@ -68,6 +71,7 @@ class UpdateSiteRequest(BaseModel):
     timezone: str = Field(min_length=1, max_length=64)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
     production_stage_id: UUID | None = None
+    feed_storage_mode: str | None = Field(default=None, min_length=1, max_length=16)
 
 
 class UpdateBarnRequest(BaseModel):
@@ -78,6 +82,7 @@ class UpdateBarnRequest(BaseModel):
     code: OptionalCode64 = ""
     name: str = Field(min_length=1, max_length=255)
     production_stage_id: UUID | None = None
+    feed_storage_mode: str | None = Field(default=None, min_length=1, max_length=16)
 
 
 class UpdatePenRequest(BaseModel):
@@ -100,6 +105,7 @@ class UpdateBinRequest(BaseModel):
     capacity_quantity: Decimal | None = None
     capacity_uom: str | None = Field(default=None, max_length=32)
     production_stage_id: UUID | None = None
+    storage_kind: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class BinResponse(BaseModel):
@@ -113,6 +119,7 @@ class BinResponse(BaseModel):
     capacity_quantity: Decimal | None
     capacity_uom: str | None
     is_active: bool
+    storage_kind: str = "general"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
@@ -157,6 +164,9 @@ class BarnResponse(BaseModel):
     name: str
     is_active: bool
     pens: list[PenResponse] = Field(default_factory=list)
+    feed_storage_mode: str | None = None
+    feed_storage_mode_inherited: bool = True
+    effective_feed_storage_mode: str = "both"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
@@ -181,6 +191,7 @@ class SiteResponse(BaseModel):
     country_code: str | None = None
     is_active: bool
     barns: list[BarnResponse] = Field(default_factory=list)
+    feed_storage_mode: str = "both"
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None

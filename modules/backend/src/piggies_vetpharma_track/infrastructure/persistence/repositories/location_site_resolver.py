@@ -7,7 +7,10 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.ports.location_site_resolver import (
+    BinStorageInfo,
+    LocationScopeRef,
+)
 from piggies_vetpharma_track.domain.identity.errors import LocationScopeError
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 
@@ -71,3 +74,21 @@ class SqlAlchemyLocationSiteResolver:
                 details={"bin_id": str(location.bin_id)},
             )
         return site_id
+
+    def resolve_bin_storage(self, *, tenant_id: UUID, bin_id: UUID) -> BinStorageInfo | None:
+        """Return storage_kind + fixed capacity_uom for a bin."""
+        row = self._session.execute(
+            select(Bin.id, Barn.site_id, Bin.storage_kind, Bin.capacity_uom)
+            .select_from(Bin)
+            .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+            .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+            .where(Bin.tenant_id == tenant_id, Bin.id == bin_id)
+        ).one_or_none()
+        if row is None:
+            return None
+        return BinStorageInfo(
+            bin_id=row.id,
+            site_id=row.site_id,
+            storage_kind=row.storage_kind,
+            capacity_uom=row.capacity_uom,
+        )

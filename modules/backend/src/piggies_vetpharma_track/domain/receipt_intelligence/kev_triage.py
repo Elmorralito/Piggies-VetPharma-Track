@@ -15,6 +15,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import (
     has_product_signal,
     is_receipt_boilerplate_line,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.feed_presentation import (
+    has_feed_product_signal,
+    parse_feed_presentation,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
     strip_column_header_prefix,
@@ -60,8 +64,9 @@ _MEDICAL_COMPLIANCE_RE = re.compile(
 _SKU_CODE_RE = re.compile(r"(?<!\d)\d{1,3}(?:-\d{1,3}){2,}-\d+\b")
 _PRODUCT_UNIT_RE = re.compile(
     r"\b(unidad|und\.?|u\.?m\.?|fco|frasco|blla|bolsa|caja|tablet(?:as?)?|tab|"
-    r"dosis|amp|sobre|gal[oó]n|par|kit|blister|jarabe|iny)\b|"
-    r"(?<![A-Za-z])(?:kg|g|lts?|lt|ml|mg)(?![A-Za-z])",
+    r"dosis|amp|sobre|gal[oó]n|par|kit|blister|jarabe|iny|"
+    r"bto|btos|bulto(?:s)?|saco(?:s)?|ton(?:elada(?:s)?)?|tm|mt|granel|tolva)\b|"
+    r"(?<![A-Za-z])(?:kg|kgs|g|gr|mg|lb|lbs|lts?|lt|m3|ml)(?![A-Za-z])",
     re.IGNORECASE,
 )
 _QTY_PRICE_RUN_RE = re.compile(r"(?:\d+[.,]\d{2,3}|\b\d+\b)(?:\s+(?:\d+[.,]\d{2,3}|\d+)){2,}")
@@ -100,6 +105,8 @@ class ReceiptCandidateInput:
     name: str
     base_uom: str
     reference_product_id: UUID | None = None
+    item_class: str = "supply"
+    sack_weight: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +137,9 @@ class ReceiptLineTriageSuggestion:  # pylint: disable=too-many-instance-attribut
     pending_new_product: bool = False
     near_matches: tuple[CatalogNearMatch, ...] = ()
     suggested_reference_product_id: UUID | None = None
+    suggested_item_class: str | None = None
+    suggested_uom: str | None = None
+    suggested_sack_weight: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,8 +160,11 @@ _RESCUE_CATALOG_NAME_ONLY_MIN = Decimal("0.4800")
 _PRODUCT_ALPHA_RE = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}")
 _PRODUCT_NAME_HINT_RE = re.compile(
     r"\b(alcohol|vitamina|vacuna|amoxicil|ivermect|penicil|porcilis|butazin|"
-    r"suero|antib|desinfect|mineral|concentrad|prem[ií]x|premezcla|granulad|"
-    r"salvado|pienso|iny|fco|frasco|blla|dosis|jarabe|antiparas|desparasit)\b",
+    r"suero|antib|desinfect|mineral|concentrad|balancead|prem[ií]x|premezcla|granulad|"
+    r"salvado|afrecho|mogolla|pienso|preiniciador|iniciador|precebo|lech[oó]n|"
+    r"levante|crecimiento|engorde|ceba|finalizador|gestaci[oó]n|lactancia|maternidad|"
+    r"ma[ií]z|sorgo|soya|torta|harina|melaza|n[uú]cleo|iny|fco|frasco|blla|dosis|jarabe|"
+    r"antiparas|desparasit|bulto|saco)\b",
     re.IGNORECASE,
 )
 
@@ -161,13 +174,26 @@ def rank_top_candidates(
     candidates: Sequence[ReceiptCandidateInput],
     *,
     top_k: int = 5,
+    intake_context: str = "general",
 ) -> tuple[tuple[ReceiptCandidateInput, Decimal], ...]:
     """Score active supplier items against ``line_text`` using fuzzy token overlap."""
     if not line_text.strip() or not candidates:
         return ()
+    prefer_feed = intake_context == "feed_mill" or has_feed_product_signal(line_text)
+    feed_parse = parse_feed_presentation(line_text) if prefer_feed else None
     scored: list[tuple[ReceiptCandidateInput, Decimal]] = []
     for candidate in candidates:
-        score = Decimal(str(round(fuzz.token_set_ratio(line_text, candidate.name) / 100.0, 4)))
+        raw_score = fuzz.token_set_ratio(line_text, candidate.name) / 100.0
+        if prefer_feed and candidate.item_class == "feed_ingredient":
+            raw_score = min(1.0, raw_score + 0.08)
+            if (
+                feed_parse is not None
+                and feed_parse.unit_weight is not None
+                and candidate.sack_weight is not None
+                and candidate.sack_weight == feed_parse.unit_weight
+            ):
+                raw_score = min(1.0, raw_score + 0.04)
+        score = Decimal(str(round(raw_score, 4)))
         scored.append((candidate, score))
     scored.sort(key=lambda pair: (-pair[1], pair[0].name))
     return tuple(scored[:top_k])
@@ -288,11 +314,27 @@ def select_receipt_lines_for_triage(
     return ()
 
 
+def _feed_hints_for_suggestion(
+    text: str,
+    *,
+    kind: LineKind,
+    intake_context: str,
+) -> tuple[str | None, str | None, Decimal | None]:
+    if kind != "merchandise_item":
+        return None, None, None
+    parsed = parse_feed_presentation(text)
+    if intake_context != "feed_mill" and not parsed.feed_signal and parsed.package_kind == "unknown":
+        return None, None, None
+    item_class = "feed_ingredient" if (intake_context == "feed_mill" or parsed.feed_signal) else None
+    return item_class, parsed.uom_code, parsed.unit_weight
+
+
 def enrich_line_suggestion(
     suggestion: ReceiptLineTriageSuggestion,
     *,
     candidates: Sequence[ReceiptCandidateInput],
     parser_miss: bool,
+    intake_context: str = "general",
 ) -> ReceiptLineTriageSuggestion:
     """Attach top catalog neighbors and pending-new flags without changing classification."""
     # Boilerplate must never surface catalog near-matches (phone/city → FLUMEG, etc.).
@@ -312,7 +354,12 @@ def enrich_line_suggestion(
             pending_new_product=False,
             near_matches=(),
         )
-    top = rank_top_candidates(suggestion.raw_text, candidates, top_k=3)
+    top = rank_top_candidates(
+        suggestion.raw_text,
+        candidates,
+        top_k=3,
+        intake_context=intake_context,
+    )
     near = tuple(
         CatalogNearMatch(
             item_id=cand.item_id,
@@ -339,6 +386,11 @@ def enrich_line_suggestion(
             if cand.item_id == suggested_id:
                 suggested_ref = cand.reference_product_id
                 break
+    suggested_class, suggested_uom, suggested_sack_wt = _feed_hints_for_suggestion(
+        suggestion.raw_text,
+        kind=suggestion.kind,
+        intake_context=intake_context,
+    )
     return ReceiptLineTriageSuggestion(
         line_index=suggestion.line_index,
         page_number=suggestion.page_number,
@@ -354,6 +406,9 @@ def enrich_line_suggestion(
         pending_new_product=pending,
         near_matches=near,
         suggested_reference_product_id=suggested_ref,
+        suggested_item_class=suggestion.suggested_item_class or suggested_class,
+        suggested_uom=suggestion.suggested_uom or suggested_uom,
+        suggested_sack_weight=suggestion.suggested_sack_weight or suggested_sack_wt,
     )
 
 
@@ -418,6 +473,7 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     lines: Sequence[ReceiptLineInput],
     candidates: Sequence[ReceiptCandidateInput],
     feedback_hints: Sequence[PriorFeedbackHint] = (),
+    intake_context: str = "general",
 ) -> tuple[str, dict[str, dict[str, Any]], dict[int, dict[str, ReceiptCandidateInput]]]:
     """Build bounded <=6k-token state and per-line Kev questions (capped at 25 lines).
 
@@ -428,7 +484,7 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     hints_by_index = {h.line_index: h for h in feedback_hints}
     hints_by_text = {_normalize_feedback_text(h.raw_text): h for h in feedback_hints if h.raw_text.strip()}
     state_parts: list[str] = [
-        "Extracted invoice lines for classification (DEC-RI-4/5):",
+        f"Extracted invoice lines for classification (DEC-RI-4/5; intake_context={intake_context}):",
         "Reviewer feedback below is advisory context for this run only; do not invent stock.",
     ]
     if feedback_hints:
@@ -442,7 +498,7 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     candidate_ordinals_by_line: dict[int, dict[str, ReceiptCandidateInput]] = {}
 
     for line in capped_lines:
-        top = rank_top_candidates(line.raw_text, candidates, top_k=5)
+        top = rank_top_candidates(line.raw_text, candidates, top_k=5, intake_context=intake_context)
         ordinal_map = {f"C{idx + 1}": cand for idx, (cand, _score) in enumerate(top)}
         candidate_ordinals_by_line[line.line_index] = ordinal_map
         line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
@@ -472,8 +528,8 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
             "instructions": kind_instructions,
             "criteria": {
                 "merchandise_item": (
-                    "Physical inventory product purchased for stock (often has supplier code, "
-                    "qty, unit price, and pack unit such as UNIDAD/LT/ML/KG)"
+                    "Physical inventory or feed ration/ingredient product purchased for stock (often has "
+                    "supplier code, qty, unit price, and pack unit such as BTO/BULTO/SACO/TON/M3/UNIDAD/LT/ML/KG)"
                 ),
                 "non_inventory_charge": "Freight, shipping, handling, or delivery fee (DEC-RI-4)",
                 "tax_or_retention": "VAT, sales tax, or tax withholding row",
@@ -567,6 +623,7 @@ def synthesize_receipt_kev_triage(
     candidate_ordinals_by_line: Mapping[int, Mapping[str, ReceiptCandidateInput]],
     choice_answers: Mapping[str, tuple[str, Decimal]],
     noul_answers: Mapping[str, Decimal],
+    intake_context: str = "general",
 ) -> ReceiptAiAssistResult:
     """Translate Kev System One answers into advisory ``ReceiptAiAssistResult``."""
     suggestions = tuple(
@@ -579,6 +636,7 @@ def synthesize_receipt_kev_triage(
             ),
             candidates=candidates,
             parser_miss=line.parser_miss,
+            intake_context=intake_context,
         )
         for line in lines[:_MAX_LINES]
     )
@@ -600,6 +658,7 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
     candidates: Sequence[ReceiptCandidateInput],
     degraded_reason: str = "kev_unavailable",
     feedback_hints: Sequence[PriorFeedbackHint] = (),
+    intake_context: str = "general",
 ) -> ReceiptAiAssistResult:
     """Rule-based fallback when Kev-0.8B is unconfigured or unreachable."""
     hints_by_index = {h.line_index: h for h in feedback_hints}
@@ -632,7 +691,7 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
         suggested_name: str | None = None
         match_conf = Decimal("0.0000")
         if kind == "merchandise_item":
-            top = rank_top_candidates(text, candidates, top_k=1)
+            top = rank_top_candidates(text, candidates, top_k=1, intake_context=intake_context)
             if top and top[0][1] >= Decimal("0.7200"):
                 suggested_id = top[0][0].item_id
                 suggested_name = top[0][0].name
@@ -657,6 +716,7 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
                 ),
                 candidates=candidates,
                 parser_miss=line.parser_miss,
+                intake_context=intake_context,
             )
         )
 

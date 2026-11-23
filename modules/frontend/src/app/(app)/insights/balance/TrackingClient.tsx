@@ -42,10 +42,10 @@ import { ChartWindow, type MonthSpan, type WindowPreset } from "./ChartWindow";
 import { periodStartIso, PurchaseChart, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
 
 type Period = "current" | "previous";
-type MetricKey = "ordered" | "received" | "consumed";
+type MetricKey = "ordered" | "received" | "consumed" | "consumption_purchase_ratio";
 type MetricFilter = "all" | MetricKey;
 
-const ALL_METRICS: MetricKey[] = ["ordered", "received", "consumed"];
+const ALL_METRICS: MetricKey[] = ["ordered", "received", "consumed", "consumption_purchase_ratio"];
 
 const STATUS_BADGE: Record<TrackingStatus, string> = {
   above: "bg-block-soft text-block border-block",
@@ -455,11 +455,15 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   }
 
   const metrics = useMemo(() => visibleMetrics(metricFilter), [metricFilter]);
-  const columnLabel: Record<MetricKey, string> = {
-    ordered: tt.colOrdered,
-    received: tt.colReceived,
-    consumed: tt.colConsumed,
-  };
+  const columnLabel = useMemo<Record<MetricKey, string>>(
+    () => ({
+      ordered: tt.colOrdered,
+      received: tt.colReceived,
+      consumed: tt.colConsumed,
+      consumption_purchase_ratio: tt.colRatio,
+    }),
+    [tt.colConsumed, tt.colOrdered, tt.colRatio, tt.colReceived],
+  );
   const statusLabel: Record<TrackingStatus, string> = {
     above: tt.statusAbove,
     below: tt.statusBelow,
@@ -470,7 +474,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const rows = useMemo(() => {
     const all = (data?.items ?? []).filter((row) => !filterItemId || row.item_id === filterItemId);
     if (!alertsOnly) return all;
-    return all.filter((row) => metrics.some((key) => isAlert(row[key].status)));
+    return all.filter((row) =>
+      metrics.some((key) => {
+        const m = row[key];
+        return m ? isAlert(m.status) : false;
+      }),
+    );
   }, [data, alertsOnly, filterItemId, metrics]);
 
   const purchaseDatesByKey = useMemo(() => {
@@ -511,8 +520,15 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         if (columnId === "purchaseDates") {
           return purchaseDatesByKey.get(`${row.item_id}-${row.site_id}`)?.[0] ?? null;
         }
-        if (columnId === "ordered" || columnId === "received" || columnId === "consumed") {
-          const value = Number(row[columnId].current);
+        if (
+          columnId === "ordered" ||
+          columnId === "received" ||
+          columnId === "consumed" ||
+          columnId === "consumption_purchase_ratio"
+        ) {
+          const metric = row[columnId];
+          if (!metric) return null;
+          const value = Number(metric.current);
           return Number.isFinite(value) ? value : null;
         }
         return "";
@@ -532,8 +548,10 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     let below = 0;
     for (const row of data?.items ?? []) {
       for (const key of metrics) {
-        if (row[key].status === "above") above += 1;
-        if (row[key].status === "below") below += 1;
+        const m = row[key];
+        if (!m) continue;
+        if (m.status === "above") above += 1;
+        if (m.status === "below") below += 1;
       }
     }
     return { above, below };
@@ -647,7 +665,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           ? tt.metricOrdered
           : metricFilter === "received"
             ? tt.metricReceived
-            : tt.metricConsumed,
+            : metricFilter === "consumed"
+              ? tt.metricConsumed
+              : tt.metricRatio,
     ],
     ...(alertsOnly ? ([[tt.alertsOnly, tt.yes]] as [string, string][]) : []),
   ];
@@ -906,6 +926,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               <option value="ordered">{tt.metricOrdered}</option>
               <option value="received">{tt.metricReceived}</option>
               <option value="consumed">{tt.metricConsumed}</option>
+              <option value="consumption_purchase_ratio">{tt.metricRatio}</option>
             </select>
           </label>
           <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
@@ -1050,6 +1071,18 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                                     {tt.fromTransfers} {formatQty(row.received_from_transfers)}
                                   </p>
                                 ) : null}
+                              </td>
+                            );
+                          }
+                          if (col.id === "consumption_purchase_ratio") {
+                            const ratioMetric = row.consumption_purchase_ratio;
+                            return (
+                              <td key={col.id} className="px-3 py-2.5">
+                                {ratioMetric ? (
+                                  renderMetric(ratioMetric, t.feedStorage.ratioUnitless)
+                                ) : (
+                                  <span className="text-ink-muted">—</span>
+                                )}
                               </td>
                             );
                           }

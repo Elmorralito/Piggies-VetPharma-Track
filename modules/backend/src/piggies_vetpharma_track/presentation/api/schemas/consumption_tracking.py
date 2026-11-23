@@ -30,9 +30,11 @@ class ChartPointResponse(BaseModel):
     ordered: Decimal | None
     received: Decimal
     consumed: Decimal
+    ratio: Decimal | None = None
     ordered_band: ChartMetricBandResponse = ChartMetricBandResponse()
     received_band: ChartMetricBandResponse = ChartMetricBandResponse()
     consumed_band: ChartMetricBandResponse = ChartMetricBandResponse()
+    ratio_band: ChartMetricBandResponse = ChartMetricBandResponse()
 
 
 class TrackingHistoryPointResponse(BaseModel):
@@ -95,6 +97,7 @@ class TrackingRowResponse(BaseModel):
     ordered: TrackedMetricResponse | None
     consumed: TrackedMetricResponse
     received: TrackedMetricResponse
+    ratio: TrackedMetricResponse | None = None
     received_from_suppliers: Decimal
     received_from_transfers: Decimal
     band: BandRulesResponse
@@ -125,7 +128,7 @@ class ConsumptionTrackingListResponse(BaseModel):
 class MetricAlertCountResponse(BaseModel):
     """Rows where one metric is above (current period) or below (last complete period) its band."""
 
-    metric: Literal["ordered", "received", "consumed"]
+    metric: Literal["ordered", "received", "consumed", "consumption_purchase_ratio"]
     above: int
     below: int
 

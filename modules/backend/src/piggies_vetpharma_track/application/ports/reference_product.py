@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -42,6 +43,7 @@ class ReferenceProductSnapshot:  # pylint: disable=too-many-instance-attributes
     characteristics: str | None = None
     how_to_apply: str | None = None
     warnings: str | None = None
+    bulk_density: Decimal | None = None
     medical: ReferenceProductMedical | None = None
     tags: tuple[str, ...] = ()
     created_at: datetime | None = None
@@ -61,6 +63,7 @@ class CreateReferenceProductRequest:  # pylint: disable=too-many-instance-attrib
     characteristics: str | None = None
     how_to_apply: str | None = None
     warnings: str | None = None
+    bulk_density: Decimal | None = None
     medical: ReferenceProductMedical | None = None
     tags: list[str] | None = None
 
@@ -80,6 +83,8 @@ class UpdateReferenceProductRequest:  # pylint: disable=too-many-instance-attrib
     clear_how_to_apply: bool = False
     warnings: str | None = None
     clear_warnings: bool = False
+    bulk_density: Decimal | None = None
+    clear_bulk_density: bool = False
     medical: ReferenceProductMedical | None = None
     is_active: bool | None = None
     tags: list[str] | None = None

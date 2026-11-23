@@ -19,7 +19,12 @@ import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { type CustomCodeEntity, saveCustomCode } from "@/lib/customCodes";
 import { locationLabel } from "@/lib/locationLabel";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
-import type { LocationTree, SiteNode } from "@/lib/types";
+import type {
+  BinStorageKind,
+  FeedStorageMode,
+  LocationTree,
+  SiteNode,
+} from "@/lib/types";
 
 import { LocationTreePanel } from "./LocationTreePanel";
 
@@ -35,7 +40,9 @@ export default function LocationsPage() {
   const [barnSiteId, setBarnSiteId] = useState("");
   const [penBarnId, setPenBarnId] = useState("");
   const [binPenId, setBinPenId] = useState("");
+  const [createBinKind, setCreateBinKind] = useState<BinStorageKind>("general");
   const [siteCountryCode, setSiteCountryCode] = useState("");
+  const [uomUnits, setUomUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
   const [showCreate, setShowCreate] = useState(false);
   const [createPreferenceSet, setCreatePreferenceSet] = useState(false);
   const [treeReady, setTreeReady] = useState(false);
@@ -73,14 +80,18 @@ export default function LocationsPage() {
   );
 
   async function reload() {
-    const [tree, stageData] = await Promise.all([
+    const [tree, stageData, uomData] = await Promise.all([
       apiFetch<LocationTree>("locations/tree", {
         searchParams: { include_inactive: "true" },
       }),
       apiFetch<{ items: ProductionStage[] }>("production-stages"),
+      apiFetch<{ items: { code: string; name: string; type_code: string }[] }>("uom/units").catch(
+        () => ({ items: [] }),
+      ),
     ]);
     setSites(tree.sites ?? []);
     setStages(stageData.items ?? []);
+    setUomUnits(uomData.items ?? []);
     await refreshSites().catch(() => undefined);
   }
 
@@ -116,6 +127,7 @@ export default function LocationsPage() {
           timezone: String(form.get("timezone") || "UTC"),
           country_code: String(form.get("country_code") || "").trim().toUpperCase() || null,
           production_stage_id: stageId || null,
+          feed_storage_mode: (String(form.get("feed_storage_mode") || "both") as FeedStorageMode),
         },
       });
       if (customCode) await saveCustomCode("site", created.id, customCode);
@@ -137,6 +149,7 @@ export default function LocationsPage() {
     const name = String(form.get("name")).trim();
     const stageId = String(form.get("production_stage_id") || "").trim();
     const customCode = String(form.get("custom_code") || "").trim();
+    const modeRaw = String(form.get("feed_storage_mode") || "").trim();
     try {
       const created = await apiFetch<{ id: string }>("locations/barns", {
         method: "POST",
@@ -145,6 +158,7 @@ export default function LocationsPage() {
           site_id: String(form.get("parent_id")),
           name,
           production_stage_id: stageId || null,
+          feed_storage_mode: modeRaw ? (modeRaw as FeedStorageMode) : null,
         },
       });
       if (customCode) await saveCustomCode("barn", created.id, customCode);
@@ -175,7 +189,15 @@ export default function LocationsPage() {
       production_stage_id: stageId || null,
     };
     if (kind === "pens") body.barn_id = String(form.get("parent_id"));
-    if (kind === "bins") body.pen_id = String(form.get("parent_id"));
+    if (kind === "bins") {
+      body.pen_id = String(form.get("parent_id"));
+      const storageKind = (String(form.get("storage_kind") || "general") as BinStorageKind);
+      body.storage_kind = storageKind;
+      const capQty = String(form.get("capacity_quantity") || "").trim();
+      const capUom = String(form.get("capacity_uom") || "").trim();
+      if (capQty) body.capacity_quantity = capQty;
+      if (capUom) body.capacity_uom = capUom;
+    }
     try {
       const created = await apiFetch<{ id: string }>(`locations/${kind}`, {
         method: "POST",
@@ -187,7 +209,10 @@ export default function LocationsPage() {
       setMessage(kind === "pens" ? t.locations.penCreated : t.locations.binCreated);
       formEl.reset();
       if (kind === "pens") setPenBarnId("");
-      if (kind === "bins") setBinPenId("");
+      if (kind === "bins") {
+        setBinPenId("");
+        setCreateBinKind("general");
+      }
       await reload();
     } catch (err) {
       setError(formatApiError(err));
@@ -212,6 +237,7 @@ export default function LocationsPage() {
       <LocationTreePanel
         sites={sites}
         stages={stages}
+        uomUnits={uomUnits}
         locale={locale}
         advanced={advanced}
         onReload={reload}
@@ -302,6 +328,13 @@ export default function LocationsPage() {
             ))}
           </select>
         </FormField>
+        <FormField label={t.locations.feedStorageMode} description={t.locations.feedStorageModeHelp}>
+          <select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="both">
+            <option value="both">{t.locations.feedStorageModeOptions.both}</option>
+            <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
+            <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
+          </select>
+        </FormField>
         <CustomCodeField />
         <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
           {t.locations.createSite}
@@ -345,6 +378,14 @@ export default function LocationsPage() {
                 {stageLabel(stage, locale)}
               </option>
             ))}
+          </select>
+        </FormField>
+        <FormField label={t.locations.feedStorageMode} description={t.locations.feedStorageModeHelp}>
+          <select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="">
+            <option value="">{t.locations.feedStorageModeInherit}</option>
+            <option value="both">{t.locations.feedStorageModeOptions.both}</option>
+            <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
+            <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
           </select>
         </FormField>
         <CustomCodeField />
@@ -397,6 +438,42 @@ export default function LocationsPage() {
                 ))}
               </select>
             </FormField>
+            <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
+              <select
+                name="storage_kind"
+                className="w-full border border-line px-2.5 py-2"
+                value={createBinKind}
+                onChange={(event) => setCreateBinKind(event.target.value as BinStorageKind)}
+              >
+                <option value="general">{t.locations.storageKindOptions.general}</option>
+                <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
+                <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
+              </select>
+            </FormField>
+            {createBinKind === "hopper" ? (
+              <>
+                <FormField label={t.locations.capacityQuantity} description={t.locations.capacityHelp}>
+                  <input
+                    name="capacity_quantity"
+                    required
+                    inputMode="decimal"
+                    className="w-full border border-line px-2.5 py-2"
+                  />
+                </FormField>
+                <FormField label={t.locations.capacityUom} description={t.locations.hopperUnitImmutableHint}>
+                  <select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
+                    <option value="">{t.common.select}</option>
+                    {uomUnits
+                      .filter((u) => u.type_code === "mass" || u.type_code === "volume")
+                      .map((u) => (
+                        <option key={u.code} value={u.code}>
+                          {u.code} ({u.type_code}) — {u.name}
+                        </option>
+                      ))}
+                  </select>
+                </FormField>
+              </>
+            ) : null}
             <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
               {t.locations.createPen}
             </button>
@@ -443,6 +520,42 @@ export default function LocationsPage() {
                 ))}
               </select>
             </FormField>
+            <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
+              <select
+                name="storage_kind"
+                className="w-full border border-line px-2.5 py-2"
+                value={createBinKind}
+                onChange={(event) => setCreateBinKind(event.target.value as BinStorageKind)}
+              >
+                <option value="general">{t.locations.storageKindOptions.general}</option>
+                <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
+                <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
+              </select>
+            </FormField>
+            {createBinKind === "hopper" ? (
+              <>
+                <FormField label={t.locations.capacityQuantity} description={t.locations.capacityHelp}>
+                  <input
+                    name="capacity_quantity"
+                    required
+                    inputMode="decimal"
+                    className="w-full border border-line px-2.5 py-2"
+                  />
+                </FormField>
+                <FormField label={t.locations.capacityUom} description={t.locations.hopperUnitImmutableHint}>
+                  <select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
+                    <option value="">{t.common.select}</option>
+                    {uomUnits
+                      .filter((u) => u.type_code === "mass" || u.type_code === "volume")
+                      .map((u) => (
+                        <option key={u.code} value={u.code}>
+                          {u.code} ({u.type_code}) — {u.name}
+                        </option>
+                      ))}
+                  </select>
+                </FormField>
+              </>
+            ) : null}
             <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
               {t.locations.createBin}
             </button>

@@ -22,6 +22,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.counts.errors import CountNotFoundError
 from piggies_vetpharma_track.domain.counts.policy import (
     is_within_tolerance,
@@ -75,11 +76,13 @@ class CompleteInventoryCountHandler:
         authorizer: AuthorizeSiteScopedActionHandler,
         settings: TenantSettingsRepository,
         uow: UnitOfWork,
+        uom: UomCompatibilityService | None = None,
     ) -> None:
         self._writer = writer
         self._authorizer = authorizer
         self._settings = settings
         self._uow = uow
+        self._uom = uom
 
     def handle(  # pylint: disable=too-many-locals
         self,
@@ -124,13 +127,33 @@ class CompleteInventoryCountHandler:
                 ),
             )
             for line_in in command.lines:
+                counted_qty = line_in.counted_qty
+                quantity_uom = line_in.quantity_uom.strip()
+                entered_qty: Decimal | None = None
+                entered_uom: str | None = None
+                if self._uom is not None:
+                    resolved, is_feed = self._uom.resolve_for_bin(
+                        tenant_id=context.tenant_id,
+                        item_id=line_in.item_id,
+                        bin_id=command.bin_id,
+                        quantity=counted_qty,
+                        quantity_uom=quantity_uom,
+                        operation="count",
+                    )
+                    counted_qty = resolved.base_quantity
+                    quantity_uom = resolved.base_uom
+                    if is_feed or resolved.entered_uom != resolved.base_uom:
+                        entered_qty = resolved.entered_quantity
+                        entered_uom = resolved.entered_uom
                 self._writer.upsert_line(
                     tenant_id=context.tenant_id,
                     request=UpsertInventoryCountLineRequest(
                         count_id=opened.count_id,
                         item_id=line_in.item_id,
-                        counted_qty=line_in.counted_qty,
-                        quantity_uom=line_in.quantity_uom,
+                        counted_qty=counted_qty,
+                        quantity_uom=quantity_uom,
+                        entered_qty=entered_qty,
+                        entered_uom=entered_uom,
                     ),
                 )
             closed = self._writer.close(

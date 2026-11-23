@@ -14,6 +14,8 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import { FeedWeightPreview } from "@/components/FeedWeightPreview";
+import { allowedConsumeUnitsForBin } from "@/lib/feedStorage";
 import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
@@ -554,10 +556,8 @@ export default function ConsumePage() {
                       <FormField label={c.uom} description={c.uomHelp} className="min-w-0">
                         {(() => {
                           const item = itemFor(line.item_id);
-                          const baseUnit = units.find((u) => u.code === item?.base_uom);
-                          const filtered = baseUnit
-                            ? units.filter((u) => u.type_id === baseUnit.type_id)
-                            : units;
+                          const selectedBin = binNodeForId(sites, selectedBinId);
+                          const filtered = allowedConsumeUnitsForBin(selectedBin, units, item);
                           if (filtered.length === 0) {
                             return (
                               <input
@@ -590,6 +590,11 @@ export default function ConsumePage() {
                         })()}
                       </FormField>
                     </div>
+                    <FeedWeightPreview
+                      quantity={line.quantity}
+                      enteredUom={line.quantity_uom}
+                      item={itemFor(line.item_id)}
+                    />
                     {vfdNeeded ? (
                       <div className="space-y-1 border-t border-line/50 pt-3">
                         <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>

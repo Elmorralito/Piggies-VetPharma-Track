@@ -40,6 +40,10 @@ from piggies_vetpharma_track.application.use_cases.manage_reference_products imp
     UpdateReferenceProductCommand,
     UpdateReferenceProductHandler,
 )
+from piggies_vetpharma_track.application.use_cases.update_inventory_item import (
+    UpdateInventoryItemCommand,
+    UpdateInventoryItemHandler,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
@@ -51,6 +55,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_idempotency_gate,
     get_list_inventory_items_handler,
     get_list_reference_products_handler,
+    get_update_inventory_item_handler,
     get_update_reference_product_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -63,6 +68,7 @@ from piggies_vetpharma_track.presentation.api.schemas.catalog import (
     MedicalProductAttributesResponse,
     ReferenceProductListResponse,
     ReferenceProductResponse,
+    UpdateInventoryItemRequestBody,
     UpdateReferenceProductRequestBody,
 )
 
@@ -102,6 +108,7 @@ def _product_response(product: ReferenceProductSnapshot) -> ReferenceProductResp
         characteristics=product.characteristics,
         how_to_apply=product.how_to_apply,
         warnings=product.warnings,
+        bulk_density=product.bulk_density,
         medical=_medical_response(product.medical),
         tags=list(product.tags),
         created_at=product.created_at,
@@ -130,6 +137,8 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         author_display_name=item.author_display_name,
         medical=_medical_response(item.medical),
         is_feed_ingredient=item.is_feed_ingredient,
+        sack_weight=item.sack_weight,
+        bulk_density=item.bulk_density,
     )
 
 
@@ -196,6 +205,7 @@ def create_reference_product(
                 characteristics=body.characteristics,
                 how_to_apply=body.how_to_apply,
                 warnings=body.warnings,
+                bulk_density=body.bulk_density,
                 medical=medical,
                 tags=body.tags,
             ),
@@ -240,6 +250,8 @@ def update_reference_product(
                 clear_how_to_apply=body.clear_how_to_apply,
                 warnings=body.warnings,
                 clear_warnings=body.clear_warnings,
+                bulk_density=body.bulk_density,
+                clear_bulk_density=body.clear_bulk_density,
                 medical=medical,
                 is_active=body.is_active,
                 tags=body.tags,
@@ -314,6 +326,8 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
                 unit_price=item.unit_price,
                 currency=item.currency,
                 reference_product_id=item.reference_product_id,
+                sack_weight=item.sack_weight,
+                bulk_density=item.bulk_density,
                 created_at=item.created_at,
                 updated_at=item.updated_at,
                 author_email=item.author_email,
@@ -363,11 +377,48 @@ def create_inventory_item(
                 supplier_id=body.supplier_id,
                 unit_price=body.unit_price,
                 currency=body.currency,
+                sack_weight=body.sack_weight,
             ),
         )
         return status.HTTP_201_CREATED, _detail_response(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)
+
+
+@items_router.patch("/{item_id}", response_model=InventoryItemDetailResponse)
+def update_inventory_item(
+    item_id: UUID,
+    body: UpdateInventoryItemRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[UpdateInventoryItemHandler, Depends(get_update_inventory_item_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> InventoryItemDetailResponse | JSONResponse:
+    """Update mutable attributes on an inventory item (including feed sack_weight)."""
+
+    def execute() -> tuple[int, InventoryItemDetailResponse]:
+        result = handler.handle(
+            context=context,
+            command=UpdateInventoryItemCommand(
+                item_id=item_id,
+                name=body.name,
+                presentation=body.presentation,
+                clear_presentation=body.clear_presentation,
+                supplier_sku=body.supplier_sku,
+                clear_supplier_sku=body.clear_supplier_sku,
+                unit_price=body.unit_price,
+                currency=body.currency,
+                clear_price=body.clear_price,
+                sack_weight=body.sack_weight,
+                clear_sack_weight=body.clear_sack_weight,
+                is_active=body.is_active,
+            ),
+        )
+        return status.HTTP_200_OK, _detail_response(result)
+
+    return gate.run(
+        payload={"item_id": str(item_id), **body.model_dump(mode="json")},
+        execute=execute,
+    )
 
 
 @items_router.delete("/{item_id}", response_model=DeletedCatalogResourceResponse)

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
@@ -70,6 +71,7 @@ class CreateReferenceProductCommand:  # pylint: disable=too-many-instance-attrib
     characteristics: str | None = None
     how_to_apply: str | None = None
     warnings: str | None = None
+    bulk_density: Decimal | None = None
     medical: ReferenceProductMedical | None = None
     tags: list[str] | None = None
 
@@ -115,6 +117,7 @@ class CreateReferenceProductHandler:
                     characteristics=command.characteristics,
                     how_to_apply=command.how_to_apply,
                     warnings=command.warnings,
+                    bulk_density=command.bulk_density,
                     medical=command.medical,
                     tags=command.tags,
                 ),
@@ -142,6 +145,8 @@ class UpdateReferenceProductCommand:  # pylint: disable=too-many-instance-attrib
     clear_how_to_apply: bool = False
     warnings: str | None = None
     clear_warnings: bool = False
+    bulk_density: Decimal | None = None
+    clear_bulk_density: bool = False
     medical: ReferenceProductMedical | None = None
     is_active: bool | None = None
     tags: list[str] | None = None
@@ -185,6 +190,8 @@ class UpdateReferenceProductHandler:
                     clear_how_to_apply=command.clear_how_to_apply,
                     warnings=command.warnings,
                     clear_warnings=command.clear_warnings,
+                    bulk_density=command.bulk_density,
+                    clear_bulk_density=command.clear_bulk_density,
                     medical=command.medical,
                     is_active=command.is_active,
                     tags=command.tags,

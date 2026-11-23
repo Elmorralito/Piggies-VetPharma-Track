@@ -34,6 +34,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     tracking_tolerance_value: Decimal
     default_locale: str
     session_idle_timeout_minutes: int
+    feed_weight_uom: str = "kg"
     receipt_iva_rate_percent: Decimal = Decimal("19")
     receipt_retention_rate_percent: Decimal = Decimal("0")
     receipt_other_deduction_rate_percent: Decimal = Decimal("0")
@@ -80,6 +81,7 @@ class TenantSettingsRepository(Protocol):
         tracking_tolerance_value: Decimal | None = None,
         default_locale: str | None = None,
         session_idle_timeout_minutes: int | None = None,
+        feed_weight_uom: str | None = None,
         receipt_iva_rate_percent: Decimal | None = None,
         receipt_retention_rate_percent: Decimal | None = None,
         receipt_other_deduction_rate_percent: Decimal | None = None,

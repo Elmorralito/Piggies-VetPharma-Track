@@ -18,11 +18,13 @@ _MAX_BASE64_CHARS = (MAX_RECEIPT_PDF_BYTES * 4) // 3 + 16
 
 
 class CreateReceiptImportRequestBody(BaseModel):
-    """Supplier, site, and barn chosen before the PDF is uploaded."""
+    """Supplier, site, barn, and optional intake context / destination bin chosen before PDF upload."""
 
     supplier_id: UUID
     destination_site_id: UUID
     destination_barn_id: UUID
+    intake_context: Literal["general", "feed_mill"] = "general"
+    destination_bin_id: UUID | None = None
 
 
 class AttachReceiptDocumentRequestBody(BaseModel):
@@ -130,6 +132,9 @@ class ReceiptAiAssistLineResponse(BaseModel):
     medical_compliance_score: Decimal
     parser_miss: bool = False
     pending_new_product: bool = False
+    suggested_item_class: str | None = None
+    suggested_uom: str | None = None
+    suggested_sack_weight: Decimal | None = None
     near_matches: list[ReceiptAiCatalogNearMatchResponse] = Field(default_factory=list)
 
 
@@ -232,6 +237,8 @@ class ReceiptImportResponse(BaseModel):
     receipt_date: date | None = None
     approved_at: datetime | None = None
     cancelled_at: datetime | None = None
+    intake_context: str = "general"
+    destination_bin_id: UUID | None = None
 
 
 class ReceiptDraftLineResponse(BaseModel):
@@ -243,6 +250,9 @@ class ReceiptDraftLineResponse(BaseModel):
     matched_item_id: UUID | None
     included: bool
     reason: str
+    qty_uom: str | None = None
+    suggested_item_class: str | None = None
+    suggested_sack_weight: Decimal | None = None
 
 
 class ReceiptDraftOrderResponse(BaseModel):
@@ -276,18 +286,44 @@ class ChangeReceiptSupplierRequestBody(BaseModel):
 
 
 class ChangeReceiptDestinationRequestBody(BaseModel):
-    """Site and barn that should own this receipt and its unconfirmed order."""
+    """Site, barn, and optional bin that should own this receipt and its unconfirmed order."""
 
     destination_site_id: UUID
     destination_barn_id: UUID
+    destination_bin_id: UUID | None = None
 
 
 class ProvisionReceiptCatalogRequestBody(BaseModel):
-    """Optional scope: one parsed row, optionally linked to an existing product."""
+    """Optional scope: one parsed row, optionally linked to an existing product or feed specs."""
 
     line_index: int | None = Field(default=None, ge=0)
     reference_product_id: UUID | None = None
     item_name: str | None = Field(default=None, max_length=255)
+    item_class: Literal["supply", "feed_ingredient", "supervised_supply", "medical_product"] | None = None
+    base_uom: str | None = Field(default=None, min_length=1, max_length=32)
+    sack_weight: Decimal | None = Field(default=None, gt=0)
+    bulk_density: Decimal | None = Field(default=None, gt=0)
+
+
+class EligibleReceiptBinResponse(BaseModel):
+    """Active bin permitted under the destination barn/site feed storage mode."""
+
+    bin_id: UUID
+    bin_code: str
+    bin_name: str
+    pen_id: UUID
+    barn_id: UUID
+    barn_name: str
+    storage_kind: str
+    effective_feed_storage_mode: str
+    capacity_quantity: Decimal | None = None
+    capacity_uom: str | None = None
+
+
+class EligibleReceiptBinListResponse(BaseModel):
+    """Mode-filtered destination bins for a receipt import."""
+
+    items: list[EligibleReceiptBinResponse]
 
 
 class ProvisionReceiptCatalogResponse(BaseModel):

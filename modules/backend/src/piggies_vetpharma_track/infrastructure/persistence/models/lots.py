@@ -58,6 +58,11 @@ class InventoryLot(TimestampMixin, Base):
             ["purchase_order_line.tenant_id", "purchase_order_line.id"],
             name="fk_inventory_lot_po_line_tenant_id_line_id",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "parent_lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_inventory_lot_parent_lot",
+        ),
         UniqueConstraint(
             "tenant_id",
             "item_id",
@@ -67,6 +72,7 @@ class InventoryLot(TimestampMixin, Base):
         CheckConstraint("char_length(trim(lot_code)) > 0", name="lot_code_nonempty"),
         Index("ix_inventory_lot_tenant_id_item_id", "tenant_id", "item_id"),
         Index("ix_inventory_lot_tenant_id_bin_id", "tenant_id", "bin_id"),
+        Index("ix_inventory_lot_tenant_id_parent_lot_id", "tenant_id", "parent_lot_id"),
         Index(
             "ix_inventory_lot_tenant_id_expiry_date",
             "tenant_id",
@@ -100,6 +106,10 @@ class InventoryLot(TimestampMixin, Base):
         Uuid(as_uuid=True),
         nullable=True,
     )
+    parent_lot_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
     lot_code: Mapped[str] = mapped_column(String(64), nullable=False)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -111,5 +121,8 @@ class InventoryLot(TimestampMixin, Base):
         back_populates="inventory_lots",
     )
     transactions: Mapped[list[InputTransaction]] = relationship(back_populates="inventory_lot")
-    stock_transfers: Mapped[list[StockTransfer]] = relationship(back_populates="inventory_lot")
+    stock_transfers: Mapped[list[StockTransfer]] = relationship(
+        back_populates="inventory_lot",
+        foreign_keys="[StockTransfer.lot_id]",
+    )
     expiry_alerts: Mapped[list[LotExpiryAlert]] = relationship(back_populates="inventory_lot")

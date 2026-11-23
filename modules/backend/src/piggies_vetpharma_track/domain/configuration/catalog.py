@@ -44,7 +44,7 @@ COVER_BASIS_TRAILING_DAYS = "trailing_days"
 COVER_BASIS_TRACKING_WINDOW = "tracking_window"
 COVER_BASIS_STOCK_POLICY = "stock_policy"
 COVER_BASES: tuple[str, ...] = (COVER_BASIS_TRAILING_DAYS, COVER_BASIS_TRACKING_WINDOW, COVER_BASIS_STOCK_POLICY)
-TRACKING_METRICS: tuple[str, ...] = ("ordered", "received", "consumed")
+TRACKING_METRICS: tuple[str, ...] = ("ordered", "received", "consumed", "consumption_purchase_ratio")
 INSIGHTS_BUCKETS: tuple[str, ...] = ("day", "week", "month", "quarter", "year")
 INSIGHTS_KPI_CODES: tuple[str, ...] = (
     "received_spend",

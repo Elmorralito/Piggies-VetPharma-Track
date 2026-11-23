@@ -96,6 +96,20 @@ export default function CatalogItemDetailPage() {
                 <dd>{item.presentation}</dd>
               </div>
             ) : null}
+            {item.sack_weight != null && item.sack_weight !== "" ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.sackWeight}</dt>
+                <dd>
+                  {item.sack_weight} {item.base_uom}
+                </dd>
+              </div>
+            ) : null}
+            {item.bulk_density != null && item.bulk_density !== "" ? (
+              <div>
+                <dt className="text-ink-muted text-xs">{cat.bulkDensity}</dt>
+                <dd>{item.bulk_density} kg/L</dd>
+              </div>
+            ) : null}
             {item.stage_applicability ? (
               <div>
                 <dt className="text-ink-muted text-xs">{cat.stageApplicability}</dt>

@@ -110,6 +110,7 @@ type ReferenceProduct = {
   characteristics?: string | null;
   how_to_apply?: string | null;
   warnings?: string | null;
+  bulk_density?: string | null;
   medical?: ProductMedical | null;
   tags?: string[];
   created_at?: string | null;
@@ -360,6 +361,8 @@ export default function CatalogClient() {
   const [itemReferenceProductId, setItemReferenceProductId] = useState("");
   const [editProductId, setEditProductId] = useState<string | null>(null);
   const [busyProductId, setBusyProductId] = useState<string | null>(null);
+  const [editItem, setEditItem] = useState<InventoryItem | null>(null);
+  const [busyItemEdit, setBusyItemEdit] = useState(false);
   const [detailStack, setDetailStack] = useState<DetailTarget[]>([]);
   /** Cursor used to fetch the current products page (`null` = first page). */
   const [productPageCursor, setProductPageCursor] = useState<string | null>(null);
@@ -761,6 +764,10 @@ export default function CatalogClient() {
     if (warnings) body.warnings = warnings;
     const tags = parseTagsInput(String(form.get("tags") || ""));
     if (tags.length) body.tags = tags;
+    if (itemClass === "feed_ingredient") {
+      const bulkDensity = String(form.get("bulk_density") || "").trim();
+      if (bulkDensity) body.bulk_density = bulkDensity;
+    }
     if (itemClass === "medical_product") {
       const activeIngredient = String(form.get("active_ingredient") || "").trim();
       body.medical = {
@@ -841,6 +848,11 @@ export default function CatalogClient() {
     if (characteristics) body.characteristics = characteristics;
     if (howToApply) body.how_to_apply = howToApply;
     if (warnings) body.warnings = warnings;
+    if (product.item_class === "feed_ingredient") {
+      const bulkDensity = String(form.get("bulk_density") || "").trim();
+      if (bulkDensity) body.bulk_density = bulkDensity;
+      else body.clear_bulk_density = true;
+    }
     if (product.item_class === "medical_product") {
       const activeIngredient = String(form.get("active_ingredient") || "").trim();
       body.medical = {
@@ -903,6 +915,10 @@ export default function CatalogClient() {
     if (supplierSku) body.supplier_sku = supplierSku;
     const supplierId = String(form.get("supplier_id") || "").trim();
     if (supplierId) body.supplier_id = supplierId;
+    if (selectedProduct?.item_class === "feed_ingredient") {
+      const sackWeight = String(form.get("sack_weight") || "").trim();
+      if (sackWeight) body.sack_weight = sackWeight;
+    }
     try {
       const created = await apiFetch<InventoryItem>("items", {
         method: "POST",
@@ -934,6 +950,40 @@ export default function CatalogClient() {
     } finally {
       createLock.current = false;
       setCreateBusy(null);
+    }
+  }
+
+  async function onUpdateItem(event: FormEvent<HTMLFormElement>, item: InventoryItem) {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+    setBusyItemEdit(true);
+    const form = new FormData(event.currentTarget);
+    const name = String(form.get("name") || "").trim();
+    const supplierSku = String(form.get("supplier_sku") || "").trim();
+    const body: Record<string, unknown> = {
+      clear_supplier_sku: !supplierSku,
+    };
+    if (name) body.name = name;
+    if (supplierSku) body.supplier_sku = supplierSku;
+    if (item.item_class === "feed_ingredient") {
+      const sackWeight = String(form.get("sack_weight") || "").trim();
+      if (sackWeight) body.sack_weight = sackWeight;
+      else body.clear_sack_weight = true;
+    }
+    try {
+      await apiFetch<InventoryItem>(`items/${item.id}`, {
+        method: "PATCH",
+        idempotencyKey: newIdempotencyKey(),
+        body,
+      });
+      setMessage(cat.itemUpdated);
+      setEditItem(null);
+      await loadItemPage(itemPageCursor);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setBusyItemEdit(false);
     }
   }
 
@@ -1644,6 +1694,20 @@ export default function CatalogClient() {
             </FormField>
           </div>
         </div>
+        {itemClass === "feed_ingredient" ? (
+          <div className="grid sm:grid-cols-2 gap-4 border-t border-line pt-4">
+            <FormField label={cat.bulkDensity} description={cat.bulkDensityHelp}>
+              <input
+                name="bulk_density"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="0.62"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+          </div>
+        ) : null}
         {itemClass === "supervised_supply" ? (
           <div className="grid sm:grid-cols-2 gap-4 border-t border-line pt-4">
             <p className="sm:col-span-2 text-sm text-ink-muted">{cat.supervisedSupplyHelp}</p>
@@ -1777,6 +1841,21 @@ export default function CatalogClient() {
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
             />
           </FormField>
+          {productById[itemReferenceProductId]?.item_class === "feed_ingredient" ? (
+            <FormField
+              label={`${cat.sackWeight}${productById[itemReferenceProductId]?.base_uom ? ` (${productById[itemReferenceProductId].base_uom})` : ""}`}
+              description={cat.sackWeightHelp}
+            >
+              <input
+                name="sack_weight"
+                type="number"
+                step="any"
+                min="0"
+                placeholder="40"
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+          ) : null}
           <CustomCodeField />
         </div>
         <button
@@ -2118,6 +2197,19 @@ export default function CatalogClient() {
                                   />
                                 </FormField>
                               </div>
+                              {product.item_class === "feed_ingredient" ? (
+                                <FormField label={cat.bulkDensity} description={cat.bulkDensityHelp}>
+                                  <input
+                                    name="bulk_density"
+                                    type="number"
+                                    step="any"
+                                    min="0"
+                                    defaultValue={product.bulk_density ?? ""}
+                                    placeholder={cat.clearBlankHint}
+                                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                                  />
+                                </FormField>
+                              ) : null}
                               {product.item_class === "supervised_supply" ? (
                                 <>
                                   <p className="sm:col-span-2 text-sm text-ink-muted">
@@ -2403,6 +2495,15 @@ export default function CatalogClient() {
                               </button>
                               <button
                                 type="button"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-teal-soft/70"
+                                aria-label={cat.itemActionEdit}
+                                title={cat.itemActionEdit}
+                                onClick={() => setEditItem(item)}
+                              >
+                                <PencilIcon className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
                                 className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-colors hover:bg-warn-soft/80"
                                 aria-label={cat.itemActionDelete}
                                 title={cat.itemActionDelete}
@@ -2491,6 +2592,9 @@ export default function CatalogClient() {
               {itemClassLabel(detailProduct.item_class, cat)}
             </SpecField>
             <SpecField label={cat.baseUomPlaceholder}>{detailProduct.base_uom}</SpecField>
+            {detailProduct.bulk_density != null && detailProduct.bulk_density !== "" ? (
+              <SpecField label={cat.bulkDensity}>{detailProduct.bulk_density} kg/L</SpecField>
+            ) : null}
             <SpecField label={c.status}>
               {detailProduct.is_active ? cat.productActiveOn : cat.productActiveOff}
             </SpecField>
@@ -2564,6 +2668,14 @@ export default function CatalogClient() {
                   <span className="code">{detailItem.presentation}</span>
                 </SpecField>
               ) : null}
+              {detailItem.sack_weight != null && detailItem.sack_weight !== "" ? (
+                <SpecField label={cat.sackWeight}>
+                  {detailItem.sack_weight} {detailItem.base_uom}
+                </SpecField>
+              ) : null}
+              {detailItem.bulk_density != null && detailItem.bulk_density !== "" ? (
+                <SpecField label={cat.bulkDensity}>{detailItem.bulk_density} kg/L</SpecField>
+              ) : null}
               {detailItem.stage_applicability ? (
                 <SpecField label={cat.stageApplicability}>
                   {stageLabelForCode(detailItem.stage_applicability, stages, locale)}
@@ -2617,8 +2729,91 @@ export default function CatalogClient() {
               <Link href="/suppliers" className="underline text-teal">
                 {cat.openSupplierPage}
               </Link>
+              <button
+                type="button"
+                className="underline text-teal"
+                onClick={() => {
+                  const target = detailItem;
+                  closeDetail();
+                  setEditItem(target);
+                }}
+              >
+                {cat.itemActionEdit}
+              </button>
             </div>
           </>
+        ) : null}
+      </DetailDialog>
+
+      <DetailDialog
+        open={editItem !== null}
+        title={cat.editItem}
+        onClose={() => {
+          if (!busyItemEdit) setEditItem(null);
+        }}
+        closeLabel={c.close}
+      >
+        {editItem ? (
+          <form
+            key={editItem.id}
+            onSubmit={(event) => void onUpdateItem(event, editItem)}
+            className="space-y-4"
+          >
+            <FormField label={c.name}>
+              <input
+                name="name"
+                required
+                maxLength={255}
+                defaultValue={editItem.name}
+                disabled={busyItemEdit}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+            <FormField label={cat.supplierSku} description={cat.supplierSkuHelp}>
+              <input
+                name="supplier_sku"
+                maxLength={64}
+                defaultValue={editItem.supplier_sku ?? ""}
+                placeholder={cat.clearBlankHint}
+                disabled={busyItemEdit}
+                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+              />
+            </FormField>
+            {editItem.item_class === "feed_ingredient" ? (
+              <FormField
+                label={`${cat.sackWeight} (${editItem.base_uom})`}
+                description={`${cat.sackWeightHelp} ${cat.clearBlankHint}`}
+              >
+                <input
+                  name="sack_weight"
+                  type="number"
+                  step="any"
+                  min="0"
+                  defaultValue={editItem.sack_weight ?? ""}
+                  placeholder={cat.clearBlankHint}
+                  disabled={busyItemEdit}
+                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                />
+              </FormField>
+            ) : null}
+            <div className="flex flex-wrap gap-3 justify-end pt-1">
+              <button
+                type="button"
+                className="border border-line px-3 py-2 disabled:opacity-40"
+                disabled={busyItemEdit}
+                onClick={() => setEditItem(null)}
+              >
+                {c.cancel}
+              </button>
+              <button
+                type="submit"
+                className="vp-btn-primary px-4 py-2 disabled:opacity-40"
+                disabled={busyItemEdit}
+              >
+                {busyItemEdit ? c.saving : c.save}
+              </button>
+            </div>
+          </form>
         ) : null}
       </DetailDialog>
     </div>

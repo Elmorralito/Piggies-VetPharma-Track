@@ -43,6 +43,7 @@ class CreateReferenceProductRequestBody(BaseModel):
     characteristics: str | None = Field(default=None, max_length=2000)
     how_to_apply: str | None = Field(default=None, max_length=2000)
     warnings: str | None = Field(default=None, max_length=2000)
+    bulk_density: Decimal | None = Field(default=None, gt=0)
     medical: MedicalProductAttributesBody | None = None
     tags: list[str] | None = None
 
@@ -72,6 +73,8 @@ class UpdateReferenceProductRequestBody(BaseModel):
     clear_how_to_apply: bool = False
     warnings: str | None = Field(default=None, max_length=2000)
     clear_warnings: bool = False
+    bulk_density: Decimal | None = Field(default=None, gt=0)
+    clear_bulk_density: bool = False
     medical: MedicalProductAttributesBody | None = None
     is_active: bool | None = None
     tags: list[str] | None = None
@@ -101,6 +104,8 @@ class UpdateReferenceProductRequestBody(BaseModel):
                 self.clear_how_to_apply,
                 self.warnings is not None,
                 self.clear_warnings,
+                self.bulk_density is not None,
+                self.clear_bulk_density,
                 self.medical is not None,
                 self.is_active is not None,
                 self.tags is not None,
@@ -124,6 +129,7 @@ class CreateInventoryItemRequestBody(BaseModel):
     supplier_id: UUID | None = None
     unit_price: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+    sack_weight: Decimal | None = Field(default=None, gt=0)
 
     @model_validator(mode="after")
     def normalize_and_validate(self) -> CreateInventoryItemRequestBody:
@@ -139,6 +145,62 @@ class CreateInventoryItemRequestBody(BaseModel):
             raise ValueError("currency must be a 3-letter ISO-4217 code")
         return self.model_copy(
             update={"code": code, "name": name, "presentation": presentation, "currency": currency},
+        )
+
+
+class UpdateInventoryItemRequestBody(BaseModel):
+    """PATCH /api/v1/items/{id} — mutable attributes on an inventory item."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    presentation: str | None = Field(default=None, max_length=64)
+    clear_presentation: bool = False
+    supplier_sku: str | None = Field(default=None, max_length=64)
+    clear_supplier_sku: bool = False
+    unit_price: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    clear_price: bool = False
+    sack_weight: Decimal | None = Field(default=None, gt=0)
+    clear_sack_weight: bool = False
+    is_active: bool | None = None
+
+    @model_validator(mode="after")
+    def validate_fields(self) -> UpdateInventoryItemRequestBody:
+        """Trim text, enforce price/currency pairing, and reject empty patches."""
+        name = (self.name or "").strip() or None if self.name is not None else None
+        if self.name is not None and name is None:
+            raise ValueError("name cannot be blank")
+        presentation = (self.presentation or "").strip() or None
+        supplier_sku = (self.supplier_sku or "").strip() or None
+        currency = (self.currency or "").strip().upper() or None
+        if not self.clear_price and ((self.unit_price is not None) != (currency is not None)):
+            raise ValueError("unit_price and currency must both be set or both omitted")
+        if currency is not None and (len(currency) != 3 or not currency.isalpha()):
+            raise ValueError("currency must be a 3-letter ISO-4217 code")
+        touched = any(
+            (
+                name is not None,
+                presentation is not None,
+                self.clear_presentation,
+                supplier_sku is not None,
+                self.clear_supplier_sku,
+                self.unit_price is not None,
+                self.clear_price,
+                self.sack_weight is not None,
+                self.clear_sack_weight,
+                self.is_active is not None,
+            )
+        )
+        if not touched:
+            raise ValueError("Provide at least one field to update")
+        return self.model_copy(
+            update={
+                "name": name,
+                "presentation": presentation,
+                "supplier_sku": supplier_sku,
+                "currency": currency,
+            },
         )
 
 
@@ -166,6 +228,7 @@ class ReferenceProductResponse(BaseModel):
     characteristics: str | None = None
     how_to_apply: str | None = None
     warnings: str | None = None
+    bulk_density: Decimal | None = None
     medical: MedicalProductAttributesResponse | None = None
     tags: list[str] = Field(default_factory=list)
     created_at: datetime | None = None
@@ -196,6 +259,8 @@ class InventoryItemResponse(BaseModel):
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     author_email: str | None = None
@@ -207,6 +272,8 @@ class InventoryItemDetailResponse(InventoryItemResponse):
 
     medical: MedicalProductAttributesResponse | None = None
     is_feed_ingredient: bool = False
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
 
 
 class InventoryItemListResponse(BaseModel):
