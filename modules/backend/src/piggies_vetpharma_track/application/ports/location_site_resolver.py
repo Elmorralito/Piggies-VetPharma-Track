@@ -25,8 +25,21 @@ class LocationScopeRef:
         return sum(value is not None for value in (self.site_id, self.barn_id, self.pen_id, self.bin_id))
 
 
+@dataclass(frozen=True, slots=True)
+class BinStorageInfo:
+    """Storage kind and fixed capacity unit of a bin."""
+
+    bin_id: UUID
+    site_id: UUID
+    storage_kind: str
+    capacity_uom: str | None = None
+
+
 class LocationSiteResolver(Protocol):
     """Map a tenant-owned location node to its ``site_id``."""
 
     def resolve_site_id(self, *, tenant_id: UUID, location: LocationScopeRef) -> UUID:
         """Return the owning site, or raise when the location is missing/invalid."""
+
+    def resolve_bin_storage(self, *, tenant_id: UUID, bin_id: UUID) -> BinStorageInfo | None:
+        """Return storage_kind + fixed capacity_uom for a bin, or None when missing."""

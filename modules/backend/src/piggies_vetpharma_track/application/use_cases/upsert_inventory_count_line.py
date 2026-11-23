@@ -17,6 +17,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import COUNTS_MANAGE
 
@@ -40,10 +41,12 @@ class UpsertInventoryCountLineHandler:
         writer: InventoryCountWriter,
         authorizer: AuthorizeSiteScopedActionHandler,
         uow: UnitOfWork,
+        uom: UomCompatibilityService | None = None,
     ) -> None:
         self._writer = writer
         self._authorizer = authorizer
         self._uow = uow
+        self._uom = uom
 
     def handle(
         self,
@@ -61,14 +64,34 @@ class UpsertInventoryCountLineHandler:
             AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=current.bin_id)),
             COUNTS_MANAGE,
         )
+        counted_qty = command.counted_qty
+        quantity_uom = command.quantity_uom.strip()
+        entered_qty: Decimal | None = None
+        entered_uom: str | None = None
+        if self._uom is not None:
+            resolved, is_feed = self._uom.resolve_for_bin(
+                tenant_id=context.tenant_id,
+                item_id=command.item_id,
+                bin_id=current.bin_id,
+                quantity=counted_qty,
+                quantity_uom=quantity_uom,
+                operation="count",
+            )
+            counted_qty = resolved.base_quantity
+            quantity_uom = resolved.base_uom
+            if is_feed or resolved.entered_uom != resolved.base_uom:
+                entered_qty = resolved.entered_quantity
+                entered_uom = resolved.entered_uom
         try:
             result = self._writer.upsert_line(
                 tenant_id=context.tenant_id,
                 request=UpsertInventoryCountLineRequest(
                     count_id=command.count_id,
                     item_id=command.item_id,
-                    counted_qty=command.counted_qty,
-                    quantity_uom=command.quantity_uom,
+                    counted_qty=counted_qty,
+                    quantity_uom=quantity_uom,
+                    entered_qty=entered_qty,
+                    entered_uom=entered_uom,
                 ),
             )
             self._uow.commit()

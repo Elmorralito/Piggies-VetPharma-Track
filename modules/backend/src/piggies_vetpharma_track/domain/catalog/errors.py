@@ -72,6 +72,20 @@ class InvalidStorageConditionError(CatalogDomainError):
         super().__init__(message, details=details)
 
 
+class InvalidFeedAttributesError(CatalogDomainError):
+    """Feed-specific attributes (bulk_density, sack_weight) are invalid or on the wrong class."""
+
+    error_code = "INVALID_FEED_ATTRIBUTES"
+
+    def __init__(
+        self,
+        message: str = "Feed attributes are only valid for feed_ingredient items and must be positive",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class InvalidStageApplicabilityError(CatalogDomainError):
     """Stage code is not an active production stage for this organization."""
 

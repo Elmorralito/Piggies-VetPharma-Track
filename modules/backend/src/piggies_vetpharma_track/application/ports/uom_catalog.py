@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -100,3 +101,11 @@ class UomCatalogRepository(Protocol):
 
     def seed_defaults(self, *, tenant_id: UUID) -> tuple[UomTypeRecord, ...]:
         """Insert standard types/units if missing; idempotent per code."""
+
+    def list_conversion_factors(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+    ) -> dict[tuple[str, str], Decimal]:
+        """Return directional (from_uom, to_uom) → factor map; item overrides win."""

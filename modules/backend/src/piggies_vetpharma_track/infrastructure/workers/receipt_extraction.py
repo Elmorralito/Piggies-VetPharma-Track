@@ -30,7 +30,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
     ReceiptLineInput,
 )
 from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import build_decision_model_port
-from piggies_vetpharma_track.infrastructure.config.settings import get_settings
+from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.pdf.receipt_pages import PypdfReceiptPageReader
 from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intelligence import ReceiptImport
 from piggies_vetpharma_track.infrastructure.persistence.models.tenant import Tenant
@@ -53,26 +53,29 @@ def _with_inline_ai_assist(
     tenant_id: UUID,
     receipt_import_id: UUID,
     prepared: CompletedExtraction,
+    settings: Settings | None = None,
 ) -> CompletedExtraction:
     """Classify extracted lines against the supplier catalog; never fails the extraction."""
     receipt_import = session.get(ReceiptImport, (tenant_id, receipt_import_id))
     if receipt_import is None:
         return prepared
-    settings = get_settings()
+    resolved_settings = settings if settings is not None else get_settings()
     decision_model = build_decision_model_port(
-        base_url=settings.kev_base_url,
-        api_key=settings.kev_api_key,
-        timeout_seconds=settings.kev_timeout_seconds,
+        base_url=resolved_settings.kev_base_url,
+        api_key=resolved_settings.kev_api_key,
+        timeout_seconds=resolved_settings.kev_timeout_seconds,
     )
     repo = SqlAlchemyReceiptImportRepository(session)
     candidates = tuple(
         ReceiptCandidateInput(
-            item_id=item_id,
-            name=name,
-            base_uom=base_uom,
-            reference_product_id=reference_product_id,
+            item_id=cand.item_id,
+            name=cand.name,
+            base_uom=cand.base_uom,
+            reference_product_id=cand.reference_product_id,
+            item_class=cand.item_class,
+            sack_weight=cand.sack_weight,
         )
-        for item_id, name, base_uom, reference_product_id in repo.list_active_supplier_items(
+        for cand in repo.list_supplier_catalog_candidates(
             tenant_id=tenant_id,
             supplier_id=receipt_import.supplier_id,
         )
@@ -87,6 +90,7 @@ def _with_inline_ai_assist(
             receipt_import_id=receipt_import_id,
             extracted_lines=extracted,
             candidates=candidates,
+            intake_context=receipt_import.intake_context,
         )
         return replace(prepared, ai_assist=serialize_receipt_ai_assist(assist))
     except Exception:
@@ -97,13 +101,14 @@ def _with_inline_ai_assist(
         return prepared
 
 
-def run_receipt_extraction_for_tenant(
+def run_receipt_extraction_for_tenant(  # pylint: disable=too-many-arguments
     *,
     session: Session,
     tenant_id: UUID,
     receipt_import_id: UUID | None = None,
     ocr: ReceiptPageOcr | None = None,
     extract: ExtractFn = extract_document,
+    settings: Settings | None = None,
 ) -> int:
     """Lease one pending run, store artifacts (+ AI assist), and stop at ``needs_review``.
 
@@ -113,7 +118,8 @@ def run_receipt_extraction_for_tenant(
     """
     set_tenant_rls_context(session, tenant_id)
     repo = SqlAlchemyReceiptImportRepository(session)
-    documents = build_receipt_document_store(session, get_settings())
+    resolved_settings = settings if settings is not None else get_settings()
+    documents = build_receipt_document_store(session, resolved_settings)
     leased = repo.lease_next(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
     if leased.run is None:
         if leased.abandoned:
@@ -131,6 +137,7 @@ def run_receipt_extraction_for_tenant(
             tenant_id=tenant_id,
             receipt_import_id=run.receipt_import_id,
             prepared=prepared,
+            settings=resolved_settings,
         )
         repo.complete(tenant_id=tenant_id, run_id=run.run_id, extraction=prepared)
         session.commit()

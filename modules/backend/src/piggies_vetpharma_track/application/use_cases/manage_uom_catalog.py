@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from decimal import Decimal
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.catalog_query import CatalogQuery
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationSiteResolver
 from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
 from piggies_vetpharma_track.application.ports.uom_catalog import (
@@ -15,6 +17,7 @@ from piggies_vetpharma_track.application.ports.uom_catalog import (
     UomTypeRecord,
     UomUnitRecord,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.catalog.errors import (
     UomInactiveError,
     UomUnknownError,
@@ -23,6 +26,15 @@ from piggies_vetpharma_track.domain.catalog.uom import (
     assert_same_uom_type,
     prepare_uom_name,
     prepare_uom_name_es,
+)
+from piggies_vetpharma_track.domain.feed_mill import (
+    MASS_TO_KG,
+    VOLUME_TO_L,
+    FeedWeightProfile,
+    ResolvedWeight,
+    quantize_weight,
+    to_base_weight,
+    validate_bin_entry_uom,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin
@@ -34,21 +46,25 @@ def _require_tenant_admin(grants: SiteRoleGrantRepository, context: AuthContext)
 
 
 class UomCompatibilityService:
-    """Resolve catalog units and enforce same-type rules for item quantities."""
+    """Resolve catalog units, enforce bin entry rules, and convert to item base UoM."""
 
-    def __init__(self, *, catalog: UomCatalogRepository, items: CatalogQuery) -> None:
+    def __init__(
+        self,
+        *,
+        catalog: UomCatalogRepository,
+        items: CatalogQuery,
+        bins: LocationSiteResolver | None = None,
+    ) -> None:
         self._catalog = catalog
         self._items = items
-
-    def _ensure_defaults(self, *, tenant_id: UUID) -> None:
-        if self._catalog.list_units(tenant_id=tenant_id, include_inactive=True):
-            return
-        self._catalog.seed_defaults(tenant_id=tenant_id)
+        self._bins = bins
 
     def require_active_unit(self, *, tenant_id: UUID, code: str) -> UomUnitRecord:
         """function require_active_unit."""
-        self._ensure_defaults(tenant_id=tenant_id)
         unit = self._catalog.get_unit_by_code(tenant_id=tenant_id, code=code)
+        if unit is None:
+            self._catalog.seed_defaults(tenant_id=tenant_id)
+            unit = self._catalog.get_unit_by_code(tenant_id=tenant_id, code=code)
         if unit is None:
             raise UomUnknownError(details={"code": code})
         if not unit.is_active:
@@ -75,6 +91,126 @@ class UomCompatibilityService:
             quantity_uom=quantity.code,
             base_type_id=base.type_id,
             quantity_type_id=quantity.type_id,
+        )
+
+    def resolve_for_bin(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        bin_id: UUID | None,
+        quantity: Decimal,
+        quantity_uom: str,
+        operation: str,
+    ) -> tuple[ResolvedWeight, bool]:
+        """Validate bin entry rules and resolve ``(quantity, quantity_uom)`` to item ``base_uom``.
+
+        Returns ``(resolved, is_feed_item)``.
+        """
+        item = self._items.get_item(tenant_id=tenant_id, item_id=item_id)
+        base_unit = self.require_active_unit(tenant_id=tenant_id, code=item.base_uom)
+        entered_unit = self.require_active_unit(tenant_id=tenant_id, code=quantity_uom)
+
+        if bin_id is not None and self._bins is not None:
+            bin_info = self._bins.resolve_bin_storage(tenant_id=tenant_id, bin_id=bin_id)
+            if bin_info is not None:
+                cap_type_code = (
+                    self.require_active_unit(tenant_id=tenant_id, code=bin_info.capacity_uom).type_code
+                    if bin_info.capacity_uom
+                    else None
+                )
+                validate_bin_entry_uom(
+                    storage_kind=bin_info.storage_kind,
+                    capacity_uom=bin_info.capacity_uom,
+                    capacity_uom_type_code=cap_type_code,
+                    entered_uom=entered_unit.code,
+                    entered_uom_type_code=entered_unit.type_code,
+                    operation=operation,
+                )
+
+        conversions = self._catalog.list_conversion_factors(tenant_id=tenant_id, item_id=item_id)
+        if item.item_class == ITEM_CLASS_FEED_INGREDIENT:
+            profile = FeedWeightProfile(
+                base_uom=item.base_uom,
+                sack_weight=item.sack_weight,
+                bulk_density=item.bulk_density,
+            )
+            return (
+                to_base_weight(
+                    quantity=quantity,
+                    entered_uom=entered_unit.code,
+                    profile=profile,
+                    conversions=conversions,
+                ),
+                True,
+            )
+
+        if entered_unit.code == item.base_uom:
+            return (
+                ResolvedWeight(
+                    base_quantity=quantize_weight(quantity),
+                    base_uom=item.base_uom,
+                    entered_quantity=quantize_weight(quantity),
+                    entered_uom=entered_unit.code,
+                    conversion_factor=Decimal("1.000000"),
+                ),
+                False,
+            )
+
+        if (entered_unit.code, item.base_uom) in conversions:
+            factor = conversions[(entered_unit.code, item.base_uom)]
+            return (
+                ResolvedWeight(
+                    base_quantity=quantize_weight(quantity * factor),
+                    base_uom=item.base_uom,
+                    entered_quantity=quantize_weight(quantity),
+                    entered_uom=entered_unit.code,
+                    conversion_factor=quantize_weight(factor),
+                ),
+                False,
+            )
+
+        if entered_unit.code in MASS_TO_KG and item.base_uom in MASS_TO_KG:
+            factor = MASS_TO_KG[entered_unit.code] / MASS_TO_KG[item.base_uom]
+            return (
+                ResolvedWeight(
+                    base_quantity=quantize_weight(quantity * factor),
+                    base_uom=item.base_uom,
+                    entered_quantity=quantize_weight(quantity),
+                    entered_uom=entered_unit.code,
+                    conversion_factor=quantize_weight(factor),
+                ),
+                False,
+            )
+
+        if entered_unit.code in VOLUME_TO_L and item.base_uom in VOLUME_TO_L:
+            factor = VOLUME_TO_L[entered_unit.code] / VOLUME_TO_L[item.base_uom]
+            return (
+                ResolvedWeight(
+                    base_quantity=quantize_weight(quantity * factor),
+                    base_uom=item.base_uom,
+                    entered_quantity=quantize_weight(quantity),
+                    entered_uom=entered_unit.code,
+                    conversion_factor=quantize_weight(factor),
+                ),
+                False,
+            )
+
+        assert_same_uom_type(
+            base_uom=base_unit.code,
+            quantity_uom=entered_unit.code,
+            base_type_id=base_unit.type_id,
+            quantity_type_id=entered_unit.type_id,
+        )
+        return (
+            ResolvedWeight(
+                base_quantity=quantize_weight(quantity),
+                base_uom=entered_unit.code,
+                entered_quantity=quantize_weight(quantity),
+                entered_uom=entered_unit.code,
+                conversion_factor=Decimal("1.000000"),
+            ),
+            False,
         )
 
 

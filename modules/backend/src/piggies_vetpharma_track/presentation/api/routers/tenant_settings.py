@@ -75,6 +75,7 @@ class TenantSettingsResponse(BaseModel):
     tracking_tolerance_value: Decimal
     default_locale: TenantLocale
     session_idle_timeout_minutes: int
+    feed_weight_uom: str = "kg"
     receipt_iva_rate_percent: Decimal
     receipt_retention_rate_percent: Decimal
     receipt_other_deduction_rate_percent: Decimal
@@ -118,6 +119,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     tracking_tolerance_value: Decimal | None = Field(default=None, ge=0)
     default_locale: TenantLocale | None = None
     session_idle_timeout_minutes: int | None = Field(default=None, ge=5, le=240)
+    feed_weight_uom: str | None = Field(default=None, min_length=1, max_length=32)
     receipt_iva_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_retention_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
     receipt_other_deduction_rate_percent: Decimal | None = Field(default=None, ge=0, le=100)
@@ -156,6 +158,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.tracking_tolerance_value,
             self.default_locale,
             self.session_idle_timeout_minutes,
+            self.feed_weight_uom,
             self.receipt_iva_rate_percent,
             self.receipt_retention_rate_percent,
             self.receipt_other_deduction_rate_percent,
@@ -236,6 +239,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         tracking_tolerance_value=settings.tracking_tolerance_value,
         default_locale=settings.default_locale,  # type: ignore[arg-type]
         session_idle_timeout_minutes=settings.session_idle_timeout_minutes,
+        feed_weight_uom=settings.feed_weight_uom,
         receipt_iva_rate_percent=settings.receipt_iva_rate_percent,
         receipt_retention_rate_percent=settings.receipt_retention_rate_percent,
         receipt_other_deduction_rate_percent=settings.receipt_other_deduction_rate_percent,
@@ -300,6 +304,7 @@ def update_tenant_settings(
                 tracking_tolerance_value=body.tracking_tolerance_value,
                 default_locale=body.default_locale,
                 session_idle_timeout_minutes=body.session_idle_timeout_minutes,
+                feed_weight_uom=body.feed_weight_uom,
                 receipt_iva_rate_percent=body.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=body.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=body.receipt_other_deduction_rate_percent,

@@ -6,7 +6,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, func, select
@@ -202,6 +202,19 @@ class SqlAlchemyInventoryConsumer:
                 movement_type=MOVEMENT_TYPE_CONSUMPTION,
                 quantity=signed_qty,
             )
+            entered_qty: Decimal | None = None
+            entered_uom: str | None = None
+            conversion_factor: Decimal | None = None
+            if request.entered_quantity is not None and request.entered_uom is not None and request.conversion_factor:
+                entered_uom = request.entered_uom
+                conversion_factor = request.conversion_factor
+                if len(allocations) == 1:
+                    entered_qty = -request.entered_quantity
+                else:
+                    entered_qty = -(allocation.quantity / request.conversion_factor).quantize(
+                        Decimal("0.000001"),
+                        rounding=ROUND_HALF_EVEN,
+                    )
             txn_id = uuid.uuid4()
             self._session.add(
                 InputTransaction(
@@ -213,6 +226,9 @@ class SqlAlchemyInventoryConsumer:
                     movement_type=MOVEMENT_TYPE_CONSUMPTION,
                     quantity=signed_qty,
                     quantity_uom=request.quantity_uom,
+                    entered_quantity=entered_qty,
+                    entered_uom=entered_uom,
+                    conversion_factor=conversion_factor,
                     occurred_at=request.occurred_at,
                     actor_user_id=request.actor_user_id,
                     vfd_id=gate.vfd.id if gate is not None else None,

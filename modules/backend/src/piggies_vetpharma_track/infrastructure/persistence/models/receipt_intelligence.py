@@ -108,6 +108,11 @@ class ReceiptImport(TimestampMixin, Base):
             name="fk_receipt_import_barn",
         ),
         ForeignKeyConstraint(
+            ["tenant_id", "destination_bin_id"],
+            ["bin.tenant_id", "bin.id"],
+            name="fk_receipt_import_bin",
+        ),
+        ForeignKeyConstraint(
             ["tenant_id", "source_bundle_id"],
             ["receipt_document_bundle.tenant_id", "receipt_document_bundle.id"],
             name="fk_receipt_import_bundle",
@@ -118,6 +123,7 @@ class ReceiptImport(TimestampMixin, Base):
             name="fk_receipt_import_created_by",
         ),
         CheckConstraint(f"state IN ({_STATE_LIST})", name="state_known"),
+        CheckConstraint("intake_context IN ('general', 'feed_mill')", name="intake_context_known"),
         Index("ix_receipt_import_tenant_id_bundle_id", "tenant_id", "source_bundle_id"),
         Index("ix_receipt_import_tenant_id_site_id", "tenant_id", "destination_site_id"),
         Index("ix_receipt_import_tenant_id_supplier_id", "tenant_id", "supplier_id"),
@@ -132,6 +138,8 @@ class ReceiptImport(TimestampMixin, Base):
     supplier_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     destination_site_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     destination_barn_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    destination_bin_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    intake_context: Mapped[str] = mapped_column(String(32), nullable=False, server_default=text("'general'"))
     source_bundle_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)

@@ -35,6 +35,9 @@ from piggies_vetpharma_track.domain.receipt_intelligence.boilerplate import (
     has_product_signal,
     is_receipt_boilerplate_line,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.feed_presentation import (
+    parse_feed_presentation,
+)
 
 _CANT = re.compile(r"\bCANT\s*:\s*(\d+(?:[.,]\d+)?)", re.IGNORECASE)
 _EXPEDITION = re.compile(r"Expedici[oó]n\s+(\d{1,2})[/-](\d{1,2})[/-](\d{4})", re.IGNORECASE)
@@ -73,6 +76,39 @@ _DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _CODE_LINE = re.compile(r"^\d+\s+\d{6,}\b")
 _DENSE_SKU_LEAD = re.compile(r"^(?P<sku>\d{1,3}(?:-\d{1,3}){2,}-\d+)\s+(?P<rest>.+)$")
 _LETTERS = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]")
+_INLINE_UOM_MAP: dict[str, str] = {
+    "BTO": "sack",
+    "BTOS": "sack",
+    "BULTO": "sack",
+    "BULTOS": "sack",
+    "SACO": "sack",
+    "SACOS": "sack",
+    "SACK": "sack",
+    "SACKS": "sack",
+    "BAG": "sack",
+    "BAGS": "sack",
+    "KG": "kg",
+    "KGS": "kg",
+    "KILO": "kg",
+    "KILOS": "kg",
+    "G": "g",
+    "GR": "g",
+    "LB": "lb",
+    "LBS": "lb",
+    "TON": "ton",
+    "TONS": "ton",
+    "TONELADA": "ton",
+    "TONELADAS": "ton",
+    "TM": "ton",
+    "MT": "ton",
+    "L": "L",
+    "LT": "L",
+    "LTS": "L",
+    "M3": "m3",
+}
+_COLUMN_UOM_TOKENS = frozenset(_INLINE_UOM_MAP) | frozenset(
+    {"UN", "UND", "UNID", "UNIDAD", "EA", "FCO", "BLLA", "CAJA"}
+)
 _HEADER_WORDS = frozenset(
     {
         "BRUTO",
@@ -114,7 +150,7 @@ _MAX_LINE_DISCOUNT = Decimal("0.5")
 
 
 @dataclass(frozen=True, slots=True)
-class MerchandiseLine:
+class MerchandiseLine:  # pylint: disable=too-many-instance-attributes
     """One bought row. ``unit_cost`` is unset when the amounts do not reconcile."""
 
     page_number: int
@@ -123,6 +159,11 @@ class MerchandiseLine:
     description: str
     quantity: Decimal
     unit_cost: Decimal | None
+    uom: str | None = None
+    sack_weight: Decimal | None = None
+    sack_weight_uom: str | None = None
+    package_kind: str | None = None
+    feed_signal: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +173,10 @@ class SupplierItemCandidate:
     item_id: UUID
     name: str
     base_uom: str
+    item_class: str = "supply"
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
+    reference_product_id: UUID | None = None
 
 
 def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disable=too-many-return-statements
@@ -277,7 +322,33 @@ def strip_column_header_prefix(text: str) -> str:
     return " ".join(kept) if kept else text
 
 
-def parse_merchandise(
+def _build_merchandise_line(
+    *,
+    page_number: int,
+    line_index: int,
+    raw_text: str,
+    description: str,
+    quantity: Decimal,
+    unit_cost: Decimal | None,
+    inline_uom: str | None = None,
+) -> MerchandiseLine:
+    feed = parse_feed_presentation(description, raw_text=raw_text, inline_uom=inline_uom)
+    return MerchandiseLine(
+        page_number=page_number,
+        line_index=line_index,
+        raw_text=raw_text,
+        description=description,
+        quantity=quantity,
+        unit_cost=unit_cost,
+        uom=feed.uom_code,
+        sack_weight=feed.unit_weight,
+        sack_weight_uom=feed.unit_weight_uom,
+        package_kind=feed.package_kind if feed.package_kind != "unknown" else None,
+        feed_signal=feed.feed_signal,
+    )
+
+
+def parse_merchandise(  # pylint: disable=too-many-locals
     lines: tuple[tuple[int, int, str], ...] | list[tuple[int, int, str]],
     *,
     tax_rates: tuple[Decimal, ...] = (),
@@ -298,7 +369,7 @@ def parse_merchandise(
             description = _clean_name(bio.group("name"))
             if quantity is not None and quantity > 0 and description:
                 parsed.append(
-                    MerchandiseLine(
+                    _build_merchandise_line(
                         page_number=page_number,
                         line_index=line_index,
                         raw_text=raw_text,
@@ -310,28 +381,42 @@ def parse_merchandise(
             continue
         cant = _CANT.search(raw_text)
         if cant is None:
-            row = None
             if tabular:
-                row = _tabular_row(raw_text, tax_rates) or _dense_sku_row(raw_text, tax_rates)
-            if row is not None:
-                description, quantity, unit_cost = row
-                parsed.append(
-                    MerchandiseLine(
-                        page_number=page_number,
-                        line_index=line_index,
-                        raw_text=raw_text,
-                        description=description,
-                        quantity=quantity,
-                        unit_cost=unit_cost,
+                row = _tabular_row(raw_text, tax_rates)
+                if row is not None:
+                    description, quantity, unit_cost, inline_uom = row
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                            inline_uom=inline_uom,
+                        )
                     )
-                )
+                    continue
+                dense_row = _dense_sku_row(raw_text, tax_rates)
+                if dense_row is not None:
+                    description, quantity, unit_cost = dense_row
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                        )
+                    )
             continue
         quantity = _parse_amount(cant.group(1))
         description = _description(rows, index, raw_text)
         if quantity is None or quantity <= 0 or not description:
             continue
         parsed.append(
-            MerchandiseLine(
+            _build_merchandise_line(
                 page_number=page_number,
                 line_index=line_index,
                 raw_text=raw_text,
@@ -367,8 +452,28 @@ _TYPO_TOKEN_MIN_LENGTH = 5
 _MAX_EXTRA_WORDS = 3
 _MIN_SHARED_WORDS = 2
 _MIN_SIZED_SHARED_WORDS = 1
-_UNIT_ALIASES = {"LT": "L", "LTS": "L", "LITRO": "L", "LITROS": "L", "UN": "UND", "UNID": "UND"}
-_UNIT_TOKENS = frozenset({"ML", "L", "KG", "G", "GR", "MG", "CC"})
+_UNIT_ALIASES = {
+    "LT": "L",
+    "LTS": "L",
+    "LITRO": "L",
+    "LITROS": "L",
+    "UN": "UND",
+    "UNID": "UND",
+    "BTO": "BTO",
+    "BTOS": "BTO",
+    "BULTO": "BTO",
+    "BULTOS": "BTO",
+    "SACO": "BTO",
+    "SACOS": "BTO",
+    "KGS": "KG",
+    "KILO": "KG",
+    "KILOS": "KG",
+    "TONELADA": "TON",
+    "TONELADAS": "TON",
+    "TM": "TON",
+    "LBS": "LB",
+}
+_UNIT_TOKENS = frozenset({"ML", "L", "KG", "G", "GR", "MG", "CC", "BTO", "TON", "LB", "M3"})
 _FILLER_TOKENS = frozenset({"X", "DE", "DEL", "LA", "EL", "Y", "CON", "PARA"})
 _PARENTHETICAL = re.compile(r"\([^)]*\)")
 _DIGIT_EDGE = re.compile(r"(?<=\d)(?=[A-Za-z])|(?<=[A-Za-z])(?=\d)")
@@ -450,26 +555,44 @@ def _match_similar(
 def _tabular_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal] | None:
-    """Index, codes, name, numeric columns. Ambiguous or unreconciled rows are skipped."""
+) -> tuple[str, Decimal, Decimal, str | None] | None:
+    """Index, codes, name, numeric columns (with optional inline UOM). Skip ambiguous rows."""
     match = _ROW_INDEX.match(raw_text.strip())
     if match is None or int(match.group("index")) == 0:
         return None
     tokens = match.group("rest").split()
     cut = len(tokens)
-    while cut and _NUMBER_TOKEN.fullmatch(tokens[cut - 1]):
-        cut -= 1
+    numeric_tokens: list[str] = []
+    inline_uom: str | None = None
+    while cut:
+        tok = tokens[cut - 1]
+        if _NUMBER_TOKEN.fullmatch(tok):
+            numeric_tokens.append(tok)
+            cut -= 1
+            continue
+        folded = _fold(tok)
+        if (
+            len(numeric_tokens) in {1, 2}
+            and folded in _COLUMN_UOM_TOKENS
+            and cut >= 2
+            and _NUMBER_TOKEN.fullmatch(tokens[cut - 2])
+        ):
+            inline_uom = _INLINE_UOM_MAP.get(folded, inline_uom)
+            cut -= 1
+            continue
+        break
+    numeric_tokens.reverse()
     name_tokens = tokens[:cut]
     while name_tokens and not _LETTERS.search(name_tokens[0]):
         name_tokens.pop(0)
     description = _clean_name(" ".join(name_tokens))
     if not _is_name(description):
         return None
-    amounts = [_column_amount(token) for token in tokens[cut:]]
+    amounts = [_column_amount(token) for token in numeric_tokens]
     pair = _reconciled_pair(amounts, extra_rates)
     if pair is None:
         return None
-    return description, pair[0], pair[1]
+    return description, pair[0], pair[1], inline_uom
 
 
 def _dense_sku_row(

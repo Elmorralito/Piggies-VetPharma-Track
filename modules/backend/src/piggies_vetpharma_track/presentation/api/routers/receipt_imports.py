@@ -31,6 +31,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     CreateReceiptImportHandler,
     GetReceiptDocumentContentHandler,
     GetReceiptImportHandler,
+    ListEligibleReceiptBinsHandler,
     ListReceiptImportsHandler,
     RequestExtractionHandler,
 )
@@ -62,6 +63,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_get_receipt_import_handler,
     get_idempotency_gate,
     get_list_detached_receipt_ai_assist_feedback_handler,
+    get_list_eligible_receipt_bins_handler,
     get_list_receipt_ai_assist_feedback_handler,
     get_list_receipt_imports_handler,
     get_provision_receipt_catalog_handler,
@@ -76,6 +78,8 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ChangeReceiptDestinationRequestBody,
     ChangeReceiptSupplierRequestBody,
     CreateReceiptImportRequestBody,
+    EligibleReceiptBinListResponse,
+    EligibleReceiptBinResponse,
     ExtractionSummaryResponse,
     InvoiceSegmentResponse,
     LineFragmentResponse,
@@ -192,6 +196,8 @@ def _import_response(snapshot: ReceiptImportSnapshot) -> ReceiptImportResponse:
         receipt_date=snapshot.receipt_date,
         approved_at=snapshot.approved_at,
         cancelled_at=snapshot.cancelled_at,
+        intake_context=snapshot.intake_context,
+        destination_bin_id=snapshot.destination_bin_id,
     )
 
 
@@ -208,6 +214,9 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
                 matched_item_id=line.matched_item_id,
                 included=line.included,
                 reason=line.reason,
+                qty_uom=line.qty_uom,
+                suggested_item_class=line.suggested_item_class,
+                suggested_sack_weight=line.suggested_sack_weight,
             )
             for line in result.lines
         ],
@@ -241,6 +250,8 @@ def create_receipt_import(
                 supplier_id=body.supplier_id,
                 destination_site_id=body.destination_site_id,
                 destination_barn_id=body.destination_barn_id,
+                intake_context=body.intake_context,
+                destination_bin_id=body.destination_bin_id,
             ),
         )
         return status.HTTP_201_CREATED, _import_response(result)
@@ -371,6 +382,10 @@ def provision_receipt_catalog(
             line_index=scope.line_index,
             reference_product_id=scope.reference_product_id,
             item_name=scope.item_name,
+            item_class=scope.item_class,
+            base_uom=scope.base_uom,
+            sack_weight=scope.sack_weight,
+            bulk_density=scope.bulk_density,
         )
         body = ProvisionReceiptCatalogResponse(
             products_created=result.products_created,
@@ -521,12 +536,48 @@ def change_receipt_destination(
             receipt_import_id=receipt_import_id,
             destination_site_id=body.destination_site_id,
             destination_barn_id=body.destination_barn_id,
+            destination_bin_id=body.destination_bin_id,
         )
         return status.HTTP_200_OK, _import_response(result)
 
     return gate.run(
         payload={"receipt_import_id": str(receipt_import_id), **body.model_dump(mode="json")},
         execute=execute,
+    )
+
+
+@router.get(
+    "/receipt-imports/{receipt_import_id}/eligible-bins",
+    response_model=EligibleReceiptBinListResponse,
+)
+def list_eligible_receipt_bins(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ListEligibleReceiptBinsHandler, Depends(get_list_eligible_receipt_bins_handler)],
+    barn_id: Annotated[UUID | None, Query()] = None,
+) -> EligibleReceiptBinListResponse:
+    """List mode-filtered destination bins allowed for this receipt import."""
+    bins = handler.handle(
+        context=context,
+        receipt_import_id=receipt_import_id,
+        barn_id=barn_id,
+    )
+    return EligibleReceiptBinListResponse(
+        items=[
+            EligibleReceiptBinResponse(
+                bin_id=row.bin_id,
+                bin_code=row.bin_code,
+                bin_name=row.bin_name,
+                pen_id=row.pen_id,
+                barn_id=row.barn_id,
+                barn_name=row.barn_name,
+                storage_kind=row.storage_kind,
+                effective_feed_storage_mode=row.effective_feed_storage_mode,
+                capacity_quantity=row.capacity_quantity,
+                capacity_uom=row.capacity_uom,
+            )
+            for row in bins
+        ]
     )
 
 
@@ -562,6 +613,9 @@ def ai_assist_receipt_import(
                     medical_compliance_score=line.medical_compliance_score,
                     parser_miss=line.parser_miss,
                     pending_new_product=line.pending_new_product,
+                    suggested_item_class=line.suggested_item_class,
+                    suggested_uom=line.suggested_uom,
+                    suggested_sack_weight=line.suggested_sack_weight,
                     near_matches=[
                         ReceiptAiCatalogNearMatchResponse(
                             item_id=m.item_id,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.ports.site_role_grant_repository import SiteRoleGrantRepository
@@ -12,6 +13,8 @@ from piggies_vetpharma_track.application.ports.tenant_settings_repository import
     TenantSettingsRepository,
 )
 from piggies_vetpharma_track.application.ports.unit_of_work import UnitOfWork
+from piggies_vetpharma_track.application.ports.uom_catalog import UomCatalogRepository
+from piggies_vetpharma_track.domain.feed_mill import MASS_TO_KG, FeedWeightUomInvalidError
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.authorization import assert_is_tenant_admin, has_tenant_admin
 from piggies_vetpharma_track.domain.identity.permissions import INSIGHTS_VIEW
@@ -61,6 +64,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     tracking_tolerance_value: Decimal | None = None
     default_locale: str | None = None
     session_idle_timeout_minutes: int | None = None
+    feed_weight_uom: str | None = None
     receipt_iva_rate_percent: Decimal | None = None
     receipt_retention_rate_percent: Decimal | None = None
     receipt_other_deduction_rate_percent: Decimal | None = None
@@ -101,6 +105,7 @@ def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
         command.count_stale_days,
         command.default_locale,
         command.session_idle_timeout_minutes,
+        command.feed_weight_uom,
         command.receipt_iva_rate_percent,
         command.receipt_retention_rate_percent,
         command.receipt_other_deduction_rate_percent,
@@ -132,11 +137,34 @@ class UpdateTenantSettingsHandler:
         grants: SiteRoleGrantRepository,
         sessions: SessionStore,
         uow: UnitOfWork,
+        uom_catalog: UomCatalogRepository | None = None,
     ) -> None:
         self._settings = settings
         self._grants = grants
         self._sessions = sessions
         self._uow = uow
+        self._uom_catalog = uom_catalog
+
+    def _validate_feed_weight_uom(self, *, tenant_id: UUID, code: str) -> str:
+        cleaned = code.strip()
+        if not cleaned:
+            raise FeedWeightUomInvalidError(details={"feed_weight_uom": code})
+        if self._uom_catalog is None:
+            if cleaned not in MASS_TO_KG:
+                raise FeedWeightUomInvalidError(details={"feed_weight_uom": code})
+            return cleaned
+        unit = self._uom_catalog.get_unit_by_code(tenant_id=tenant_id, code=cleaned)
+        if unit is None:
+            self._uom_catalog.seed_defaults(tenant_id=tenant_id)
+            unit = self._uom_catalog.get_unit_by_code(tenant_id=tenant_id, code=cleaned)
+        if unit is None or not unit.is_active or unit.type_code != "mass":
+            raise FeedWeightUomInvalidError(
+                details={
+                    "feed_weight_uom": code,
+                    "type_code": unit.type_code if unit is not None else None,
+                },
+            )
+        return unit.code
 
     def handle(self, context: AuthContext, command: UpdateTenantSettingsCommand) -> TenantSettings:
         """Persist settings; invalidate idle gate cache when idle policy changes."""
@@ -153,6 +181,12 @@ class UpdateTenantSettingsHandler:
                 assert_is_tenant_admin(live)
         else:
             assert_is_tenant_admin(live)
+        feed_weight_uom: str | None = None
+        if command.feed_weight_uom is not None:
+            feed_weight_uom = self._validate_feed_weight_uom(
+                tenant_id=context.tenant_id,
+                code=command.feed_weight_uom,
+            )
         try:
             result = self._settings.update(
                 tenant_id=context.tenant_id,
@@ -178,6 +212,7 @@ class UpdateTenantSettingsHandler:
                 tracking_tolerance_value=command.tracking_tolerance_value,
                 default_locale=command.default_locale,
                 session_idle_timeout_minutes=command.session_idle_timeout_minutes,
+                feed_weight_uom=feed_weight_uom,
                 receipt_iva_rate_percent=command.receipt_iva_rate_percent,
                 receipt_retention_rate_percent=command.receipt_retention_rate_percent,
                 receipt_other_deduction_rate_percent=command.receipt_other_deduction_rate_percent,

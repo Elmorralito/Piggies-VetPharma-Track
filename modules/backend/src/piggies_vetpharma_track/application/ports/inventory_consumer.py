@@ -31,6 +31,9 @@ class ConsumeInventoryRequest:  # pylint: disable=too-many-instance-attributes
     lot_id: UUID | None = None
     correlation_id: UUID | None = None
     dose_warning_threshold_ratio: Decimal = Decimal("0.8")
+    entered_quantity: Decimal | None = None
+    entered_uom: str | None = None
+    conversion_factor: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)

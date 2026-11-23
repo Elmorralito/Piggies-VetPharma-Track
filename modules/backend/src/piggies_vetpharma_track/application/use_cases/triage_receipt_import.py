@@ -54,13 +54,14 @@ def empty_receipt_ai_assist(*, receipt_import_id: UUID, started: float | None = 
     )
 
 
-def evaluate_receipt_ai_assist(
+def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-locals
     *,
     decision_model: DecisionModelPort,
     receipt_import_id: UUID,
     extracted_lines: Sequence[ReceiptLineInput],
     candidates: Sequence[ReceiptCandidateInput],
     feedback_hints: Sequence[PriorFeedbackHint] = (),
+    intake_context: str = "general",
 ) -> ReceiptAiAssistResult:
     """Classify merchandise + rescued OCR lines via Kev, with deterministic fallback.
 
@@ -76,6 +77,7 @@ def evaluate_receipt_ai_assist(
         lines=lines,
         candidates=candidates,
         feedback_hints=feedback_hints,
+        intake_context=intake_context,
     )
     port_questions: dict[str, SystemOneQuestion] = {
         key: (
@@ -93,6 +95,7 @@ def evaluate_receipt_ai_assist(
             candidates=candidates,
             degraded_reason="kev_unavailable",
             feedback_hints=feedback_hints,
+            intake_context=intake_context,
         )
         return ReceiptAiAssistResult(
             receipt_import_id=fallback.receipt_import_id,
@@ -113,6 +116,7 @@ def evaluate_receipt_ai_assist(
             k: (ans.choice, ans.confidence) for k, ans in response.answers.items() if isinstance(ans, ChoiceAnswer)
         },
         noul_answers={k: ans.noul for k, ans in response.answers.items() if isinstance(ans, NoulAnswer)},
+        intake_context=intake_context,
     )
     all_suggestions = synthesized.lines
     if len(lines) > len(all_suggestions):
@@ -124,6 +128,7 @@ def evaluate_receipt_ai_assist(
                 candidates=candidates,
                 degraded_reason="batch_overflow_rule_fallback",
                 feedback_hints=feedback_hints,
+                intake_context=intake_context,
             ).lines,
         )
     return ReceiptAiAssistResult(
@@ -163,6 +168,11 @@ def serialize_receipt_ai_assist(result: ReceiptAiAssistResult) -> dict[str, Any]
                 "medical_compliance_score": str(line.medical_compliance_score),
                 "parser_miss": line.parser_miss,
                 "pending_new_product": line.pending_new_product,
+                "suggested_item_class": line.suggested_item_class,
+                "suggested_uom": line.suggested_uom,
+                "suggested_sack_weight": (
+                    str(line.suggested_sack_weight) if line.suggested_sack_weight is not None else None
+                ),
                 "near_matches": [
                     {
                         "item_id": str(m.item_id),
@@ -240,12 +250,14 @@ class TriageReceiptImportHandler:
         )
         candidates = tuple(
             ReceiptCandidateInput(
-                item_id=item_id,
-                name=name,
-                base_uom=base_uom,
-                reference_product_id=reference_product_id,
+                item_id=cand.item_id,
+                name=cand.name,
+                base_uom=cand.base_uom,
+                reference_product_id=cand.reference_product_id,
+                item_class=cand.item_class,
+                sack_weight=cand.sack_weight,
             )
-            for item_id, name, base_uom, reference_product_id in self._imports.list_active_supplier_items(
+            for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=import_row.supplier_id,
             )
@@ -256,6 +268,7 @@ class TriageReceiptImportHandler:
             extracted_lines=extracted,
             candidates=candidates,
             feedback_hints=self._load_feedback_hints(context=context, receipt_import_id=receipt_import_id),
+            intake_context=import_row.intake_context,
         )
         # Persist so the next GET import / UI refresh shows hints that conditioned this run.
         self._imports.update_ai_assist(

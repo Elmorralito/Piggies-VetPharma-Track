@@ -32,6 +32,8 @@ from piggies_vetpharma_track.application.use_cases.manage_purchase_order_attachm
     UploadPurchaseOrderAttachmentCommand,
     UploadPurchaseOrderAttachmentHandler,
 )
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
+from piggies_vetpharma_track.domain.feed_mill import MASS_TO_KG, VOLUME_TO_L
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptOrderUploaderError
@@ -53,7 +55,7 @@ _REASON_INCLUDED = "included"
 
 
 @dataclass(frozen=True, slots=True)
-class DraftReceiptLine:
+class DraftReceiptLine:  # pylint: disable=too-many-instance-attributes
     """One parsed row and whether it became a purchase-order line."""
 
     description: str
@@ -62,6 +64,9 @@ class DraftReceiptLine:
     matched_item_id: UUID | None
     included: bool
     reason: str
+    qty_uom: str | None = None
+    suggested_item_class: str | None = None
+    suggested_sack_weight: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,8 +141,16 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         # line reasons stay catalog-accurate so operators can register unmatched items.
         blocked = bool(snapshot.extraction and snapshot.extraction.submission_blocked)
         candidates = tuple(
-            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
+            SupplierItemCandidate(
+                item_id=cand.item_id,
+                name=cand.name,
+                base_uom=cand.base_uom,
+                item_class=cand.item_class,
+                sack_weight=cand.sack_weight,
+                bulk_density=cand.bulk_density,
+                reference_product_id=cand.reference_product_id,
+            )
+            for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )
@@ -274,6 +287,19 @@ def _match(
     return found
 
 
+def _resolve_order_qty_uom(line: MerchandiseLine, item: SupplierItemCandidate) -> str:
+    """Use ``sack`` or parsed mass/volume UoM for feed items when convertible, else ``item.base_uom``."""
+    if item.item_class != ITEM_CLASS_FEED_INGREDIENT or line.uom is None:
+        return item.base_uom
+    if line.uom == "sack" and item.sack_weight is not None and item.sack_weight > 0:
+        return "sack"
+    if line.uom in MASS_TO_KG and item.base_uom in MASS_TO_KG:
+        return line.uom
+    if line.uom in VOLUME_TO_L and item.bulk_density is not None and item.bulk_density > 0:
+        return line.uom
+    return item.base_uom
+
+
 def _report(
     parsed: tuple[MerchandiseLine, ...],
     matched: dict[int, SupplierItemCandidate],
@@ -289,12 +315,21 @@ def _report(
         if item is None:
             reason = _REASON_UNMATCHED
             included = False
+            qty_uom = line.uom
+            suggested_class = "feed_ingredient" if line.feed_signal else None
+            suggested_sack_wt = line.sack_weight
         elif line.unit_cost is None:
             reason = _REASON_NO_PRICE
             included = False
+            qty_uom = _resolve_order_qty_uom(line, item)
+            suggested_class = item.item_class
+            suggested_sack_wt = item.sack_weight if item.sack_weight is not None else line.sack_weight
         else:
             reason = _REASON_INCLUDED
             included = True
+            qty_uom = _resolve_order_qty_uom(line, item)
+            suggested_class = item.item_class
+            suggested_sack_wt = item.sack_weight if item.sack_weight is not None else line.sack_weight
         rows.append(
             DraftReceiptLine(
                 description=line.description,
@@ -303,6 +338,9 @@ def _report(
                 matched_item_id=None if item is None else item.item_id,
                 included=included,
                 reason=reason,
+                qty_uom=qty_uom,
+                suggested_item_class=suggested_class,
+                suggested_sack_weight=suggested_sack_wt,
             )
         )
     return tuple(rows)
@@ -323,7 +361,7 @@ def _order_lines(
                 item_id=item.item_id,
                 line_number=number,
                 qty_ordered=line.quantity,
-                qty_uom=item.base_uom,
+                qty_uom=_resolve_order_qty_uom(line, item),
                 unit_cost=line.unit_cost,
                 currency="COP",
             )

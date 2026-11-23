@@ -343,11 +343,15 @@ class SqlAlchemyInventoryCountWriter:
                 counted_qty=request.counted_qty,
                 expected_qty=None,
                 quantity_uom=request.quantity_uom.strip(),
+                entered_qty=request.entered_qty,
+                entered_uom=request.entered_uom,
             )
             self._session.add(line)
         else:
             line.counted_qty = request.counted_qty
             line.quantity_uom = request.quantity_uom.strip()
+            line.entered_qty = request.entered_qty
+            line.entered_uom = request.entered_uom
 
         self._session.flush()
         lines = self._load_lines(tenant_id=tenant_id, count_id=count.id)

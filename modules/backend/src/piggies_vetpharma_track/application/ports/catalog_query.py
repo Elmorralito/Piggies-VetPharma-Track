@@ -30,6 +30,8 @@ class InventoryItemSummary:
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     author_email: str | None = None
@@ -60,6 +62,8 @@ class InventoryItemDetail:
     is_active: bool
     medical: MedicalProductAttributes | None = None
     is_feed_ingredient: bool = False
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
     presentation: str | None = None
     stage_applicability: str | None = None
     supplier_sku: str | None = None
@@ -85,7 +89,25 @@ class CreateInventoryItemRequest:
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    sack_weight: Decimal | None = None
     created_by_user_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class UpdateInventoryItemRequest:
+    """Update mutable attributes on an inventory item (including feed sack weight)."""
+
+    name: str | None = None
+    presentation: str | None = None
+    clear_presentation: bool = False
+    supplier_sku: str | None = None
+    clear_supplier_sku: bool = False
+    unit_price: Decimal | None = None
+    currency: str | None = None
+    clear_price: bool = False
+    sack_weight: Decimal | None = None
+    clear_sack_weight: bool = False
+    is_active: bool | None = None
 
 
 class CatalogQuery(Protocol):
@@ -120,6 +142,15 @@ class CatalogWriter(Protocol):
         request: CreateInventoryItemRequest,
     ) -> InventoryItemDetail:
         """Insert inventory_item (+ subtype) and return the detail view."""
+
+    def update_item(
+        self,
+        *,
+        tenant_id: UUID,
+        item_id: UUID,
+        request: UpdateInventoryItemRequest,
+    ) -> InventoryItemDetail:
+        """Update mutable item fields (name, price, supplier SKU, sack_weight)."""
 
     def delete_item(
         self,

@@ -895,6 +895,11 @@
             ],
             "title": "Created At"
           },
+          "effective_feed_storage_mode": {
+            "default": "both",
+            "title": "Effective Feed Storage Mode",
+            "type": "string"
+          },
           "effective_production_stage_id": {
             "anyOf": [
               {
@@ -906,6 +911,22 @@
               }
             ],
             "title": "Effective Production Stage Id"
+          },
+          "feed_storage_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Storage Mode"
+          },
+          "feed_storage_mode_inherited": {
+            "default": true,
+            "title": "Feed Storage Mode Inherited",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -1438,6 +1459,11 @@
               }
             ],
             "title": "Production Stage Name Es"
+          },
+          "storage_kind": {
+            "default": "general",
+            "title": "Storage Kind",
+            "type": "string"
           }
         },
         "required": [
@@ -1539,12 +1565,24 @@
         "type": "object"
       },
       "ChangeReceiptDestinationRequestBody": {
-        "description": "Site and barn that should own this receipt and its unconfirmed order.",
+        "description": "Site, barn, and optional bin that should own this receipt and its unconfirmed order.",
         "properties": {
           "destination_barn_id": {
             "format": "uuid",
             "title": "Destination Barn Id",
             "type": "string"
+          },
+          "destination_bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bin Id"
           },
           "destination_site_id": {
             "format": "uuid",
@@ -3512,6 +3550,19 @@
             "title": "Code",
             "type": "string"
           },
+          "feed_storage_mode": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Storage Mode"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
@@ -3602,6 +3653,13 @@
               }
             ],
             "title": "Production Stage Id"
+          },
+          "storage_kind": {
+            "default": "general",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Storage Kind",
+            "type": "string"
           }
         },
         "required": [
@@ -3756,6 +3814,21 @@
             "format": "uuid",
             "title": "Reference Product Id",
             "type": "string"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
           },
           "supplier_id": {
             "anyOf": [
@@ -4115,16 +4188,37 @@
         "type": "object"
       },
       "CreateReceiptImportRequestBody": {
-        "description": "Supplier, site, and barn chosen before the PDF is uploaded.",
+        "description": "Supplier, site, barn, and optional intake context / destination bin chosen before PDF upload.",
         "properties": {
           "destination_barn_id": {
             "format": "uuid",
             "title": "Destination Barn Id",
             "type": "string"
           },
+          "destination_bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bin Id"
+          },
           "destination_site_id": {
             "format": "uuid",
             "title": "Destination Site Id",
+            "type": "string"
+          },
+          "intake_context": {
+            "default": "general",
+            "enum": [
+              "general",
+              "feed_mill"
+            ],
+            "title": "Intake Context",
             "type": "string"
           },
           "supplier_id": {
@@ -4150,6 +4244,21 @@
             "minLength": 1,
             "title": "Base Uom",
             "type": "string"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
           },
           "characteristics": {
             "anyOf": [
@@ -4286,6 +4395,13 @@
               }
             ],
             "title": "Country Code"
+          },
+          "feed_storage_mode": {
+            "default": "both",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Feed Storage Mode",
+            "type": "string"
           },
           "name": {
             "maxLength": 255,
@@ -5028,6 +5144,97 @@
           "bin_id"
         ],
         "title": "DraftRequestEventResponse",
+        "type": "object"
+      },
+      "EligibleReceiptBinListResponse": {
+        "description": "Mode-filtered destination bins for a receipt import.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EligibleReceiptBinResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "EligibleReceiptBinListResponse",
+        "type": "object"
+      },
+      "EligibleReceiptBinResponse": {
+        "description": "Active bin permitted under the destination barn/site feed storage mode.",
+        "properties": {
+          "barn_id": {
+            "format": "uuid",
+            "title": "Barn Id",
+            "type": "string"
+          },
+          "barn_name": {
+            "title": "Barn Name",
+            "type": "string"
+          },
+          "bin_code": {
+            "title": "Bin Code",
+            "type": "string"
+          },
+          "bin_id": {
+            "format": "uuid",
+            "title": "Bin Id",
+            "type": "string"
+          },
+          "bin_name": {
+            "title": "Bin Name",
+            "type": "string"
+          },
+          "capacity_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Quantity"
+          },
+          "capacity_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Uom"
+          },
+          "effective_feed_storage_mode": {
+            "title": "Effective Feed Storage Mode",
+            "type": "string"
+          },
+          "pen_id": {
+            "format": "uuid",
+            "title": "Pen Id",
+            "type": "string"
+          },
+          "storage_kind": {
+            "title": "Storage Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bin_id",
+          "bin_code",
+          "bin_name",
+          "pen_id",
+          "barn_id",
+          "barn_name",
+          "storage_kind",
+          "effective_feed_storage_mode"
+        ],
+        "title": "EligibleReceiptBinResponse",
         "type": "object"
       },
       "EvaluateReorderPoliciesRequestBody": {
@@ -6509,6 +6716,17 @@
             "title": "Base Uom",
             "type": "string"
           },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -6590,6 +6808,17 @@
               }
             ],
             "title": "Reference Product Id"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
           },
           "stage_applicability": {
             "anyOf": [
@@ -6724,6 +6953,17 @@
             "title": "Base Uom",
             "type": "string"
           },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -6790,6 +7030,17 @@
               }
             ],
             "title": "Reference Product Id"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
           },
           "stage_applicability": {
             "anyOf": [
@@ -9175,8 +9426,53 @@
         "type": "object"
       },
       "ProvisionReceiptCatalogRequestBody": {
-        "description": "Optional scope: one parsed row, optionally linked to an existing product.",
+        "description": "Optional scope: one parsed row, optionally linked to an existing product or feed specs.",
         "properties": {
+          "base_uom": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Uom"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
+          "item_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "supply",
+                  "feed_ingredient",
+                  "supervised_supply",
+                  "medical_product"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Class"
+          },
           "item_name": {
             "anyOf": [
               {
@@ -9212,6 +9508,21 @@
               }
             ],
             "title": "Reference Product Id"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
           }
         },
         "title": "ProvisionReceiptCatalogRequestBody",
@@ -11015,6 +11326,17 @@
             "title": "Requires Medical Compliance Review",
             "type": "boolean"
           },
+          "suggested_item_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Item Class"
+          },
           "suggested_item_id": {
             "anyOf": [
               {
@@ -11049,6 +11371,28 @@
               }
             ],
             "title": "Suggested Reference Product Id"
+          },
+          "suggested_sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Sack Weight"
+          },
+          "suggested_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Uom"
           }
         },
         "required": [
@@ -11250,6 +11594,17 @@
             ],
             "title": "Matched Item Id"
           },
+          "qty_uom": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty Uom"
+          },
           "quantity": {
             "title": "Quantity",
             "type": "string"
@@ -11257,6 +11612,28 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "suggested_item_class": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Item Class"
+          },
+          "suggested_sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Sack Weight"
           },
           "unit_cost": {
             "anyOf": [
@@ -11382,6 +11759,18 @@
             "title": "Destination Barn Id",
             "type": "string"
           },
+          "destination_bin_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Bin Id"
+          },
           "destination_site_id": {
             "format": "uuid",
             "title": "Destination Site Id",
@@ -11410,6 +11799,11 @@
           "id": {
             "format": "uuid",
             "title": "Id",
+            "type": "string"
+          },
+          "intake_context": {
+            "default": "general",
+            "title": "Intake Context",
             "type": "string"
           },
           "receipt_date": {
@@ -11634,6 +12028,17 @@
           "base_uom": {
             "title": "Base Uom",
             "type": "string"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
           },
           "characteristics": {
             "anyOf": [
@@ -12722,6 +13127,11 @@
               }
             ],
             "title": "Effective Production Stage Id"
+          },
+          "feed_storage_mode": {
+            "default": "both",
+            "title": "Feed Storage Mode",
+            "type": "string"
           },
           "id": {
             "format": "uuid",
@@ -14484,6 +14894,11 @@
             "title": "Feed Mill Module Enabled",
             "type": "boolean"
           },
+          "feed_weight_uom": {
+            "default": "kg",
+            "title": "Feed Weight Uom",
+            "type": "string"
+          },
           "fefo_consume_enabled": {
             "title": "Fefo Consume Enabled",
             "type": "boolean"
@@ -15486,6 +15901,19 @@
             "title": "Code",
             "type": "string"
           },
+          "feed_storage_mode": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Storage Mode"
+          },
           "name": {
             "maxLength": 255,
             "minLength": 1,
@@ -15565,12 +15993,144 @@
               }
             ],
             "title": "Production Stage Id"
+          },
+          "storage_kind": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Kind"
           }
         },
         "required": [
           "name"
         ],
         "title": "UpdateBinRequest",
+        "type": "object"
+      },
+      "UpdateInventoryItemRequestBody": {
+        "additionalProperties": false,
+        "description": "PATCH /api/v1/items/{id} \u2014 mutable attributes on an inventory item.",
+        "properties": {
+          "clear_presentation": {
+            "default": false,
+            "title": "Clear Presentation",
+            "type": "boolean"
+          },
+          "clear_price": {
+            "default": false,
+            "title": "Clear Price",
+            "type": "boolean"
+          },
+          "clear_sack_weight": {
+            "default": false,
+            "title": "Clear Sack Weight",
+            "type": "boolean"
+          },
+          "clear_supplier_sku": {
+            "default": false,
+            "title": "Clear Supplier Sku",
+            "type": "boolean"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "maxLength": 3,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "presentation": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Presentation"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
+          },
+          "supplier_sku": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Sku"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price"
+          }
+        },
+        "title": "UpdateInventoryItemRequestBody",
         "type": "object"
       },
       "UpdateMyProfileRequestBody": {
@@ -15703,6 +16263,21 @@
         "additionalProperties": false,
         "description": "PATCH /api/v1/products/{id} \u2014 mutable fields only.",
         "properties": {
+          "bulk_density": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
           "characteristics": {
             "anyOf": [
               {
@@ -15714,6 +16289,11 @@
               }
             ],
             "title": "Characteristics"
+          },
+          "clear_bulk_density": {
+            "default": false,
+            "title": "Clear Bulk Density",
+            "type": "boolean"
           },
           "clear_characteristics": {
             "default": false,
@@ -15863,6 +16443,19 @@
               }
             ],
             "title": "Country Code"
+          },
+          "feed_storage_mode": {
+            "anyOf": [
+              {
+                "maxLength": 16,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Storage Mode"
           },
           "name": {
             "maxLength": 255,
@@ -16197,6 +16790,19 @@
               }
             ],
             "title": "Feed Mill Module Enabled"
+          },
+          "feed_weight_uom": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Weight Uom"
           },
           "fefo_consume_enabled": {
             "anyOf": [
@@ -26852,6 +27458,64 @@
           "catalog",
           "catalog"
         ]
+      },
+      "patch": {
+        "description": "Update mutable attributes on an inventory item (including feed sack_weight).",
+        "operationId": "update_inventory_item_api_v1_items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInventoryItemRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryItemDetailResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Inventory Item",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
       }
     },
     "/api/v1/ledger/correction-audits": {
@@ -29746,6 +30410,72 @@
           }
         ],
         "summary": "Get Receipt Document Content",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/eligible-bins": {
+      "get": {
+        "description": "List mode-filtered destination bins allowed for this receipt import.",
+        "operationId": "list_eligible_receipt_bins_api_v1_procurement_receipt_imports__receipt_import_id__eligible_bins_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "barn_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Barn Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EligibleReceiptBinListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Eligible Receipt Bins",
         "tags": [
           "procurement"
         ]

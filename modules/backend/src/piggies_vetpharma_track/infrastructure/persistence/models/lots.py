@@ -58,6 +58,11 @@ class InventoryLot(TimestampMixin, Base):
             ["purchase_order_line.tenant_id", "purchase_order_line.id"],
             name="fk_inventory_lot_po_line_tenant_id_line_id",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "parent_lot_id"],
+            ["inventory_lot.tenant_id", "inventory_lot.id"],
+            name="fk_inventory_lot_parent_lot",
+        ),
         UniqueConstraint(
             "tenant_id",
             "item_id",
@@ -67,6 +72,7 @@ class InventoryLot(TimestampMixin, Base):
         CheckConstraint("char_length(trim(lot_code)) > 0", name="lot_code_nonempty"),
         Index("ix_inventory_lot_tenant_id_item_id", "tenant_id", "item_id"),
         Index("ix_inventory_lot_tenant_id_bin_id", "tenant_id", "bin_id"),
+        Index("ix_inventory_lot_tenant_id_parent_lot_id", "tenant_id", "parent_lot_id"),
         Index(
             "ix_inventory_lot_tenant_id_expiry_date",
             "tenant_id",
@@ -97,6 +103,10 @@ class InventoryLot(TimestampMixin, Base):
     item_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     bin_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     purchase_order_line_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        nullable=True,
+    )
+    parent_lot_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         nullable=True,
     )

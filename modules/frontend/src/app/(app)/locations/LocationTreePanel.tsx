@@ -21,6 +21,8 @@ import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type {
   BarnNode,
   BinNode,
+  BinStorageKind,
+  FeedStorageMode,
   LocationStageFields,
   PenNode,
   SiteNode,
@@ -54,6 +56,7 @@ type EditTarget =
 type LocationTreePanelProps = {
   sites: SiteNode[];
   stages: ProductionStage[];
+  uomUnits: { code: string; name: string; type_code: string }[];
   locale: string;
   advanced: boolean;
   onReload: () => Promise<void>;
@@ -212,6 +215,7 @@ function nodeBusy(busyKey: string | null, kind: LocationKind, id: string): boole
 export function LocationTreePanel({
   sites,
   stages,
+  uomUnits,
   locale,
   advanced,
   onReload,
@@ -223,6 +227,7 @@ export function LocationTreePanel({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [editCountry, setEditCountry] = useState("");
+  const [editBinKind, setEditBinKind] = useState<BinStorageKind>("general");
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [didSeedExpand, setDidSeedExpand] = useState(false);
   const siteCodes = useCustomCodes("site");
@@ -385,6 +390,8 @@ export function LocationTreePanel({
   function openEdit(target: EditTarget) {
     if (target.kind === "sites") {
       setEditCountry(target.site.country_code ?? "");
+    } else if (target.kind === "bins") {
+      setEditBinKind(target.bin.storage_kind ?? "general");
     }
     setEditTarget(target);
   }
@@ -432,6 +439,7 @@ export function LocationTreePanel({
       const stageBody = { production_stage_id: stageId || null };
       if (editTarget.kind === "sites") {
         const country = String(form.get("country_code") ?? "").trim().toUpperCase();
+        const modeRaw = String(form.get("feed_storage_mode") ?? "").trim();
         await apiFetch(`locations/sites/${editTarget.site.id}`, {
           method: "PATCH",
           idempotencyKey: newIdempotencyKey(),
@@ -440,15 +448,22 @@ export function LocationTreePanel({
             code: editTarget.site.code,
             timezone: String(form.get("timezone") || "UTC"),
             country_code: country || null,
+            ...(modeRaw ? { feed_storage_mode: modeRaw as FeedStorageMode } : {}),
             ...stageBody,
           },
         });
         onMessage(t.locations.siteUpdated);
       } else if (editTarget.kind === "barns") {
+        const modeRaw = String(form.get("feed_storage_mode") ?? "").trim();
         await apiFetch(`locations/barns/${editTarget.barn.id}`, {
           method: "PATCH",
           idempotencyKey: newIdempotencyKey(),
-          body: { name, code: editTarget.barn.code, ...stageBody },
+          body: {
+            name,
+            code: editTarget.barn.code,
+            feed_storage_mode: modeRaw ? (modeRaw as FeedStorageMode) : null,
+            ...stageBody,
+          },
         });
         onMessage(t.locations.barnUpdated);
       } else if (editTarget.kind === "pens") {
@@ -461,12 +476,14 @@ export function LocationTreePanel({
       } else {
         const qtyRaw = String(form.get("capacity_quantity") ?? "").trim();
         const uomRaw = String(form.get("capacity_uom") ?? "").trim();
+        const kindRaw = String(form.get("storage_kind") ?? editTarget.bin.storage_kind ?? "general").trim();
         await apiFetch(`locations/bins/${editTarget.bin.id}`, {
           method: "PATCH",
           idempotencyKey: newIdempotencyKey(),
           body: {
             name,
             code: editTarget.bin.code,
+            storage_kind: kindRaw as BinStorageKind,
             capacity_quantity: qtyRaw || null,
             capacity_uom: uomRaw || null,
             ...stageBody,
@@ -605,6 +622,13 @@ export function LocationTreePanel({
                   value: stage,
                 });
               }
+              if (site.feed_storage_mode) {
+                siteFacts.push({
+                  key: "feed_storage_mode",
+                  label: t.locations.feedStorageMode,
+                  value: t.locations.feedStorageModeOptions[site.feed_storage_mode],
+                });
+              }
               if (site.author_display_name || site.author_email || site.created_at) {
                 siteFacts.push({
                   key: "audit",
@@ -723,6 +747,14 @@ export function LocationTreePanel({
                                         );
                                         return badge ? <span>{badge}</span> : null;
                                       })()}
+                                      {barn.effective_feed_storage_mode ? (
+                                        <span>
+                                          {t.locations.feedStorageModeOptions[barn.effective_feed_storage_mode]}
+                                          {barn.feed_storage_mode_inherited
+                                            ? ` (${t.locations.productionStageInheritedSuffix})`
+                                            : ""}
+                                        </span>
+                                      ) : null}
                                       {advanced ? (
                                         <span>
                                           {t.locations.penCount.replace(
@@ -909,13 +941,18 @@ export function LocationTreePanel({
                                                               locale,
                                                               t.locations.productionStageInheritedSuffix,
                                                             );
+                                                            const kindBadge =
+                                                              bin.storage_kind && bin.storage_kind !== "general"
+                                                                ? t.locations.storageKindOptions[bin.storage_kind]
+                                                                : null;
                                                             const capacity =
                                                               bin.capacity_quantity && bin.capacity_uom
                                                                 ? `${t.locations.capacity}: ${bin.capacity_quantity} ${bin.capacity_uom}`
                                                                 : null;
-                                                            if (!badge && !capacity) return null;
+                                                            if (!badge && !kindBadge && !capacity) return null;
                                                             return (
                                                               <p className="text-xs text-ink-muted flex flex-wrap gap-x-3 gap-y-1">
+                                                                {kindBadge ? <span>{kindBadge}</span> : null}
                                                                 {badge ? <span>{badge}</span> : null}
                                                                 {capacity ? <span>{capacity}</span> : null}
                                                               </p>
@@ -1080,6 +1117,21 @@ export function LocationTreePanel({
                     ))}
                   </select>
                 </FormField>
+                <FormField
+                  label={t.locations.feedStorageMode}
+                  description={t.locations.feedStorageModeHelp}
+                >
+                  <select
+                    name="feed_storage_mode"
+                    className="w-full border border-line px-2.5 py-2"
+                    defaultValue={editTarget.site.feed_storage_mode ?? "both"}
+                    disabled={saving}
+                  >
+                    <option value="both">{t.locations.feedStorageModeOptions.both}</option>
+                    <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
+                    <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
+                  </select>
+                </FormField>
               </>
             ) : null}
 
@@ -1114,6 +1166,22 @@ export function LocationTreePanel({
                         {stageLabel(stage, locale)}
                       </option>
                     ))}
+                  </select>
+                </FormField>
+                <FormField
+                  label={t.locations.feedStorageMode}
+                  description={t.locations.feedStorageModeHelp}
+                >
+                  <select
+                    name="feed_storage_mode"
+                    className="w-full border border-line px-2.5 py-2"
+                    defaultValue={editTarget.barn.feed_storage_mode ?? ""}
+                    disabled={saving}
+                  >
+                    <option value="">{t.locations.feedStorageModeInherit}</option>
+                    <option value="both">{t.locations.feedStorageModeOptions.both}</option>
+                    <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
+                    <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
                   </select>
                 </FormField>
               </>
@@ -1182,26 +1250,64 @@ export function LocationTreePanel({
                     ))}
                   </select>
                 </FormField>
+                <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
+                  <select
+                    name="storage_kind"
+                    className="w-full border border-line px-2.5 py-2"
+                    value={editBinKind}
+                    onChange={(event) => setEditBinKind(event.target.value as BinStorageKind)}
+                    disabled={saving}
+                  >
+                    <option value="general">{t.locations.storageKindOptions.general}</option>
+                    <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
+                    <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
+                  </select>
+                </FormField>
                 <FormField
                   label={t.locations.capacityQuantity}
                   description={t.locations.capacityHelp}
                 >
                   <input
                     name="capacity_quantity"
+                    required={editBinKind === "hopper"}
                     inputMode="decimal"
                     defaultValue={editTarget.bin.capacity_quantity ?? ""}
                     className="w-full border border-line px-2.5 py-2"
                     disabled={saving}
                   />
                 </FormField>
-                <FormField label={t.locations.capacityUom}>
-                  <input
-                    name="capacity_uom"
-                    maxLength={32}
-                    defaultValue={editTarget.bin.capacity_uom ?? ""}
-                    className="w-full border border-line px-2.5 py-2"
-                    disabled={saving}
-                  />
+                <FormField
+                  label={t.locations.capacityUom}
+                  description={
+                    editBinKind === "hopper" ? t.locations.hopperUnitImmutableHint : undefined
+                  }
+                >
+                  {editBinKind === "hopper" ? (
+                    <select
+                      name="capacity_uom"
+                      required
+                      defaultValue={editTarget.bin.capacity_uom ?? ""}
+                      className="w-full border border-line px-2.5 py-2"
+                      disabled={saving}
+                    >
+                      <option value="">{t.common.select}</option>
+                      {uomUnits
+                        .filter((u) => u.type_code === "mass" || u.type_code === "volume")
+                        .map((u) => (
+                          <option key={u.code} value={u.code}>
+                            {u.code} ({u.type_code}) — {u.name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      name="capacity_uom"
+                      maxLength={32}
+                      defaultValue={editTarget.bin.capacity_uom ?? ""}
+                      className="w-full border border-line px-2.5 py-2"
+                      disabled={saving}
+                    />
+                  )}
                 </FormField>
               </>
             ) : null}

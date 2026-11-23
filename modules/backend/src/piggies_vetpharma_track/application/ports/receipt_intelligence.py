@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Protocol
 from uuid import UUID
 
@@ -138,6 +139,35 @@ class LeaseResult:
 
 
 @dataclass(frozen=True, slots=True)
+class SupplierCatalogCandidateRow:
+    """Active supplier catalog item with optional feed attributes for receipt matching."""
+
+    item_id: UUID
+    name: str
+    base_uom: str
+    reference_product_id: UUID
+    item_class: str = "supply"
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EligibleReceiptBin:  # pylint: disable=too-many-instance-attributes
+    """Active destination bin under a site/barn allowed by effective feed storage mode."""
+
+    bin_id: UUID
+    bin_code: str
+    bin_name: str
+    pen_id: UUID
+    barn_id: UUID
+    barn_name: str
+    storage_kind: str
+    effective_feed_storage_mode: str
+    capacity_quantity: Decimal | None = None
+    capacity_uom: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ReceiptImportSnapshot:  # pylint: disable=too-many-instance-attributes
     """Read model for one import, its PDF metadata, and the latest extraction."""
 
@@ -154,6 +184,8 @@ class ReceiptImportSnapshot:  # pylint: disable=too-many-instance-attributes
     receipt_date: date | None = None
     approved_at: datetime | None = None
     cancelled_at: datetime | None = None
+    intake_context: str = "general"
+    destination_bin_id: UUID | None = None
 
 
 class DocumentStore(Protocol):
@@ -179,8 +211,10 @@ class ReceiptImportRepository(Protocol):
         supplier_id: UUID,
         destination_site_id: UUID,
         destination_barn_id: UUID,
+        destination_bin_id: UUID | None = None,
+        intake_context: str = "general",
     ) -> None:
-        """Reject a missing supplier or a barn that is not an active child of the site."""
+        """Reject a missing supplier or an invalid/disallowed barn or bin destination."""
 
     def add(
         self,
@@ -190,6 +224,8 @@ class ReceiptImportRepository(Protocol):
         destination_site_id: UUID,
         destination_barn_id: UUID,
         created_by_user_id: UUID,
+        intake_context: str = "general",
+        destination_bin_id: UUID | None = None,
     ) -> ReceiptImportSnapshot:
         """Insert an ``uploaded`` import with no document."""
 
@@ -222,6 +258,24 @@ class ReceiptImportRepository(Protocol):
     ) -> tuple[tuple[UUID, str, str, UUID], ...]:
         """Active items for one supplier: id, name, base unit, reference_product_id."""
 
+    def list_supplier_catalog_candidates(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> tuple[SupplierCatalogCandidateRow, ...]:
+        """Active supplier items enriched with item_class, sack_weight, and bulk_density."""
+
+    def list_eligible_bins(
+        self,
+        *,
+        tenant_id: UUID,
+        site_id: UUID,
+        barn_id: UUID | None = None,
+        intake_context: str = "general",
+    ) -> tuple[EligibleReceiptBin, ...]:
+        """List active bins under site/barn filtered by effective feed storage mode."""
+
     def cancel(
         self,
         *,
@@ -249,11 +303,9 @@ class ReceiptImportRepository(Protocol):
         receipt_import_id: UUID,
         destination_site_id: UUID,
         destination_barn_id: UUID,
+        destination_bin_id: UUID | None = None,
     ) -> ReceiptImportSnapshot:
-        """Point a review or pending receipt, and its unconfirmed order, at another site/barn.
-
-        A confirmed order blocks the change. Draft lines stay: catalog matches are supplier-scoped.
-        """
+        """Point a review or pending receipt, and its unconfirmed order, at another site/barn/bin."""
 
     def resolve_barn_for_site(
         self,

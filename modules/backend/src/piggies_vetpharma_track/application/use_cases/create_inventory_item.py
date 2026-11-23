@@ -32,6 +32,7 @@ class CreateInventoryItemCommand:  # pylint: disable=too-many-instance-attribute
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    sack_weight: Decimal | None = None
 
 
 class CreateInventoryItemHandler:
@@ -72,6 +73,7 @@ class CreateInventoryItemHandler:
                     supplier_id=command.supplier_id,
                     unit_price=command.unit_price,
                     currency=currency,
+                    sack_weight=command.sack_weight,
                     created_by_user_id=context.user_id,
                 ),
             )

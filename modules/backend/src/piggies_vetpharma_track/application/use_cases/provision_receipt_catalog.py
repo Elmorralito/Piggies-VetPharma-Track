@@ -5,9 +5,13 @@ from __future__ import annotations
 import re
 import secrets
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from uuid import UUID
 
-from piggies_vetpharma_track.application.ports.catalog_query import CreateInventoryItemRequest
+from piggies_vetpharma_track.application.ports.catalog_query import (
+    CreateInventoryItemRequest,
+    UpdateInventoryItemRequest,
+)
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.procurement import ProcurementRepository, PurchaseOrderLineInput
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
@@ -32,8 +36,9 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     line_key,
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
-from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_SUPPLY
+from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT, ITEM_CLASS_SUPPLY
 from piggies_vetpharma_track.domain.catalog.errors import DuplicateReferenceProductCodeError
+from piggies_vetpharma_track.domain.feed_mill import MASS_TO_KG, quantize_weight
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import CATALOG_MANAGE, PROCUREMENT_ORDERS
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
@@ -98,7 +103,7 @@ class ProvisionReceiptCatalogHandler:
         self._uow = uow
         self._settings = settings
 
-    def handle_for_import(
+    def handle_for_import(  # pylint: disable=too-many-arguments
         self,
         *,
         context: AuthContext,
@@ -106,12 +111,18 @@ class ProvisionReceiptCatalogHandler:
         line_index: int | None = None,
         reference_product_id: UUID | None = None,
         item_name: str | None = None,
+        item_class: str | None = None,
+        base_uom: str | None = None,
+        sack_weight: Decimal | None = None,
+        bulk_density: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         """Register missing products and supplier items for one receipt import.
 
         ``line_index`` limits the work to one parsed row. ``reference_product_id`` links that
         row to an existing product instead of looking one up by name. ``item_name`` replaces
-        the name read from the PDF for that row, and stays with the import.
+        the name read from the PDF for that row, and stays with the import. Optional feed
+        parameters (``item_class``, ``base_uom``, ``sack_weight``, ``bulk_density``) override
+        inferred defaults from ``intake_context`` and line packaging tokens.
         """
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
         return self._provision(
@@ -120,6 +131,10 @@ class ProvisionReceiptCatalogHandler:
             line_index=line_index,
             reference_product_id=reference_product_id,
             item_name=item_name,
+            item_class=item_class,
+            base_uom=base_uom,
+            sack_weight=sack_weight,
+            bulk_density=bulk_density,
         )
 
     def handle_for_purchase_order(
@@ -141,7 +156,7 @@ class ProvisionReceiptCatalogHandler:
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=import_id)
         return self._provision(context=context, snapshot=snapshot)
 
-    def _provision(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+    def _provision(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-arguments
         self,
         *,
         context: AuthContext,
@@ -149,6 +164,10 @@ class ProvisionReceiptCatalogHandler:
         line_index: int | None = None,
         reference_product_id: UUID | None = None,
         item_name: str | None = None,
+        item_class: str | None = None,
+        base_uom: str | None = None,
+        sack_weight: Decimal | None = None,
+        bulk_density: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         site_id = snapshot.destination_site_id
         supplier_id = snapshot.supplier_id
@@ -197,14 +216,22 @@ class ProvisionReceiptCatalogHandler:
                 for index, line in enumerate(parsed)
             )
         candidates = tuple(
-            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
+            SupplierItemCandidate(
+                item_id=cand.item_id,
+                name=cand.name,
+                base_uom=cand.base_uom,
+                item_class=cand.item_class,
+                sack_weight=cand.sack_weight,
+                bulk_density=cand.bulk_density,
+                reference_product_id=cand.reference_product_id,
+            )
+            for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=supplier_id,
             )
         )
         matched = _match(parsed, candidates)
-        self._uom.assert_base_uom(tenant_id=context.tenant_id, base_uom=_RECEIPT_BASE_UOM)
+        default_feed_uom = self._default_feed_weight_uom(context.tenant_id)
 
         products_created = 0
         items_created = 0
@@ -222,6 +249,14 @@ class ProvisionReceiptCatalogHandler:
                 name = line.description.strip().upper()
                 if not name:
                     continue
+                target_class, target_base_uom, target_sack_wt = _resolve_line_catalog_spec(
+                    line=line,
+                    intake_context=snapshot.intake_context,
+                    default_feed_uom=default_feed_uom,
+                    item_class=item_class,
+                    base_uom=base_uom,
+                    sack_weight=sack_weight,
+                )
                 product: ReferenceProductSnapshot | None
                 if reference_product_id is not None:
                     product = self._catalog.get_product(
@@ -241,16 +276,22 @@ class ProvisionReceiptCatalogHandler:
                         or self._find_similar_product(tenant_id=context.tenant_id, name=name)
                     )
                 if product is None:
+                    self._uom.assert_base_uom(tenant_id=context.tenant_id, base_uom=target_base_uom)
                     product = self._create_product(
                         tenant_id=context.tenant_id,
                         name=name,
-                        index=index,
+                        item_class=target_class,
+                        base_uom=target_base_uom,
+                        bulk_density=bulk_density if target_class == ITEM_CLASS_FEED_INGREDIENT else None,
                     )
                     products_created += 1
                     created_product_names.append(product.name)
                 else:
                     products_reused += 1
                     reused_product_names.append(product.name)
+                resolved_sack_wt = target_sack_wt if product.item_class == ITEM_CLASS_FEED_INGREDIENT else None
+                if resolved_sack_wt is not None:
+                    self._uom.assert_base_uom(tenant_id=context.tenant_id, base_uom="sack")
                 existing_item = self._catalog.find_active_supplier_item_for_product(
                     tenant_id=context.tenant_id,
                     supplier_id=supplier_id,
@@ -265,11 +306,22 @@ class ProvisionReceiptCatalogHandler:
                             supplier_id=supplier_id,
                             unit_price=line.unit_cost,
                             currency=_RECEIPT_CURRENCY if line.unit_cost is not None else None,
+                            sack_weight=resolved_sack_wt,
                             created_by_user_id=context.user_id,
                         ),
                     )
                     items_created += 1
                 else:
+                    if (
+                        resolved_sack_wt is not None
+                        and existing_item.sack_weight is None
+                        and product.item_class == ITEM_CLASS_FEED_INGREDIENT
+                    ):
+                        self._catalog.update_item(
+                            tenant_id=context.tenant_id,
+                            item_id=existing_item.id,
+                            request=UpdateInventoryItemRequest(sack_weight=resolved_sack_wt),
+                        )
                     items_reused += 1
                 lines_registered += 1
                 registered_names.append(name)
@@ -309,8 +361,16 @@ class ProvisionReceiptCatalogHandler:
         if order is None:
             return
         candidates = tuple(
-            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
+            SupplierItemCandidate(
+                item_id=cand.item_id,
+                name=cand.name,
+                base_uom=cand.base_uom,
+                item_class=cand.item_class,
+                sack_weight=cand.sack_weight,
+                bulk_density=cand.bulk_density,
+                reference_product_id=cand.reference_product_id,
+            )
+            for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )
@@ -331,6 +391,11 @@ class ProvisionReceiptCatalogHandler:
             ),
         )
 
+    def _default_feed_weight_uom(self, tenant_id: UUID) -> str:
+        if self._settings is None:
+            return "kg"
+        return self._settings.get(tenant_id=tenant_id).feed_weight_uom or "kg"
+
     def _find_similar_product(self, *, tenant_id: UUID, name: str) -> ReferenceProductSnapshot | None:
         """The one active product that differs from ``name`` only by pack wording or a small typo."""
         hits = [
@@ -342,22 +407,72 @@ class ProvisionReceiptCatalogHandler:
             return None
         return self._catalog.get_product(tenant_id=tenant_id, product_id=hits[0])
 
-    def _create_product(self, *, tenant_id: UUID, name: str, index: int) -> ReferenceProductSnapshot:
+    def _create_product(  # pylint: disable=too-many-arguments
+        self,
+        *,
+        tenant_id: UUID,
+        name: str,
+        item_class: str = ITEM_CLASS_SUPPLY,
+        base_uom: str = _RECEIPT_BASE_UOM,
+        bulk_density: Decimal | None = None,
+    ) -> ReferenceProductSnapshot:
         for _attempt in range(4):
             code = _receipt_product_code()
             try:
                 return self._catalog.create_product(
-                    tenant_id=tenant_id,
+                    tenant_id=context_tenant_id(tenant_id),
                     request=CreateReferenceProductRequest(
                         code=code,
                         name=name,
-                        item_class=ITEM_CLASS_SUPPLY,
-                        base_uom=_RECEIPT_BASE_UOM,
+                        item_class=item_class,
+                        base_uom=base_uom,
+                        bulk_density=bulk_density,
                     ),
                 )
             except DuplicateReferenceProductCodeError:
                 continue
         raise DuplicateReferenceProductCodeError(details={"name": name})
+
+
+def context_tenant_id(tenant_id: UUID) -> UUID:
+    """Pass through tenant UUID for product creation helper."""
+    return tenant_id
+
+
+def _resolve_line_catalog_spec(  # pylint: disable=too-many-arguments
+    *,
+    line: MerchandiseLine,
+    intake_context: str,
+    default_feed_uom: str,
+    item_class: str | None,
+    base_uom: str | None,
+    sack_weight: Decimal | None,
+) -> tuple[str, str, Decimal | None]:
+    inferred_feed = (
+        intake_context == "feed_mill" or line.feed_signal or line.package_kind in {"sack", "bulk_weight", "bulk_volume"}
+    )
+    target_class = item_class or (ITEM_CLASS_FEED_INGREDIENT if inferred_feed else ITEM_CLASS_SUPPLY)
+    if base_uom is not None and base_uom.strip():
+        target_base_uom = base_uom.strip()
+    elif target_class == ITEM_CLASS_FEED_INGREDIENT:
+        target_base_uom = default_feed_uom
+    else:
+        target_base_uom = _RECEIPT_BASE_UOM
+
+    if sack_weight is not None:
+        target_sack_weight = sack_weight
+    elif (
+        target_class == ITEM_CLASS_FEED_INGREDIENT
+        and line.sack_weight is not None
+        and line.sack_weight_uom is not None
+        and line.sack_weight_uom in MASS_TO_KG
+        and target_base_uom in MASS_TO_KG
+    ):
+        weight_kg = line.sack_weight * MASS_TO_KG[line.sack_weight_uom]
+        target_sack_weight = quantize_weight(weight_kg / MASS_TO_KG[target_base_uom])
+    else:
+        target_sack_weight = None
+    return target_class, target_base_uom, target_sack_weight
 
 
 def _receipt_product_code() -> str:

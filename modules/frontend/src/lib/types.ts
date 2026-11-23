@@ -43,6 +43,7 @@ export type TenantSettings = {
   tracking_tolerance_value: string;
   default_locale: "en_US" | "es_LATAM";
   session_idle_timeout_minutes: number;
+  feed_weight_uom?: string;
   receipt_iva_rate_percent?: string;
   receipt_retention_rate_percent?: string;
   receipt_other_deduction_rate_percent?: string;
@@ -145,6 +146,9 @@ export type LocationStageFields = {
   production_stage_applies_to_all?: boolean;
 };
 
+export type FeedStorageMode = "sacks" | "hoppers" | "both";
+export type BinStorageKind = "general" | "sack_storage" | "hopper";
+
 export type BinNode = LocationStageFields & {
   id: string;
   code: string;
@@ -154,6 +158,7 @@ export type BinNode = LocationStageFields & {
   updated_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
+  storage_kind?: BinStorageKind;
   capacity_quantity?: string | null;
   capacity_uom?: string | null;
 };
@@ -177,6 +182,9 @@ export type BarnNode = LocationStageFields & {
   created_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
+  feed_storage_mode?: FeedStorageMode | null;
+  feed_storage_mode_inherited?: boolean;
+  effective_feed_storage_mode?: FeedStorageMode;
   pens: PenNode[];
 };
 
@@ -190,6 +198,7 @@ export type SiteNode = LocationStageFields & {
   created_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
+  feed_storage_mode?: FeedStorageMode;
   barns: BarnNode[];
 };
 
@@ -211,6 +220,8 @@ export type InventoryItem = {
   unit_price?: string | null;
   currency?: string | null;
   reference_product_id?: string | null;
+  sack_weight?: string | null;
+  bulk_density?: string | null;
   created_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
