@@ -14,6 +14,7 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { ApiClientError } from "@/lib/errors";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
+import { allowedConsumeUnitsForBin, previewBaseWeight } from "@/lib/feedStorage";
 import { productMatchesBarnStage, type ProductionStage } from "@/lib/productionStage";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem, SiteNode } from "@/lib/types";
@@ -554,10 +555,8 @@ export default function ConsumePage() {
                       <FormField label={c.uom} description={c.uomHelp} className="min-w-0">
                         {(() => {
                           const item = itemFor(line.item_id);
-                          const baseUnit = units.find((u) => u.code === item?.base_uom);
-                          const filtered = baseUnit
-                            ? units.filter((u) => u.type_id === baseUnit.type_id)
-                            : units;
+                          const selectedBin = binNodeForId(sites, selectedBinId);
+                          const filtered = allowedConsumeUnitsForBin(selectedBin, units, item);
                           if (filtered.length === 0) {
                             return (
                               <input
@@ -590,6 +589,33 @@ export default function ConsumePage() {
                         })()}
                       </FormField>
                     </div>
+                    {(() => {
+                      const item = itemFor(line.item_id);
+                      if (!item || item.item_class !== "feed_ingredient" || !line.quantity || !line.quantity_uom) {
+                        return null;
+                      }
+                      const preview = previewBaseWeight({
+                        quantity: line.quantity,
+                        enteredUom: line.quantity_uom,
+                        baseUom: item.base_uom,
+                        sackWeight: item.sack_weight,
+                        bulkDensity: item.bulk_density,
+                      });
+                      return (
+                        <p className={`text-xs ${preview.ok ? "text-teal-deep font-medium" : "text-block"}`}>
+                          {preview.ok
+                            ? t.feedStorage.previewWillPost
+                                .replace("{weight}", preview.weight)
+                                .replace("{baseUom}", preview.baseUom)
+                                .replace("{factor}", preview.factor)
+                            : preview.reason === "missing_sack_weight"
+                              ? t.feedStorage.previewMissingSackWeight
+                              : preview.reason === "missing_bulk_density"
+                                ? t.feedStorage.previewMissingBulkDensity
+                                : t.feedStorage.previewNotConvertible}
+                        </p>
+                      );
+                    })()}
                     {vfdNeeded ? (
                       <div className="space-y-1 border-t border-line/50 pt-3">
                         <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>

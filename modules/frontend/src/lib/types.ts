@@ -78,9 +78,11 @@ export type ChartPoint = {
   ordered: string;
   received: string;
   consumed: string;
+  consumption_purchase_ratio?: string;
   ordered_band?: ChartMetricBand;
   received_band?: ChartMetricBand;
   consumed_band?: ChartMetricBand;
+  consumption_purchase_ratio_band?: ChartMetricBand;
 };
 
 export type TrackedMetric = {
@@ -117,6 +119,7 @@ export type TrackingRow = {
   consumed: TrackedMetric;
   ordered: TrackedMetric;
   received: TrackedMetric;
+  consumption_purchase_ratio?: TrackedMetric;
   received_from_suppliers: string;
   received_from_transfers: string;
   band?: BandRules;
@@ -251,4 +254,144 @@ export type BinContents = {
     quantity: string;
     quantity_uom: string | null;
   }>;
+};
+
+export type StorageKindBreakdown = {
+  sack_storage_weight: string;
+  weight_hopper_weight: string;
+  volume_hopper_weight: string;
+  general_weight: string;
+  total_weight: string;
+};
+
+export type SackDerivedCount = {
+  whole_sacks: number;
+  open_remainder: string;
+  sack_weight: string;
+};
+
+export type HopperLevel = {
+  capacity: string | null;
+  capacity_uom: string | null;
+  capacity_kind: string | null;
+  level: string | null;
+  fill_pct: string | null;
+  fill_available: boolean;
+  mixed_items: number;
+  missing_density_item_ids: string[];
+};
+
+export type FeedBinItemBalance = {
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  base_uom: string;
+  weight_in_base_uom: string;
+  weight_in_tenant_uom: string;
+  sack_weight: string | null;
+  bulk_density: string | null;
+  sack_count: SackDerivedCount | null;
+};
+
+export type FeedBinStorage = {
+  bin_id: string;
+  bin_code: string;
+  bin_name: string;
+  pen_id: string;
+  barn_id: string;
+  site_id: string;
+  storage_kind: BinStorageKind | string;
+  weight_uom: string;
+  total_weight: string;
+  items: FeedBinItemBalance[];
+  hopper_level: HopperLevel | null;
+};
+
+export type FeedBarnStorage = {
+  barn_id: string;
+  barn_code: string;
+  barn_name: string;
+  site_id: string;
+  effective_feed_storage_mode: FeedStorageMode;
+  inherited_mode: boolean;
+  weight_uom: string;
+  breakdown: StorageKindBreakdown;
+  bins: FeedBinStorage[];
+};
+
+export type FeedSiteStorage = {
+  site_id: string;
+  site_code: string;
+  site_name: string;
+  feed_storage_mode: FeedStorageMode;
+  weight_uom: string;
+  breakdown: StorageKindBreakdown;
+  barns: FeedBarnStorage[];
+};
+
+export type FeedStorageSummary = {
+  weight_uom: string;
+  totals: StorageKindBreakdown;
+  sites: FeedSiteStorage[];
+};
+
+export type FeedItemControlSignal = {
+  site_id: string;
+  site_code: string;
+  site_name: string;
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  weight_uom: string;
+  on_hand_weight: string;
+  consumed_weight: string;
+  received_weight: string;
+  consumption_purchase_ratio: string | null;
+  avg_daily_consumed_weight: string;
+  cover_days: string | null;
+};
+
+export type FeedOverReceiptSignal = {
+  purchase_order_id: string;
+  po_number: string;
+  line_id: string;
+  line_number: number;
+  site_id: string;
+  site_code: string;
+  site_name: string;
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  weight_uom: string;
+  ordered_weight: string;
+  received_weight: string;
+  over_receipt_weight: string;
+  ordered_sacks: string | null;
+  received_sacks: string | null;
+  over_receipt_sacks: string | null;
+};
+
+export type FeedCountVarianceSignal = {
+  count_id: string;
+  closed_at: string;
+  site_id: string;
+  barn_id: string;
+  bin_id: string;
+  bin_code: string;
+  item_id: string;
+  item_code: string;
+  item_name: string;
+  weight_uom: string;
+  expected_weight: string;
+  counted_weight: string;
+  variance_weight: string;
+  variance_pct: string | null;
+};
+
+export type FeedControlSignals = {
+  weight_uom: string;
+  window_days: number;
+  item_signals: FeedItemControlSignal[];
+  over_receipts: FeedOverReceiptSignal[];
+  count_variances: FeedCountVarianceSignal[];
 };

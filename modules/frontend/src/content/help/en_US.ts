@@ -2451,6 +2451,103 @@ export const help_en: HelpContent = {
       terms: ["vfd", "vfd-version", "vfd-revocation", "animal-group", "dose-limit", "withdrawal-period", "withdrawal-clearance", "vfd-evidence", "medical-product"],
     },
 
+    "feed-storage": {
+      title: "Feed storage",
+      summary:
+        "Track feed weight across sack warehouses and hoppers per site or barn, receive supplier feed invoices, log mode-validated consumption, and review control signals.",
+      audience: "Inventory managers, barn operators, approvers, and directors.",
+      sections: [
+        {
+          id: "overview",
+          title: "What Feed storage is for",
+          blocks: [
+            {
+              kind: "p",
+              text: "Every feed movement writes canonical mass weight to the ledger while keeping the entered unit (sacks, kg, ton, lb, L, or m3). This screen aggregates live totals independent of container kind and drives tabs from the effective storage mode (Sacks, Hoppers, or Both).",
+            },
+          ],
+        },
+        {
+          id: "before",
+          title: "Before you start",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Set site/barn storage modes and bin kinds (sack storage or hopper with fixed capacity unit) in Locations.",
+                "Configure sack weight on supplier feed items and bulk density (kg/L) on reference products for volume hoppers in Catalog.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "storage",
+          title: "Storage & sack-to-hopper transfers",
+          blocks: [
+            {
+              kind: "p",
+              text: "Sack bins derive whole sacks plus open-sack remainder weight. Hoppers display fill percentage in their fixed capacity unit. In Both-mode sites/barns, partial sack-to-hopper transfers create a traceable child lot in the hopper.",
+            },
+          ],
+        },
+        {
+          id: "receipts",
+          title: "Feed receipts",
+          blocks: [
+            {
+              kind: "p",
+              text: "Upload feed PDF invoices scoped to feed intake, or receive confirmed feed PO lines directly into bins allowed by the site/barn mode.",
+            },
+          ],
+        },
+        {
+          id: "consume",
+          title: "Consumption",
+          blocks: [
+            {
+              kind: "p",
+              text: "Sack bins accept sacks or mass units; hoppers accept consumption only in their fixed capacity unit. A live preview converts entered quantities into base weight before posting.",
+            },
+          ],
+        },
+        {
+          id: "control",
+          title: "Control signals",
+          blocks: [
+            {
+              kind: "p",
+              text: "Review consumption-to-purchase ratios, cover days, over-receipts (in weight and sacks), and physical count / hopper dip-reading variances.",
+            },
+          ],
+        },
+        {
+          id: "rules",
+          title: "Fail-closed rules",
+          blocks: [
+            {
+              kind: "list",
+              items: [
+                "Volume hoppers fail closed when any stored item lacks bulk density (fill shows unavailable instead of zero).",
+                "Sack entries fail closed if item sack weight is not configured.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "faq",
+          title: "Frequently asked questions",
+          blocks: [
+            {
+              kind: "p",
+              text: "How are open sacks tracked? Open sacks are derived dynamically as weight remainder below one full sack — no separate open-sack table is needed.",
+            },
+          ],
+        },
+      ],
+      related: ["locations", "catalog", "procurement", "consume", "transfers"],
+      terms: ["item-class", "inventory-item", "lot"],
+    },
+
     "feed-mill": {
       title: "Feed mill",
       summary:

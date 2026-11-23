@@ -15,7 +15,7 @@ export type DashboardConfig = {
   period: "current" | "previous";
   siteId: string;
   itemId: string;
-  metricFilter: "all" | "ordered" | "received" | "consumed";
+  metricFilter: "all" | "ordered" | "received" | "consumed" | "consumption_purchase_ratio";
   alertsOnly: boolean;
 };
 
@@ -104,7 +104,8 @@ export function readDashboardConfig(userId: string | null | undefined): Dashboar
       parsed.metricFilter !== "all" &&
       parsed.metricFilter !== "ordered" &&
       parsed.metricFilter !== "received" &&
-      parsed.metricFilter !== "consumed"
+      parsed.metricFilter !== "consumed" &&
+      parsed.metricFilter !== "consumption_purchase_ratio"
     ) {
       return null;
     }

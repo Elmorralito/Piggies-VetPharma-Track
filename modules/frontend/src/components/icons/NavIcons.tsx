@@ -171,6 +171,18 @@ export function FeedMillIcon(props: IconProps) {
   );
 }
 
+export function FeedStorageIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M5 10c0-3 2.7-5.5 6-5.5s6 2.5 6 5.5v6.5H5V10Z" />
+      <path d="M8 20h6" />
+      <path d="M11 16.5V20" />
+      <path d="M17 10.5h3v9h-3" />
+    </>,
+    props,
+  );
+}
+
 export function AdminIcon(props: IconProps) {
   return strokeIcon(
     <>

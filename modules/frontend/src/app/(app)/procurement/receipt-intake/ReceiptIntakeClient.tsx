@@ -85,6 +85,9 @@ type ReceiptAiLineSuggestion = {
   medical_compliance_score: string;
   parser_miss?: boolean;
   pending_new_product?: boolean;
+  suggested_item_class?: string | null;
+  suggested_uom?: string | null;
+  suggested_sack_weight?: string | null;
   near_matches?: ReceiptAiNearMatch[];
 };
 
@@ -155,6 +158,8 @@ type ReceiptImport = {
   supplier_id: string;
   destination_site_id: string;
   destination_barn_id: string;
+  destination_bin_id?: string | null;
+  intake_context?: string;
   created_by_user_id: string;
   state: string;
   uploaded_at: string;
@@ -351,6 +356,8 @@ export function ReceiptIntakeClient() {
   const [pendingProductName, setPendingProductName] = useState("");
   const [pendingItemClass, setPendingItemClass] = useState("supply");
   const [pendingBaseUom, setPendingBaseUom] = useState("ea");
+  const [pendingBulkDensity, setPendingBulkDensity] = useState("");
+  const [pendingSackWeight, setPendingSackWeight] = useState("");
   const [pendingActiveIngredient, setPendingActiveIngredient] = useState("");
   const [pendingRequiresVfd, setPendingRequiresVfd] = useState(false);
   const [pendingWithdrawalDays, setPendingWithdrawalDays] = useState("0");
@@ -789,8 +796,17 @@ export function ReceiptIntakeClient() {
     setPendingProductName(
       ((row.suggested_item_name ?? draftName) || row.raw_text).trim() || row.raw_text.trim(),
     );
-    setPendingItemClass(row.requires_medical_compliance_review ? "medical_product" : "supply");
-    setPendingBaseUom("ea");
+    const inferredFeed = row.suggested_item_class === "feed_ingredient" || result?.intake_context === "feed_mill";
+    setPendingItemClass(
+      row.requires_medical_compliance_review
+        ? "medical_product"
+        : inferredFeed
+          ? "feed_ingredient"
+          : "supply",
+    );
+    setPendingBaseUom(inferredFeed ? "kg" : "ea");
+    setPendingBulkDensity("");
+    setPendingSackWeight(row.suggested_sack_weight ?? "");
     setPendingActiveIngredient("");
     setPendingRequiresVfd(Boolean(row.requires_medical_compliance_review));
     setPendingWithdrawalDays("0");
@@ -825,6 +841,9 @@ export function ReceiptIntakeClient() {
         item_class: pendingItemClass,
         base_uom: pendingBaseUom,
       };
+      if (pendingItemClass === "feed_ingredient" && pendingBulkDensity.trim()) {
+        body.bulk_density = pendingBulkDensity.trim();
+      }
       const ingredient = pendingActiveIngredient.trim();
       if (pendingItemClass === "medical_product") {
         body.medical = {
@@ -856,6 +875,9 @@ export function ReceiptIntakeClient() {
             line_index: idx,
             reference_product_id: created.id,
             item_name: name,
+            ...(pendingItemClass === "feed_ingredient" && pendingSackWeight.trim()
+              ? { sack_weight: pendingSackWeight.trim() }
+              : {}),
           },
         },
       );
@@ -2392,6 +2414,32 @@ export function ReceiptIntakeClient() {
                     ))}
                   </select>
                 </FormField>
+                {pendingItemClass === "feed_ingredient" ? (
+                  <>
+                    <FormField label={cat.sackWeight} description={cat.sackWeightHelp}>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.000001"
+                        value={pendingSackWeight}
+                        placeholder="40"
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                        onChange={(event) => setPendingSackWeight(event.target.value)}
+                      />
+                    </FormField>
+                    <FormField label={cat.bulkDensity} description={cat.bulkDensityHelp}>
+                      <input
+                        type="number"
+                        step="any"
+                        min="0.000001"
+                        value={pendingBulkDensity}
+                        placeholder="0.62"
+                        className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
+                        onChange={(event) => setPendingBulkDensity(event.target.value)}
+                      />
+                    </FormField>
+                  </>
+                ) : null}
                 {pendingItemClass === "supervised_supply" || pendingItemClass === "medical_product" ? (
                   <>
                     <FormField
