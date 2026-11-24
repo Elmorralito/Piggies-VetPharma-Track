@@ -21,6 +21,25 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _TABLE = "receipt_ai_assist_feedback"
+# 0096 created ck_receipt_ai_assist_feedback_reason; SQLAlchemy metadata uses reason_known.
+_REASON_CONSTRAINTS = (
+    "ck_receipt_ai_assist_feedback_reason",
+    "reason_known",
+    "ck_receipt_ai_assist_feedback_reason_known",
+)
+_REASON_CHECK = (
+    "reason IS NULL OR reason IN ("
+    "'should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other', 'catalog_linked'"
+    ")"
+)
+_REASON_CHECK_DOWN = (
+    "reason IS NULL OR reason IN ('should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other')"
+)
+
+
+def _drop_reason_constraints() -> None:
+    for name in _REASON_CONSTRAINTS:
+        op.execute(sa.text(f'ALTER TABLE "{_TABLE}" DROP CONSTRAINT IF EXISTS "{name}"'))
 
 
 def upgrade() -> None:
@@ -28,22 +47,20 @@ def upgrade() -> None:
         _TABLE,
         sa.Column("chosen_catalog_name", sa.String(length=256), nullable=True),
     )
-    op.drop_constraint("reason_known", _TABLE, type_="check")
+    _drop_reason_constraints()
     op.create_check_constraint(
-        "reason_known",
+        "ck_receipt_ai_assist_feedback_reason",
         _TABLE,
-        "reason IS NULL OR reason IN ("
-        "'should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other', 'catalog_linked'"
-        ")",
+        _REASON_CHECK,
     )
 
 
 def downgrade() -> None:
-    op.execute(f"UPDATE {_TABLE} SET reason = 'other' WHERE reason = 'catalog_linked'")
-    op.drop_constraint("reason_known", _TABLE, type_="check")
+    op.execute(sa.text(f"UPDATE {_TABLE} SET reason = 'other' WHERE reason = 'catalog_linked'"))
+    _drop_reason_constraints()
     op.create_check_constraint(
-        "reason_known",
+        "ck_receipt_ai_assist_feedback_reason",
         _TABLE,
-        "reason IS NULL OR reason IN ('should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other')",
+        _REASON_CHECK_DOWN,
     )
     op.drop_column(_TABLE, "chosen_catalog_name")
