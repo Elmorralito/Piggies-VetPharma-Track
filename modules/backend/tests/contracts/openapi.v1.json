@@ -11835,13 +11835,26 @@
         "type": "object"
       },
       "ReceiptAiAssistFeedbackRequestBody": {
-        "description": "Thumbs vote on one AI-assist line (store-and-review; never finalizes).\n\nVotes are re-read on the next ``POST \u2026/ai-assist`` and injected into Kev System One\nstate / kind instructions as advisory hints \u2014 they never update model weights.",
+        "description": "Thumbs vote or human catalog link on one AI-assist line (store-and-review; never finalizes).\n\nVotes and Similar/Link picks are re-read on the next ``POST \u2026/ai-assist`` and injected into\nKev System One state / kind / catalog_match instructions as advisory hints \u2014 they never\nupdate model weights (DEC-RI-6).",
         "properties": {
           "assist_source": {
             "maxLength": 64,
             "minLength": 1,
             "title": "Assist Source",
             "type": "string"
+          },
+          "chosen_catalog_name": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Supplier catalog product name when reason=catalog_linked (Similar/Link pick).",
+            "title": "Chosen Catalog Name"
           },
           "kind_shown": {
             "maxLength": 64,
@@ -11878,7 +11891,8 @@
                   "should_be_noise",
                   "should_be_merchandise",
                   "wrong_catalog",
-                  "other"
+                  "other",
+                  "catalog_linked"
                 ],
                 "type": "string"
               },
@@ -11914,6 +11928,17 @@
           "assist_source": {
             "title": "Assist Source",
             "type": "string"
+          },
+          "chosen_catalog_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen Catalog Name"
           },
           "created_at": {
             "format": "date-time",

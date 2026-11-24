@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
@@ -88,6 +88,7 @@ class PriorFeedbackHint:
 
     Feedback never writes Kev weights. On the next assist run it is serialized into
     System One ``state`` / kind instructions so the classifier can condition on it.
+    Human Similar/Link picks set ``chosen_catalog_name`` (reason ``catalog_linked``).
     """
 
     line_index: int
@@ -95,6 +96,7 @@ class PriorFeedbackHint:
     vote: str
     reason: str | None
     kind_shown: str
+    chosen_catalog_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +159,9 @@ class ReceiptAiAssistResult:
 
 _RESCUE_CATALOG_MIN = Decimal("0.5500")
 _RESCUE_CATALOG_NAME_ONLY_MIN = Decimal("0.4800")
+# Advisory Similar chips: drop weak token-set noise (shared X/KG/ML packing tokens).
+_NEAR_MATCH_MIN = Decimal("0.5000")
+_NEAR_MATCH_PROMOTE_MIN = Decimal("0.7200")
 _PRODUCT_ALPHA_RE = re.compile(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}")
 _PRODUCT_NAME_HINT_RE = re.compile(
     r"\b(alcohol|vitamina|vacuna|amoxicil|ivermect|penicil|porcilis|butazin|"
@@ -357,17 +362,8 @@ def enrich_line_suggestion(
     top = rank_top_candidates(
         suggestion.raw_text,
         candidates,
-        top_k=3,
+        top_k=8,
         intake_context=intake_context,
-    )
-    near = tuple(
-        CatalogNearMatch(
-            item_id=cand.item_id,
-            name=cand.name,
-            score=score,
-            reference_product_id=cand.reference_product_id,
-        )
-        for cand, score in top
     )
     pending = suggestion.kind == "merchandise_item" and suggestion.suggested_item_id is None
     # If rules/Kev left unmatched but a strong catalog neighbor exists, surface it as suggestion.
@@ -375,7 +371,7 @@ def enrich_line_suggestion(
     suggested_name = suggestion.suggested_item_name
     match_conf = suggestion.match_confidence
     suggested_ref = suggestion.suggested_reference_product_id
-    if pending and top and top[0][1] >= Decimal("0.7200"):
+    if pending and top and top[0][1] >= _NEAR_MATCH_PROMOTE_MIN:
         suggested_id = top[0][0].item_id
         suggested_name = top[0][0].name
         match_conf = top[0][1]
@@ -386,6 +382,12 @@ def enrich_line_suggestion(
             if cand.item_id == suggested_id:
                 suggested_ref = cand.reference_product_id
                 break
+    near = _advisory_near_matches(
+        top,
+        min_score=_NEAR_MATCH_MIN,
+        exclude_item_id=suggested_id,
+        limit=3,
+    )
     suggested_class, suggested_uom, suggested_sack_wt = _feed_hints_for_suggestion(
         suggestion.raw_text,
         kind=suggestion.kind,
@@ -410,6 +412,159 @@ def enrich_line_suggestion(
         suggested_uom=suggestion.suggested_uom or suggested_uom,
         suggested_sack_weight=suggestion.suggested_sack_weight or suggested_sack_wt,
     )
+
+
+def _advisory_near_matches(
+    ranked: Sequence[tuple[ReceiptCandidateInput, Decimal]],
+    *,
+    min_score: Decimal,
+    exclude_item_id: UUID | None,
+    limit: int = 3,
+) -> tuple[CatalogNearMatch, ...]:
+    """Keep meaningful Similar chips: score floor, no primary-suggestion echo, product dedupe."""
+    seen_keys: set[str] = set()
+    out: list[CatalogNearMatch] = []
+    for cand, score in ranked:
+        if score < min_score:
+            continue
+        if exclude_item_id is not None and cand.item_id == exclude_item_id:
+            continue
+        key = _catalog_identity_key(
+            item_id=cand.item_id,
+            reference_product_id=cand.reference_product_id,
+            name=cand.name,
+        )
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        out.append(
+            CatalogNearMatch(
+                item_id=cand.item_id,
+                name=cand.name,
+                score=score,
+                reference_product_id=cand.reference_product_id,
+            )
+        )
+        if len(out) >= limit:
+            break
+    return tuple(out)
+
+
+def _catalog_identity_key(
+    *,
+    item_id: UUID | None,
+    reference_product_id: UUID | None,
+    name: str | None,
+) -> str:
+    """Stable identity for cross-line catalog claim dedupe (ref > item > name)."""
+    if reference_product_id is not None:
+        return f"ref:{reference_product_id}"
+    if item_id is not None:
+        return f"item:{item_id}"
+    return f"name:{(name or '').strip().casefold()}"
+
+
+def apply_catalog_choice_hints(
+    suggestions: Sequence[ReceiptLineTriageSuggestion],
+    *,
+    feedback_hints: Sequence[PriorFeedbackHint],
+    candidates: Sequence[ReceiptCandidateInput],
+) -> tuple[ReceiptLineTriageSuggestion, ...]:
+    """Promote human Similar/Link picks onto the matching line (advisory, DEC-RI-6 safe)."""
+    if not feedback_hints or not candidates:
+        return tuple(suggestions)
+    by_index = {h.line_index: h for h in feedback_hints if h.chosen_catalog_name and h.chosen_catalog_name.strip()}
+    by_text = {
+        _normalize_feedback_text(h.raw_text): h
+        for h in feedback_hints
+        if h.chosen_catalog_name and h.chosen_catalog_name.strip() and h.raw_text.strip()
+    }
+    if not by_index and not by_text:
+        return tuple(suggestions)
+
+    out: list[ReceiptLineTriageSuggestion] = []
+    for suggestion in suggestions:
+        hint = by_index.get(suggestion.line_index) or by_text.get(_normalize_feedback_text(suggestion.raw_text))
+        if hint is None or not hint.chosen_catalog_name:
+            out.append(suggestion)
+            continue
+        target = hint.chosen_catalog_name.strip().casefold()
+        matched = next((c for c in candidates if c.name.strip().casefold() == target), None)
+        if matched is None:
+            out.append(suggestion)
+            continue
+        near = tuple(m for m in suggestion.near_matches if m.item_id != matched.item_id)
+        out.append(
+            replace(
+                suggestion,
+                kind="merchandise_item" if suggestion.kind == "noise" else suggestion.kind,
+                suggested_item_id=matched.item_id,
+                suggested_item_name=matched.name,
+                suggested_reference_product_id=matched.reference_product_id,
+                match_confidence=max(suggestion.match_confidence, Decimal("0.9200")),
+                pending_new_product=False,
+                near_matches=near,
+            )
+        )
+    return tuple(out)
+
+
+def dedupe_assist_catalog_claims(
+    suggestions: Sequence[ReceiptLineTriageSuggestion],
+) -> tuple[ReceiptLineTriageSuggestion, ...]:
+    """First line keeps a catalog claim; later echoes fall through to unmatched / no Similar.
+
+    Prevents the same supplier product from repeating as Link/Similar across AI lines when
+    weak OCR neighbors stamp the same top-N onto every unmatched row.
+    """
+    claimed: set[str] = set()
+    out: list[ReceiptLineTriageSuggestion] = []
+    for suggestion in suggestions:
+        suggested_id = suggestion.suggested_item_id
+        suggested_name = suggestion.suggested_item_name
+        suggested_ref = suggestion.suggested_reference_product_id
+        match_conf = suggestion.match_confidence
+        pending = suggestion.pending_new_product
+
+        if suggested_id is not None or suggested_ref is not None or (suggested_name or "").strip():
+            key = _catalog_identity_key(
+                item_id=suggested_id,
+                reference_product_id=suggested_ref,
+                name=suggested_name,
+            )
+            if key in claimed:
+                suggested_id = None
+                suggested_name = None
+                suggested_ref = None
+                match_conf = Decimal("0.0000")
+                pending = suggestion.kind == "merchandise_item"
+            else:
+                claimed.add(key)
+
+        near: list[CatalogNearMatch] = []
+        for match in suggestion.near_matches:
+            key = _catalog_identity_key(
+                item_id=match.item_id,
+                reference_product_id=match.reference_product_id,
+                name=match.name,
+            )
+            if key in claimed:
+                continue
+            claimed.add(key)
+            near.append(match)
+
+        out.append(
+            replace(
+                suggestion,
+                suggested_item_id=suggested_id,
+                suggested_item_name=suggested_name,
+                suggested_reference_product_id=suggested_ref,
+                match_confidence=match_conf,
+                pending_new_product=pending,
+                near_matches=tuple(near),
+            )
+        )
+    return tuple(out)
 
 
 def _is_structural_noise(text: str) -> bool:
@@ -443,6 +598,11 @@ def _hint_for_line(
 def _feedback_instruction(hint: PriorFeedbackHint | None) -> str:
     if hint is None:
         return ""
+    if hint.chosen_catalog_name:
+        return (
+            f" Prior human catalog choice: link line to '{hint.chosen_catalog_name}' "
+            "(prefer that supplier catalog match; treat as strong corroboration)."
+        )
     if hint.vote == "up":
         return (
             f" Prior reviewer feedback: thumbs-up on kind={hint.kind_shown} (treat as corroboration, not a hard rule)."
@@ -490,17 +650,23 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     if feedback_hints:
         state_parts.append("Prior reviewer feedback (store-and-review):")
         for prior in feedback_hints[:40]:
+            catalog_tag = f" catalog_choice={prior.chosen_catalog_name}" if prior.chosen_catalog_name else ""
             state_parts.append(
                 f"  feedback L{prior.line_index} vote={prior.vote} reason={prior.reason or '-'} "
-                f"kind_shown={prior.kind_shown} text={prior.raw_text[:120]}"
+                f"kind_shown={prior.kind_shown}{catalog_tag} text={prior.raw_text[:120]}"
             )
     questions: dict[str, dict[str, Any]] = {}
     candidate_ordinals_by_line: dict[int, dict[str, ReceiptCandidateInput]] = {}
+    # Strong exclusive tops claimed earlier → later lines omit them so Kev can choose unmatched.
+    reserved_item_ids: set[UUID] = set()
 
     for line in capped_lines:
-        top = rank_top_candidates(line.raw_text, candidates, top_k=5, intake_context=intake_context)
+        available = tuple(c for c in candidates if c.item_id not in reserved_item_ids)
+        top = rank_top_candidates(line.raw_text, available, top_k=5, intake_context=intake_context)
         ordinal_map = {f"C{idx + 1}": cand for idx, (cand, _score) in enumerate(top)}
         candidate_ordinals_by_line[line.line_index] = ordinal_map
+        if top and top[0][1] >= _NEAR_MATCH_PROMOTE_MIN:
+            reserved_item_ids.add(top[0][0].item_id)
         line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
 
         cand_summary = (
@@ -546,9 +712,20 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
             ord_key: f"Matches supplier item {cand.name} ({cand.base_uom})" for ord_key, cand in ordinal_map.items()
         }
         match_criteria["unmatched"] = "No listed supplier catalog candidate matches this line"
+        catalog_hint = ""
+        if line_hint is not None and line_hint.chosen_catalog_name:
+            catalog_hint = (
+                f" A human already linked this OCR line to '{line_hint.chosen_catalog_name}' — "
+                "prefer that candidate when listed; otherwise unmatched."
+            )
         questions[f"line_{line.line_index}_catalog_match"] = {
             "type": "choice",
-            "instructions": f"Pick best catalog candidate for line L{line.line_index}.",
+            "instructions": (
+                f"Pick best catalog candidate for line L{line.line_index}. "
+                "Choose unmatched when no remaining candidate is a real product match "
+                "(candidates already claimed by an earlier line are omitted)."
+                f"{catalog_hint}"
+            ),
             "criteria": match_criteria,
         }
         questions[f"line_{line.line_index}_requires_medical_compliance_review"] = {
@@ -624,9 +801,10 @@ def synthesize_receipt_kev_triage(
     choice_answers: Mapping[str, tuple[str, Decimal]],
     noul_answers: Mapping[str, Decimal],
     intake_context: str = "general",
+    feedback_hints: Sequence[PriorFeedbackHint] = (),
 ) -> ReceiptAiAssistResult:
     """Translate Kev System One answers into advisory ``ReceiptAiAssistResult``."""
-    suggestions = tuple(
+    enriched = tuple(
         enrich_line_suggestion(
             _suggestion_from_kev_line(
                 line,
@@ -639,6 +817,13 @@ def synthesize_receipt_kev_triage(
             intake_context=intake_context,
         )
         for line in lines[:_MAX_LINES]
+    )
+    suggestions = dedupe_assist_catalog_claims(
+        apply_catalog_choice_hints(
+            enriched,
+            feedback_hints=feedback_hints,
+            candidates=candidates,
+        )
     )
 
     return ReceiptAiAssistResult(
@@ -720,11 +905,17 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
             )
         )
 
+    hinted = apply_catalog_choice_hints(
+        suggestions,
+        feedback_hints=feedback_hints,
+        candidates=candidates,
+    )
+    deduped = dedupe_assist_catalog_claims(hinted)
     return ReceiptAiAssistResult(
         receipt_import_id=receipt_import_id,
         source="deterministic_fallback",
         degraded=True,
         degraded_reason=degraded_reason,
-        lines_evaluated=len(suggestions),
-        lines=tuple(suggestions),
+        lines_evaluated=len(deduped),
+        lines=deduped,
     )

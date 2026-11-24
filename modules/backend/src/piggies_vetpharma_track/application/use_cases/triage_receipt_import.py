@@ -34,6 +34,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
     ReceiptCandidateInput,
     ReceiptLineInput,
     build_receipt_line_triage_questions,
+    dedupe_assist_catalog_claims,
     deterministic_receipt_line_fallback,
     select_receipt_lines_for_triage,
     synthesize_receipt_kev_triage,
@@ -117,6 +118,7 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
         },
         noul_answers={k: ans.noul for k, ans in response.answers.items() if isinstance(ans, NoulAnswer)},
         intake_context=intake_context,
+        feedback_hints=feedback_hints,
     )
     all_suggestions = synthesized.lines
     if len(lines) > len(all_suggestions):
@@ -131,6 +133,8 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
                 intake_context=intake_context,
             ).lines,
         )
+    # Re-dedupe after optional overflow merge so catalog claims stay unique across batches.
+    all_suggestions = dedupe_assist_catalog_claims(all_suggestions)
     return ReceiptAiAssistResult(
         receipt_import_id=synthesized.receipt_import_id,
         source=synthesized.source,
@@ -224,6 +228,7 @@ class TriageReceiptImportHandler:
                 vote=item.vote,
                 reason=item.reason,
                 kind_shown=item.kind_shown,
+                chosen_catalog_name=item.chosen_catalog_name,
             )
             if item.line_index not in any_user:
                 any_user[item.line_index] = hint

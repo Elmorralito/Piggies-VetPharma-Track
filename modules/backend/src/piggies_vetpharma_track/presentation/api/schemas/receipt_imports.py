@@ -151,10 +151,11 @@ class ReceiptAiAssistResponse(BaseModel):
 
 
 class ReceiptAiAssistFeedbackRequestBody(BaseModel):
-    """Thumbs vote on one AI-assist line (store-and-review; never finalizes).
+    """Thumbs vote or human catalog link on one AI-assist line (store-and-review; never finalizes).
 
-    Votes are re-read on the next ``POST …/ai-assist`` and injected into Kev System One
-    state / kind instructions as advisory hints — they never update model weights.
+    Votes and Similar/Link picks are re-read on the next ``POST …/ai-assist`` and injected into
+    Kev System One state / kind / catalog_match instructions as advisory hints — they never
+    update model weights (DEC-RI-6).
     """
 
     line_index: int = Field(ge=0)
@@ -170,7 +171,21 @@ class ReceiptAiAssistFeedbackRequestBody(BaseModel):
             "(e.g. merchandise labeled noise, or noise labeled merchandise)."
         ),
     )
-    reason: Literal["should_be_noise", "should_be_merchandise", "wrong_catalog", "other"] | None = None
+    reason: (
+        Literal[
+            "should_be_noise",
+            "should_be_merchandise",
+            "wrong_catalog",
+            "other",
+            "catalog_linked",
+        ]
+        | None
+    ) = None
+    chosen_catalog_name: str | None = Field(
+        default=None,
+        max_length=256,
+        description="Supplier catalog product name when reason=catalog_linked (Similar/Link pick).",
+    )
 
 
 class ReceiptAiAssistFeedbackResponse(BaseModel):
@@ -185,6 +200,7 @@ class ReceiptAiAssistFeedbackResponse(BaseModel):
     kind_shown: str
     vote: str
     reason: str | None = None
+    chosen_catalog_name: str | None = None
     assist_source: str
     parser_miss: bool
     created_by_user_id: UUID

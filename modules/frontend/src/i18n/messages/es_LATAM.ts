@@ -1517,21 +1517,34 @@ export const es_LATAM: MessageCatalog = {
     receiptAiKindDiscount: "Descuento",
     receiptAiKindNoise: "Encabezado / ruido",
     receiptAiKindUnknown: "Tipo de línea",
-    receiptAiPendingDialogTitle: "Registrar producto en catálogo",
+    receiptAiPendingDialogTitle: "Crear producto en catálogo",
     receiptAiPendingDialogHelp:
-      "Edita los atributos del producto y luego crea el producto de referencia y el ítem del proveedor seleccionado en este ingreso.",
+      "Crea un producto de referencia y un ítem del proveedor seleccionado en este ingreso.",
+    receiptAiPendingDialogConfirmHelp:
+      "Confirma el nombre y los valores por defecto, luego crea. Abre atributos solo si la clase, unidad o campos médicos necesitan cambios.",
     receiptAiPendingDialogSupplier: "Proveedor del nuevo ítem",
     receiptAiPendingDialogCreate: "Crear producto e ítem",
+    receiptAiPendingDialogEdit: "Editar atributos",
+    receiptAiPendingDialogHideEdit: "Ocultar atributos",
+    receiptAiPendingDialogClass: "Clase",
+    receiptAiPendingDialogUom: "Unidad base",
+    receiptAiPendingDialogUnitsLoading: "Cargando unidades…",
+    receiptAiPendingDialogUnitsError: "No se pudieron cargar las unidades de medida.",
+    receiptAiPendingDialogUnitsRetry: "Reintentar unidades",
     receiptAiPendingDialogCatalog: "Abrir Catálogo",
     receiptAiPendingAlreadyRegistered:
       "Esta línea ya está emparejada o registrada en el borrador. Abre Catálogo si necesitas editar el producto.",
+    receiptAiCatalogSelectedUnlinked:
+      "Seleccionado {name} — aún no enlazado a una línea del borrador. Crea un producto o actualiza el borrador de OC.",
+    receiptAiNearMatchGroup: "Productos similares del catálogo",
     receiptAiNearMatch: "Similar: {name}",
     receiptAiNearMatchScore: "{pct}% coincidencia",
     receiptAiNearMatchSelected: "Seleccionado · {name}",
-    receiptAiNearMatchSelectedHint: "Este producto similar está seleccionado para la línea del borrador",
+    receiptAiNearMatchSelectedHint:
+      "Seleccionado para esta línea de IA — se enlaza cuando haya una línea sin coincidencia en el borrador",
     receiptAiCatalogLinked: "Catálogo enlazado: {name}",
     receiptAiCatalogLinkFailed:
-      "No se pudo enlazar ese producto: ninguna línea sin coincidencia del borrador correspondió a esta fila de IA. Edita el nombre arriba o crea un producto nuevo.",
+      "Seleccionado {name}. Aún no se pudo enlazar a una línea del borrador — abre o actualiza el borrador de OC, edita el nombre de la línea sin coincidencia, o crea un producto nuevo.",
     receiptAiFeedbackGroup: "Comentario de línea",
     receiptAiFeedbackUp: "Útil",
     receiptAiFeedbackDown: "No útil",

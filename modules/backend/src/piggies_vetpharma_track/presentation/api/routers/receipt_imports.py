@@ -672,6 +672,7 @@ def submit_receipt_ai_assist_feedback(  # pylint: disable=too-many-positional-ar
                 assist_source=body.assist_source,
                 parser_miss=body.parser_miss,
                 reason=body.reason,
+                chosen_catalog_name=body.chosen_catalog_name,
             ),
         )
         # Tenant session dependency closes without auto-commit; persist the upsert.

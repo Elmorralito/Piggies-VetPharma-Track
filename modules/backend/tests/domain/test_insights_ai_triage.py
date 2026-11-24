@@ -24,8 +24,12 @@ from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
     PriorFeedbackHint,
     ReceiptCandidateInput,
     ReceiptLineInput,
+    ReceiptLineTriageSuggestion,
+    apply_catalog_choice_hints,
     build_receipt_line_triage_questions,
+    dedupe_assist_catalog_claims,
     deterministic_receipt_line_fallback,
+    enrich_line_suggestion,
     select_receipt_lines_for_triage,
 )
 from piggies_vetpharma_track.domain.replenishment.kev_prioritizer import (
@@ -388,7 +392,147 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     )
     assert pending_fb.lines[0].pending_new_product is True
     assert pending_fb.lines[0].parser_miss is True
-    assert pending_fb.lines[0].near_matches  # fuzzy neighbors still listed for comparison
+    # Shared packing tokens (INY/ML) can still clear the 0.50 near-match floor.
+    assert pending_fb.lines[0].near_matches
+    assert all(m.score >= Decimal("0.5000") for m in pending_fb.lines[0].near_matches)
+
+    weak = enrich_line_suggestion(
+        ReceiptLineTriageSuggestion(
+            line_index=10,
+            page_number=1,
+            raw_text="DIR OFICINA BOGOTA TELEFONO",
+            kind="merchandise_item",
+            kind_confidence=Decimal("0.4000"),
+            suggested_item_id=None,
+            suggested_item_name=None,
+            match_confidence=Decimal("0.0000"),
+            requires_medical_compliance_review=False,
+            medical_compliance_score=Decimal("0.0000"),
+            parser_miss=True,
+            pending_new_product=True,
+        ),
+        candidates=(
+            ReceiptCandidateInput(
+                item_id=item_id,
+                name="PIGGYFAST ORAL BTO X 10 KG",
+                base_uom="kg",
+            ),
+            ReceiptCandidateInput(
+                item_id=uuid.uuid4(),
+                name="VIRKON LSP X 20L",
+                base_uom="l",
+            ),
+            ReceiptCandidateInput(
+                item_id=uuid.uuid4(),
+                name="FLUMEG INY FCO X 100 ML",
+                base_uom="ml",
+            ),
+        ),
+        parser_miss=True,
+    )
+    assert weak.near_matches == ()
+
+    # Same catalog neighbor on two unmatched lines: first keeps Similar; second → no match.
+    piggy_id = uuid.uuid4()
+    shared_catalog = (
+        ReceiptCandidateInput(item_id=piggy_id, name="PIGGYFAST ORAL BTO X 10 KG", base_uom="kg"),
+        ReceiptCandidateInput(item_id=uuid.uuid4(), name="VIRKON LSP X 20L", base_uom="l"),
+    )
+    twin_lines = [
+        ReceiptLineInput(line_index=20, page_number=1, raw_text="PIGGYFAST ORAL BTO X 10 KG", parser_miss=True),
+        ReceiptLineInput(line_index=21, page_number=1, raw_text="producto oral bto x 10 kg extra", parser_miss=True),
+    ]
+    twin_fb = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=twin_lines,
+        candidates=shared_catalog,
+    )
+    first_ids = {m.item_id for m in twin_fb.lines[0].near_matches}
+    if twin_fb.lines[0].suggested_item_id is not None:
+        first_ids.add(twin_fb.lines[0].suggested_item_id)
+    second_ids = {m.item_id for m in twin_fb.lines[1].near_matches}
+    if twin_fb.lines[1].suggested_item_id is not None:
+        second_ids.add(twin_fb.lines[1].suggested_item_id)
+    assert first_ids.isdisjoint(second_ids)
+    assert piggy_id in first_ids
+    assert piggy_id not in second_ids
+
+    # Pre-Kev: strong exclusive top is reserved so a later line's ordinals omit it (unmatched path).
+    _, twin_questions, twin_ordinals = build_receipt_line_triage_questions(
+        lines=twin_lines,
+        candidates=shared_catalog,
+    )
+    assert "unmatched" in twin_questions["line_21_catalog_match"]["criteria"]
+    assert all(c.item_id != piggy_id for c in twin_ordinals[21].values())
+
+    cleared = dedupe_assist_catalog_claims(
+        (
+            ReceiptLineTriageSuggestion(
+                line_index=30,
+                page_number=1,
+                raw_text="A",
+                kind="merchandise_item",
+                kind_confidence=Decimal("0.7000"),
+                suggested_item_id=piggy_id,
+                suggested_item_name="PIGGYFAST ORAL BTO X 10 KG",
+                match_confidence=Decimal("0.9000"),
+                requires_medical_compliance_review=False,
+                medical_compliance_score=Decimal("0.0500"),
+                near_matches=(),
+            ),
+            ReceiptLineTriageSuggestion(
+                line_index=31,
+                page_number=1,
+                raw_text="B",
+                kind="merchandise_item",
+                kind_confidence=Decimal("0.7000"),
+                suggested_item_id=piggy_id,
+                suggested_item_name="PIGGYFAST ORAL BTO X 10 KG",
+                match_confidence=Decimal("0.8800"),
+                requires_medical_compliance_review=False,
+                medical_compliance_score=Decimal("0.0500"),
+                pending_new_product=False,
+                near_matches=(),
+            ),
+        )
+    )
+    assert cleared[0].suggested_item_id == piggy_id
+    assert cleared[1].suggested_item_id is None
+    assert cleared[1].pending_new_product is True
+    assert cleared[1].match_confidence == Decimal("0.0000")
+
+    # Human Similar/Link pick re-injects as catalog choice on the next assist pass.
+    linked = apply_catalog_choice_hints(
+        (
+            ReceiptLineTriageSuggestion(
+                line_index=5,
+                page_number=1,
+                raw_text="algo oral bto x 10",
+                kind="merchandise_item",
+                kind_confidence=Decimal("0.7000"),
+                suggested_item_id=None,
+                suggested_item_name=None,
+                match_confidence=Decimal("0.0000"),
+                requires_medical_compliance_review=False,
+                medical_compliance_score=Decimal("0.0500"),
+                pending_new_product=True,
+                near_matches=(),
+            ),
+        ),
+        feedback_hints=(
+            PriorFeedbackHint(
+                line_index=5,
+                raw_text="algo oral bto x 10",
+                vote="up",
+                reason="catalog_linked",
+                kind_shown="merchandise_item",
+                chosen_catalog_name="PIGGYFAST ORAL BTO X 10 KG",
+            ),
+        ),
+        candidates=shared_catalog,
+    )
+    assert linked[0].suggested_item_id == piggy_id
+    assert linked[0].pending_new_product is False
 
     d1 = DraftTriageContext(
         request_id=uuid.uuid4(),

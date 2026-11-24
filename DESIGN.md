@@ -257,6 +257,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Text/link actions** (`button.underline`): Thicker underline on hover; opacity dip — for approve/revoke-style actions.
 - **Hover / Focus / Active:** Brightness or teal wash; `:focus-visible` 2px teal outline offset 2px; active nudges down 1px.
 - **AI assist votes** (`.vp-ai-vote-btn`): Stroke thumb icons (no emoji). Helpful = Working Teal / teal-soft; not helpful = warn / warn-soft. Grouped in `.vp-ai-vote-group`; `aria-pressed` drives the selected wash + short settle motion (~280ms). Down-vote reason draft uses `.vp-ai-feedback-draft` (warn-soft panel, slide-in). Honor `prefers-reduced-motion`.
+- **AI near-match chips** (`.vp-ai-near` in `.vp-ai-near-group`): Operator picks a similar catalog product for an AI line. Rest = muted bordered chip; `aria-pressed="true"` = Teal Soft wash + Teal Deep ink + stroke check (`ApproveIcon`) + settle motion (~220–280ms). Unselected siblings dim + slight grayscale when a choice exists (`data-has-selection`); still clickable to change. Choosing a similar product clears the warn “Pending product” badge and shows `.vp-ai-catalog-linked` (resolve entrance). Focus ring and 1px active press match workbench ghosts. Selection is optimistic and must survive import state transitions (clear only on new `result.id`).
 
 ### Cards / Containers
 

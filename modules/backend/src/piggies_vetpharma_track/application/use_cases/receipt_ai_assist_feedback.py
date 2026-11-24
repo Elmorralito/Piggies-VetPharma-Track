@@ -35,10 +35,16 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
 )
 
 Vote = Literal["up", "down"]
-FeedbackReason = Literal["should_be_noise", "should_be_merchandise", "wrong_catalog", "other"]
+FeedbackReason = Literal[
+    "should_be_noise",
+    "should_be_merchandise",
+    "wrong_catalog",
+    "other",
+    "catalog_linked",
+]
 
 _VALID_VOTES = frozenset({"up", "down"})
-_VALID_REASONS = frozenset({"should_be_noise", "should_be_merchandise", "wrong_catalog", "other"})
+_VALID_REASONS = frozenset({"should_be_noise", "should_be_merchandise", "wrong_catalog", "other", "catalog_linked"})
 _DETACHED_EXPORT_LIMIT = 20_000
 _DETACHED_EXPORT_CHUNK = 500
 _CSV_HEADERS = (
@@ -50,6 +56,7 @@ _CSV_HEADERS = (
     "kind_shown",
     "vote",
     "reason",
+    "chosen_catalog_name",
     "assist_source",
     "parser_miss",
     "created_by_user_id",
@@ -76,6 +83,7 @@ class ReceiptAiAssistFeedbackItem:  # pylint: disable=too-many-instance-attribut
     created_by_user_id: UUID
     created_at: datetime
     updated_at: datetime
+    chosen_catalog_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +99,7 @@ class SubmitReceiptAiAssistFeedbackCommand:  # pylint: disable=too-many-instance
     assist_source: str
     parser_miss: bool = False
     reason: FeedbackReason | None = None
+    chosen_catalog_name: str | None = None
 
 
 class SubmitReceiptAiAssistFeedbackHandler:
@@ -119,10 +128,20 @@ class SubmitReceiptAiAssistFeedbackHandler:
         if command.reason is not None and command.reason not in _VALID_REASONS:
             msg = f"invalid reason: {command.reason}"
             raise ValueError(msg)
-        if command.vote == "up":
-            reason: str | None = None
+
+        chosen_name = (command.chosen_catalog_name or "").strip() or None
+        if command.reason == "catalog_linked":
+            if command.vote != "up":
+                raise ValueError("catalog_linked requires vote=up")
+            if not chosen_name:
+                raise ValueError("chosen_catalog_name is required for catalog_linked")
+            reason: str | None = "catalog_linked"
+        elif command.vote == "up":
+            reason = None
+            chosen_name = None
         else:
             reason = command.reason
+            chosen_name = None
 
         import_row = self._imports.get(
             tenant_id=context.tenant_id,
@@ -161,6 +180,7 @@ class SubmitReceiptAiAssistFeedbackHandler:
                 kind_shown=command.kind_shown[:64],
                 vote=command.vote,
                 reason=reason,
+                chosen_catalog_name=chosen_name[:256] if chosen_name else None,
                 assist_source=command.assist_source[:64],
                 parser_miss=command.parser_miss,
                 created_by_user_id=context.user_id,
@@ -175,6 +195,7 @@ class SubmitReceiptAiAssistFeedbackHandler:
             existing.kind_shown = command.kind_shown[:64]
             existing.vote = command.vote
             existing.reason = reason
+            existing.chosen_catalog_name = chosen_name[:256] if chosen_name else None
             existing.assist_source = command.assist_source[:64]
             existing.parser_miss = command.parser_miss
             existing.updated_at = now
@@ -242,6 +263,7 @@ def _feedback_row_csv(row: ReceiptAiAssistFeedback) -> list[str]:
         row.kind_shown,
         row.vote,
         "" if row.reason is None else row.reason,
+        "" if row.chosen_catalog_name is None else row.chosen_catalog_name,
         row.assist_source,
         "true" if row.parser_miss else "false",
         str(row.created_by_user_id),
@@ -378,4 +400,5 @@ def _to_item(row: ReceiptAiAssistFeedback) -> ReceiptAiAssistFeedbackItem:
         created_by_user_id=row.created_by_user_id,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        chosen_catalog_name=row.chosen_catalog_name,
     )

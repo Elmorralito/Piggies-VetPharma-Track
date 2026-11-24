@@ -387,7 +387,9 @@ class ReceiptAiAssistFeedback(TimestampMixin, Base):
         ),
         CheckConstraint("vote IN ('up', 'down')", name="vote_known"),
         CheckConstraint(
-            "reason IS NULL OR reason IN ('should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other')",
+            "reason IS NULL OR reason IN ("
+            "'should_be_noise', 'should_be_merchandise', 'wrong_catalog', 'other', 'catalog_linked'"
+            ")",
             name="reason_known",
         ),
         CheckConstraint("line_index >= 0", name="line_index_nonneg"),
@@ -411,6 +413,7 @@ class ReceiptAiAssistFeedback(TimestampMixin, Base):
     kind_shown: Mapped[str] = mapped_column(String(64), nullable=False)
     vote: Mapped[str] = mapped_column(String(16), nullable=False)
     reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    chosen_catalog_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
     assist_source: Mapped[str] = mapped_column(String(64), nullable=False)
     parser_miss: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
