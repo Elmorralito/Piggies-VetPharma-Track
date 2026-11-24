@@ -21,11 +21,15 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 _TABLE = "receipt_ai_assist_feedback"
-# 0096 created ck_receipt_ai_assist_feedback_reason; SQLAlchemy metadata uses reason_known.
-_REASON_CONSTRAINTS = (
-    "ck_receipt_ai_assist_feedback_reason",
+# Keep the 0096 name. Do not use op.create_check_constraint with that string —
+# Alembic's naming convention double-prefixes ck_<table>_ck_<table>_….
+_REASON_CONSTRAINT = "ck_receipt_ai_assist_feedback_reason"
+_REASON_CONSTRAINT_ALIASES = (
+    _REASON_CONSTRAINT,
     "reason_known",
     "ck_receipt_ai_assist_feedback_reason_known",
+    # Truncated double-prefix from a prior 0111 attempt via create_check_constraint.
+    "ck_receipt_ai_assist_feedback_ck_receipt_ai_assist_feed_a0ee",
 )
 _REASON_CHECK = (
     "reason IS NULL OR reason IN ("
@@ -38,7 +42,7 @@ _REASON_CHECK_DOWN = (
 
 
 def _drop_reason_constraints() -> None:
-    for name in _REASON_CONSTRAINTS:
+    for name in _REASON_CONSTRAINT_ALIASES:
         op.execute(sa.text(f'ALTER TABLE "{_TABLE}" DROP CONSTRAINT IF EXISTS "{name}"'))
 
 
@@ -48,19 +52,11 @@ def upgrade() -> None:
         sa.Column("chosen_catalog_name", sa.String(length=256), nullable=True),
     )
     _drop_reason_constraints()
-    op.create_check_constraint(
-        "ck_receipt_ai_assist_feedback_reason",
-        _TABLE,
-        _REASON_CHECK,
-    )
+    op.execute(sa.text(f'ALTER TABLE "{_TABLE}" ADD CONSTRAINT "{_REASON_CONSTRAINT}" CHECK ({_REASON_CHECK})'))
 
 
 def downgrade() -> None:
     op.execute(sa.text(f"UPDATE {_TABLE} SET reason = 'other' WHERE reason = 'catalog_linked'"))
     _drop_reason_constraints()
-    op.create_check_constraint(
-        "ck_receipt_ai_assist_feedback_reason",
-        _TABLE,
-        _REASON_CHECK_DOWN,
-    )
+    op.execute(sa.text(f'ALTER TABLE "{_TABLE}" ADD CONSTRAINT "{_REASON_CONSTRAINT}" CHECK ({_REASON_CHECK_DOWN})'))
     op.drop_column(_TABLE, "chosen_catalog_name")
