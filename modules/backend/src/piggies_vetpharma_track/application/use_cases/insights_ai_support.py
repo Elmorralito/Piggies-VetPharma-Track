@@ -171,7 +171,7 @@ def to_port_questions(questions: Mapping[str, DomainQuestionSpec]) -> dict[str, 
     return out
 
 
-def to_triage_snapshot_input(
+def to_triage_snapshot_input(  # pylint: disable=too-many-arguments,too-many-locals
     *,
     overview: OverviewResult,
     stock: StockResult,
@@ -180,24 +180,37 @@ def to_triage_snapshot_input(
     expiry: ExpiryResult | None,
     cost_visible: bool,
     compliance_enabled: bool,
+    include_stock: bool = True,
+    include_waste: bool = True,
+    include_purchasing: bool = True,
+    include_expiry: bool = True,
 ) -> TriageSnapshotInput:
-    """Map handler outputs into pure domain ``TriageSnapshotInput``."""
-    comparisons_src = purchasing.comparisons if purchasing is not None else overview.comparisons
+    """Map handler outputs into pure domain ``TriageSnapshotInput``.
+
+    Optional ``include_*`` flags mask report families disabled in Insights configuration so
+    deep analysis only reasons over active report data feeds.
+    """
+    use_purchasing = include_purchasing and purchasing is not None and cost_visible
+    use_expiry = include_expiry and compliance_enabled
+    if include_purchasing:
+        comparisons_src = purchasing.comparisons if purchasing is not None else overview.comparisons
+    else:
+        comparisons_src = ()
     return TriageSnapshotInput(
         start=overview.meta.start,
         end=overview.meta.end,
         previous_start=overview.meta.previous_start,
         previous_end=overview.meta.previous_end,
         cost_visible=cost_visible,
-        compliance_enabled=compliance_enabled,
-        stock_out_places=overview.excess.stock_out_places,
-        at_risk_places=overview.excess.at_risk_places,
-        excess_places=overview.excess.places,
-        total_places=stock.places,
+        compliance_enabled=use_expiry,
+        stock_out_places=overview.excess.stock_out_places if include_stock else 0,
+        at_risk_places=overview.excess.at_risk_places if include_stock else 0,
+        excess_places=overview.excess.places if include_stock else 0,
+        total_places=stock.places if include_stock else 0,
         excess_value=tuple(
             TriageMoneyInput(currency=m.currency, amount=m.amount) for m in (overview.excess.value or ())
         )
-        if cost_visible
+        if cost_visible and include_stock
         else (),
         received_money=tuple(
             TriageMoneyDeltaInput(currency=m.currency, amount=m.amount, previous=m.previous, change_pct=m.change_pct)
@@ -211,12 +224,12 @@ def to_triage_snapshot_input(
         )
         if cost_visible
         else (),
-        waste_movements=waste.movements,
+        waste_movements=waste.movements if include_waste else 0,
         waste_money=tuple(
             TriageMoneyDeltaInput(currency=m.currency, amount=m.amount, previous=m.previous, change_pct=m.change_pct)
             for m in (waste.total or ())
         )
-        if cost_visible
+        if cost_visible and include_waste
         else (),
         waste_rates=tuple(
             TriageWasteRateInput(
@@ -226,18 +239,30 @@ def to_triage_snapshot_input(
                 above_target=r.above_target,
             )
             for r in (waste.rates or ())
+        )
+        if include_waste
+        else (),
+        expired_lots=(
+            (
+                expiry.expired.lots
+                if expiry is not None
+                else (overview.expiring.expired_lots if overview.expiring else 0)
+            )
+            if use_expiry
+            else 0
         ),
-        expired_lots=expiry.expired.lots
-        if expiry is not None
-        else (overview.expiring.expired_lots if overview.expiring else 0),
-        expiring_lots=expiry.lot_count if expiry is not None else (overview.expiring.lots if overview.expiring else 0),
+        expiring_lots=(
+            (expiry.lot_count if expiry is not None else (overview.expiring.lots if overview.expiring else 0))
+            if use_expiry
+            else 0
+        ),
         expiring_money=tuple(
             TriageMoneyInput(currency=m.currency, amount=m.amount)
             for m in (overview.expiring.money if overview.expiring and overview.expiring.money else ())
         )
-        if cost_visible and compliance_enabled
+        if cost_visible and use_expiry
         else (),
-        ppv_tolerance_pct=purchasing.ppv_tolerance_pct if (purchasing is not None and cost_visible) else None,
+        ppv_tolerance_pct=(purchasing.ppv_tolerance_pct if purchasing is not None and use_purchasing else None),
         ppv_groups=tuple(
             TriagePpvInput(
                 group_name=g.group.name,
@@ -246,9 +271,9 @@ def to_triage_snapshot_input(
                 variance_pct=g.variance_pct,
                 flagged=g.flagged,
             )
-            for g in (purchasing.ppv if (purchasing is not None and cost_visible) else ())
+            for g in (purchasing.ppv if purchasing is not None and use_purchasing else ())
         ),
-        best_prices_count=len(purchasing.best_prices) if (purchasing is not None and cost_visible) else 0,
+        best_prices_count=(len(purchasing.best_prices) if purchasing is not None and use_purchasing else 0),
         cover_rows=tuple(
             TriageCoverPlaceInput(
                 site_id=r.place.site_id,
@@ -267,7 +292,7 @@ def to_triage_snapshot_input(
                 min_days=r.min_days,
                 max_days=r.max_days,
             )
-            for r in stock.rows
+            for r in (stock.rows if include_stock else ())
         ),
         comparisons=tuple(
             TriageComparisonInput(

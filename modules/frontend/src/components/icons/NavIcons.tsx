@@ -357,3 +357,30 @@ export function ReceiveArrivalIcon(props: IconProps) {
     props,
   );
 }
+
+/** Insights deep analysis — report bars with a scan lens over the signal peak. */
+export function DeepAnalysisIcon({ className, analyzing = false }: IconProps & { analyzing?: boolean }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`vp-deep-icon${analyzing ? " vp-deep-icon--analyzing" : ""}${className ? ` ${className}` : ""}`}
+      aria-hidden
+    >
+      <g className="vp-deep-icon__bars">
+        <path d="M4.5 19.5V11" />
+        <path d="M9.5 19.5V7.5" />
+        <path d="M14.5 19.5v-5" />
+      </g>
+      <g className="vp-deep-icon__lens">
+        <circle cx="16.75" cy="7.25" r="3.25" />
+        <path d="M19.1 9.6 21.5 12" />
+      </g>
+    </svg>
+  );
+}

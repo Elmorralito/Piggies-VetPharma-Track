@@ -4,6 +4,8 @@ import Link from "next/link";
 
 import { useMessages } from "@/i18n/LocaleProvider";
 
+import { bottleneckLabel, dispositionLabel, aspectLabel } from "./aiTriageLabels";
+
 export type AiTriageAspectScore = {
   aspect: string;
   score: string;
@@ -55,6 +57,11 @@ export function AiTriagePanel({
 }) {
   const t = useMessages();
   const copy = t.insights;
+  const maps = {
+    aiBottlenecks: copy.aiBottlenecks,
+    aiDispositions: copy.aiDispositions,
+    aiAspects: copy.aiAspects,
+  };
 
   return (
     <section
@@ -90,7 +97,7 @@ export function AiTriagePanel({
         <div className="border border-line/70 bg-surface p-3 space-y-1">
           <p className="text-xs uppercase tracking-wide text-ink-muted">{copy.aiBottleneck}</p>
           <p className="font-semibold text-ink">
-            {data.primary_bottleneck.replace(/_/g, " ")}{" "}
+            {bottleneckLabel(data.primary_bottleneck, maps)}{" "}
             <span className="text-xs font-normal text-ink-muted">
               ({Math.round(Number(data.bottleneck_confidence) * 100)}%)
             </span>
@@ -98,7 +105,7 @@ export function AiTriagePanel({
         </div>
         <div className="border border-line/70 bg-surface p-3 space-y-1">
           <p className="text-xs uppercase tracking-wide text-ink-muted">{copy.aiRecommendedAction}</p>
-          <p className="font-medium text-ink">{data.recommended_disposition.replace(/_/g, " ")}</p>
+          <p className="font-medium text-ink">{dispositionLabel(data.recommended_disposition, maps)}</p>
         </div>
         <div className="border border-line/70 bg-surface p-3 space-y-1">
           <p className="text-xs uppercase tracking-wide text-ink-muted">{copy.aiEscalationScore}</p>
@@ -113,7 +120,7 @@ export function AiTriagePanel({
             return (
               <div key={item.aspect} className="border border-line/60 bg-surface p-2.5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-medium text-ink capitalize truncate">{item.aspect}</span>
+                  <span className="font-medium text-ink truncate">{aspectLabel(item.aspect, maps)}</span>
                   <span className="tabular-nums text-ink-muted">{pct}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-line/50 overflow-hidden">

@@ -7,6 +7,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
+import { DeepAnalysisIcon } from "@/components/icons/NavIcons";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
@@ -16,7 +17,6 @@ import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
   INSIGHTS_SCENARIO_KEYS,
-  filterPayloadFromSearchParams,
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
@@ -37,16 +37,17 @@ import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import { resolveSupersetDashboardKind } from "@/lib/supersetEmbed";
 import type { InventoryItem } from "@/lib/types";
 
-import { AiTriagePanel, type AiTriagePayload } from "./AiTriagePanel";
-import { DashboardReport } from "./DashboardReport";
+import {
+  DeepAnalysisDialog,
+  type DeepAnalysisConfig,
+} from "./DeepAnalysisDialog";
 import {
   DeepFinancialAnalysisPanel,
   type DeepFinancialAnalysisPayload,
 } from "./DeepFinancialAnalysisPanel";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
 import { SupersetEmbeddedCanvas } from "./SupersetEmbeddedCanvas";
-import type { ChartArchive } from "./balance/TrackingClient";
-import { defaultDashboardConfig, liveDashboardConfig, readDashboardConfig } from "./dashboardConfig";
+import { setPrintingDashboard } from "./dashboardConfig";
 
 const ANALYSIS_PATHS = [
   "/insights/purchasing",
@@ -89,7 +90,7 @@ const fieldClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
 const ghostButton =
   "border border-line min-h-10 px-3.5 py-2 text-sm font-medium text-ink disabled:opacity-50 disabled:cursor-not-allowed";
 
-function PrinterIcon() {
+function PrinterIcon({ className = "size-5" }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -99,7 +100,7 @@ function PrinterIcon() {
       strokeWidth="1.75"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="size-5"
+      className={className}
       aria-hidden
     >
       <path d="M6 9V3.75h12V9" />
@@ -108,6 +109,7 @@ function PrinterIcon() {
     </svg>
   );
 }
+
 
 type CutCopy = {
   cutLabel: string;
@@ -238,10 +240,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const canSeeCost = hasPermission(auth, "insights.cost.view");
   const canConfigure = hasPermission(auth, "insights.configure");
   const canExport = hasPermission(auth, "insights.export");
-  const [aiTriage, setAiTriage] = useState<AiTriagePayload | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<DeepFinancialAnalysisPayload | null>(null);
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
+  const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const aiReqSeq = useRef(0);
   const analysis = ANALYSIS_PATHS.includes(pathname);
@@ -254,9 +255,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const currentHref = query ? `${pathname}?${query}` : pathname;
   useEffect(() => {
     aiReqSeq.current += 1;
-    setAiTriage(null);
     setAiAnalysis(null);
     setAiError(null);
+    setAiDialogOpen(false);
   }, [pathname, query]);
   const [views, setViews] = useState<SavedInsightView[]>([]);
   const [name, setName] = useState("");
@@ -266,8 +267,17 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const scenarioActive = INSIGHTS_SCENARIO_KEYS.some((key) => Boolean(searchParams.get(key)));
-  const [pdfArchive, setPdfArchive] = useState<ChartArchive | undefined>(undefined);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
+  const pdfCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => {
+      pdfCleanupRef.current?.();
+    };
+  }, []);
+  useEffect(() => {
+    pdfCleanupRef.current?.();
+  }, [pathname, query]);
   const { locale } = useLocale();
   const navRef = useRef<HTMLElement>(null);
   const [items, setItems] = useState<InventoryItem[]>([]);
@@ -297,22 +307,26 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   }, [canAnalyse, viewsRevision]);
 
   useEffect(() => {
-    if (!cutBar || !canAnalyse) return;
+    if (!canAnalyse) return;
     let live = true;
+    const needFilterCatalog = cutBar;
+    const needStages = cutBar || canSeeCost;
     Promise.all([
-      getInventoryItems().catch(() => null),
-      getSuppliers().catch(() => null),
-      apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null),
+      needFilterCatalog ? getInventoryItems().catch(() => null) : Promise.resolve(null),
+      needFilterCatalog ? getSuppliers().catch(() => null) : Promise.resolve(null),
+      needStages
+        ? apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null)
+        : Promise.resolve(null),
     ]).then(([foundItems, foundSuppliers, foundStages]) => {
       if (!live) return;
-      setItems(foundItems ?? []);
-      setSuppliers(foundSuppliers ?? []);
-      setStages(foundStages?.items ?? []);
+      if (foundItems) setItems(foundItems);
+      if (foundSuppliers) setSuppliers(foundSuppliers);
+      if (foundStages) setStages(foundStages.items ?? []);
     });
     return () => {
       live = false;
     };
-  }, [cutBar, canAnalyse]);
+  }, [cutBar, canAnalyse, canSeeCost]);
 
   useEffect(() => {
     const nav = navRef.current;
@@ -490,10 +504,66 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const activeViewId = activeView?.id ?? "";
 
   function savePdf() {
-    setPrintedAt(formatDateTime(new Date().toISOString(), locale));
-    setPdfArchive(
-      liveDashboardConfig() ?? readDashboardConfig(auth?.user_id) ?? defaultDashboardConfig(settings),
+    if (pdfBusy || typeof window === "undefined") return;
+    pdfCleanupRef.current?.();
+
+    const stamp = formatDateTime(new Date().toISOString(), locale);
+    setPrintedAt(stamp);
+    setPdfBusy(true);
+
+    const previousTitle = document.title;
+    const started = Date.now();
+    let printed = false;
+    let fallback = 0;
+    let waitTimer = 0;
+
+    const pageSlug =
+      pathname === "/insights" || pathname === "/"
+        ? locale === "es_LATAM"
+          ? "panel"
+          : "insights"
+        : pathname.replace(/^\/insights\//, "").replace(/\W+/g, "-") || "insights";
+
+    setPrintingDashboard(true);
+    document.documentElement.style.setProperty(
+      "--vp-print-footer",
+      JSON.stringify(`${t.brandEyebrow} ${t.brand} · ${t.home.title} · ${stamp}`),
     );
+
+    function cleanup() {
+      window.clearInterval(waitTimer);
+      window.clearTimeout(fallback);
+      window.removeEventListener("afterprint", finish);
+      setPrintingDashboard(false);
+      document.documentElement.style.removeProperty("--vp-print-footer");
+      document.body.classList.remove("vp-printing");
+      document.title = previousTitle;
+      pdfCleanupRef.current = null;
+      setPdfBusy(false);
+    }
+
+    function finish() {
+      if (!printed) return;
+      cleanup();
+    }
+
+    pdfCleanupRef.current = cleanup;
+
+    waitTimer = window.setInterval(() => {
+      if (document.querySelector("[data-report-pending]") && Date.now() - started < 8000) return;
+      window.clearInterval(waitTimer);
+      printed = true;
+      const day = new Date();
+      const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+      document.title = `${pageSlug}-${iso}`;
+      document.body.classList.add("vp-printing");
+      window.addEventListener("afterprint", finish);
+      fallback = window.setTimeout(finish, 10 * 60 * 1000);
+      const fonts = document.fonts?.ready ?? Promise.resolve();
+      void fonts.then(() => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.print()));
+      });
+    }, 120);
   }
 
   return (
@@ -517,91 +587,65 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           />
           <p>{printedAt}</p>
         </div>
-        <button
-          type="button"
-          className="vp-print-hide inline-flex size-10 shrink-0 items-center justify-center border border-line text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={pdfArchive !== undefined}
-          aria-busy={pdfArchive !== undefined}
-          aria-label={pdfArchive !== undefined ? copy.savingPdf : copy.savePdf}
-          title={pdfArchive !== undefined ? copy.savingPdf : copy.savePdf}
-          onClick={savePdf}
+        <div
+          role="toolbar"
+          aria-label={copy.insightsActionsLabel}
+          className="vp-print-hide vp-insights-actions ml-auto flex flex-wrap items-center justify-end gap-2"
         >
-          <PrinterIcon />
-        </button>
-        {canExport && EXPORT_PATHS[pathname] ? (
           <button
             type="button"
-            className="vp-print-hide min-h-10 border border-line px-3 text-sm"
-            onClick={() => void downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString()).catch((err) => setScenarioError(formatApiError(err).guidance))}
+            className="vp-insights-action group relative inline-flex size-10 shrink-0 items-center justify-center border border-line text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={pdfBusy}
+            aria-busy={pdfBusy}
+            aria-label={pdfBusy ? copy.savingPdf : copy.savePdf}
+            title={pdfBusy ? copy.savingPdf : copy.savePdf}
+            onClick={savePdf}
           >
-            {copy.exportCsv}
+            <PrinterIcon className={pdfBusy ? "size-5 vp-insights-action__busy" : "size-5"} />
+            <span role="tooltip" className="vp-insights-tip">
+              {pdfBusy ? copy.savingPdf : copy.savePdf}
+            </span>
           </button>
-        ) : null}
-        {canAnalyse ? (
-          <button
-            type="button"
-            className="vp-print-hide min-h-10 border border-teal/60 bg-teal-soft/40 px-3 text-sm font-medium text-teal-deep disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={aiLoading}
-            aria-busy={aiLoading}
-            onClick={() => {
-              const seq = ++aiReqSeq.current;
-              setAiLoading(true);
-              setAiError(null);
-              void apiFetch<AiTriagePayload>("insights/ai-triage", {
-                method: "POST",
-                idempotencyKey: newIdempotencyKey(),
-                body: filterPayloadFromSearchParams(new URLSearchParams(searchParams.toString())),
-              })
-                .then((res) => {
-                  if (aiReqSeq.current === seq) setAiTriage(res);
-                })
-                .catch((err) => {
-                  if (aiReqSeq.current === seq) {
-                    const formatted = formatApiError(err);
-                    setAiError(formatted.guidance || copy.aiUnavailableError);
-                  }
-                })
-                .finally(() => setAiLoading(false));
-            }}
-          >
-            {aiLoading ? copy.runningAiTriage : copy.runAiTriage}
-          </button>
-        ) : null}
-        {canAnalyse && canSeeCost ? (
-          <button
-            type="button"
-            className="vp-print-hide min-h-10 border border-line px-3 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={aiAnalysisLoading}
-            aria-busy={aiAnalysisLoading}
-            onClick={() => {
-              const seq = ++aiReqSeq.current;
-              setAiAnalysisLoading(true);
-              setAiError(null);
-              void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
-                method: "POST",
-                idempotencyKey: newIdempotencyKey(),
-                body: filterPayloadFromSearchParams(new URLSearchParams(searchParams.toString())),
-              })
-                .then((res) => {
-                  if (aiReqSeq.current === seq) setAiAnalysis(res);
-                })
-                .catch((err) => {
-                  if (aiReqSeq.current === seq) {
-                    const formatted = formatApiError(err);
-                    setAiError(formatted.guidance || copy.aiUnavailableError);
-                  }
-                })
-                .finally(() => setAiAnalysisLoading(false));
-            }}
-          >
-            {aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
-          </button>
-        ) : null}
+          {canExport && EXPORT_PATHS[pathname] ? (
+            <button
+              type="button"
+              className="vp-insights-action min-h-10 border border-line px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              onClick={() =>
+                void downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString()).catch((err) =>
+                  setScenarioError(formatApiError(err).guidance),
+                )
+              }
+            >
+              {copy.exportCsv}
+            </button>
+          ) : null}
+          {canAnalyse && canSeeCost ? (
+            <button
+              type="button"
+              className={`vp-insights-action vp-insights-action--deep group relative inline-flex min-h-10 items-center gap-2 border border-teal/60 bg-teal-soft/40 px-3 text-sm font-medium text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50${
+                aiAnalysisLoading ? " vp-insights-action--analyzing" : ""
+              }`}
+              disabled={aiAnalysisLoading}
+              aria-busy={aiAnalysisLoading}
+              aria-haspopup="dialog"
+              aria-label={aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
+              title={copy.deepAnalysisTooltip}
+              onClick={() => {
+                setAiError(null);
+                setAiDialogOpen(true);
+              }}
+            >
+              <DeepAnalysisIcon className="size-5 shrink-0" analyzing={aiAnalysisLoading} />
+              <span className="vp-insights-action__label" data-analyzing={aiAnalysisLoading ? "true" : undefined}>
+                {aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
+              </span>
+              <span role="tooltip" className="vp-insights-tip">
+                {copy.deepAnalysisTooltip}
+              </span>
+            </button>
+          ) : null}
+        </div>
       </header>
-      {pdfArchive !== undefined ? (
-        <DashboardReport archive={pdfArchive} onDone={() => setPdfArchive(undefined)} />
-      ) : null}
-
       {canAnalyse ? (
         <nav
           ref={navRef}
@@ -905,16 +949,59 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           </button>
         </FocusAlert>
       ) : null}
-      {aiTriage ? <AiTriagePanel data={aiTriage} onDismiss={() => setAiTriage(null)} /> : null}
       {aiAnalysis ? (
         <DeepFinancialAnalysisPanel data={aiAnalysis} onDismiss={() => setAiAnalysis(null)} />
+      ) : null}
+      {canAnalyse && canSeeCost && aiDialogOpen ? (
+        <DeepAnalysisDialog
+          key={query}
+          open={aiDialogOpen}
+          onClose={() => setAiDialogOpen(false)}
+          loading={aiAnalysisLoading}
+          sites={sites}
+          stages={stages}
+          settings={settings}
+          initial={{
+            siteId: searchParams.get("site_id") ?? "",
+            barnId: searchParams.get("barn_id") ?? "",
+            stageId: searchParams.get("stage_id") ?? "",
+            from: searchParams.get("from") ?? "",
+            to: searchParams.get("to") ?? "",
+            coverMin: searchParams.get("cover_min_days") ?? "",
+            coverMax: searchParams.get("cover_max_days") ?? "",
+            coverBasis: searchParams.get("cover_basis") ?? "",
+          }}
+          onRun={(config) => {
+            const seq = ++aiReqSeq.current;
+            setAiAnalysisLoading(true);
+            setAiError(null);
+            setAiDialogOpen(false);
+            void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
+              method: "POST",
+              idempotencyKey: newIdempotencyKey(),
+              body: deepAnalysisBody(config),
+            })
+              .then((res) => {
+                if (aiReqSeq.current === seq) setAiAnalysis(res);
+              })
+              .catch((err) => {
+                if (aiReqSeq.current === seq) {
+                  const formatted = formatApiError(err);
+                  setAiError(formatted.guidance || copy.aiUnavailableError);
+                }
+              })
+              .finally(() => {
+                if (aiReqSeq.current === seq) setAiAnalysisLoading(false);
+              });
+          }}
+        />
       ) : null}
 
       <div className={canAnalyse ? "vp-print-live contents" : "contents"}>
         {canAnalyse && resolveSupersetDashboardKind(pathname) ? (
           <SupersetEmbeddedCanvas
             dashboardKind={resolveSupersetDashboardKind(pathname)!}
-            refreshSeq={viewsRevision + (aiTriage ? 1 : 0) + (aiAnalysis ? 1 : 0)}
+            refreshSeq={viewsRevision}
             fallback={children}
           />
         ) : (
@@ -923,4 +1010,19 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+function deepAnalysisBody(config: DeepAnalysisConfig): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  if (config.site_id?.length) body.site_id = config.site_id;
+  if (config.barn_id?.length) body.barn_id = config.barn_id;
+  if (config.stage_id?.length) body.stage_id = config.stage_id;
+  if (config.from) body.from = config.from;
+  if (config.to) body.to = config.to;
+  if (config.bucket) body.bucket = config.bucket;
+  if (config.cover_min_days !== undefined) body.cover_min_days = config.cover_min_days;
+  if (config.cover_max_days !== undefined) body.cover_max_days = config.cover_max_days;
+  if (config.cover_basis) body.cover_basis = config.cover_basis;
+  if (config.force_refresh) body.force_refresh = true;
+  return body;
 }

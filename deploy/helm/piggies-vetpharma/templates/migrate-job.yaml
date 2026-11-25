@@ -16,9 +16,10 @@ metadata:
   annotations:
     helm.sh/hook: {{ ternary "post-install,pre-upgrade" "pre-install,pre-upgrade" .Values.postgres.enabled }}
     helm.sh/hook-weight: "-5"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    # hook-failed: clear DeadlineExceeded / stuck hook Jobs before the next upgrade.
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
 spec:
-  backoffLimit: 1
+  backoffLimit: {{ .Values.migrate.backoffLimit | default 2 }}
   {{- with .Values.migrate.activeDeadlineSeconds }}
   activeDeadlineSeconds: {{ . }}
   {{- end }}
@@ -33,6 +34,18 @@ spec:
       automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.migrate.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.migrate.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.migrate.affinity }}
+      affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
@@ -68,7 +81,7 @@ spec:
       containers:
         - name: migrate
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
-          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.migrate.imagePullPolicy | default .Values.backend.image.pullPolicy }}
           args: ["migrate"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -79,7 +92,17 @@ spec:
               drop:
                 - ALL
           resources:
-            {{- toYaml .Values.backend.resources | nindent 12 }}
+            {{- $res := .Values.migrate.resources | default .Values.backend.resources }}
+            {{- if $res }}
+            {{- toYaml $res | nindent 12 }}
+            {{- else }}
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+            {{- end }}
           envFrom:
             - secretRef:
                 name: {{ .Values.backend.existingSecret }}

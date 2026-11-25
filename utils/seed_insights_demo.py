@@ -1287,6 +1287,12 @@ def main() -> int:
     parser.add_argument(
         "--end", type=date.fromisoformat, default=date.today(), help="Last simulated day (default today)."
     )
+    parser.add_argument(
+        "--start",
+        type=date.fromisoformat,
+        default=None,
+        help="First day of operational history (default: end minus HISTORY_DAYS). Warmup starts WARMUP_DAYS earlier.",
+    )
     args = parser.parse_args()
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
@@ -1299,7 +1305,10 @@ def main() -> int:
         return 0
 
     rng = random.Random(args.seed)
-    start = args.end - timedelta(days=HISTORY_DAYS + WARMUP_DAYS)
+    if args.start is not None:
+        start = args.start - timedelta(days=WARMUP_DAYS)
+    else:
+        start = args.end - timedelta(days=HISTORY_DAYS + WARMUP_DAYS)
     engine = create_engine(database_url, pool_pre_ping=True)
     with engine.begin() as conn:
         ctx = _load_tenant(conn, args.slug)

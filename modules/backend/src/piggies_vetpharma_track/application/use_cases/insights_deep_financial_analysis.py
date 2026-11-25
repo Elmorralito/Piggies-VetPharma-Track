@@ -462,6 +462,9 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                         latency_ms=int((time.monotonic() - started) * 1000),
                     )
 
+        # Mask report families switched off in Insights configuration so heuristics
+        # only reason over active report data feeds (never the current UI view).
+        include_purchasing = access.dashboard_purchasing_enabled or access.dashboard_monthly_enabled
         snapshot = to_triage_snapshot_input(
             overview=overview_res,
             stock=stock_res,
@@ -470,6 +473,10 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
             expiry=expiry_res,
             cost_visible=True,
             compliance_enabled=access.compliance_enabled,
+            include_stock=access.dashboard_stock_enabled or access.dashboard_balance_enabled,
+            include_waste=access.dashboard_waste_enabled,
+            include_purchasing=include_purchasing,
+            include_expiry=access.compliance_enabled,
         )
         compiled = compile_tenant_and_site_passages(snapshot)
         kev_questions = to_port_questions(

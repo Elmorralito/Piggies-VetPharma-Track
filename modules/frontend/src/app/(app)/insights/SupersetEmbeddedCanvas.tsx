@@ -1,5 +1,6 @@
 "use client";
 
+import { embedDashboard } from "@superset-ui/embedded-sdk";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -7,7 +8,8 @@ import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
 import { filterPayloadFromSearchParams } from "@/lib/insightsFilters";
 import {
-  buildSupersetEmbeddedUrl,
+  buildSupersetUrlParams,
+  resolveSupersetDomain,
   sanitizeSupersetActionHref,
   type SupersetDashboardKind,
   type SupersetEmbedTokenResponse,
@@ -19,27 +21,37 @@ type Props = {
   fallback: ReactNode;
 };
 
+type EmbedPhase = "loading" | "ready" | "fallback";
+
+/** Session sticky: avoid report-area loading flash when BI is soft-off or VM unreachable. */
+type EmbedCapability = "unknown" | "off" | "on" | "degraded";
+let embedCapability: EmbedCapability = "unknown";
+
 /**
- * Option B Embedded Apache Superset Canvas (/bi/embedded/{uuid}).
+ * Option B Embedded Apache Superset Canvas via `@superset-ui/embedded-sdk`.
  *
  * - Calls `POST /v1/insights/embed-token` to mint a short-lived Guest JWT with tenant + site RLS clauses.
- * - Auto-refreshes the Guest JWT before expiration (default 240s for a 300s token).
- * - Bridges `postMessage({ type: "vp:navigate", href })` and `target="_top"` links to the parent Next.js router.
- * - Gracefully falls back to `fallback` (native React view) when `SUPERSET_EMBED_ENABLED=false`.
+ * - SDK refreshes the Guest JWT through `fetchGuestToken` before expiry.
+ * - Bridges `postMessage({ type: "vp:navigate", href })` to the parent Next.js router.
+ * - Falls back to `fallback` (native React report) when embed is disabled or minting fails.
+ * - Sticky session fallback when embed is off/degraded so AI deep analysis and native reports
+ *   stay snappy while Superset VM 235 is missing.
  */
 export function SupersetEmbeddedCanvas({ dashboardKind, refreshSeq = 0, fallback }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { locale } = useLocale();
   const copy = useMessages().insights;
-  const [embedState, setEmbedState] = useState<SupersetEmbedTokenResponse | null>(null);
-  const [checked, setChecked] = useState(false);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const initialPhase: EmbedPhase =
+    embedCapability === "off" || embedCapability === "degraded" ? "fallback" : "loading";
+  const [phase, setPhase] = useState<EmbedPhase>(initialPhase);
+  const [bootstrap, setBootstrap] = useState<SupersetEmbedTokenResponse | null>(null);
+  const mountRef = useRef<HTMLDivElement | null>(null);
   const queryStr = searchParams.toString();
 
-  const fetchToken = useCallback(async () => {
+  const fetchToken = useCallback(async (): Promise<SupersetEmbedTokenResponse> => {
     const filterPayload = filterPayloadFromSearchParams(new URLSearchParams(queryStr));
-    const response = await apiFetch<SupersetEmbedTokenResponse>("insights/embed-token", {
+    return apiFetch<SupersetEmbedTokenResponse>("insights/embed-token", {
       method: "POST",
       body: {
         dashboard_kind: dashboardKind,
@@ -53,49 +65,7 @@ export function SupersetEmbeddedCanvas({ dashboardKind, refreshSeq = 0, fallback
         currency: filterPayload.currency ?? null,
       },
     });
-    return response;
   }, [dashboardKind, queryStr]);
-
-  useEffect(() => {
-    let active = true;
-    let refreshTimer: number | undefined;
-
-    fetchToken()
-      .then((res) => {
-        if (!active) return;
-        setEmbedState(res);
-        setChecked(true);
-        if (res.enabled && res.guest_token) {
-          const refreshMs = Math.max(45_000, (res.expires_in_seconds - 60) * 1000);
-          refreshTimer = window.setInterval(() => {
-            void fetchToken()
-              .then((next) => {
-                if (!active) return;
-                setEmbedState(next);
-                if (next.guest_token && iframeRef.current?.contentWindow) {
-                  iframeRef.current.contentWindow.postMessage(
-                    { type: "superset:guest_token", guestToken: next.guest_token },
-                    window.location.origin,
-                  );
-                }
-              })
-              .catch(() => {
-                /* keep existing session active */
-              });
-          }, refreshMs);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setEmbedState(null);
-        setChecked(true);
-      });
-
-    return () => {
-      active = false;
-      if (refreshTimer !== undefined) window.clearInterval(refreshTimer);
-    };
-  }, [fetchToken, refreshSeq]);
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
@@ -111,7 +81,103 @@ export function SupersetEmbeddedCanvas({ dashboardKind, refreshSeq = 0, fallback
     return () => window.removeEventListener("message", onMessage);
   }, [router]);
 
-  if (!checked) {
+  useEffect(() => {
+    // Soft-off from API: stay on native for the session (no loading flash).
+    if (embedCapability === "off") {
+      setPhase("fallback");
+      setBootstrap(null);
+      return;
+    }
+    // Degraded (VM/SDK failure): show native immediately, re-probe in background
+    // when filters/refreshSeq change so bring-up of VM 235 can recover without reload.
+    const skipLoadingFlash = embedCapability === "degraded";
+    let cancelled = false;
+    if (!skipLoadingFlash) setPhase("loading");
+    setBootstrap(null);
+
+    fetchToken()
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.enabled || !res.guest_token || !res.dashboard_id) {
+          embedCapability = "off";
+          setPhase("fallback");
+          return;
+        }
+        embedCapability = "on";
+        setBootstrap(res);
+        setPhase("ready");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          embedCapability = "degraded";
+          setPhase("fallback");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchToken, refreshSeq]);
+
+  useEffect(() => {
+    if (phase !== "ready" || !bootstrap) return;
+    const mountPoint = mountRef.current;
+    if (!mountPoint) return;
+
+    let cancelled = false;
+    let unmount: (() => void) | undefined;
+    mountPoint.replaceChildren();
+
+    const urlParams = buildSupersetUrlParams({
+      searchParams: new URLSearchParams(queryStr),
+      locale,
+      costVisible: bootstrap.cost_visible,
+      refreshSeq,
+    });
+
+    void embedDashboard({
+      id: bootstrap.dashboard_id,
+      supersetDomain: resolveSupersetDomain(bootstrap.superset_public_url),
+      mountPoint,
+      fetchGuestToken: async () => {
+        const next = await fetchToken();
+        if (!next.enabled || !next.guest_token) {
+          throw new Error("superset_embed_disabled");
+        }
+        return next.guest_token;
+      },
+      dashboardUiConfig: {
+        hideTitle: true,
+        hideTab: true,
+        hideChartControls: false,
+        filters: {
+          visible: false,
+          expanded: false,
+        },
+        urlParams,
+      },
+    })
+      .then((embedded) => {
+        if (cancelled) {
+          embedded.unmount();
+          return;
+        }
+        unmount = () => embedded.unmount();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          embedCapability = "degraded";
+          setPhase("fallback");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      unmount?.();
+    };
+  }, [phase, bootstrap, fetchToken, locale, queryStr, refreshSeq]);
+
+  if (phase === "loading") {
     return (
       <p className="text-sm text-ink-muted" role="status" data-report-pending="true">
         {copy.loading}
@@ -119,18 +185,9 @@ export function SupersetEmbeddedCanvas({ dashboardKind, refreshSeq = 0, fallback
     );
   }
 
-  if (!embedState || !embedState.enabled || !embedState.guest_token) {
+  if (phase === "fallback") {
     return <>{fallback}</>;
   }
-
-  const iframeSrc = buildSupersetEmbeddedUrl({
-    supersetPublicUrl: embedState.superset_public_url,
-    dashboardId: embedState.dashboard_id,
-    searchParams: new URLSearchParams(queryStr),
-    locale,
-    costVisible: embedState.cost_visible,
-    refreshSeq,
-  });
 
   return (
     <section
@@ -138,20 +195,9 @@ export function SupersetEmbeddedCanvas({ dashboardKind, refreshSeq = 0, fallback
       aria-label={`Apache Superset · ${dashboardKind}`}
       data-testid="superset-embedded-canvas"
     >
-      <iframe
-        ref={iframeRef}
-        src={iframeSrc}
-        title={`VetPharma Track BI · ${dashboardKind}`}
-        className="w-full min-h-[48rem] border border-line bg-surface rounded-sm"
-        sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads allow-top-navigation-by-user-activation"
-        onLoad={() => {
-          if (embedState.guest_token && iframeRef.current?.contentWindow) {
-            iframeRef.current.contentWindow.postMessage(
-              { type: "superset:guest_token", guestToken: embedState.guest_token },
-              window.location.origin,
-            );
-          }
-        }}
+      <div
+        ref={mountRef}
+        className="w-full min-h-[48rem] border border-line bg-surface rounded-sm overflow-hidden [&_iframe]:w-full [&_iframe]:min-h-[48rem] [&_iframe]:border-0"
       />
     </section>
   );
