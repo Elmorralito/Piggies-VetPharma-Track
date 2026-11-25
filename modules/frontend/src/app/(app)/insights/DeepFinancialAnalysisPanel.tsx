@@ -231,9 +231,12 @@ function AspectMatrix({
 export function DeepFinancialAnalysisPanel({
   data,
   onDismiss,
+  biCoupled = false,
 }: {
   data: DeepFinancialAnalysisPayload;
   onDismiss: () => void;
+  /** When true, results were written through to Superset v_bi_ai_assessments and the embed refreshed. */
+  biCoupled?: boolean;
 }) {
   const t = useMessages();
   const copy = t.insights;
@@ -251,6 +254,7 @@ export function DeepFinancialAnalysisPanel({
       aria-label={copy.aiDeepAnalysisTitle}
       className="vp-print-hide vp-deep-analysis-panel"
       data-consensus={data.consensus_status}
+      data-bi-coupled={biCoupled ? "true" : undefined}
     >
       <header className="vp-deep-panel__header">
         <div className="vp-deep-panel__title-row">
@@ -270,6 +274,15 @@ export function DeepFinancialAnalysisPanel({
           {copy.aiDismiss}
         </button>
       </header>
+
+      {biCoupled ? (
+        <p className="vp-deep-bi-coupled" role="status">
+          {copy.aiBiDashboardCoupled}{" "}
+          <Link href="/insights" className="vp-deep-bi-coupled__link">
+            {copy.aiBiDashboardOverviewLink}
+          </Link>
+        </p>
+      ) : null}
 
       <div className="vp-deep-kpi-grid">
         <div className="vp-deep-kpi" data-role="bottleneck">

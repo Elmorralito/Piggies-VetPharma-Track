@@ -17,6 +17,7 @@ import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
   INSIGHTS_SCENARIO_KEYS,
+  mergeDeepAnalysisHorizonIntoSearchParams,
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
@@ -244,7 +245,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [biRefreshSeq, setBiRefreshSeq] = useState(0);
+  const [aiBiCoupled, setAiBiCoupled] = useState(false);
   const aiReqSeq = useRef(0);
+  /** Skip one AI reset when we push the analysis horizon into the URL after a successful run. */
+  const suppressAiResetRef = useRef(false);
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
   const onStock = pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
@@ -254,8 +259,13 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
   useEffect(() => {
+    if (suppressAiResetRef.current) {
+      suppressAiResetRef.current = false;
+      return;
+    }
     aiReqSeq.current += 1;
     setAiAnalysis(null);
+    setAiBiCoupled(false);
     setAiError(null);
     setAiDialogOpen(false);
   }, [pathname, query]);
@@ -949,59 +959,86 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           </button>
         </FocusAlert>
       ) : null}
-      {aiAnalysis ? (
-        <DeepFinancialAnalysisPanel data={aiAnalysis} onDismiss={() => setAiAnalysis(null)} />
-      ) : null}
-      {canAnalyse && canSeeCost && aiDialogOpen ? (
-        <DeepAnalysisDialog
-          key={query}
-          open={aiDialogOpen}
-          onClose={() => setAiDialogOpen(false)}
-          loading={aiAnalysisLoading}
-          sites={sites}
-          stages={stages}
-          settings={settings}
-          initial={{
-            siteId: searchParams.get("site_id") ?? "",
-            barnId: searchParams.get("barn_id") ?? "",
-            stageId: searchParams.get("stage_id") ?? "",
-            from: searchParams.get("from") ?? "",
-            to: searchParams.get("to") ?? "",
-            coverMin: searchParams.get("cover_min_days") ?? "",
-            coverMax: searchParams.get("cover_max_days") ?? "",
-            coverBasis: searchParams.get("cover_basis") ?? "",
-          }}
-          onRun={(config) => {
-            const seq = ++aiReqSeq.current;
-            setAiAnalysisLoading(true);
-            setAiError(null);
-            setAiDialogOpen(false);
-            void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
-              method: "POST",
-              idempotencyKey: newIdempotencyKey(),
-              body: deepAnalysisBody(config),
-            })
-              .then((res) => {
-                if (aiReqSeq.current === seq) setAiAnalysis(res);
+      <div
+        className={
+          canAnalyse ? "vp-insights-bi-coupled vp-print-live" : "vp-insights-bi-coupled"
+        }
+        data-ai-open={aiAnalysis ? "true" : undefined}
+      >
+        {aiAnalysis ? (
+          <DeepFinancialAnalysisPanel
+            data={aiAnalysis}
+            biCoupled={aiBiCoupled}
+            onDismiss={() => {
+              setAiAnalysis(null);
+              setAiBiCoupled(false);
+            }}
+          />
+        ) : null}
+        {canAnalyse && canSeeCost && aiDialogOpen ? (
+          <DeepAnalysisDialog
+            key={query}
+            open={aiDialogOpen}
+            onClose={() => setAiDialogOpen(false)}
+            loading={aiAnalysisLoading}
+            sites={sites}
+            stages={stages}
+            settings={settings}
+            initial={{
+              siteId: searchParams.get("site_id") ?? "",
+              barnId: searchParams.get("barn_id") ?? "",
+              stageId: searchParams.get("stage_id") ?? "",
+              from: searchParams.get("from") ?? "",
+              to: searchParams.get("to") ?? "",
+              coverMin: searchParams.get("cover_min_days") ?? "",
+              coverMax: searchParams.get("cover_max_days") ?? "",
+              coverBasis: searchParams.get("cover_basis") ?? "",
+            }}
+            onRun={(config) => {
+              const seq = ++aiReqSeq.current;
+              setAiAnalysisLoading(true);
+              setAiError(null);
+              setAiDialogOpen(false);
+              setAiBiCoupled(false);
+              void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
+                method: "POST",
+                idempotencyKey: newIdempotencyKey(),
+                body: deepAnalysisBody(config),
               })
-              .catch((err) => {
-                if (aiReqSeq.current === seq) {
-                  const formatted = formatApiError(err);
-                  setAiError(formatted.guidance || copy.aiUnavailableError);
-                }
-              })
-              .finally(() => {
-                if (aiReqSeq.current === seq) setAiAnalysisLoading(false);
-              });
-          }}
-        />
-      ) : null}
+                .then((res) => {
+                  if (aiReqSeq.current !== seq) return;
+                  setAiAnalysis(res);
+                  // Persist → v_bi_ai_assessments already happened server-side; refresh embed charts.
+                  setBiRefreshSeq((n) => n + 1);
+                  setAiBiCoupled(true);
+                  const next = mergeDeepAnalysisHorizonIntoSearchParams(
+                    new URLSearchParams(searchParams.toString()),
+                    config,
+                  );
+                  const nextQuery = next.toString();
+                  if (nextQuery !== searchParams.toString()) {
+                    suppressAiResetRef.current = true;
+                    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname);
+                  }
+                })
+                .catch((err) => {
+                  if (aiReqSeq.current === seq) {
+                    const formatted = formatApiError(err);
+                    setAiError(formatted.guidance || copy.aiUnavailableError);
+                    setAiBiCoupled(false);
+                  }
+                })
+                .finally(() => {
+                  if (aiReqSeq.current === seq) setAiAnalysisLoading(false);
+                });
+            }}
+          />
+        ) : null}
 
-      <div className={canAnalyse ? "vp-print-live contents" : "contents"}>
         {canAnalyse && resolveSupersetDashboardKind(pathname) ? (
           <SupersetEmbeddedCanvas
             dashboardKind={resolveSupersetDashboardKind(pathname)!}
-            refreshSeq={viewsRevision}
+            refreshSeq={viewsRevision + biRefreshSeq}
             fallback={children}
           />
         ) : (

@@ -2283,6 +2283,9 @@ export const en_US = {
     aiModelBadge: "Kev-0.8B",
     aiEscalationScore: "Escalation signal",
     aiDismiss: "Dismiss",
+    aiBiDashboardCoupled:
+      "Saved to BI · overview scorecard refreshed with this ensemble snapshot.",
+    aiBiDashboardOverviewLink: "Open overview dashboard",
     aiLinkPrimary: "Open view",
     aiLinkSecondary: "Inspect",
     aiLinkReplenishment: "Replenishment",

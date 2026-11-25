@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   filterPayloadFromSearchParams,
   filtersFromSearchParams,
+  mergeDeepAnalysisHorizonIntoSearchParams,
   roundTripFilters,
   searchParamsFromFilters,
 } from "./insightsFilters.ts";
@@ -41,5 +42,22 @@ describe("insights filter URL round trip", () => {
       cover_basis: "trailing_days",
       force_refresh: true,
     });
+  });
+
+  it("merges deep-analysis horizon into Insights URL for BI RLS parity", () => {
+    const current = new URLSearchParams("currency=USD&site_id=old&from=2026-01-01");
+    const next = mergeDeepAnalysisHorizonIntoSearchParams(current, {
+      site_id: ["a", "b"],
+      from: "2026-07-01",
+      to: "2026-11-30",
+      cover_min_days: 14,
+      cover_basis: "trailing_days",
+    });
+    assert.equal(next.get("currency"), "USD");
+    assert.deepEqual(next.getAll("site_id"), ["a", "b"]);
+    assert.equal(next.get("from"), "2026-07-01");
+    assert.equal(next.get("to"), "2026-11-30");
+    assert.equal(next.get("cover_min_days"), "14");
+    assert.equal(next.get("cover_basis"), "trailing_days");
   });
 });

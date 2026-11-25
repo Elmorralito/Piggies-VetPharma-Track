@@ -74,3 +74,6 @@ Order matters: create the K8s Secret **before** `helm upgrade` with `reportingBi
 - Dashboard UUIDs are deterministic (cost vs quantity-only maps). `panel` is reserved for a future home/triage surface; `/insights` maps to `overview`.
 - Guest JWT claim for RLS is `rls_rules` (Superset guest token contract).
 - `SUPERSET_INTERNAL_URL` / `vmAddress` are for Ingress + NetworkPolicy; minting does not HTTP-call Superset.
+- Deep analysis (`POST /v1/insights/ai-analysis`) write-through persists to `insights_ai_assessment_snapshot`
+  → `v_bi_ai_assessments`. The Insights UI refreshes the embedded canvas after a successful run and
+  aligns URL filters with the analysis horizon so RLS and charts share scope.

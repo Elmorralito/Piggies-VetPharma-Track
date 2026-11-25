@@ -99,3 +99,50 @@ export function filterPayloadFromSearchParams(
   if (options.forceRefresh) payload.force_refresh = true;
   return payload;
 }
+
+/** Horizon fields deep analysis can push into the Insights URL (shared with Superset embed). */
+export type DeepAnalysisHorizon = {
+  site_id?: string[];
+  barn_id?: string[];
+  stage_id?: string[];
+  from?: string;
+  to?: string;
+  bucket?: string;
+  cover_min_days?: number;
+  cover_max_days?: number;
+  cover_basis?: string;
+};
+
+/**
+ * Merge a deep-analysis horizon into the current Insights URL so native filters,
+ * Guest JWT RLS, and BI charts share the same scope after a run.
+ */
+export function mergeDeepAnalysisHorizonIntoSearchParams(
+  current: URLSearchParams,
+  horizon: DeepAnalysisHorizon,
+): URLSearchParams {
+  const next = new URLSearchParams(current.toString());
+  const multi: Array<keyof DeepAnalysisHorizon> = ["site_id", "barn_id", "stage_id"];
+  for (const key of multi) {
+    next.delete(key);
+    const values = horizon[key];
+    if (Array.isArray(values)) {
+      for (const v of values) {
+        const trimmed = String(v).trim();
+        if (trimmed) next.append(key, trimmed);
+      }
+    }
+  }
+  for (const key of ["from", "to", "bucket", "cover_basis"] as const) {
+    const raw = horizon[key];
+    if (typeof raw === "string" && raw.trim()) next.set(key, raw.trim());
+    else if (raw === undefined) {
+      /* leave existing */
+    } else next.delete(key);
+  }
+  for (const key of ["cover_min_days", "cover_max_days"] as const) {
+    const n = horizon[key];
+    if (typeof n === "number" && Number.isFinite(n)) next.set(key, String(Math.trunc(n)));
+  }
+  return next;
+}

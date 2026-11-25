@@ -2334,6 +2334,9 @@ export const es_LATAM: MessageCatalog = {
     aiModelBadge: "Kev-0.8B",
     aiEscalationScore: "Señal de escalamiento",
     aiDismiss: "Cerrar",
+    aiBiDashboardCoupled:
+      "Guardado en BI · el scorecard del overview se actualizó con este snapshot del ensamble.",
+    aiBiDashboardOverviewLink: "Abrir dashboard overview",
     aiLinkPrimary: "Abrir vista",
     aiLinkSecondary: "Inspeccionar",
     aiLinkReplenishment: "Reposición",

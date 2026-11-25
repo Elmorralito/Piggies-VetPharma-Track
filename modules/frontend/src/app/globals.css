@@ -929,6 +929,35 @@ main button.border.border-line:not(.vp-field-help):not(.vp-help-link):active:not
   outline-offset: 2px;
 }
 
+.vp-insights-bi-coupled {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.vp-deep-bi-coupled {
+  margin: 0 1rem 0.35rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in oklab, var(--accent) 28%, var(--line));
+  background: color-mix(in oklab, var(--accent) 8%, var(--surface-raised));
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.vp-deep-bi-coupled__link {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.vp-deep-bi-coupled__link:hover {
+  color: var(--ink);
+}
+
 .vp-deep-kpi-grid {
   display: grid;
   gap: 0.65rem;
