@@ -60,16 +60,27 @@ def _make_access(
     )
 
 
+_REF = UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+_STAGE = UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
+
+
 def test_build_superset_rls_clauses_scopes_tenant_and_sites() -> None:
     access = _make_access(site_ids=frozenset({_SITE_A, _SITE_B}))
     clauses = build_superset_rls_clauses(
         tenant_id=_TENANT,
         access=access,
-        filters=InsightsFilters(site_ids=frozenset({_SITE_A}), item_classes=frozenset({"medical_product"})),
+        filters=InsightsFilters(
+            site_ids=frozenset({_SITE_A}),
+            item_classes=frozenset({"medical_product"}),
+            reference_product_ids=frozenset({_REF}),
+            stage_ids=frozenset({_STAGE}),
+        ),
     )
     assert clauses[0] == f"tenant_id = '{_TENANT}'"
     assert f"site_id IN ('{_SITE_A}')" in clauses
     assert "item_class IN ('medical_product')" in clauses
+    assert f"reference_product_id IN ('{_REF}')" in clauses
+    assert f"stage_id IN ('{_STAGE}')" in clauses
 
 
 def test_build_superset_rls_clauses_fails_closed_when_horizon_disjoint_or_empty() -> None:

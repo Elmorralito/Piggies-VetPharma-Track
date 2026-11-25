@@ -31,6 +31,7 @@ const ROUTE_TO_KIND: ReadonlyArray<readonly [string, SupersetDashboardKind]> = [
   ["/insights/waste", "waste"],
   ["/insights/expiry", "expiry"],
   ["/insights/balance", "balance"],
+  // `/insights` → overview. `panel` exists in the catalog for a future home/triage surface, not routed yet.
   ["/insights", "overview"],
 ];
 
@@ -64,7 +65,45 @@ const FORWARDED_URL_KEYS = [
   "alerts",
 ] as const;
 
-/** Build the embedded Superset iframe URL with synchronized Piggies filters, locale, and cost visibility. */
+/**
+ * Absolute Superset origin+root for `@superset-ui/embedded-sdk`.
+ * Relative `/bi` (Helm default) resolves against the page origin so Envoy can proxy same-site.
+ */
+export function resolveSupersetDomain(
+  publicUrl: string,
+  pageOrigin: string = typeof window !== "undefined" ? window.location.origin : "",
+): string {
+  const trimmed = publicUrl.trim().replace(/\/+$/, "") || "/bi";
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  const path = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  const origin = pageOrigin.replace(/\/+$/, "");
+  return origin ? `${origin}${path}` : path;
+}
+
+/** URL params forwarded into the embedded dashboard (native filters / Jinja). */
+export function buildSupersetUrlParams(options: {
+  searchParams: URLSearchParams;
+  locale: string;
+  costVisible: boolean;
+  refreshSeq?: number;
+}): Record<string, string> {
+  const params: Record<string, string> = {
+    locale: options.locale === "es_LATAM" ? "es" : "en",
+    cost_visible: options.costVisible ? "1" : "0",
+  };
+  for (const key of FORWARDED_URL_KEYS) {
+    const val = options.searchParams.get(key)?.trim();
+    if (val) params[key] = val;
+  }
+  if (options.refreshSeq && options.refreshSeq > 0) {
+    params._r = String(options.refreshSeq);
+  }
+  return params;
+}
+
+/** @deprecated Prefer embedDashboard + resolveSupersetDomain; kept for unit coverage of filter forwarding. */
 export function buildSupersetEmbeddedUrl(options: {
   supersetPublicUrl: string;
   dashboardId: string;
@@ -73,21 +112,18 @@ export function buildSupersetEmbeddedUrl(options: {
   costVisible: boolean;
   refreshSeq?: number;
 }): string {
-  const base = options.supersetPublicUrl.replace(/\/+$/, "") || "/bi";
-  const query = new URLSearchParams();
+  const base = resolveSupersetDomain(options.supersetPublicUrl, "");
+  const query = new URLSearchParams(
+    buildSupersetUrlParams({
+      searchParams: options.searchParams,
+      locale: options.locale,
+      costVisible: options.costVisible,
+      refreshSeq: options.refreshSeq,
+    }),
+  );
   query.set("standalone", "3");
   query.set("show_filters", "0");
   query.set("expand_filters", "0");
-  query.set("locale", options.locale === "es_LATAM" ? "es" : "en");
-  query.set("cost_visible", options.costVisible ? "1" : "0");
-
-  for (const key of FORWARDED_URL_KEYS) {
-    const val = options.searchParams.get(key)?.trim();
-    if (val) query.set(key, val);
-  }
-  if (options.refreshSeq && options.refreshSeq > 0) {
-    query.set("_r", String(options.refreshSeq));
-  }
   return `${base}/embedded/${encodeURIComponent(options.dashboardId)}/?${query.toString()}`;
 }
 

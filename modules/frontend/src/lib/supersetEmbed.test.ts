@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 
 import {
   buildSupersetEmbeddedUrl,
+  buildSupersetUrlParams,
   resolveSupersetDashboardKind,
+  resolveSupersetDomain,
   sanitizeSupersetActionHref,
 } from "./supersetEmbed.ts";
 
@@ -19,8 +21,29 @@ describe("supersetEmbed helpers", () => {
     assert.equal(resolveSupersetDashboardKind("/"), null);
   });
 
-  it("builds embedded URL with forwarded filters, locale, and cost flag", () => {
+  it("resolves relative /bi against page origin for the embedded SDK", () => {
+    assert.equal(resolveSupersetDomain("/bi/", "https://piggies.lab.papita"), "https://piggies.lab.papita/bi");
+    assert.equal(
+      resolveSupersetDomain("https://bi.example.com/bi", "https://ignored.example"),
+      "https://bi.example.com/bi",
+    );
+  });
+
+  it("builds urlParams and legacy embedded URL with forwarded filters", () => {
     const params = new URLSearchParams("site_id=abc&cover_min_days=10&ignored=xyz");
+    const urlParams = buildSupersetUrlParams({
+      searchParams: params,
+      locale: "es_LATAM",
+      costVisible: false,
+      refreshSeq: 2,
+    });
+    assert.equal(urlParams.locale, "es");
+    assert.equal(urlParams.cost_visible, "0");
+    assert.equal(urlParams.site_id, "abc");
+    assert.equal(urlParams.cover_min_days, "10");
+    assert.equal(urlParams._r, "2");
+    assert.equal(urlParams.ignored, undefined);
+
     const url = buildSupersetEmbeddedUrl({
       supersetPublicUrl: "/bi/",
       dashboardId: "c0a8140c-0002-4000-8000-000000000002",
@@ -31,11 +54,7 @@ describe("supersetEmbed helpers", () => {
     });
     assert.ok(url.startsWith("/bi/embedded/c0a8140c-0002-4000-8000-000000000002/?"));
     assert.ok(url.includes("locale=es"));
-    assert.ok(url.includes("cost_visible=0"));
     assert.ok(url.includes("site_id=abc"));
-    assert.ok(url.includes("cover_min_days=10"));
-    assert.ok(url.includes("_r=2"));
-    assert.ok(!url.includes("ignored=xyz"));
   });
 
   it("sanitizes action hrefs from embedded Superset tables", () => {

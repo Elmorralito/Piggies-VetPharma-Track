@@ -56,6 +56,15 @@
    for public/lab so Cognito social callback does not 500 on missing columns.
 
 6. Ingress host: {{ .Values.ingress.host }} → CoreDNS → 172.16.30.50
+{{- if .Values.reportingBi.enabled }}
+
+6b. Apache Superset BI embed (reportingBi.enabled=true):
+   - Create Secret {{ .Values.reportingBi.existingSecret | default "piggies-reporting-bi" }} before upgrade
+     (examples/piggies-reporting-bi.secret.yaml). SUPERSET_GUEST_TOKEN_SECRET must match
+     SUPERSET_GUEST_TOKEN_JWT_SECRET on VM 235.
+   - Ingress path /bi → Service {{ include "piggies.fullname" . }}-reporting-bi → {{ .Values.reportingBi.vmAddress }}:{{ index .Values.reportingBi.vmPorts 0 | default 8088 }}
+   - Runbook: docs/superset-bi-embed.md
+{{- end }}
 
 7. {{ if .Values.postgres.enabled }}Pre-prod is deployed locally (deploy/scripts/deploy-preprod.sh), never by CI or the hub.{{ else }}Deploy is hub-gated (Environment papita-lab-helm). Do not auto-deploy on image tags.{{ end }}
 {{- if or .Values.networkPolicy.enabled .Values.access.rbac.enabled .Values.postgres.enabled }}

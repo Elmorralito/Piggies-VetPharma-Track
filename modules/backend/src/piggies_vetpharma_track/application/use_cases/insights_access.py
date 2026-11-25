@@ -54,6 +54,11 @@ class InsightsAccess:  # pylint: disable=too-many-instance-attributes
     granularity: str = "month"
     replenishment_enabled: bool = False
     consume_module_enabled: bool = True
+    dashboard_purchasing_enabled: bool = True
+    dashboard_monthly_enabled: bool = True
+    dashboard_stock_enabled: bool = True
+    dashboard_waste_enabled: bool = True
+    dashboard_balance_enabled: bool = True
 
     @property
     def summary(self) -> ScopeSummary:
@@ -165,6 +170,11 @@ class InsightsAccessResolver:
             granularity=policy.tracking_granularity,
             replenishment_enabled=policy.replenishment_module_enabled,
             consume_module_enabled=policy.consume_module_enabled,
+            dashboard_purchasing_enabled=policy.dashboard_purchasing_enabled,
+            dashboard_monthly_enabled=policy.dashboard_monthly_enabled,
+            dashboard_stock_enabled=policy.dashboard_stock_enabled,
+            dashboard_waste_enabled=policy.dashboard_waste_enabled,
+            dashboard_balance_enabled=policy.dashboard_balance_enabled,
         )
 
 

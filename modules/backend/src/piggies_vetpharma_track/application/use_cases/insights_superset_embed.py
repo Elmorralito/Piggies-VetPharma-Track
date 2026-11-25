@@ -105,8 +105,12 @@ def build_superset_rls_clauses(
         clauses.append(_uuid_in_clause("item_id", resolved.item_ids))
     if resolved.item_classes is not None:
         clauses.append(_str_in_clause("item_class", resolved.item_classes))
+    if resolved.reference_product_ids is not None:
+        clauses.append(_uuid_in_clause("reference_product_id", resolved.reference_product_ids))
     if resolved.supplier_ids is not None:
         clauses.append(_uuid_in_clause("supplier_id", resolved.supplier_ids))
+    if resolved.stage_ids is not None:
+        clauses.append(_uuid_in_clause("stage_id", resolved.stage_ids))
     return tuple(clauses)
 
 

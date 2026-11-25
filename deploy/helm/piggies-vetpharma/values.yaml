@@ -114,6 +114,18 @@ migrate:
   enabled: true
   # -- Job activeDeadlineSeconds for the pre-upgrade migrate hook (default 1200).
   activeDeadlineSeconds: 1200
+  # -- Job backoffLimit (container start / transient pull failures).
+  backoffLimit: 2
+  # -- Optional override; defaults to backend.image.pullPolicy.
+  imagePullPolicy: ""
+  # -- Optional resources; empty falls back to backend.resources, then a small Guaranteed-ish request.
+  resources: {}
+  # -- Optional nodeSelector for the migrate hook Job (pin away from wedged containerd nodes).
+  nodeSelector: {}
+  # -- Optional tolerations for the migrate hook Job.
+  tolerations: []
+  # -- Optional affinity for the migrate hook Job.
+  affinity: {}
 
 # In-cluster Redis for sliding idle JWT sessions + revoke-on-deactivate.
 redis:
@@ -189,11 +201,18 @@ barelyAi:
   finsentqwenTimeoutSeconds: ""
 
 # Optional Apache Superset BI embedded dashboard integration (VM 235 at 172.16.20.12:8088, subpath /bi).
+# When enabled, InsightsFrame prefers SupersetEmbeddedCanvas; native React reports remain the fallback.
+# existingSecret must provide SUPERSET_GUEST_TOKEN_SECRET (same value as Superset SUPERSET_GUEST_TOKEN_JWT_SECRET).
+# Optional keys in that Secret: SUPERSET_GUEST_TOKEN_EXP_SECONDS, SUPERSET_GUEST_TOKEN_AUDIENCE.
+# Create from deploy/helm/piggies-vetpharma/examples/piggies-reporting-bi.secret.yaml before first enable.
+# internalUrl / vmAddress power Ingress /bi + NetworkPolicy; backend does not call Superset over them.
 reportingBi:
   enabled: false
   publicUrl: "/bi"
   internalUrl: "http://172.16.20.12:8088/bi"
   existingSecret: ""
+  # -- Host IP for the Endpoints-backed Service that Ingress /bi targets.
+  vmAddress: "172.16.20.12"
   vmCidrs:
     - 172.16.20.12/32
   vmPorts: [8088]

@@ -118,6 +118,12 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | postgres.resources | object | `{}` | PostgreSQL container resource requests/limits. |
 | migrate.enabled | bool | `true` | Run alembic via backend image args ["migrate"] before Deployment rollouts. |
 | migrate.activeDeadlineSeconds | int | `1200` | Job activeDeadlineSeconds for the pre-upgrade migrate hook (default 1200). |
+| migrate.backoffLimit | int | `2` | Job backoffLimit (container start / transient pull failures). |
+| migrate.imagePullPolicy | string | `""` | Optional override; defaults to backend.image.pullPolicy. |
+| migrate.resources | object | `{}` | Optional resources; empty falls back to backend.resources, then a small Guaranteed-ish request. |
+| migrate.nodeSelector | object | `{}` | Optional nodeSelector for the migrate hook Job (pin away from wedged containerd nodes). |
+| migrate.tolerations | list | `[]` | Optional tolerations for the migrate hook Job. |
+| migrate.affinity | object | `{}` | Optional affinity for the migrate hook Job. |
 | redis.enabled | bool | `false` | Deploy a single-replica Redis (no persistence; sessions are ephemeral). |
 | redis.image.repository | string | `"redis"` |  |
 | redis.image.tag | string | `"7-alpine"` |  |
@@ -154,6 +160,7 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | reportingBi.publicUrl | string | `"/bi"` |  |
 | reportingBi.internalUrl | string | `"http://172.16.20.12:8088/bi"` |  |
 | reportingBi.existingSecret | string | `""` |  |
+| reportingBi.vmAddress | string | `"172.16.20.12"` | Host IP for the Endpoints-backed Service that Ingress /bi targets. |
 | reportingBi.vmCidrs[0] | string | `"172.16.20.12/32"` |  |
 | reportingBi.vmPorts[0] | int | `8088` |  |
 | orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
