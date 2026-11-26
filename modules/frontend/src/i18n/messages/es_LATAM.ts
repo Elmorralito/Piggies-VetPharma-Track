@@ -1689,15 +1689,15 @@ export const es_LATAM: MessageCatalog = {
     chartPurchaseNote:
       "Cada columna es el monto pedido en el grupo que elegiste. Un día es una fecha de factura. Una semana o un mes suma las facturas de ese periodo. La línea continua es la tendencia de esas columnas. La banda sombreada es la ventana de balance alrededor de los periodos anteriores, contando como cero los periodos sin compras.",
     chartBalanceNote:
-      "La línea central es 0% del consumo promedio móvil. Órdenes de compra y recibos van hacia arriba; el consumo hacia abajo. 100% = un periodo de consumo esperado. La banda sombreada (−75% a −125%) es uso rutinario; la línea punteada −100% es la referencia. Las alertas marcan picos, caídas y reposición atrasada. Recorre con el cursor o las flechas; un clic fija el foco.",
+      "La línea central es 0% del consumo promedio móvil. Órdenes de compra y recibos van hacia arriba; el consumo hacia abajo. 100% = un periodo de consumo esperado. Cada lado del eje se ajusta a valores típicos (un recibo enorme no aplasta la banda de consumo); las puntas marcan valores fuera del rango. La banda sombreada (−75% a −125%) es uso rutinario; la línea punteada −100% es la referencia. Recorre con el cursor o las flechas; un clic fija el foco.",
     chartBalanceNoteAbsolute:
-      "Las barras son totales absolutos en {uom}. Órdenes y recibos van hacia arriba; el consumo hacia abajo desde la línea central. Úsalo para comparar volumen real entre periodos.",
+      "Las barras son totales absolutos en {uom}. Órdenes y recibos van hacia arriba; el consumo hacia abajo. Cada lado del eje se ajusta a valores típicos (los extremos llevan punta). Úsalo para comparar volumen real entre periodos.",
     chartBalanceNoteDelta:
-      "Las barras son el cambio {pop} en {uom}. Los aumentos van hacia arriba; las caídas hacia abajo—para cada métrica. El primer periodo no tiene valor previo.",
+      "Las barras son el cambio {pop} en {uom}. Los aumentos van hacia arriba; las caídas hacia abajo—para cada métrica. Cada lado se ajusta a variaciones típicas; las puntas marcan valores fuera de rango. El primer periodo no tiene valor previo.",
     chartBalanceNoteDeltaPct:
-      "Las barras son el cambio porcentual {pop}. Los aumentos van hacia arriba; las caídas hacia abajo. Útil para ver variaciones relativas cuando los volúmenes difieren mucho.",
+      "Las barras son el cambio porcentual {pop}. Los aumentos van hacia arriba; las caídas hacia abajo. Cada lado se ajusta a % típicos; las puntas marcan extremos. Útil cuando los volúmenes difieren mucho.",
     chartBalanceNoteLog:
-      "Las barras usan log₁₀(1 + cant.) para comparar recibos grandes y consumos pequeños en el mismo eje. Oferta hacia arriba; consumo hacia abajo. Las marcas muestran {uom} aproximados.",
+      "Las barras usan log₁₀(1 + cant.) con el mismo ajuste por lado que las otras escalas. Oferta hacia arriba; consumo hacia abajo. Las marcas muestran {uom} aproximados; las puntas marcan valores fuera de rango.",
     chartScaleLabel: "Escala Y",
     chartScaleAbsolute: "Totales",
     chartScalePct: "% referencia",
@@ -1706,6 +1706,14 @@ export const es_LATAM: MessageCatalog = {
     chartScaleDeltaPct: "% periodo",
     chartScaleDeltaPctMonth: "% mes",
     chartScaleLog: "Log",
+    chartZoomLabel: "Ampliar periodos",
+    chartZoomIn: "Acercar",
+    chartZoomOut: "Alejar",
+    chartZoomReset: "Restablecer zoom para ver todos los periodos",
+    chartZoomFit: "Ajustar",
+    chartZoomLevel: "{n}×",
+    chartZoomWindow: "{from} – {to} · {shown} de {total}",
+    chartResizeHandle: "Arrastra para cambiar la altura · doble clic restablece",
     chartPopDay: "día a día",
     chartPopWeek: "semana a semana",
     chartPopMonth: "mes a mes",
@@ -1743,7 +1751,8 @@ export const es_LATAM: MessageCatalog = {
     chartIncrease: "Aumento de {qty} {uom}",
     chartMoneyIncrease: "+{money}",
     chartPick: "Selecciona una fila para graficar ese producto.",
-    chartHoverHint: "Pasa el cursor · clic fija · otro clic suelta · Esc limpia",
+    chartHoverHint:
+      "Pasa el cursor · clic fija · +/− amplía · Ctrl+rueda hace zoom · arrastra el borde inferior para redimensionar · Esc limpia",
     baseline: "Prom.",
     band: "Banda",
     history: "Anteriores",

@@ -1647,15 +1647,15 @@ export const en_US = {
     chartPurchaseNote:
       "Each column is the amount ordered in the bucket you chose. A day is one invoice date. A week or month adds the invoices in that period. The solid line is the trend of those columns. The shaded band is the balance window around the previous periods, counting periods with no purchases as zero.",
     chartBalanceNote:
-      "Center line is 0% of moving-average consumption. Purchase orders and receipts plot up; consumption plots down. 100% = one period of expected burn. The shaded band (−75% to −125%) is routine use; dashed −100% is the baseline. Alerts highlight spikes, drops, and overdue replenishment. Scrub or arrow-key through periods; click pins focus.",
+      "Center line is 0% of moving-average consumption. Purchase orders and receipts plot up; consumption plots down. 100% = one period of expected burn. Each side of the axis fits typical values (so a huge receipt does not crush the burn band); tips mark values beyond the fitted range. The shaded band (−75% to −125%) is routine use; dashed −100% is the baseline. Scrub or arrow-key through periods; click pins focus.",
     chartBalanceNoteAbsolute:
-      "Bars are absolute totals in {uom}. Purchase orders and receipts plot up; consumption plots down from the center line. Use this to compare raw volume across periods.",
+      "Bars are absolute totals in {uom}. Purchase orders and receipts plot up; consumption plots down. Each side of the axis fits typical values (outliers get tip marks). Use this to compare raw volume across periods.",
     chartBalanceNoteDelta:
-      "Bars are {pop} change in {uom}. Increases plot up; decreases plot down from the center line—for every metric. The first period has no prior value.",
+      "Bars are {pop} change in {uom}. Increases plot up; decreases plot down—for every metric. Each side fits typical swings so one huge jump does not crush the rest; tips mark values beyond the fitted range. The first period has no prior value.",
     chartBalanceNoteDeltaPct:
-      "Bars are {pop} percent change. Increases plot up; decreases plot down. Useful for spotting relative swings when volumes differ a lot across the history.",
+      "Bars are {pop} percent change. Increases plot up; decreases plot down. Each side fits typical % swings; tips mark outliers. Useful when volumes differ a lot across the history.",
     chartBalanceNoteLog:
-      "Bars use log₁₀(1 + qty) so large receipts and small burns stay comparable on one axis. Supply plots up; consumption plots down. Tick labels show approximate {uom}.",
+      "Bars use log₁₀(1 + qty) with the same per-side fit as other scales. Supply plots up; consumption plots down. Tick labels show approximate {uom}; tips mark values beyond the fitted range.",
     chartScaleLabel: "Y scale",
     chartScaleAbsolute: "Totals",
     chartScalePct: "% baseline",
@@ -1664,6 +1664,14 @@ export const en_US = {
     chartScaleDeltaPct: "PoP %",
     chartScaleDeltaPctMonth: "MoM %",
     chartScaleLog: "Log",
+    chartZoomLabel: "Magnify periods",
+    chartZoomIn: "Zoom in",
+    chartZoomOut: "Zoom out",
+    chartZoomReset: "Reset zoom to fit all periods",
+    chartZoomFit: "Fit",
+    chartZoomLevel: "{n}×",
+    chartZoomWindow: "{from} – {to} · {shown} of {total}",
+    chartResizeHandle: "Drag to resize chart height · double-click resets",
     chartPopDay: "day-over-day",
     chartPopWeek: "week-over-week",
     chartPopMonth: "month-over-month",
@@ -1701,7 +1709,8 @@ export const en_US = {
     chartIncrease: "Up {qty} {uom}",
     chartMoneyIncrease: "+{money}",
     chartPick: "Select a row to chart that product.",
-    chartHoverHint: "Hover a period · click pins · click again to unpin · Esc clears",
+    chartHoverHint:
+      "Hover a period · click pins · +/− magnify · Ctrl+scroll zooms · drag bottom edge to resize · Esc clears",
     baseline: "Avg",
     band: "Band",
     history: "Previous",

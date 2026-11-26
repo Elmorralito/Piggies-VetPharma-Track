@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
@@ -24,8 +32,11 @@ const ALERT_CRIMSON = "color-mix(in srgb, var(--chart-hot) 82%, #4a0c0c)";
 const ALERT_AMBER = "var(--warn)";
 
 const W = 640;
-const H = 300;
-const PAD = { l: 56, r: 14, t: 18, b: 44 };
+const H_DEFAULT = 300;
+const H_MIN = 220;
+const H_MAX = 720;
+const ZOOM_MAX = 8;
+const PAD = { l: 44, r: 14, t: 18, b: 44 };
 
 /** Normal burn band on the consumption (negative) side, as % of MA. */
 const BAND_INNER = 75;
@@ -50,11 +61,101 @@ function formatPct(value: number, digits = 0): string {
   return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, signDisplay: "exceptZero" })}%`;
 }
 
-function compactQty(value: number): string {
+/** Round domain up to 1 / 2 / 2.5 / 5 × 10ⁿ so axis labels stay short. */
+function niceCeil(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 1;
+  const exp = 10 ** Math.floor(Math.log10(value));
+  const n = value / exp;
+  const nice = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+  return nice * exp;
+}
+
+/**
+ * Peak for one side of a divergent axis. Uses high percentiles so a single
+ * extreme (e.g. a multi-week receipt at 5 000% of MA) does not own the scale.
+ */
+function robustPeak(magnitudes: number[], floor: number): number {
+  const sorted = magnitudes.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b);
+  if (sorted.length === 0) return niceCeil(floor);
+  const at = (p: number) =>
+    sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(p * sorted.length) - 1))]!;
+  const p75 = at(0.75);
+  const p85 = at(0.85);
+  const p92 = at(0.92);
+  const max = sorted[sorted.length - 1]!;
+  let peak = Math.max(floor, p75 * 1.35, p85 * 1.15);
+  if (max <= peak * 1.4) peak = Math.max(peak, max);
+  else peak = Math.max(peak, Math.min(p92 * 1.12, peak * 2.0));
+  return niceCeil(peak);
+}
+
+function domainFloor(mode: ScaleMode, sample: number[]): number {
+  if (mode === "baseline_pct") return BAND_OUTER;
+  if (mode === "delta_pct") return 40;
+  if (mode === "log") return Math.log10(2);
+  // Totals / PoP Δ: soft floor from the bulk of that side so empty sides stay calm.
+  if (sample.length === 0) return 1;
+  const sorted = [...sample].sort((a, b) => a - b);
+  const mid = sorted[Math.floor(sorted.length / 2)]!;
+  return Math.max(1, mid * 0.15);
+}
+
+function fitDivergentDomains(
+  plots: Array<number | null>,
+  mode: ScaleMode,
+): { maxUp: number; maxDown: number } {
+  const ups: number[] = [];
+  const downs: number[] = [];
+  for (const plot of plots) {
+    if (plot == null || plot === 0) continue;
+    if (plot > 0) ups.push(plot);
+    else downs.push(Math.abs(plot));
+  }
+  return {
+    maxUp: robustPeak(ups, domainFloor(mode, ups)),
+    maxDown: robustPeak(downs, domainFloor(mode, downs)),
+  };
+}
+
+function sideTicks(peak: number, sign: 1 | -1, extra: number[] = []): number[] {
+  const mid = peak / 2;
+  const values = [peak, mid, ...extra.map((v) => Math.abs(v))]
+    .filter((v, i, all) => v > 0 && all.indexOf(v) === i && v <= peak + 0.01)
+    .sort((a, b) => b - a);
+  return values.map((v) => sign * v);
+}
+
+function compactAxisNumber(value: number): string {
   const abs = Math.abs(value);
-  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}M`;
-  if (abs >= 10_000) return `${(value / 1_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`;
-  return formatQty(value);
+  const sign = value < 0 ? "−" : "";
+  if (abs >= 1_000_000) {
+    const m = abs / 1_000_000;
+    return `${sign}${m >= 10 ? m.toFixed(0) : m.toFixed(1).replace(/\.0$/, "")}M`;
+  }
+  if (abs >= 1_000) {
+    const k = abs / 1_000;
+    return `${sign}${k >= 10 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  if (abs >= 100) return `${sign}${Math.round(abs)}`;
+  if (Number.isInteger(abs) || abs >= 10) return `${sign}${Math.round(abs)}`;
+  return `${sign}${abs.toFixed(1).replace(/\.0$/, "")}`;
+}
+
+/** Axis % labels — prefer 1.2k% over +1,234%. */
+function compactAxisPct(value: number): string {
+  if (Math.abs(value) < 0.5) return "0%";
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "−" : "";
+  if (abs >= 10_000) return `${sign}${Math.round(abs / 1000)}k%`;
+  if (abs >= 1000) {
+    const k = abs / 1000;
+    return `${sign}${k >= 10 ? k.toFixed(0) : k.toFixed(1).replace(/\.0$/, "")}k%`;
+  }
+  return `${sign}${Math.round(abs)}%`;
+}
+
+function compactQty(value: number): string {
+  return compactAxisNumber(value);
 }
 
 function numOrNull(value: string | null | undefined): number | null {
@@ -285,10 +386,18 @@ export function BalanceChart({
   const hatchId = useId();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const touchPinRef = useRef(false);
+  const resizeDragRef = useRef<{ startY: number; startH: number } | null>(null);
+  const prevViewStartRef = useRef(0);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [pinIndex, setPinIndex] = useState<number | null>(null);
   const [scaleMode, setScaleMode] = useState<ScaleMode>("baseline_pct");
+  const [plotH, setPlotH] = useState(H_DEFAULT);
+  const [zoom, setZoom] = useState(1);
+  /** CSS % of viewBox width — FLIP residual while the window slides under scrub. */
+  const [panShiftPct, setPanShiftPct] = useState(0);
+  const [panSettling, setPanSettling] = useState(false);
+  const [panDir, setPanDir] = useState<"start" | "end" | null>(null);
 
   const pointsByMetric = useMemo(() => {
     const map = new Map<MetricKey, Point[]>();
@@ -411,6 +520,7 @@ export function BalanceChart({
     setHover(null);
     setPinned(false);
     setPinIndex(null);
+    setZoom(1);
   }, [row.item_id, row.site_id, granularity, axis.length, scaleMode]);
 
   function releasePin(keepHoverAt: number | null = null) {
@@ -464,30 +574,105 @@ export function BalanceChart({
     };
   }, [onFocusPeriod]);
 
-  const maxAbsPlot = useMemo(() => {
-    const values = displaySeries.flatMap((item) =>
-      item.plots.filter((v): v is number => v != null).map((v) => Math.abs(v)),
-    );
-    const peak = Math.max(...values, 0);
-    if (scaleMode === "baseline_pct") return Math.max(peak * 1.08, BAND_OUTER);
-    if (scaleMode === "delta_pct") return Math.max(peak * 1.08, 50);
-    if (scaleMode === "log") return Math.max(peak * 1.08, Math.log10(2));
-    return Math.max(peak * 1.08, 1);
+  /** Asymmetric domains for every Y scale — each side fits its own typical range. */
+  const { maxUp, maxDown } = useMemo(() => {
+    const plots = displaySeries.flatMap((item) => item.plots);
+    return fitDivergentDomains(plots, scaleMode);
   }, [displaySeries, scaleMode]);
 
+  const H = plotH;
   const innerW = W - PAD.l - PAD.r;
   const innerH = H - PAD.t - PAD.b;
-  const yZero = PAD.t + innerH / 2;
-  const halfH = innerH / 2;
-  const dense = axis.length >= 36;
-  const slot = axis.length <= 1 ? innerW : innerW / axis.length;
+  /** Split plot height by domain weight so a quiet side does not waste half the chart. */
+  const upH = (() => {
+    const span = maxUp + maxDown;
+    const ratio = span > 0 ? maxUp / span : 0.5;
+    return Math.max(innerH * 0.3, Math.min(innerH * 0.7, innerH * ratio));
+  })();
+  const downH = innerH - upH;
+  const yZero = PAD.t + upH;
+
+  /** Horizontal magnify: show a window of periods centered on the focus. */
+  const viewCount =
+    zoom <= 1 || axis.length === 0
+      ? axis.length
+      : Math.max(12, Math.min(axis.length, Math.ceil(axis.length / zoom)));
+  const viewStart = (() => {
+    if (viewCount >= axis.length) return 0;
+    const half = Math.floor(viewCount / 2);
+    const start = Math.max(0, active - half);
+    return Math.min(start, Math.max(0, axis.length - viewCount));
+  })();
+  const viewEnd = Math.min(axis.length, viewStart + viewCount);
+  const viewLen = Math.max(viewEnd - viewStart, 1);
+  /** Extra periods for pan continuity so FLIP does not flash empty edges. */
+  const drawPad = zoom > 1 ? 2 : 0;
+  const drawStart = Math.max(0, viewStart - drawPad);
+  const drawEnd = Math.min(axis.length, viewEnd + drawPad);
+  const inView = (index: number) => index >= drawStart && index < drawEnd;
+  const canPanStart = zoom > 1 && viewStart > 0;
+  const canPanEnd = zoom > 1 && viewEnd < axis.length;
+  const edgeBias = (() => {
+    if (zoom <= 1 || viewLen <= 1) return "none" as const;
+    const local = (active - viewStart) / Math.max(viewLen - 1, 1);
+    if (local <= 0.32) return canPanStart ? ("start" as const) : ("start-limit" as const);
+    if (local >= 0.68) return canPanEnd ? ("end" as const) : ("end-limit" as const);
+    if (canPanStart && canPanEnd) return "both" as const;
+    if (canPanStart) return "start-hint" as const;
+    if (canPanEnd) return "end-hint" as const;
+    return "none" as const;
+  })();
+
+  const dense = viewLen >= 36;
+  const slot = viewLen <= 1 ? innerW : innerW / viewLen;
+
+  useLayoutEffect(() => {
+    const prev = prevViewStartRef.current;
+    if (prev === viewStart) return;
+    const deltaSlots = viewStart - prev;
+    prevViewStartRef.current = viewStart;
+    if (zoom <= 1 || Math.abs(deltaSlots) < 1) {
+      setPanShiftPct(0);
+      setPanSettling(false);
+      setPanDir(null);
+      return;
+    }
+    const reduceMotion =
+      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduceMotion) {
+      setPanShiftPct(0);
+      setPanSettling(false);
+      setPanDir(null);
+      return;
+    }
+    const pct = (deltaSlots * slot * 100) / W;
+    setPanDir(deltaSlots > 0 ? "end" : "start");
+    setPanSettling(false);
+    setPanShiftPct(pct);
+    let settleId = 0;
+    const clearId = window.setTimeout(() => {
+      settleId = window.requestAnimationFrame(() => {
+        setPanSettling(true);
+        setPanShiftPct(0);
+      });
+    }, 16);
+    const doneId = window.setTimeout(() => {
+      setPanSettling(false);
+      setPanDir(null);
+    }, 300);
+    return () => {
+      window.clearTimeout(clearId);
+      window.clearTimeout(doneId);
+      window.cancelAnimationFrame(settleId);
+    };
+  }, [viewStart, slot, zoom]);
   const focusWidth = dense
     ? Math.min(Math.max(slot * 3.2, 14), 22)
-    : Math.max(slot * (axis.length > 24 ? 0.88 : 0.82), 8);
+    : Math.max(slot * (viewLen > 24 ? 0.88 : 0.82), 8);
   const nestWidth = Math.max(slot * (dense ? 0.92 : 0.82), dense ? 2.5 : 6);
 
   const xCenter = (index: number) =>
-    PAD.l + (axis.length <= 1 ? innerW / 2 : slot * index + slot / 2);
+    PAD.l + (viewLen <= 1 ? innerW / 2 : slot * (index - viewStart) + slot / 2);
 
   function clusterWidth(index: number): number {
     return index === active ? focusWidth : nestWidth;
@@ -515,36 +700,38 @@ export function BalanceChart({
     return { x: xCenter(index) - width / 2, width };
   }
 
-  const yAt = (signed: number) => yZero - (signed / maxAbsPlot) * halfH;
+  /** Map signed plot value with independent up/down domains and weighted halves. */
+  const yAt = (signed: number) => {
+    if (signed === 0) return yZero;
+    if (signed > 0) return yZero - (Math.min(signed, maxUp) / maxUp) * upH;
+    return yZero + (Math.min(Math.abs(signed), maxDown) / maxDown) * downH;
+  };
 
   function formatTick(tick: number): string {
-    if (tick === 0) {
-      if (scaleMode === "absolute" || scaleMode === "delta") return `0 ${row.quantity_uom}`;
-      if (scaleMode === "log") return "0";
-      return "0%";
+    if (Math.abs(tick) < 1e-9) {
+      return scaleMode === "baseline_pct" || scaleMode === "delta_pct" ? "0%" : "0";
     }
-    if (scaleMode === "baseline_pct" || scaleMode === "delta_pct") return formatPct(tick, 0);
+    if (scaleMode === "baseline_pct" || scaleMode === "delta_pct") return compactAxisPct(tick);
     if (scaleMode === "log") {
-      // tick is log10(1+qty); show approximate qty
       const qty = Math.pow(10, Math.abs(tick)) - 1;
-      const label = compactQty(qty);
+      const label = compactAxisNumber(qty);
       return tick < 0 ? `−${label}` : label;
     }
-    return compactQty(tick);
+    return compactAxisNumber(tick);
   }
 
-  const tickStep = Math.max(1, Math.ceil(axis.length / (dense ? 5 : 8)));
+  const tickStep = Math.max(1, Math.ceil(viewLen / (dense ? 5 : 8)));
   const yTicks = useMemo(() => {
-    if (scaleMode === "baseline_pct") {
-      return [maxAbsPlot, maxAbsPlot / 2, 0, -BAND_INNER, -100, -BAND_OUTER, -maxAbsPlot].filter(
-        (value, index, all) => all.indexOf(value) === index && Math.abs(value) <= maxAbsPlot + 0.01,
-      );
-    }
-    const half = maxAbsPlot / 2;
-    return [maxAbsPlot, half, 0, -half, -maxAbsPlot].filter(
-      (value, index, all) => all.indexOf(value) === index,
-    );
-  }, [scaleMode, maxAbsPlot]);
+    const bandExtras =
+      scaleMode === "baseline_pct"
+        ? maxDown <= 250
+          ? [-BAND_INNER, -100, -BAND_OUTER]
+          : [-100]
+        : [];
+    const up = sideTicks(maxUp, 1);
+    const down = sideTicks(maxDown, -1, bandExtras);
+    return [...up, 0, ...down].filter((value, index, all) => all.indexOf(value) === index);
+  }, [scaleMode, maxUp, maxDown]);
 
   const supplyKeys = metrics.filter((key) => key !== "consumed");
   const showConsumed = metrics.includes("consumed");
@@ -554,13 +741,37 @@ export function BalanceChart({
     const rect = svg.getBoundingClientRect();
     if (rect.width <= 0 || axis.length === 0) return latest;
     const svgX = ((clientX - rect.left) / rect.width) * W;
-    const raw = Math.floor((svgX - PAD.l) / slot);
-    return Math.max(0, Math.min(latest, raw));
+    const local = Math.floor((svgX - PAD.l) / slot);
+    return Math.max(viewStart, Math.min(viewEnd - 1, viewStart + local));
   }
 
   function scrub(clientX: number, svg: SVGSVGElement) {
     if (pinned) return;
     setHover(indexFromClientX(clientX, svg));
+  }
+
+  function bumpZoom(delta: number) {
+    setZoom((prev) => Math.max(1, Math.min(ZOOM_MAX, prev + delta)));
+  }
+
+  function onResizePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeDragRef.current = { startY: event.clientY, startH: plotH };
+  }
+
+  function onResizePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = resizeDragRef.current;
+    if (!drag) return;
+    const next = Math.round(drag.startH + (event.clientY - drag.startY));
+    setPlotH(Math.max(H_MIN, Math.min(H_MAX, next)));
+  }
+
+  function onResizePointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    resizeDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
   }
 
   const dpp = daysPerPeriod(granularity);
@@ -681,6 +892,8 @@ export function BalanceChart({
       );
     }
 
+    const limit = plot > 0 ? maxUp : maxDown;
+    const overflow = Math.abs(plot) > limit + 0.01;
     const yTip = yAt(plot);
     const yRect = Math.min(yZero, yTip);
     const height = Math.max(Math.abs(yTip - yZero), 2);
@@ -759,6 +972,19 @@ export function BalanceChart({
             pointerEvents="none"
           />
         ) : null}
+        {overflow ? (
+          <polygon
+            className="vp-balance-history__overflow"
+            points={
+              plot > 0
+                ? `${xCenter(index)},${yTip - 5} ${xCenter(index) - 3.5},${yTip + 1} ${xCenter(index) + 3.5},${yTip + 1}`
+                : `${xCenter(index)},${yTip + 5} ${xCenter(index) - 3.5},${yTip - 1} ${xCenter(index) + 3.5},${yTip - 1}`
+            }
+            fill={SERIES[key].fill}
+            opacity="0.95"
+            pointerEvents="none"
+          />
+        ) : null}
       </g>
     );
   }
@@ -813,10 +1039,58 @@ export function BalanceChart({
           })}
         </div>
 
+        <div className="vp-balance-history__view-tools flex flex-wrap items-center gap-2">
+          <div className="vp-balance-history__zoom" role="group" aria-label={copy.chartZoomLabel}>
+            <button
+              type="button"
+              className="vp-balance-history__zoom-btn"
+              aria-label={copy.chartZoomOut}
+              disabled={zoom <= 1}
+              onClick={() => bumpZoom(-1)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className="vp-balance-history__zoom-btn"
+              data-active={zoom > 1 ? "true" : undefined}
+              aria-label={copy.chartZoomReset}
+              onClick={() => setZoom(1)}
+            >
+              {zoom <= 1 ? copy.chartZoomFit : copy.chartZoomLevel.replace("{n}", String(zoom))}
+            </button>
+            <button
+              type="button"
+              className="vp-balance-history__zoom-btn"
+              aria-label={copy.chartZoomIn}
+              disabled={zoom >= ZOOM_MAX || viewCount <= 12}
+              onClick={() => bumpZoom(1)}
+            >
+              +
+            </button>
+          </div>
+          {zoom > 1 ? (
+            <span className="text-xs text-ink-muted tabular-nums">
+              {copy.chartZoomWindow
+                .replace("{from}", periodLabel(axis[viewStart] ?? "", granularity, locale))
+                .replace("{to}", periodLabel(axis[Math.max(viewEnd - 1, viewStart)] ?? "", granularity, locale))
+                .replace("{shown}", String(viewLen))
+                .replace("{total}", String(axis.length))}
+            </span>
+          ) : null}
+        </div>
+
         <p className="text-xs text-ink-muted text-pretty m-0 max-w-[72ch]">{scaleNote}</p>
       </figcaption>
 
-      <div className="vp-balance-history__plot relative">
+      <div
+        className="vp-balance-history__plot relative"
+        data-zoomed={zoom > 1 ? "true" : undefined}
+        data-pan-edge={edgeBias !== "none" ? edgeBias : undefined}
+        data-pan-dir={panDir ?? undefined}
+        data-panning={panDir ? "true" : undefined}
+        style={{ ["--bh-plot-h" as string]: `${plotH}px` }}
+      >
         <svg
           ref={svgRef}
           viewBox={`0 0 ${W} ${H}`}
@@ -827,8 +1101,13 @@ export function BalanceChart({
             .replace("{product}", row.item_code)
             .replace("{site}", row.site_code)
             .replace("{count}", String(axis.length))} · ${String(copy[scaleLabelKey(scaleMode)])}${
-            primaryAlert ? `. ${primaryAlert.text}` : ""
-          }`}
+            zoom > 1 ? ` · ${copy.chartZoomLevel.replace("{n}", String(zoom))}` : ""
+          }${primaryAlert ? `. ${primaryAlert.text}` : ""}`}
+          onWheel={(event) => {
+            if (!event.ctrlKey && !event.metaKey) return;
+            event.preventDefault();
+            bumpZoom(event.deltaY < 0 ? 1 : -1);
+          }}
           onMouseMove={(event) => scrub(event.clientX, event.currentTarget)}
           onMouseLeave={() => {
             if (!pinned) setHover(null);
@@ -877,6 +1156,18 @@ export function BalanceChart({
               event.preventDefault();
               pinAt(latest);
             }
+            if (event.key === "+" || event.key === "=") {
+              event.preventDefault();
+              bumpZoom(1);
+            }
+            if (event.key === "-" || event.key === "_") {
+              event.preventDefault();
+              bumpZoom(-1);
+            }
+            if (event.key === "0" && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              setZoom(1);
+            }
             if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
               if (pinned && (pinIndex ?? active) === active) {
@@ -887,6 +1178,10 @@ export function BalanceChart({
             }
             if (event.key === "Escape") {
               event.preventDefault();
+              if (zoom > 1) {
+                setZoom(1);
+                return;
+              }
               releasePin(null);
             }
           }}
@@ -915,6 +1210,9 @@ export function BalanceChart({
               <stop offset="0%" stopColor="var(--block-soft)" stopOpacity="0" />
               <stop offset="100%" stopColor="var(--block-soft)" stopOpacity="0.55" />
             </linearGradient>
+            <clipPath id={`${hatchId}-pan-clip`}>
+              <rect x={PAD.l} y={PAD.t - 4} width={innerW} height={innerH + PAD.b} />
+            </clipPath>
           </defs>
 
           {/* Hemisphere atmosphere: cool supply above zero, warm burn below. */}
@@ -976,17 +1274,42 @@ export function BalanceChart({
             </g>
           ))}
 
-          {/* Period seams: micro ticks every slot; month/year/quarter as taller guides. */}
-          <g className="vp-balance-history__seams" pointerEvents="none" aria-hidden="true">
-            {axis.map((start, index) => {
-              if (index === 0) return null;
-              const prev = axis[index - 1]!;
-              const seam = periodSeam(start, prev, granularity);
-              const x = PAD.l + slot * index;
-              if (seam === "slot") {
-                // Dense windows: only a quiet tick on the zero line so 100+ weeks stay calm.
-                const tick = dense ? 3.5 : halfH;
-                if (dense) {
+          {/* Scrub-driven window: FLIP pan so hover toward an edge feels like the chart following. */}
+          <g
+            className="vp-balance-history__pan"
+            data-settling={panSettling ? "true" : undefined}
+            clipPath={`url(#${hatchId}-pan-clip)`}
+            style={{
+              transform: `translate(${panShiftPct}%, 0)`,
+              ["--bh-zero" as string]: `${yZero}px`,
+            }}
+          >
+            {/* Period seams: micro ticks every slot; month/year/quarter as taller guides. */}
+            <g className="vp-balance-history__seams" pointerEvents="none" aria-hidden="true">
+              {axis.map((start, index) => {
+                if (index === 0 || !inView(index)) return null;
+                const prev = axis[index - 1]!;
+                const seam = periodSeam(start, prev, granularity);
+                const x = PAD.l + slot * (index - viewStart);
+                if (seam === "slot") {
+                  // Dense windows: only a quiet tick on the zero line so 100+ weeks stay calm.
+                  const tick = dense ? 3.5 : Math.min(upH, downH);
+                  if (dense) {
+                    return (
+                      <line
+                        key={`seam-${start}`}
+                        className="vp-balance-history__seam"
+                        data-seam="slot"
+                        x1={x}
+                        x2={x}
+                        y1={yZero - tick}
+                        y2={yZero + tick}
+                        stroke="var(--line-strong)"
+                        strokeWidth="1"
+                        strokeOpacity="0.28"
+                      />
+                    );
+                  }
                   return (
                     <line
                       key={`seam-${start}`}
@@ -994,141 +1317,170 @@ export function BalanceChart({
                       data-seam="slot"
                       x1={x}
                       x2={x}
-                      y1={yZero - tick}
-                      y2={yZero + tick}
-                      stroke="var(--line-strong)"
+                      y1={PAD.t}
+                      y2={PAD.t + innerH}
+                      stroke="var(--line)"
                       strokeWidth="1"
-                      strokeOpacity="0.28"
+                      strokeOpacity="0.18"
                     />
                   );
                 }
+                const major = seam === "year" || seam === "month";
                 return (
                   <line
                     key={`seam-${start}`}
                     className="vp-balance-history__seam"
-                    data-seam="slot"
+                    data-seam={seam}
                     x1={x}
                     x2={x}
                     y1={PAD.t}
                     y2={PAD.t + innerH}
-                    stroke="var(--line)"
-                    strokeWidth="1"
-                    strokeOpacity="0.18"
+                    stroke={major ? "var(--teal-deep)" : "var(--line-strong)"}
+                    strokeWidth={seam === "year" ? 1.25 : 1}
+                    strokeOpacity={seam === "year" ? 0.38 : seam === "month" ? 0.28 : 0.22}
+                    strokeDasharray={seam === "quarter" ? "2 3" : undefined}
                   />
                 );
-              }
-              const major = seam === "year" || seam === "month";
+              })}
+            </g>
+
+            {overdueGaps.map((overdue, index) => {
+              if (!overdue || !inView(index)) return null;
               return (
-                <line
-                  key={`seam-${start}`}
-                  className="vp-balance-history__seam"
-                  data-seam={seam}
-                  x1={x}
-                  x2={x}
-                  y1={PAD.t}
-                  y2={PAD.t + innerH}
-                  stroke={major ? "var(--teal-deep)" : "var(--line-strong)"}
-                  strokeWidth={seam === "year" ? 1.25 : 1}
-                  strokeOpacity={seam === "year" ? 0.38 : seam === "month" ? 0.28 : 0.22}
-                  strokeDasharray={seam === "quarter" ? "2 3" : undefined}
+                <rect
+                  key={`gap-${axis[index]}`}
+                  className="vp-balance-history__overdue-gap"
+                  x={xCenter(index) - clusterWidth(index) / 2}
+                  y={PAD.t}
+                  width={clusterWidth(index)}
+                  height={innerH}
+                  fill={ALERT_AMBER}
+                  opacity={index === active ? 0.16 : 0.08}
+                  pointerEvents="none"
                 />
               );
             })}
-          </g>
 
-          {overdueGaps.map((overdue, index) => {
-            if (!overdue) return null;
-            return (
+            {axis.length > 0 && inView(active) ? (
               <rect
-                key={`gap-${axis[index]}`}
-                className="vp-balance-history__overdue-gap"
-                x={xCenter(index) - clusterWidth(index) / 2}
+                className="vp-balance-history__active-wash"
+                x={xCenter(active) - clusterWidth(active) / 2 - 2}
                 y={PAD.t}
-                width={clusterWidth(index)}
+                width={clusterWidth(active) + 4}
                 height={innerH}
-                fill={ALERT_AMBER}
-                opacity={index === active ? 0.16 : 0.08}
+                fill={`url(#${hatchId}-wash)`}
+                rx="2"
                 pointerEvents="none"
               />
-            );
-          })}
+            ) : null}
 
-          {axis.length > 0 ? (
-            <rect
-              className="vp-balance-history__active-wash"
-              x={xCenter(active) - clusterWidth(active) / 2 - 2}
-              y={PAD.t}
-              width={clusterWidth(active) + 4}
-              height={innerH}
-              fill={`url(#${hatchId}-wash)`}
-              rx="2"
-              pointerEvents="none"
-            />
-          ) : null}
+            <g className="vp-balance-history__columns" key={`${scaleMode}-${viewLen}`} data-scale={scaleMode}>
+              {axis.map((start, index) => {
+                if (!inView(index)) return null;
+                const isActive = index === active;
+                const alerts = alertsByIndex[index] ?? [];
+                const spike = alerts.includes("spike");
+                const under = alerts.includes("under");
+                const lowRep = alerts.includes("low_replenish");
+                const consumedPct = pctOfBaseline(consumedValues[index] ?? 0, consumptionBaseline[index] ?? null);
+                const inBand =
+                  scaleMode === "baseline_pct" &&
+                  consumedPct != null &&
+                  consumedPct >= BAND_INNER &&
+                  consumedPct <= BAND_OUTER &&
+                  !spike &&
+                  !under;
+                const opts = { spike, under, lowRep, inBand, isActive };
 
-          <g className="vp-balance-history__columns" key={scaleMode} data-scale={scaleMode}>
+                return (
+                  <g
+                    key={start}
+                    className="vp-balance-history__cluster"
+                    data-active={isActive ? "true" : undefined}
+                    data-alert={alerts[0]}
+                  >
+                    {isPolarityMode(scaleMode) ? (
+                      <>
+                        {supplyKeys.map((key, supplyIndex) =>
+                          renderBar(key, index, supplyIndex, supplyKeys.length, opts),
+                        )}
+                        {showConsumed ? renderBar("consumed", index, 0, 1, opts) : null}
+                      </>
+                    ) : (
+                      metrics.map((key, peerIndex) => renderBar(key, index, peerIndex, metrics.length, opts))
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+
             {axis.map((start, index) => {
-              const isActive = index === active;
-              const alerts = alertsByIndex[index] ?? [];
-              const spike = alerts.includes("spike");
-              const under = alerts.includes("under");
-              const lowRep = alerts.includes("low_replenish");
-              const consumedPct = pctOfBaseline(consumedValues[index] ?? 0, consumptionBaseline[index] ?? null);
-              const inBand =
-                scaleMode === "baseline_pct" &&
-                consumedPct != null &&
-                consumedPct >= BAND_INNER &&
-                consumedPct <= BAND_OUTER &&
-                !spike &&
-                !under;
-              const opts = { spike, under, lowRep, inBand, isActive };
-
+              if (!inView(index)) return null;
+              const viewEdgeStart = index === viewStart;
+              const viewEdgeEnd = index === viewEnd - 1;
+              const local = index - viewStart;
+              if (local % tickStep !== 0 && !viewEdgeStart && !viewEdgeEnd && index !== active) return null;
               return (
-                <g
-                  key={start}
-                  className="vp-balance-history__cluster"
-                  data-active={isActive ? "true" : undefined}
-                  data-alert={alerts[0]}
+                <text
+                  key={`tick-${start}`}
+                  x={
+                    viewEdgeStart
+                      ? Math.max(PAD.l, xCenter(index) - clusterWidth(index) / 2)
+                      : viewEdgeEnd
+                        ? Math.min(W - PAD.r, xCenter(index) + clusterWidth(index) / 2)
+                        : xCenter(index)
+                  }
+                  y={H - 12}
+                  textAnchor={viewEdgeStart ? "start" : viewEdgeEnd ? "end" : "middle"}
+                  fill={index === active ? "var(--teal-deep)" : "var(--ink-muted)"}
+                  fontSize="11"
+                  fontWeight={index === active || viewEdgeEnd ? 650 : 400}
+                  pointerEvents="none"
                 >
-                  {isPolarityMode(scaleMode) ? (
-                    <>
-                      {supplyKeys.map((key, supplyIndex) =>
-                        renderBar(key, index, supplyIndex, supplyKeys.length, opts),
-                      )}
-                      {showConsumed ? renderBar("consumed", index, 0, 1, opts) : null}
-                    </>
-                  ) : (
-                    metrics.map((key, peerIndex) => renderBar(key, index, peerIndex, metrics.length, opts))
-                  )}
-                </g>
+                  {periodLabel(start, granularity, locale)}
+                </text>
               );
             })}
           </g>
-
-          {axis.map((start, index) => {
-            if (index % tickStep !== 0 && index !== latest && index !== active) return null;
-            return (
-              <text
-                key={`tick-${start}`}
-                x={
-                  index === 0
-                    ? Math.max(PAD.l, xCenter(index) - clusterWidth(index) / 2)
-                    : index === latest
-                      ? Math.min(W - PAD.r, xCenter(index) + clusterWidth(index) / 2)
-                      : xCenter(index)
-                }
-                y={H - 12}
-                textAnchor={index === 0 ? "start" : index === latest ? "end" : "middle"}
-                fill={index === active ? "var(--teal-deep)" : "var(--ink-muted)"}
-                fontSize="11"
-                fontWeight={index === active || index === latest ? 650 : 400}
-                pointerEvents="none"
-              >
-                {periodLabel(start, granularity, locale)}
-              </text>
-            );
-          })}
         </svg>
+
+        {zoom > 1 ? (
+          <div className="vp-balance-history__pan-cues" aria-hidden="true">
+            <span className="vp-balance-history__pan-edge vp-balance-history__pan-edge--start" />
+            <span className="vp-balance-history__pan-edge vp-balance-history__pan-edge--end" />
+            <span className="vp-balance-history__pan-sheen" />
+          </div>
+        ) : null}
+
+        <div
+          className="vp-balance-history__resize"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label={copy.chartResizeHandle}
+          aria-valuemin={H_MIN}
+          aria-valuemax={H_MAX}
+          aria-valuenow={plotH}
+          tabIndex={0}
+          onPointerDown={onResizePointerDown}
+          onPointerMove={onResizePointerMove}
+          onPointerUp={onResizePointerUp}
+          onPointerCancel={onResizePointerUp}
+          onDoubleClick={() => setPlotH(H_DEFAULT)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setPlotH((h) => Math.max(H_MIN, h - 24));
+            } else if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setPlotH((h) => Math.min(H_MAX, h + 24));
+            } else if (event.key === "Home") {
+              event.preventDefault();
+              setPlotH(H_DEFAULT);
+            }
+          }}
+        >
+          <span className="vp-balance-history__resize-grip" aria-hidden="true" />
+        </div>
 
         {axis.length > 0 ? (
           <div
