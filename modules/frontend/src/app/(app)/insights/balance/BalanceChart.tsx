@@ -1,23 +1,39 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
 import type { ChartMetricBand, ChartUnit, TrackingRow } from "@/lib/types";
 
 type MetricKey = "ordered" | "received" | "consumed";
+type AlertKind = "spike" | "under" | "low_replenish" | "overdue";
+/** Y-axis encoding for the divergent Balance history chart. */
+export type ScaleMode = "absolute" | "baseline_pct" | "delta" | "delta_pct" | "log";
 
-// Hues sit far apart on the wheel and the dash pattern keeps series apart without color.
-const SERIES: Record<MetricKey, { stroke: string; dash?: string }> = {
-  ordered: { stroke: "#2c5d9e", dash: "7 4" },
-  received: { stroke: "#c8860d" },
-  consumed: { stroke: "#a3322a" },
+const SCALE_MODES: readonly ScaleMode[] = ["absolute", "baseline_pct", "delta", "delta_pct", "log"];
+
+/** Calm Workshop data hues — color + pattern (hatch) so series stay distinct. */
+const SERIES: Record<MetricKey, { fill: string; hatch?: boolean }> = {
+  ordered: { fill: "var(--bh-ordered, var(--teal-deep))", hatch: true },
+  received: { fill: "var(--bh-received, var(--chart-amber))", hatch: false },
+  consumed: { fill: "var(--bh-consumed, var(--chart-hot))" },
 };
 
+const ALERT_CRIMSON = "color-mix(in srgb, var(--chart-hot) 82%, #4a0c0c)";
+const ALERT_AMBER = "var(--warn)";
+
 const W = 640;
-const H = 248;
-const PAD = { l: 46, r: 16, t: 16, b: 36 };
+const H = 300;
+const PAD = { l: 56, r: 14, t: 18, b: 44 };
+
+/** Normal burn band on the consumption (negative) side, as % of MA. */
+const BAND_INNER = 75;
+const BAND_OUTER = 125;
+const SPIKE_WOW = 30;
+const SPIKE_PCT = 125;
+const UNDER_WOW = -40;
+const LOW_REPLENISH_PCT = 70;
 
 type Point = {
   start: string;
@@ -30,17 +46,31 @@ function formatQty(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 
+function formatPct(value: number, digits = 0): string {
+  return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, signDisplay: "exceptZero" })}%`;
+}
+
+function compactQty(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) return `${(value / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}M`;
+  if (abs >= 10_000) return `${(value / 1_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`;
+  return formatQty(value);
+}
+
 function numOrNull(value: string | null | undefined): number | null {
   if (value == null || value === "") return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-function bandOf(pointBand: ChartMetricBand | undefined, fallback?: {
-  baseline: string | null;
-  lower: string | null;
-  upper: string | null;
-}): Point["band"] {
+function bandOf(
+  pointBand: ChartMetricBand | undefined,
+  fallback?: {
+    baseline: string | null;
+    lower: string | null;
+    upper: string | null;
+  },
+): Point["band"] {
   return {
     baseline: numOrNull(pointBand?.baseline ?? fallback?.baseline),
     lower: numOrNull(pointBand?.lower ?? fallback?.lower),
@@ -54,7 +84,13 @@ function periodContains(start: string, day: string, granularity: ChartUnit, next
   return day >= start;
 }
 
-function datesInPeriod(start: string, index: number, axis: string[], days: readonly string[], granularity: ChartUnit): string[] {
+function datesInPeriod(
+  start: string,
+  index: number,
+  axis: string[],
+  days: readonly string[],
+  granularity: ChartUnit,
+): string[] {
   const next = axis[index + 1] ?? null;
   return [...new Set(days.filter((day) => periodContains(start, day, granularity, next)))].sort();
 }
@@ -81,6 +117,26 @@ function periodLabel(iso: string, granularity: ChartUnit, locale: string): strin
     return date.toLocaleDateString(tag, { month: "short", year: "2-digit", timeZone: "UTC" });
   }
   return date.toLocaleDateString(tag, { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+function daysPerPeriod(granularity: ChartUnit): number {
+  if (granularity === "day") return 1;
+  if (granularity === "week") return 7;
+  return 30;
+}
+
+/** Calendar-aware period seams — year/month read louder than routine slot edges. */
+function periodSeam(
+  start: string,
+  prev: string,
+  granularity: ChartUnit,
+): "year" | "month" | "quarter" | "slot" {
+  const [y, m] = start.split("-").map(Number);
+  const [py, pm] = prev.split("-").map(Number);
+  if (y !== py) return "year";
+  if (m !== pm) return "month";
+  if (granularity === "month" && ((m || 1) - 1) % 3 === 0) return "quarter";
+  return "slot";
 }
 
 function pointsFor(row: TrackingRow, key: MetricKey): Point[] {
@@ -112,38 +168,90 @@ function pointsFor(row: TrackingRow, key: MetricKey): Point[] {
   return history;
 }
 
-function areaPath(
-  lowers: Array<number | null>,
-  uppers: Array<number | null>,
-  xAt: (index: number) => number,
-  yAt: (value: number) => number,
-): string | null {
-  const segments: string[] = [];
-  let run: number[] = [];
-  const flush = () => {
-    if (run.length === 0) return;
-    const top = run
-      .map((index) => `${index === run[0] ? "M" : "L"} ${xAt(index)} ${yAt(uppers[index] as number)}`)
-      .join(" ");
-    const bottom = [...run]
-      .reverse()
-      .map((index, offset) => `${offset === 0 ? "L" : "L"} ${xAt(index)} ${yAt(lowers[index] as number)}`)
-      .join(" ");
-    segments.push(`${top} ${bottom} Z`);
-    run = [];
-  };
-  for (let index = 0; index < lowers.length; index += 1) {
-    if (lowers[index] == null || uppers[index] == null) {
-      flush();
-      continue;
-    }
-    run.push(index);
+/** Forward-then-back fill so every period can normalize against consumption MA. */
+function fillBaselines(raw: Array<number | null>): Array<number | null> {
+  const out: Array<number | null> = raw.map(() => null);
+  let last: number | null = null;
+  for (let i = 0; i < raw.length; i += 1) {
+    const v = raw[i];
+    if (v != null && v > 0) last = v;
+    out[i] = last;
   }
-  flush();
-  return segments.length > 0 ? segments.join(" ") : null;
+  let next: number | null = null;
+  for (let i = raw.length - 1; i >= 0; i -= 1) {
+    const v = raw[i];
+    if (v != null && v > 0) next = v;
+    if (out[i] == null) out[i] = next;
+  }
+  return out;
+}
+
+function pctOfBaseline(value: number, baseline: number | null): number | null {
+  if (baseline == null || baseline <= 0) return null;
+  return (value / baseline) * 100;
+}
+
+function wowPct(current: number, previous: number | undefined): number | null {
+  if (previous == null) return null;
+  if (previous === 0) return current === 0 ? 0 : null;
+  return ((current - previous) / previous) * 100;
+}
+
+function isQuietPeriod(ordered: number, received: number, consumed: number): boolean {
+  return ordered <= 0 && received <= 0 && consumed <= 0;
+}
+
+/** Magnitude (or signed delta) before metric polarity is applied. */
+function encodeValue(
+  mode: ScaleMode,
+  value: number,
+  index: number,
+  series: number[],
+  baseline: number | null,
+): number | null {
+  if (mode === "absolute") return value;
+  if (mode === "baseline_pct") return pctOfBaseline(value, baseline);
+  if (mode === "log") return value > 0 ? Math.log10(1 + value) : null;
+  if (mode === "delta") return index === 0 ? null : value - (series[index - 1] ?? 0);
+  if (mode === "delta_pct") return index === 0 ? null : wowPct(value, series[index - 1]);
+  return value;
+}
+
+/** Map encoded value onto divergent axis: supply +, consume − (except PoP modes = true signed Δ). */
+function signedPlot(mode: ScaleMode, key: MetricKey, encoded: number): number {
+  if (mode === "delta" || mode === "delta_pct") return encoded;
+  return key === "consumed" ? -Math.abs(encoded) : Math.abs(encoded);
+}
+
+function isPolarityMode(mode: ScaleMode): boolean {
+  return mode === "absolute" || mode === "baseline_pct" || mode === "log";
+}
+
+function scaleLabelKey(mode: ScaleMode): keyof MessageCatalog["tracking"] {
+  if (mode === "absolute") return "chartScaleAbsolute";
+  if (mode === "baseline_pct") return "chartScalePct";
+  if (mode === "delta") return "chartScaleDelta";
+  if (mode === "delta_pct") return "chartScaleDeltaPct";
+  return "chartScaleLog";
+}
+
+function scaleNoteKey(mode: ScaleMode): keyof MessageCatalog["tracking"] {
+  if (mode === "absolute") return "chartBalanceNoteAbsolute";
+  if (mode === "baseline_pct") return "chartBalanceNote";
+  if (mode === "delta") return "chartBalanceNoteDelta";
+  if (mode === "delta_pct") return "chartBalanceNoteDeltaPct";
+  return "chartBalanceNoteLog";
 }
 
 export type UnitPrice = { currency: string; perUnit: number };
+
+export type BalanceFocusPeriod = {
+  periodStart: string;
+  index: number;
+  pinned: boolean;
+  itemId: string;
+  siteCode: string;
+};
 
 type Props = {
   row: TrackingRow;
@@ -152,13 +260,16 @@ type Props = {
   lookback: number;
   labels: Record<MetricKey, string>;
   copy: MessageCatalog["tracking"];
-  /** Committed spend divided by ordered quantity for this product. */
   unitPrice?: UnitPrice | null;
-  /** Supplier invoice dates for this product at this site. */
   purchaseDays?: readonly string[];
+  /** Emits the scrubbed/pinned period so sibling reports can sync (e.g. Purchases that rose). */
+  onFocusPeriod?: (focus: BalanceFocusPeriod | null) => void;
 };
 
-/** Ledger strip: ordered, received, and consumed quantities across the window. */
+/**
+ * Center-zero divergent Balance history with selectable Y encodings:
+ * absolute totals, % of consumption MA, period-over-period Δ / Δ%, and log10(1+qty).
+ */
 export function BalanceChart({
   row,
   metrics,
@@ -166,349 +277,962 @@ export function BalanceChart({
   lookback,
   labels,
   copy,
-  unitPrice = null,
+  unitPrice: _unitPrice = null,
   purchaseDays = [],
+  onFocusPeriod,
 }: Props) {
   const { locale } = useLocale();
+  const hatchId = useId();
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const touchPinRef = useRef(false);
   const [hover, setHover] = useState<number | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [pinIndex, setPinIndex] = useState<number | null>(null);
+  const [scaleMode, setScaleMode] = useState<ScaleMode>("baseline_pct");
+
+  const pointsByMetric = useMemo(() => {
+    const map = new Map<MetricKey, Point[]>();
+    for (const key of metrics) map.set(key, pointsFor(row, key));
+    if (!map.has("consumed")) map.set("consumed", pointsFor(row, "consumed"));
+    if (!map.has("ordered")) map.set("ordered", pointsFor(row, "ordered"));
+    if (!map.has("received")) map.set("received", pointsFor(row, "received"));
+    return map;
+  }, [row, metrics]);
 
   const axis = useMemo(() => {
     const starts = new Set<string>();
-    for (const key of metrics) {
-      for (const point of pointsFor(row, key)) starts.add(point.start);
+    for (const points of pointsByMetric.values()) {
+      for (const point of points) starts.add(point.start);
     }
     return [...starts].sort();
-  }, [row, metrics]);
+  }, [pointsByMetric]);
 
-  const series = useMemo(() => {
-    return metrics.map((key) => {
-      const byStart = new Map(pointsFor(row, key).map((point) => [point.start, point]));
-      return {
-        key,
+  const seriesMap = useMemo(() => {
+    const keys: MetricKey[] = ["ordered", "received", "consumed"];
+    const map = new Map<MetricKey, { values: number[]; baselines: Array<number | null> }>();
+    for (const key of keys) {
+      const byStart = new Map((pointsByMetric.get(key) ?? []).map((point) => [point.start, point]));
+      map.set(key, {
         values: axis.map((start) => byStart.get(start)?.quantity ?? 0),
         baselines: axis.map((start) => byStart.get(start)?.band.baseline ?? null),
-        lowers: axis.map((start) => byStart.get(start)?.band.lower ?? null),
-        uppers: axis.map((start) => byStart.get(start)?.band.upper ?? null),
-      };
-    });
-  }, [axis, metrics, row]);
+      });
+    }
+    return map;
+  }, [axis, pointsByMetric]);
 
-  const showZone = metrics.length === 1;
-  const zone = showZone ? series[0] : null;
-
-  const maxValue = Math.max(
-    1,
-    ...series.flatMap((item) => item.values),
-    ...series.flatMap((item) => item.uppers.map((value) => value ?? 0)),
+  const consumptionBaseline = useMemo(
+    () => fillBaselines(seriesMap.get("consumed")?.baselines ?? []),
+    [seriesMap],
   );
-  const innerW = W - PAD.l - PAD.r;
-  const innerH = H - PAD.t - PAD.b;
-  const xAt = (index: number) =>
-    PAD.l + (axis.length <= 1 ? innerW / 2 : (index / (axis.length - 1)) * innerW);
-  const yAt = (value: number) => PAD.t + innerH - (value / maxValue) * innerH;
 
-  const peak = (() => {
-    let best = Math.max(axis.length - 1, 0);
-    let bestDelta = Number.NEGATIVE_INFINITY;
-    const ordered = series.find((item) => item.key === "ordered");
-    const consumed = series.find((item) => item.key === "consumed");
-    for (let index = 0; index < axis.length; index += 1) {
-      const orderedQty = ordered?.values[index] ?? 0;
-      const consumedQty = consumed?.values[index] ?? 0;
-      const delta = ordered ? orderedQty - consumedQty : series[0]?.values[index] ?? 0;
-      if (delta > bestDelta) {
-        bestDelta = delta;
-        best = index;
-      }
-    }
-    return best;
-  })();
-  const active = hover == null ? peak : Math.min(hover, Math.max(axis.length - 1, 0));
-  const ticks = [0, 0.5, 1].map((fraction) => maxValue * fraction);
-  const zonePath = zone ? areaPath(zone.lowers, zone.uppers, xAt, yAt) : null;
+  const displaySeries = useMemo(() => {
+    return metrics.map((key) => {
+      const values = seriesMap.get(key)?.values ?? [];
+      const encoded = values.map((value, index) =>
+        encodeValue(scaleMode, value, index, values, consumptionBaseline[index] ?? null),
+      );
+      const plots = encoded.map((value) => (value == null ? null : signedPlot(scaleMode, key, value)));
+      return { key, values, encoded, plots };
+    });
+  }, [metrics, seriesMap, consumptionBaseline, scaleMode]);
 
-  function nearestIndex(clientX: number, svg: SVGSVGElement) {
-    const rect = svg.getBoundingClientRect();
-    const svgX = ((clientX - rect.left) / rect.width) * W;
-    let nearest = 0;
-    let best = Number.POSITIVE_INFINITY;
-    for (let index = 0; index < axis.length; index += 1) {
-      const distance = Math.abs(xAt(index) - svgX);
-      if (distance < best) {
-        best = distance;
-        nearest = index;
+  const orderedValues = seriesMap.get("ordered")?.values ?? [];
+  const receivedValues = seriesMap.get("received")?.values ?? [];
+  const consumedValues = seriesMap.get("consumed")?.values ?? [];
+
+  const overdueGaps = useMemo(() => {
+    const gaps = new Array<boolean>(axis.length).fill(false);
+    const receivedPct = receivedValues.map((value, index) =>
+      pctOfBaseline(value, consumptionBaseline[index] ?? null),
+    );
+    let lastReceipt = -1;
+    let coveragePeriods = 0;
+    for (let i = 0; i < axis.length; i += 1) {
+      const pct = receivedPct[i];
+      if (pct != null && pct > 0 && (receivedValues[i] ?? 0) > 0) {
+        lastReceipt = i;
+        coveragePeriods = Math.max(1, Math.ceil(pct / 100));
+        continue;
       }
+      if (lastReceipt < 0) continue;
+      const elapsed = i - lastReceipt;
+      if (elapsed > coveragePeriods) gaps[i] = true;
     }
-    return nearest;
+    return gaps;
+  }, [axis.length, receivedValues, consumptionBaseline]);
+
+  const alertsByIndex = useMemo(() => {
+    return axis.map((_, index) => {
+      const kinds: AlertKind[] = [];
+      const consumed = consumedValues[index] ?? 0;
+      const prevConsumed = index > 0 ? consumedValues[index - 1] : undefined;
+      const consumedPct = pctOfBaseline(consumed, consumptionBaseline[index] ?? null);
+      const consumedWow = wowPct(consumed, prevConsumed);
+      const quiet = isQuietPeriod(orderedValues[index] ?? 0, receivedValues[index] ?? 0, consumed);
+      const prevQuiet =
+        index > 0
+          ? isQuietPeriod(orderedValues[index - 1] ?? 0, receivedValues[index - 1] ?? 0, prevConsumed ?? 0)
+          : false;
+
+      if (
+        consumedPct != null &&
+        (consumedPct > SPIKE_PCT || (consumedWow != null && consumedWow > SPIKE_WOW))
+      ) {
+        kinds.push("spike");
+      }
+      if (
+        !quiet &&
+        !prevQuiet &&
+        consumedWow != null &&
+        consumedWow < UNDER_WOW &&
+        !(consumed === 0 && (prevConsumed ?? 0) === 0)
+      ) {
+        kinds.push("under");
+      }
+
+      for (const key of ["ordered", "received"] as const) {
+        const value = (key === "ordered" ? orderedValues : receivedValues)[index] ?? 0;
+        const pct = pctOfBaseline(value, consumptionBaseline[index] ?? null);
+        if (value > 0 && pct != null && pct < LOW_REPLENISH_PCT) {
+          kinds.push("low_replenish");
+          break;
+        }
+      }
+
+      if (overdueGaps[index]) kinds.push("overdue");
+      return kinds;
+    });
+  }, [axis, consumedValues, orderedValues, receivedValues, consumptionBaseline, overdueGaps]);
+
+  const latest = Math.max(axis.length - 1, 0);
+  const active = hover == null ? latest : Math.min(hover, latest);
+
+  useEffect(() => {
+    setHover(null);
+    setPinned(false);
+    setPinIndex(null);
+  }, [row.item_id, row.site_id, granularity, axis.length, scaleMode]);
+
+  function releasePin(keepHoverAt: number | null = null) {
+    setPinned(false);
+    setPinIndex(null);
+    setHover(keepHoverAt);
   }
 
-  const activeBands = series.map((item) => ({
-    key: item.key,
-    baseline: item.baselines[active],
-    lower: item.lowers[active],
-    upper: item.uppers[active],
-    value: item.values[active] ?? 0,
-  }));
+  function pinAt(index: number) {
+    setHover(index);
+    setPinIndex(index);
+    setPinned(true);
+  }
 
-  const valueAt = (key: MetricKey, index: number): number | null => {
-    const item = series.find((entry) => entry.key === key);
-    return item ? item.values[index] ?? 0 : null;
-  };
-  const orderedNow = valueAt("ordered", active);
-  const consumedNow = valueAt("consumed", active);
-  const unitIncrease = (() => {
-    if (orderedNow != null && consumedNow != null) return orderedNow - consumedNow;
-    const shown = series[0];
-    if (!shown) return 0;
-    const previous = active > 0 ? shown.values[active - 1] : 0;
-    return shown.values[active] - previous;
+  /** Same focused period again → unpin; otherwise pin that period. */
+  function togglePinAt(clientX: number, svg: SVGSVGElement) {
+    const index = indexFromClientX(clientX, svg);
+    const focused = pinIndex ?? active;
+    if (pinned && index === focused) {
+      releasePin(index);
+      return;
+    }
+    pinAt(index);
+  }
+
+  useEffect(() => {
+    if (!onFocusPeriod) return;
+    // Idle chart still highlights the latest period locally, but only scrub/pin
+    // should drive sibling reports — otherwise the rise table collapses to "latest".
+    if (axis.length === 0 || (hover == null && !pinned)) {
+      onFocusPeriod(null);
+      return;
+    }
+    const periodStart = axis[active];
+    if (!periodStart) {
+      onFocusPeriod(null);
+      return;
+    }
+    onFocusPeriod({
+      periodStart,
+      index: active,
+      pinned,
+      itemId: row.item_id,
+      siteCode: row.site_code,
+    });
+  }, [onFocusPeriod, axis, active, hover, pinned, row.item_id, row.site_code]);
+
+  useEffect(() => {
+    return () => {
+      onFocusPeriod?.(null);
+    };
+  }, [onFocusPeriod]);
+
+  const maxAbsPlot = useMemo(() => {
+    const values = displaySeries.flatMap((item) =>
+      item.plots.filter((v): v is number => v != null).map((v) => Math.abs(v)),
+    );
+    const peak = Math.max(...values, 0);
+    if (scaleMode === "baseline_pct") return Math.max(peak * 1.08, BAND_OUTER);
+    if (scaleMode === "delta_pct") return Math.max(peak * 1.08, 50);
+    if (scaleMode === "log") return Math.max(peak * 1.08, Math.log10(2));
+    return Math.max(peak * 1.08, 1);
+  }, [displaySeries, scaleMode]);
+
+  const innerW = W - PAD.l - PAD.r;
+  const innerH = H - PAD.t - PAD.b;
+  const yZero = PAD.t + innerH / 2;
+  const halfH = innerH / 2;
+  const dense = axis.length >= 36;
+  const slot = axis.length <= 1 ? innerW : innerW / axis.length;
+  const focusWidth = dense
+    ? Math.min(Math.max(slot * 3.2, 14), 22)
+    : Math.max(slot * (axis.length > 24 ? 0.88 : 0.82), 8);
+  const nestWidth = Math.max(slot * (dense ? 0.92 : 0.82), dense ? 2.5 : 6);
+
+  const xCenter = (index: number) =>
+    PAD.l + (axis.length <= 1 ? innerW / 2 : slot * index + slot / 2);
+
+  function clusterWidth(index: number): number {
+    return index === active ? focusWidth : nestWidth;
+  }
+
+  function barBox(index: number, key: MetricKey, supplyIndex: number, supplyCount: number): { x: number; width: number } {
+    const widthAvail = clusterWidth(index);
+    if (key === "consumed" && isPolarityMode(scaleMode)) {
+      const width = Math.max(widthAvail * (dense && index !== active ? 0.72 : 0.9), 1.25);
+      return { x: xCenter(index) - width / 2, width };
+    }
+    const peerCount = isPolarityMode(scaleMode) ? supplyCount : metrics.length;
+    const peerIndex = isPolarityMode(scaleMode) ? supplyIndex : metrics.indexOf(key);
+    const grouped = !dense || index === active || peerCount === 1;
+    if (grouped) {
+      const gap = peerCount > 1 ? Math.min(1.5, widthAvail * 0.08) : 0;
+      const width = Math.max((widthAvail - gap * (peerCount - 1)) / peerCount, 1.5);
+      return {
+        x: xCenter(index) - widthAvail / 2 + Math.max(peerIndex, 0) * (width + gap),
+        width,
+      };
+    }
+    const scale = peerCount === 1 ? 1 : 1 - Math.max(peerIndex, 0) * (0.5 / Math.max(peerCount - 1, 1));
+    const width = Math.max(widthAvail * scale, 1.25);
+    return { x: xCenter(index) - width / 2, width };
+  }
+
+  const yAt = (signed: number) => yZero - (signed / maxAbsPlot) * halfH;
+
+  function formatTick(tick: number): string {
+    if (tick === 0) {
+      if (scaleMode === "absolute" || scaleMode === "delta") return `0 ${row.quantity_uom}`;
+      if (scaleMode === "log") return "0";
+      return "0%";
+    }
+    if (scaleMode === "baseline_pct" || scaleMode === "delta_pct") return formatPct(tick, 0);
+    if (scaleMode === "log") {
+      // tick is log10(1+qty); show approximate qty
+      const qty = Math.pow(10, Math.abs(tick)) - 1;
+      const label = compactQty(qty);
+      return tick < 0 ? `−${label}` : label;
+    }
+    return compactQty(tick);
+  }
+
+  const tickStep = Math.max(1, Math.ceil(axis.length / (dense ? 5 : 8)));
+  const yTicks = useMemo(() => {
+    if (scaleMode === "baseline_pct") {
+      return [maxAbsPlot, maxAbsPlot / 2, 0, -BAND_INNER, -100, -BAND_OUTER, -maxAbsPlot].filter(
+        (value, index, all) => all.indexOf(value) === index && Math.abs(value) <= maxAbsPlot + 0.01,
+      );
+    }
+    const half = maxAbsPlot / 2;
+    return [maxAbsPlot, half, 0, -half, -maxAbsPlot].filter(
+      (value, index, all) => all.indexOf(value) === index,
+    );
+  }, [scaleMode, maxAbsPlot]);
+
+  const supplyKeys = metrics.filter((key) => key !== "consumed");
+  const showConsumed = metrics.includes("consumed");
+  const showBand = scaleMode === "baseline_pct" && showConsumed;
+
+  function indexFromClientX(clientX: number, svg: SVGSVGElement) {
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || axis.length === 0) return latest;
+    const svgX = ((clientX - rect.left) / rect.width) * W;
+    const raw = Math.floor((svgX - PAD.l) / slot);
+    return Math.max(0, Math.min(latest, raw));
+  }
+
+  function scrub(clientX: number, svg: SVGSVGElement) {
+    if (pinned) return;
+    setHover(indexFromClientX(clientX, svg));
+  }
+
+  const dpp = daysPerPeriod(granularity);
+  const activeAlerts = alertsByIndex[active] ?? [];
+
+  const lastReceiptIndex = (() => {
+    for (let i = active; i >= 0; i -= 1) {
+      if ((receivedValues[i] ?? 0) > 0) return i;
+    }
+    return -1;
   })();
-  const moneyIncrease =
-    unitPrice && unitIncrease > 0 ? unitIncrease * unitPrice.perUnit : null;
-  const moneyLabel =
-    moneyIncrease == null
-      ? null
-      : new Intl.NumberFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
-          style: "currency",
-          currency: unitPrice!.currency,
-          maximumFractionDigits: 0,
-        })
-          .format(moneyIncrease)
-          .replaceAll(" ", "\u00a0");
-  const increaseLabel =
-    unitIncrease > 0.0001
-      ? copy.chartIncrease.replace("{qty}", formatQty(unitIncrease)).replace("{uom}", row.quantity_uom)
-      : null;
-  const yOrdered = orderedNow == null ? null : yAt(orderedNow);
-  const yConsumed = consumedNow == null ? null : yAt(consumedNow);
-  const bracketTop = yOrdered != null && yConsumed != null ? Math.min(yOrdered, yConsumed) : null;
-  const bracketBottom = yOrdered != null && yConsumed != null ? Math.max(yOrdered, yConsumed) : null;
-  const labelX = W - PAD.r;
-  const labelY = PAD.t + 14;
 
-  return (
-    <figure className="vp-panel space-y-3">
-      <figcaption className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="font-semibold tracking-tight">{copy.chartTitle}</span>
-        <span className="text-sm text-ink-muted">
-          {copy.chartCaption
-            .replace("{product}", `${row.item_code} · ${row.item_name}`)
-            .replace("{site}", row.site_code)}
-          {purchaseDays.length > 0
-            ? ` · ${copy.chartPurchaseDate.replace("{date}", [...new Set(purchaseDays)].sort().join(", "))}`
-            : ""}
-        </span>
-      </figcaption>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-auto"
-        role="img"
-        aria-label={`${copy.chartAria
-          .replace("{product}", row.item_code)
-          .replace("{site}", row.site_code)
-          .replace("{count}", String(axis.length))}${
-          increaseLabel ? `. ${increaseLabel}${moneyLabel ? `, ${copy.chartMoneyIncrease.replace("{money}", moneyLabel)}` : ""}` : ""
-        }`}
-        onMouseMove={(event) => setHover(nearestIndex(event.clientX, event.currentTarget))}
-        onMouseLeave={() => setHover(null)}
-      >
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={PAD.l}
-              x2={W - PAD.r}
-              y1={yAt(tick)}
-              y2={yAt(tick)}
-              stroke="var(--line)"
-              strokeWidth="1"
-            />
-            <text
-              x={PAD.l - 8}
-              y={yAt(tick) + 4}
-              textAnchor="end"
-              fill="var(--ink-muted)"
-              fontSize="11"
-            >
-              {formatQty(tick)}
-            </text>
-          </g>
-        ))}
-        {zonePath ? (
-          <path d={zonePath} fill={SERIES[zone!.key].stroke} fillOpacity="0.14" stroke="none" />
-        ) : null}
-        {axis.length > 0 && bracketTop == null ? (
-          <line
-            x1={xAt(active)}
-            x2={xAt(active)}
-            y1={PAD.t}
-            y2={H - PAD.b}
-            stroke="var(--ink)"
-            strokeOpacity="0.35"
-            strokeDasharray="3 3"
+  const replenishMeta = (() => {
+    if (lastReceiptIndex < 0) return null;
+    const receiptPct = pctOfBaseline(
+      receivedValues[lastReceiptIndex] ?? 0,
+      consumptionBaseline[lastReceiptIndex] ?? null,
+    );
+    const expectedPeriods = Math.max(1, Math.ceil((receiptPct ?? 100) / 100));
+    const elapsedPeriods = active - lastReceiptIndex;
+    const elapsedDays = elapsedPeriods * dpp;
+    const expectedDays = expectedPeriods * dpp;
+    const overdueDays = Math.max(0, elapsedDays - expectedDays);
+    return { elapsedDays, expectedDays, overdueDays, elapsedPeriods, expectedPeriods };
+  })();
+
+  const focusRows = displaySeries.map((item) => {
+    const value = item.values[active] ?? 0;
+    const pct = pctOfBaseline(value, consumptionBaseline[active] ?? null);
+    const prev = active > 0 ? item.values[active - 1] : undefined;
+    const wow = wowPct(value, prev);
+    const delta = active > 0 ? value - (prev ?? 0) : null;
+    const encoded = item.encoded[active];
+    return { key: item.key, value, pct, wow, delta, encoded };
+  });
+
+  const primaryAlert = ((): { kind: AlertKind; text: string } | null => {
+    if (activeAlerts.includes("spike")) {
+      const wow = wowPct(consumedValues[active] ?? 0, active > 0 ? consumedValues[active - 1] : undefined);
+      const consumedPctNow = pctOfBaseline(consumedValues[active] ?? 0, consumptionBaseline[active] ?? null);
+      return {
+        kind: "spike",
+        text: copy.chartAlertSpike.replace(
+          "{wow}",
+          wow != null ? formatPct(wow, 0) : consumedPctNow != null ? formatPct(consumedPctNow, 0) : `>${SPIKE_PCT}%`,
+        ),
+      };
+    }
+    if (activeAlerts.includes("overdue")) {
+      return {
+        kind: "overdue",
+        text: copy.chartAlertOverdue.replace("{days}", String(replenishMeta?.overdueDays ?? 0)),
+      };
+    }
+    if (activeAlerts.includes("under")) {
+      const wow = wowPct(consumedValues[active] ?? 0, active > 0 ? consumedValues[active - 1] : undefined);
+      return {
+        kind: "under",
+        text: copy.chartAlertUnder.replace("{wow}", wow != null ? formatPct(wow, 0) : UNDER_WOW + "%"),
+      };
+    }
+    if (activeAlerts.includes("low_replenish")) {
+      return { kind: "low_replenish", text: copy.chartAlertLowReplenish };
+    }
+    return null;
+  })();
+
+  const purchaseStamp =
+    purchaseDays.length === 0
+      ? ""
+      : purchaseDays.length === 1
+        ? ` · ${copy.chartPurchaseDate.replace("{date}", purchaseDays[0]!)}`
+        : ` · ${copy.chartPurchaseCount.replace("{count}", String(new Set(purchaseDays).size))}`;
+
+  const grainLabel =
+    granularity === "week" ? copy.windowWeeks : granularity === "day" ? copy.windowDays : copy.windowMonths;
+
+  const popWord =
+    granularity === "month" ? copy.chartPopMonth : granularity === "week" ? copy.chartPopWeek : copy.chartPopDay;
+
+  const noteTemplate = String(copy[scaleNoteKey(scaleMode)] ?? copy.chartBalanceNote);
+  const scaleNote = noteTemplate.replace(/\{uom\}/g, row.quantity_uom).replace(/\{pop\}/g, popWord);
+
+  const bandTop = yAt(-BAND_INNER);
+  const bandBottom = yAt(-BAND_OUTER);
+  const bandY = Math.min(bandTop, bandBottom);
+  const bandH = Math.abs(bandBottom - bandTop);
+
+  function renderBar(
+    key: MetricKey,
+    index: number,
+    peerIndex: number,
+    peerCount: number,
+    opts: { spike: boolean; under: boolean; lowRep: boolean; inBand: boolean; isActive: boolean },
+  ) {
+    const item = displaySeries.find((s) => s.key === key);
+    const plot = item?.plots[index] ?? null;
+    const value = item?.values[index] ?? 0;
+    const box = barBox(index, key, peerIndex, peerCount);
+    const emptyPolarity = isPolarityMode(scaleMode) && value <= 0;
+    const emptyDelta = !isPolarityMode(scaleMode) && plot == null;
+
+    if (emptyPolarity || emptyDelta || plot == null || plot === 0) {
+      return (
+        <rect
+          key={key}
+          className="vp-balance-history__bar"
+          data-series={key}
+          data-empty="true"
+          x={box.x}
+          y={yZero - (plot != null && plot < 0 ? 0 : 1)}
+          width={box.width}
+          height={1.5}
+          fill="var(--line)"
+          opacity={0.3}
+          pointerEvents="none"
+        />
+      );
+    }
+
+    const yTip = yAt(plot);
+    const yRect = Math.min(yZero, yTip);
+    const height = Math.max(Math.abs(yTip - yZero), 2);
+    const fill =
+      opts.spike && key === "consumed"
+        ? ALERT_CRIMSON
+        : SERIES[key].hatch && (opts.isActive || !dense)
+          ? `url(#${hatchId}-ordered)`
+          : SERIES[key].fill;
+    const muted =
+      scaleMode === "baseline_pct"
+        ? key === "consumed"
+          ? opts.inBand && !opts.isActive
+          : !opts.lowRep && !opts.isActive && !(alertsByIndex[index] ?? []).includes("overdue")
+        : !opts.isActive && !opts.spike && !opts.under && !opts.lowRep;
+    const opacity = opts.isActive
+      ? 1
+      : muted
+        ? scaleMode === "baseline_pct" && key === "consumed" && opts.inBand
+          ? 0.38
+          : 0.4
+        : opts.spike || opts.under
+          ? 0.92
+          : 0.72;
+
+    return (
+      <g key={key}>
+        <rect
+          className="vp-balance-history__bar"
+          data-series={key}
+          data-alert={
+            opts.spike && key === "consumed"
+              ? "spike"
+              : opts.under && key === "consumed"
+                ? "under"
+                : opts.lowRep
+                  ? "low_replenish"
+                  : undefined
+          }
+          x={box.x}
+          y={yRect}
+          width={box.width}
+          height={height}
+          rx={box.width > 3.5 ? 1 : 0}
+          fill={fill}
+          opacity={opacity}
+          stroke={
+            opts.under && key === "consumed"
+              ? ALERT_AMBER
+              : opts.lowRep
+                ? ALERT_AMBER
+                : opts.isActive
+                  ? "var(--ink)"
+                  : "none"
+          }
+          strokeWidth={opts.under || opts.lowRep ? 1.6 : opts.isActive ? 1.25 : 0}
+          pointerEvents="none"
+        />
+        {opts.spike && key === "consumed" ? (
+          <polygon
+            className="vp-balance-history__spike-tip"
+            points={`${xCenter(index)},${yTip - (plot < 0 ? -5 : 5)} ${xCenter(index) - 4},${yTip + (plot < 0 ? -1 : 1)} ${xCenter(index) + 4},${yTip + (plot < 0 ? -1 : 1)}`}
+            fill={ALERT_CRIMSON}
+            pointerEvents="none"
           />
         ) : null}
-        {increaseLabel ? (
-          <g>
-            {bracketTop != null && bracketBottom != null ? (
-              <>
-                <line
-                  x1={xAt(active)}
-                  x2={xAt(active)}
-                  y1={bracketTop}
-                  y2={bracketBottom}
-                  stroke="var(--warn)"
-                  strokeWidth="2"
-                />
-                <line x1={xAt(active) - 5} x2={xAt(active) + 5} y1={bracketTop} y2={bracketTop} stroke="var(--warn)" strokeWidth="2" />
-                <line x1={xAt(active) - 5} x2={xAt(active) + 5} y1={bracketBottom} y2={bracketBottom} stroke="var(--warn)" strokeWidth="2" />
-              </>
-            ) : null}
-            <text
-              x={labelX}
-              y={labelY}
-              textAnchor="end"
-              fill="var(--warn)"
-              fontSize="13"
-              fontWeight="600"
-            >
-              {increaseLabel}
-            </text>
-            {moneyLabel ? (
-              <text
-                x={labelX}
-                y={labelY + 16}
-                textAnchor="end"
-                fill="var(--ink)"
-                fontSize="13"
-                fontWeight="600"
-              >
-                {copy.chartMoneyIncrease.replace("{money}", moneyLabel)}
-              </text>
-            ) : null}
-          </g>
+        {opts.under && key === "consumed" ? (
+          <polygon
+            className="vp-balance-history__under-mark"
+            points={
+              plot < 0
+                ? `${xCenter(index)},${yTip + 6} ${xCenter(index) - 4},${yTip} ${xCenter(index) + 4},${yTip}`
+                : `${xCenter(index)},${yTip - 6} ${xCenter(index) - 4},${yTip} ${xCenter(index) + 4},${yTip}`
+            }
+            fill={ALERT_AMBER}
+            pointerEvents="none"
+          />
         ) : null}
-        {series.map((item) => {
-          const path = item.values
-            .map((value, index) => `${index === 0 ? "M" : "L"} ${xAt(index)} ${yAt(value)}`)
-            .join(" ");
-          const average = item.baselines
-            .map((value, index) =>
-              value == null ? null : `${index === 0 || item.baselines[index - 1] == null ? "M" : "L"} ${xAt(index)} ${yAt(value)}`,
-            )
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <g key={item.key}>
-              {average ? (
-                <path
-                  d={average}
-                  fill="none"
-                  stroke={SERIES[item.key].stroke}
-                  strokeWidth="1.5"
-                  strokeOpacity="0.55"
-                  strokeDasharray="2 3"
-                  strokeLinejoin="round"
-                />
-              ) : null}
-              <path
-                d={path}
-                fill="none"
-                stroke={SERIES[item.key].stroke}
-                strokeWidth="2.5"
-                strokeDasharray={SERIES[item.key].dash}
-                strokeLinejoin="round"
+      </g>
+    );
+  }
+
+  return (
+    <figure
+      className="vp-panel vp-balance-history space-y-3"
+      data-chart="divergent"
+      data-scale={scaleMode}
+      data-layout={dense ? "nested" : "grouped"}
+      data-dense={dense ? "true" : undefined}
+      data-pinned={pinned ? "true" : undefined}
+    >
+      <figcaption className="vp-balance-history__caption space-y-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="text-lg font-semibold tracking-tight text-ink">{copy.chartBalanceTitle}</span>
+          <span className="inline-flex flex-wrap items-center gap-2 text-xs font-medium text-teal-deep">
+            <span className="rounded-sm border border-teal/40 bg-teal-soft/50 px-1.5 py-0.5 tabular-nums">
+              {axis.length} · {grainLabel}
+            </span>
+            <span className="text-ink-muted font-normal">
+              {copy.chartCaption
+                .replace("{product}", `${row.item_code} · ${row.item_name}`)
+                .replace("{site}", row.site_code)}
+              {purchaseStamp}
+            </span>
+          </span>
+        </div>
+
+        <div className="vp-balance-history__scales" role="radiogroup" aria-label={copy.chartScaleLabel}>
+          {SCALE_MODES.map((mode) => {
+            const selected = scaleMode === mode;
+            const label =
+              mode === "delta" && granularity === "month"
+                ? copy.chartScaleDeltaMonth
+                : mode === "delta_pct" && granularity === "month"
+                  ? copy.chartScaleDeltaPctMonth
+                  : String(copy[scaleLabelKey(mode)]);
+            return (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                className="vp-balance-history__scale"
+                data-active={selected ? "true" : undefined}
+                onClick={() => setScaleMode(mode)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-xs text-ink-muted text-pretty m-0 max-w-[72ch]">{scaleNote}</p>
+      </figcaption>
+
+      <div className="vp-balance-history__plot relative">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          className="vp-balance-history__svg w-full h-auto touch-none"
+          role="img"
+          tabIndex={0}
+          aria-label={`${copy.chartAria
+            .replace("{product}", row.item_code)
+            .replace("{site}", row.site_code)
+            .replace("{count}", String(axis.length))} · ${String(copy[scaleLabelKey(scaleMode)])}${
+            primaryAlert ? `. ${primaryAlert.text}` : ""
+          }`}
+          onMouseMove={(event) => scrub(event.clientX, event.currentTarget)}
+          onMouseLeave={() => {
+            if (!pinned) setHover(null);
+          }}
+          onClick={(event) => {
+            // Ignore the synthetic click that follows touchend (would re-pin immediately).
+            if (touchPinRef.current) {
+              touchPinRef.current = false;
+              return;
+            }
+            togglePinAt(event.clientX, event.currentTarget);
+          }}
+          onTouchStart={(event) => {
+            const touch = event.touches[0];
+            if (!touch || !svgRef.current) return;
+            if (!pinned) scrub(touch.clientX, svgRef.current);
+          }}
+          onTouchMove={(event) => {
+            const touch = event.touches[0];
+            if (!touch || !svgRef.current) return;
+            if (!pinned) scrub(touch.clientX, svgRef.current);
+          }}
+          onTouchEnd={(event) => {
+            const touch = event.changedTouches[0];
+            if (!touch || !svgRef.current) return;
+            touchPinRef.current = true;
+            togglePinAt(touch.clientX, svgRef.current);
+          }}
+          onKeyDown={(event) => {
+            if (axis.length === 0) return;
+            if (event.key === "ArrowRight") {
+              event.preventDefault();
+              const next = Math.min((hover ?? active) + 1, latest);
+              pinAt(next);
+            }
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              const next = Math.max((hover ?? active) - 1, 0);
+              pinAt(next);
+            }
+            if (event.key === "Home") {
+              event.preventDefault();
+              pinAt(0);
+            }
+            if (event.key === "End") {
+              event.preventDefault();
+              pinAt(latest);
+            }
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              if (pinned && (pinIndex ?? active) === active) {
+                releasePin(active);
+              } else {
+                pinAt(active);
+              }
+            }
+            if (event.key === "Escape") {
+              event.preventDefault();
+              releasePin(null);
+            }
+          }}
+        >
+          <defs>
+            <pattern
+              id={`${hatchId}-ordered`}
+              width="4"
+              height="4"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              <rect width="4" height="4" fill="var(--teal-deep)" />
+              <line x1="0" y1="0" x2="0" y2="4" stroke="var(--surface-raised)" strokeWidth="1.25" strokeOpacity="0.35" />
+            </pattern>
+            <linearGradient id={`${hatchId}-wash`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="var(--teal)" stopOpacity="0.16" />
+              <stop offset="48%" stopColor="var(--teal)" stopOpacity="0.03" />
+              <stop offset="100%" stopColor="var(--chart-hot)" stopOpacity="0.1" />
+            </linearGradient>
+            <linearGradient id={`${hatchId}-supply`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="var(--teal-soft)" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="var(--teal-soft)" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id={`${hatchId}-burn`} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="var(--block-soft)" stopOpacity="0" />
+              <stop offset="100%" stopColor="var(--block-soft)" stopOpacity="0.55" />
+            </linearGradient>
+          </defs>
+
+          {/* Hemisphere atmosphere: cool supply above zero, warm burn below. */}
+          <rect
+            className="vp-balance-history__hemi vp-balance-history__hemi--supply"
+            x={PAD.l}
+            y={PAD.t}
+            width={innerW}
+            height={Math.max(yZero - PAD.t, 0)}
+            fill={`url(#${hatchId}-supply)`}
+            pointerEvents="none"
+          />
+          <rect
+            className="vp-balance-history__hemi vp-balance-history__hemi--burn"
+            x={PAD.l}
+            y={yZero}
+            width={innerW}
+            height={Math.max(PAD.t + innerH - yZero, 0)}
+            fill={`url(#${hatchId}-burn)`}
+            pointerEvents="none"
+          />
+
+          {showBand ? (
+            <rect
+              className="vp-balance-history__normal-band"
+              x={PAD.l}
+              y={bandY}
+              width={innerW}
+              height={bandH}
+              fill="var(--ok-soft)"
+              opacity="0.55"
+              pointerEvents="none"
+            />
+          ) : null}
+
+          {yTicks.map((tick) => (
+            <g key={tick} pointerEvents="none">
+              <line
+                x1={PAD.l}
+                x2={W - PAD.r}
+                y1={yAt(tick)}
+                y2={yAt(tick)}
+                className={tick === 0 ? "vp-balance-history__zero" : undefined}
+                stroke={tick === 0 ? "var(--teal-deep)" : "var(--line)"}
+                strokeWidth={tick === 0 ? 1.5 : 1}
+                strokeDasharray={scaleMode === "baseline_pct" && tick === -100 ? "3 3" : undefined}
+                strokeOpacity={tick === 0 ? 0.9 : tick === -100 ? 0.95 : 0.65}
               />
-              {item.values.map((value, index) => {
-                const upper = item.uppers[index];
-                const lower = item.lowers[index];
-                const outside =
-                  (upper != null && value > upper) || (lower != null && value < lower);
+              <text
+                x={PAD.l - 8}
+                y={yAt(tick) + 4}
+                textAnchor="end"
+                fill={tick === 0 ? "var(--teal-deep)" : "var(--ink-muted)"}
+                fontSize="10"
+                fontWeight={tick === 0 ? 650 : 400}
+              >
+                {formatTick(tick)}
+              </text>
+            </g>
+          ))}
+
+          {/* Period seams: micro ticks every slot; month/year/quarter as taller guides. */}
+          <g className="vp-balance-history__seams" pointerEvents="none" aria-hidden="true">
+            {axis.map((start, index) => {
+              if (index === 0) return null;
+              const prev = axis[index - 1]!;
+              const seam = periodSeam(start, prev, granularity);
+              const x = PAD.l + slot * index;
+              if (seam === "slot") {
+                // Dense windows: only a quiet tick on the zero line so 100+ weeks stay calm.
+                const tick = dense ? 3.5 : halfH;
+                if (dense) {
+                  return (
+                    <line
+                      key={`seam-${start}`}
+                      className="vp-balance-history__seam"
+                      data-seam="slot"
+                      x1={x}
+                      x2={x}
+                      y1={yZero - tick}
+                      y2={yZero + tick}
+                      stroke="var(--line-strong)"
+                      strokeWidth="1"
+                      strokeOpacity="0.28"
+                    />
+                  );
+                }
                 return (
-                  <circle
-                    key={`${item.key}-${axis[index]}`}
-                    cx={xAt(index)}
-                    cy={yAt(value)}
-                    r={outside ? 5 : index === axis.length - 1 ? 4.5 : 3}
-                    fill={SERIES[item.key].stroke}
-                    stroke={outside ? "var(--surface-raised)" : undefined}
-                    strokeWidth={outside ? 2 : undefined}
+                  <line
+                    key={`seam-${start}`}
+                    className="vp-balance-history__seam"
+                    data-seam="slot"
+                    x1={x}
+                    x2={x}
+                    y1={PAD.t}
+                    y2={PAD.t + innerH}
+                    stroke="var(--line)"
+                    strokeWidth="1"
+                    strokeOpacity="0.18"
                   />
                 );
-              })}
-            </g>
-          );
-        })}
-        {axis.map((start, index) => {
-          const step = Math.ceil(axis.length / 8);
-          if (index % step !== 0 && index !== axis.length - 1) return null;
-          return (
-            <text
-              key={start}
-              x={index === 0 ? xAt(index) : index === axis.length - 1 ? Math.min(xAt(index), W - PAD.r) : xAt(index)}
-              y={H - 10}
-              textAnchor={index === 0 ? "start" : index === axis.length - 1 ? "end" : "middle"}
-              fill={index === axis.length - 1 ? "var(--ink)" : "var(--ink-muted)"}
-              fontSize="11"
-              fontWeight={index === axis.length - 1 ? 600 : 400}
-            >
-              <title>{datesInPeriod(start, index, axis, purchaseDays, granularity).join(", ")}</title>
-              {axisTick(start, index, axis, purchaseDays, granularity, locale)}
-            </text>
-          );
-        })}
-      </svg>
-      <div className="vp-chart-readout" role="status" aria-live="polite">
+              }
+              const major = seam === "year" || seam === "month";
+              return (
+                <line
+                  key={`seam-${start}`}
+                  className="vp-balance-history__seam"
+                  data-seam={seam}
+                  x1={x}
+                  x2={x}
+                  y1={PAD.t}
+                  y2={PAD.t + innerH}
+                  stroke={major ? "var(--teal-deep)" : "var(--line-strong)"}
+                  strokeWidth={seam === "year" ? 1.25 : 1}
+                  strokeOpacity={seam === "year" ? 0.38 : seam === "month" ? 0.28 : 0.22}
+                  strokeDasharray={seam === "quarter" ? "2 3" : undefined}
+                />
+              );
+            })}
+          </g>
+
+          {overdueGaps.map((overdue, index) => {
+            if (!overdue) return null;
+            return (
+              <rect
+                key={`gap-${axis[index]}`}
+                className="vp-balance-history__overdue-gap"
+                x={xCenter(index) - clusterWidth(index) / 2}
+                y={PAD.t}
+                width={clusterWidth(index)}
+                height={innerH}
+                fill={ALERT_AMBER}
+                opacity={index === active ? 0.16 : 0.08}
+                pointerEvents="none"
+              />
+            );
+          })}
+
+          {axis.length > 0 ? (
+            <rect
+              className="vp-balance-history__active-wash"
+              x={xCenter(active) - clusterWidth(active) / 2 - 2}
+              y={PAD.t}
+              width={clusterWidth(active) + 4}
+              height={innerH}
+              fill={`url(#${hatchId}-wash)`}
+              rx="2"
+              pointerEvents="none"
+            />
+          ) : null}
+
+          <g className="vp-balance-history__columns" key={scaleMode} data-scale={scaleMode}>
+            {axis.map((start, index) => {
+              const isActive = index === active;
+              const alerts = alertsByIndex[index] ?? [];
+              const spike = alerts.includes("spike");
+              const under = alerts.includes("under");
+              const lowRep = alerts.includes("low_replenish");
+              const consumedPct = pctOfBaseline(consumedValues[index] ?? 0, consumptionBaseline[index] ?? null);
+              const inBand =
+                scaleMode === "baseline_pct" &&
+                consumedPct != null &&
+                consumedPct >= BAND_INNER &&
+                consumedPct <= BAND_OUTER &&
+                !spike &&
+                !under;
+              const opts = { spike, under, lowRep, inBand, isActive };
+
+              return (
+                <g
+                  key={start}
+                  className="vp-balance-history__cluster"
+                  data-active={isActive ? "true" : undefined}
+                  data-alert={alerts[0]}
+                >
+                  {isPolarityMode(scaleMode) ? (
+                    <>
+                      {supplyKeys.map((key, supplyIndex) =>
+                        renderBar(key, index, supplyIndex, supplyKeys.length, opts),
+                      )}
+                      {showConsumed ? renderBar("consumed", index, 0, 1, opts) : null}
+                    </>
+                  ) : (
+                    metrics.map((key, peerIndex) => renderBar(key, index, peerIndex, metrics.length, opts))
+                  )}
+                </g>
+              );
+            })}
+          </g>
+
+          {axis.map((start, index) => {
+            if (index % tickStep !== 0 && index !== latest && index !== active) return null;
+            return (
+              <text
+                key={`tick-${start}`}
+                x={
+                  index === 0
+                    ? Math.max(PAD.l, xCenter(index) - clusterWidth(index) / 2)
+                    : index === latest
+                      ? Math.min(W - PAD.r, xCenter(index) + clusterWidth(index) / 2)
+                      : xCenter(index)
+                }
+                y={H - 12}
+                textAnchor={index === 0 ? "start" : index === latest ? "end" : "middle"}
+                fill={index === active ? "var(--teal-deep)" : "var(--ink-muted)"}
+                fontSize="11"
+                fontWeight={index === active || index === latest ? 650 : 400}
+                pointerEvents="none"
+              >
+                {periodLabel(start, granularity, locale)}
+              </text>
+            );
+          })}
+        </svg>
+
+        {axis.length > 0 ? (
+          <div
+            className="vp-chart-tooltip"
+            role="tooltip"
+            style={{
+              left: `${Math.min(90, Math.max(10, (xCenter(active) / W) * 100))}%`,
+            }}
+          >
+            <p className="vp-chart-tooltip__period">
+              {axisTick(axis[active] ?? row.period_start, active, axis, purchaseDays, granularity, locale)}
+              {active === latest ? ` · ${copy.chartCurrent}` : ""}
+              {pinned ? " · ⊙" : ""}
+              {` · ${String(copy[scaleLabelKey(scaleMode)])}`}
+            </p>
+            <ul className="vp-chart-tooltip__metrics">
+              {focusRows.map((item) => (
+                <li key={item.key} data-series={item.key}>
+                  <span className="vp-chart-tooltip__swatch" style={{ background: SERIES[item.key].fill }} />
+                  <span className="vp-chart-tooltip__name">{labels[item.key]}</span>
+                  <span className="vp-chart-tooltip__value tabular-nums">
+                    {formatQty(item.value)} {row.quantity_uom}
+                    {item.pct != null ? ` · ${copy.chartPctOfAvg.replace("{pct}", formatPct(item.pct, 0))}` : ""}
+                    {item.delta != null
+                      ? ` · ${copy.chartDeltaAbs
+                          .replace("{delta}", formatQty(item.delta))
+                          .replace("{uom}", row.quantity_uom)}`
+                      : ""}
+                    {item.wow != null ? ` · ${copy.chartWow.replace("{wow}", formatPct(item.wow, 0))}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {replenishMeta ? (
+              <p className="vp-chart-tooltip__delta">
+                {copy.chartReplenishTiming
+                  .replace("{days}", String(replenishMeta.elapsedDays))
+                  .replace("{expected}", String(replenishMeta.expectedDays))}
+                {replenishMeta.overdueDays > 0
+                  ? copy.chartReplenishOverdue.replace("{days}", String(replenishMeta.overdueDays))
+                  : ""}
+              </p>
+            ) : null}
+            {primaryAlert ? (
+              <p className="vp-chart-tooltip__alert" data-kind={primaryAlert.kind}>
+                {primaryAlert.text}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      <div className="vp-chart-readout vp-balance-history__readout" role="status" aria-live="polite">
         <span className="vp-chart-readout__period">
           {axisTick(axis[active] ?? row.period_start, active, axis, purchaseDays, granularity, locale)}
-          {active === axis.length - 1 ? ` · ${copy.chartCurrent}` : ""}
+          {active === latest ? ` · ${copy.chartCurrent}` : ""}
         </span>
-        <span className="vp-chart-readout__metrics">
-          {activeBands
-            .map((item) => {
-              const qty = `${labels[item.key]} ${formatQty(item.value)}`;
-              if (item.baseline == null) return qty;
-              return `${qty} (avg ${formatQty(item.baseline)})`;
-            })
-            .join(" · ")}
-          {` ${row.quantity_uom}`}
-          {increaseLabel ? ` · ${increaseLabel}` : ""}
-          {moneyLabel ? ` · ${copy.chartMoneyIncrease.replace("{money}", moneyLabel)}` : ""}
+        <span className="vp-balance-history__chips">
+          {focusRows.map((item) => (
+            <span key={item.key} className="vp-balance-history__chip" data-series={item.key}>
+              <span className="vp-balance-history__chip-swatch" style={{ background: SERIES[item.key].fill }} />
+              <span className="font-medium">{labels[item.key]}</span>
+              <span className="tabular-nums">
+                {formatQty(item.value)}
+                {item.pct != null ? ` · ${formatPct(item.pct, 0)}` : ""}
+                {item.delta != null ? ` · ${item.delta > 0 ? "+" : ""}${formatQty(item.delta)}` : ""}
+                {consumptionBaseline[active] != null
+                  ? ` · ${copy.baseline} ${formatQty(consumptionBaseline[active]!)}`
+                  : ""}
+              </span>
+            </span>
+          ))}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+
+      <div className="vp-balance-history__legend flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {metrics.map((key) => (
           <span key={key} className="inline-flex items-center gap-2">
-            <svg width="22" height="6" aria-hidden="true">
-              <line
-                x1="1"
-                x2="21"
-                y1="3"
-                y2="3"
-                stroke={SERIES[key].stroke}
-                strokeWidth="2.5"
-                strokeDasharray={SERIES[key].dash ? "5 3" : undefined}
-              />
-            </svg>
-            <span>{labels[key]}</span>
+            <span
+              className="vp-balance-history__legend-swatch"
+              data-series={key}
+              data-hatch={SERIES[key].hatch ? "true" : undefined}
+              style={{ background: SERIES[key].fill }}
+              aria-hidden
+            />
+            <span>
+              {labels[key]}
+              {isPolarityMode(scaleMode) ? (key === "consumed" ? " (−)" : " (+)") : ""}
+            </span>
           </span>
         ))}
-        <span className="inline-flex items-center gap-2 text-ink-muted" title={copy.windowBandHelp}>
-          <svg width="22" height="6" aria-hidden="true">
-            <line
-              x1="1"
-              x2="21"
-              y1="3"
-              y2="3"
-              stroke="var(--ink-muted)"
-              strokeWidth="1.5"
-              strokeDasharray="2 3"
-            />
-          </svg>
-          <span>
-            {copy.windowBand}
-            {lookback > 0 ? ` · ${lookback}` : ""}
+        {showBand ? (
+          <span className="inline-flex items-center gap-2 text-ink-muted" title={copy.windowBandHelp}>
+            <svg width="16" height="10" aria-hidden="true">
+              <rect x="0" y="1" width="16" height="8" fill="var(--teal-soft)" opacity="0.7" />
+              <line x1="1" x2="15" y1="5" y2="5" stroke="var(--teal-deep)" strokeWidth="1.5" strokeDasharray="2 2" />
+            </svg>
+            <span>
+              {copy.chartNormalBand}
+              {lookback > 0 ? ` · ${lookback}` : ""}
+            </span>
           </span>
-        </span>
+        ) : null}
+        <span className="text-xs text-ink-muted">{copy.chartHoverHint}</span>
       </div>
     </figure>
   );

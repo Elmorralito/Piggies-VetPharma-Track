@@ -129,9 +129,18 @@ export function ChartWindow({
       return;
     }
     onPreset(next);
-    const nextSpan = next === "month" && monthCount ? Number(monthCount) * APPROX_DAYS.month : historyDays;
+    const nextSpan =
+      next === "month" && monthCount
+        ? Number(monthCount) * APPROX_DAYS.month
+        : next === "month" && !monthCount
+          ? (historyDays ?? APPROX_DAYS.month * 24)
+          : historyDays;
     const nextBuckets = allowedBuckets({ windowUnit: next, spanDays: nextSpan });
-    onBucket(bucket && nextBuckets.includes(bucket) ? bucket : next);
+    const preferred =
+      next === "month" && !monthCount && nextBuckets.includes("week")
+        ? "week"
+        : next;
+    onBucket(bucket && nextBuckets.includes(bucket) ? bucket : preferred);
   }
 
   return (
@@ -179,7 +188,16 @@ export function ChartWindow({
                 checked={monthCount === ""}
                 label={copy.windowAll}
                 description={copy.windowAllMonths}
-                onChoose={() => onMonthCount("")}
+                onChoose={() => {
+                  onMonthCount("");
+                  // Prefer weekly buckets across full history (Balance + Purchases share this window).
+                  const allBuckets = allowedBuckets({
+                    windowUnit: "month",
+                    spanDays: historyDays ?? APPROX_DAYS.month * 24,
+                  });
+                  if (allBuckets.includes("week")) onBucket("week");
+                  else if (bucket && !allBuckets.includes(bucket)) onBucket(allBuckets[0] ?? "month");
+                }}
               />
               {(["1", "3", "6", "12"] as const).map((count) => (
                 <WindowChoice

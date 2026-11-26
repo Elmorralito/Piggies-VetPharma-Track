@@ -666,7 +666,7 @@ export function PurchaseChart({
             <span className="text-right">{copy.chartColQty}</span>
             <span className="text-right">{copy.chartColAmount}</span>
           </div>
-          <ul className="divide-y divide-line/70">
+          <ul className="vp-purchase-breakdown divide-y divide-line/70">
             {products.map((item) => {
               const share = focus.amount > 0 ? Math.min(100, (item.amount / focus.amount) * 100) : 0;
               const unit = item.qty > 0 ? item.amount / item.qty : item.unitCost;
