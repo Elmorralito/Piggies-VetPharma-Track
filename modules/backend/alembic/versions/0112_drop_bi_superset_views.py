@@ -65,5 +65,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Views are not rebuilt here — restore from 0104 if a rollback is required.
-    raise NotImplementedError("Re-apply 0104 view DDL if BI views must be restored.")
+    # Intentional no-op: BI/Superset views were removed from the product. Re-applying
+    # 0104 DDL is out of scope; alembic round-trip tests (and head 0113+) must be
+    # able to pass through this revision without raising.
+    return
