@@ -319,7 +319,7 @@ def _persist_ai_snapshot(  # pylint: disable=too-many-arguments
     escalate_noul: Any,
     payload: dict[str, object],
 ) -> None:
-    """Best-effort write-through to insights_ai_assessment_snapshot (v_bi_ai_assessments)."""
+    """Best-effort write-through to insights_ai_assessment_snapshot."""
     try:
         from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
             InsightsAiAssessmentSnapshot,

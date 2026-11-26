@@ -266,7 +266,7 @@ INSIGHTS_AI_ASSESSMENT_KINDS = ("triage", "financial_analysis")
 
 
 class InsightsAiAssessmentSnapshot(Base):
-    """Persisted Kev-0.8B and FinSentQwen-14B assessments for SQL BI views (v_bi_ai_assessments)."""
+    """Persisted Kev-0.8B and FinSentQwen-14B assessments for Insights history."""
 
     __tablename__ = "insights_ai_assessment_snapshot"
     __table_args__ = (

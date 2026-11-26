@@ -575,6 +575,37 @@ export function PurchaseChart({
           </g>
         ) : null}
       </svg>
+      {focus ? (
+        <div className="vp-chart-readout" role="status" aria-live="polite">
+          <span className="vp-chart-readout__period">
+            {dayLabel(focus.day, bucket, locale)}
+            <span className="code font-normal text-ink-muted"> · {focus.day}</span>
+          </span>
+          <span className="vp-chart-readout__metrics">
+            {money(focus.amount, focus.currency, locale)}
+            {" · "}
+            {copy.chartPurchaseCount.replace("{count}", String(focus.items.length))}
+            {focusTrend != null
+              ? ` · ${
+                  focus.amount > focusTrend
+                    ? copy.chartOverTrend
+                    : focus.amount < focusTrend
+                      ? copy.chartUnderTrend
+                      : copy.chartOnTrend
+                } · ${copy.chartTrend} ${money(focusTrend, focus.currency, locale)}`
+              : ""}
+            {focusBand
+              ? ` · ${
+                  focus.amount > focusBand.upper
+                    ? copy.statusAbove
+                    : focus.amount < focusBand.lower
+                      ? copy.statusBelow
+                      : copy.statusWithin
+                } · ${copy.baseline} ${money(focusBand.baseline, focus.currency, locale)}`
+              : ""}
+          </span>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {trendPath ? (
           <>
@@ -630,37 +661,6 @@ export function PurchaseChart({
       </div>
       {focus ? (
         <div className="space-y-3 border-t border-line/70 pt-3">
-          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-lg font-semibold tabular-nums tracking-tight text-ink">
-              {money(focus.amount, focus.currency, locale)}
-            </span>
-            <span className="code text-sm text-ink-muted">{focus.day}</span>
-            <span className="text-sm text-ink-muted">
-              {copy.chartPurchaseCount.replace("{count}", String(focus.items.length))}
-            </span>
-            {focusTrend != null ? (
-              <span className="text-sm tabular-nums text-ink">
-                {focus.amount > focusTrend
-                  ? copy.chartOverTrend
-                  : focus.amount < focusTrend
-                    ? copy.chartUnderTrend
-                    : copy.chartOnTrend}
-                {" · "}
-                {copy.chartTrend} {money(focusTrend, focus.currency, locale)}
-              </span>
-            ) : null}
-            {focusBand ? (
-              <span className="text-sm tabular-nums text-ink-muted">
-                {focus.amount > focusBand.upper
-                  ? copy.statusAbove
-                  : focus.amount < focusBand.lower
-                    ? copy.statusBelow
-                    : copy.statusWithin}
-                {" · "}
-                {copy.baseline} {money(focusBand.baseline, focus.currency, locale)}
-              </span>
-            ) : null}
-          </p>
           <div className="hidden text-xs font-medium tracking-wide text-ink-muted sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_8.5rem]">
             <span>{copy.chartColProduct}</span>
             <span className="text-right">{copy.chartColQty}</span>

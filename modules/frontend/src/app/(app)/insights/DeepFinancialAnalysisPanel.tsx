@@ -231,12 +231,12 @@ function AspectMatrix({
 export function DeepFinancialAnalysisPanel({
   data,
   onDismiss,
-  biCoupled = false,
+  snapshotSaved = false,
 }: {
   data: DeepFinancialAnalysisPayload;
   onDismiss: () => void;
   /** When true, results were written through to the insights AI assessment snapshot. */
-  biCoupled?: boolean;
+  snapshotSaved?: boolean;
 }) {
   const t = useMessages();
   const copy = t.insights;
@@ -254,7 +254,7 @@ export function DeepFinancialAnalysisPanel({
       aria-label={copy.aiDeepAnalysisTitle}
       className="vp-print-hide vp-deep-analysis-panel"
       data-consensus={data.consensus_status}
-      data-bi-coupled={biCoupled ? "true" : undefined}
+      data-snapshot-saved={snapshotSaved ? "true" : undefined}
     >
       <header className="vp-deep-panel__header">
         <div className="vp-deep-panel__title-row">
@@ -275,11 +275,11 @@ export function DeepFinancialAnalysisPanel({
         </button>
       </header>
 
-      {biCoupled ? (
-        <p className="vp-deep-bi-coupled" role="status">
-          {copy.aiBiDashboardCoupled}{" "}
-          <Link href="/insights" className="vp-deep-bi-coupled__link">
-            {copy.aiBiDashboardOverviewLink}
+      {snapshotSaved ? (
+        <p className="vp-deep-snapshot-note" role="status">
+          {copy.aiSnapshotSaved}{" "}
+          <Link href="/insights" className="vp-deep-snapshot-note__link">
+            {copy.aiOpenOverview}
           </Link>
         </p>
       ) : null}

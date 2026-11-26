@@ -243,7 +243,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiBiCoupled, setAiBiCoupled] = useState(false);
+  const [aiSnapshotSaved, setAiSnapshotSaved] = useState(false);
   const aiReqSeq = useRef(0);
   /** Skip one AI reset when we push the analysis horizon into the URL after a successful run. */
   const suppressAiResetRef = useRef(false);
@@ -262,7 +262,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     }
     aiReqSeq.current += 1;
     setAiAnalysis(null);
-    setAiBiCoupled(false);
+    setAiSnapshotSaved(false);
     setAiError(null);
     setAiDialogOpen(false);
   }, [pathname, query]);
@@ -958,17 +958,17 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       ) : null}
       <div
         className={
-          canAnalyse ? "vp-insights-bi-coupled vp-print-live" : "vp-insights-bi-coupled"
+          canAnalyse ? "vp-insights-analysis-stack vp-print-live" : "vp-insights-analysis-stack"
         }
         data-ai-open={aiAnalysis ? "true" : undefined}
       >
         {aiAnalysis ? (
           <DeepFinancialAnalysisPanel
             data={aiAnalysis}
-            biCoupled={aiBiCoupled}
+            snapshotSaved={aiSnapshotSaved}
             onDismiss={() => {
               setAiAnalysis(null);
-              setAiBiCoupled(false);
+              setAiSnapshotSaved(false);
             }}
           />
         ) : null}
@@ -996,7 +996,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               setAiAnalysisLoading(true);
               setAiError(null);
               setAiDialogOpen(false);
-              setAiBiCoupled(false);
+              setAiSnapshotSaved(false);
               void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
                 method: "POST",
                 idempotencyKey: newIdempotencyKey(),
@@ -1006,7 +1006,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                   if (aiReqSeq.current !== seq) return;
                   setAiAnalysis(res);
                   // Persist → insights AI assessment snapshot already happened server-side.
-                  setAiBiCoupled(true);
+                  setAiSnapshotSaved(true);
                   const next = mergeDeepAnalysisHorizonIntoSearchParams(
                     new URLSearchParams(searchParams.toString()),
                     config,
@@ -1021,7 +1021,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                   if (aiReqSeq.current === seq) {
                     const formatted = formatApiError(err);
                     setAiError(formatted.guidance || copy.aiUnavailableError);
-                    setAiBiCoupled(false);
+                    setAiSnapshotSaved(false);
                   }
                 })
                 .finally(() => {

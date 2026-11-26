@@ -23,10 +23,19 @@ import { insightLinkAllowed } from "@/lib/modules";
 
 import { BoughtAheadReport } from "./BoughtAheadReport";
 import { isPrintingDashboard, subscribePrintingDashboard } from "./dashboardConfig";
+import {
+  ExpiryBucketChart,
+  InsightKpiGrid,
+  sparkValues,
+  type ExpiryBucket,
+  type InsightKpi,
+  type InsightKpiTone,
+} from "./InsightsKpis";
 
 type Copy = MessageCatalog["insights"];
 
-type Money = { currency: string; amount: string; previous?: string };
+type Money = { currency: string; amount: string; previous?: string; change_pct?: string | null };
+type SeriesPoint = { bucket_start: string; money: { currency: string; amount: string }[] };
 type Group = { key: string; code: string; name: string };
 type Place = {
   item_code: string;
@@ -73,8 +82,8 @@ type PurchaseLine = {
 
 type Overview = {
   meta: Meta;
-  received: { movements: number; money?: Money[] };
-  consumed: { movements: number; money?: Money[] };
+  received: { movements: number; money?: Money[]; series?: SeriesPoint[] };
+  consumed: { movements: number; money?: Money[]; series?: SeriesPoint[] };
   excess: { places: number; at_risk_places: number; stock_out_places: number; value?: Money[] };
   waste: { movements: number; money?: Money[] };
   top_overbought: CoverRow[];
@@ -92,8 +101,8 @@ type Overview = {
 
 type Purchasing = {
   meta: Meta;
-  committed: { total: Money[]; movements: number };
-  received: { total: Money[]; movements: number };
+  committed: { total: Money[]; movements: number; series?: SeriesPoint[] };
+  received: { total: Money[]; movements: number; series?: SeriesPoint[] };
   ppv: { group: Group; currency: string; variance: string; flagged: boolean }[];
   comparisons: PurchaseLine[];
   comparison_total: number;
@@ -363,20 +372,33 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
 
 type BodyProps<T> = { body: T; locale: string; copy: Copy };
 
-function FigureRows({ rows }: { rows: [string, string, string][] }) {
-  return (
-    <>
-      {rows.map(([label, value, count]) => (
-        <tr key={label}>
-          <th scope="row" className={`${cell} text-left font-medium`}>
-            {label}
-          </th>
-          <td className={moneyCell}>{value}</td>
-          <td className={`${numCell} text-ink-muted`}>{count}</td>
-        </tr>
-      ))}
-    </>
-  );
+function moneyDelta(rows: Money[] | undefined, locale: string, copy: Copy): string | null {
+  if (!rows?.length) return null;
+  const withPrior = rows.filter((row) => row.previous != null && row.previous !== "");
+  if (withPrior.length === 0) return null;
+  const prior = withPrior
+    .map((row) =>
+      new Intl.NumberFormat(tagOf(locale), {
+        style: "currency",
+        currency: row.currency,
+        maximumFractionDigits: 0,
+      })
+        .format(Number(row.previous))
+        .replaceAll(" ", "\u00a0"),
+    )
+    .join("\u00a0· ");
+  const parts = [copy.vsPrevious.replace("{money}", prior)];
+  const pct = withPrior.find((row) => row.change_pct != null && row.change_pct !== "")?.change_pct;
+  if (pct != null && pct !== "") {
+    const value = Number(pct);
+    if (Number.isFinite(value)) {
+      const shown = num(Math.abs(value), locale, 1);
+      const template =
+        value > 0.05 ? copy.changePctUp : value < -0.05 ? copy.changePctDown : copy.changePctFlat;
+      parts.unshift(template.replace("{pct}", shown));
+    }
+  }
+  return parts.join(" · ");
 }
 
 const OPPORTUNITY: Record<string, keyof Copy> = {
@@ -675,29 +697,69 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
     };
   }, []);
   const show = (codes: string[]) => codes.some((code) => cards.includes(code));
-  const figureRows: [string, string, string][] = [];
+  const kpis: InsightKpi[] = [];
   if (show(["received_spend", "received_qty"])) {
-    figureRows.push([copy.received, money(body.received.money, locale), moves(body.received.movements)]);
+    kpis.push({
+      id: "received",
+      label: copy.received,
+      value: money(body.received.money, locale),
+      detail: moves(body.received.movements),
+      delta: moneyDelta(body.received.money, locale, copy),
+      spark: sparkValues(body.received.series, body.received.money),
+      tone: "neutral",
+    });
   }
   if (show(["consumed_cost", "consumed_qty"])) {
-    figureRows.push([copy.consumed, money(body.consumed.money, locale), moves(body.consumed.movements)]);
+    kpis.push({
+      id: "consumed",
+      label: copy.consumed,
+      value: money(body.consumed.money, locale),
+      detail: moves(body.consumed.movements),
+      delta: moneyDelta(body.consumed.money, locale, copy),
+      spark: sparkValues(body.consumed.series, body.consumed.money),
+      tone: "ok",
+    });
   }
   if (show(["excess_value", "excess_cover"])) {
-    figureRows.push([copy.excess, money(body.excess.value, locale), places(body.excess.places)]);
-    figureRows.push([copy.atRisk, "—", places(body.excess.at_risk_places)]);
-    figureRows.push([copy.stockOut, "—", places(body.excess.stock_out_places)]);
+    kpis.push({
+      id: "excess",
+      label: copy.excess,
+      value: money(body.excess.value, locale),
+      detail: places(body.excess.places),
+      tone: body.excess.places > 0 ? "excess" : "ok",
+    });
+    kpis.push({
+      id: "at-risk",
+      label: copy.atRisk,
+      value: places(body.excess.at_risk_places),
+      tone: body.excess.at_risk_places > 0 ? "warn" : "ok",
+    });
+    kpis.push({
+      id: "stock-out",
+      label: copy.stockOut,
+      value: places(body.excess.stock_out_places),
+      tone: body.excess.stock_out_places > 0 ? "risk" : "ok",
+    });
   }
   if (show(["waste", "waste_qty"])) {
-    figureRows.push([copy.waste, money(body.waste.money, locale), moves(body.waste.movements)]);
+    kpis.push({
+      id: "waste",
+      label: copy.waste,
+      value: money(body.waste.money, locale),
+      detail: moves(body.waste.movements),
+      delta: moneyDelta(body.waste.money, locale, copy),
+      spark: sparkValues(undefined, body.waste.money),
+      tone: body.waste.movements > 0 ? "warn" : "ok",
+    });
   }
   if (body.turnover?.length) {
-    figureRows.push([
-      copy.turnover,
-      body.turnover
-        .map((row) => `${row.ratio} ${row.currency}`)
-        .join(" · "),
-      copy.turnoverHelp,
-    ]);
+    kpis.push({
+      id: "turnover",
+      label: copy.turnover,
+      value: body.turnover.map((row) => `${row.ratio} ${row.currency}`).join(" · "),
+      detail: copy.turnoverHelp,
+      tone: "neutral",
+    });
   }
   if (body.reported) {
     const unconverted = [
@@ -707,7 +769,7 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
     ];
     const note = unconverted.length
       ? copy.reportingUnconverted.replace("{codes}", [...new Set(unconverted)].join(", "))
-      : "";
+      : undefined;
     const reportedParts = [
       [copy.received, body.reported.received.amount],
       [copy.consumed, body.reported.consumed.amount],
@@ -715,20 +777,18 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
     ]
       .filter((entry): entry is [string, string] => Boolean(entry[1]))
       .map(([label, amount]) => `${label} ${amount} ${body.reported?.currency}`);
-    figureRows.push([
-      copy.reportingCurrency,
-      reportedParts.join(" · ") || "—",
-      note,
-    ]);
+    kpis.push({
+      id: "reporting",
+      label: copy.reportingCurrency,
+      value: reportedParts.join(" · ") || "—",
+      detail: note,
+      tone: unconverted.length ? "warn" : "neutral",
+    });
   }
   return (
     <>
       <BoughtAheadReport />
-      {figureRows.length > 0 ? (
-        <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-          <FigureRows rows={figureRows} />
-        </DataTable>
-      ) : null}
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
       {(body.comparisons?.length ?? 0) > 0 ? (
         <PurchaseComparisonTable
           rows={body.comparisons}
@@ -795,16 +855,29 @@ function PurchasingBody({ body, locale, copy, complete = false }: BodyProps<Purc
     ppv.set(row.group.key, entry);
   }
   const anyFlagged = body.ppv.some((row) => row.flagged);
+  const kpis: InsightKpi[] = [
+    {
+      id: "committed",
+      label: copy.committed,
+      value: money(body.committed.total, locale),
+      detail: moves(body.committed.movements),
+      delta: moneyDelta(body.committed.total, locale, copy),
+      spark: sparkValues(body.committed.series, body.committed.total),
+      tone: "neutral",
+    },
+    {
+      id: "received",
+      label: copy.received,
+      value: money(body.received.total, locale),
+      detail: moves(body.received.movements),
+      delta: moneyDelta(body.received.total, locale, copy),
+      spark: sparkValues(body.received.series, body.received.total),
+      tone: "ok",
+    },
+  ];
   return (
     <>
-      <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-        <FigureRows
-          rows={[
-            [copy.committed, money(body.committed.total, locale), moves(body.committed.movements)],
-            [copy.received, money(body.received.total, locale), moves(body.received.movements)],
-          ]}
-        />
-      </DataTable>
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
       <PurchaseComparisonTable
         rows={body.comparisons ?? []}
         total={body.comparison_total ?? body.comparisons?.length ?? 0}
@@ -838,11 +911,49 @@ function PurchasingBody({ body, locale, copy, complete = false }: BodyProps<Purc
 
 function StockBody({ body, locale, copy, complete = false }: BodyProps<Stock> & { complete?: boolean }) {
   const shown = complete ? body.rows : body.rows.slice(0, STOCK_ROWS);
+  const statusCounts = body.rows.reduce(
+    (acc, row) => {
+      acc[row.status] = (acc[row.status] ?? 0) + 1;
+      return acc;
+    },
+    {} as Record<string, number>,
+  );
+  const kpis: InsightKpi[] = [
+    {
+      id: "on-hand",
+      label: copy.onHand,
+      value: money(body.inventory_value, locale),
+      detail: countOf(copy.places, body.places, locale),
+      tone: "neutral",
+    },
+  ];
+  if (statusCounts.excess) {
+    kpis.push({
+      id: "stock-excess",
+      label: copy.excess,
+      value: countOf(copy.places, statusCounts.excess, locale),
+      tone: "excess",
+    });
+  }
+  if (statusCounts.at_risk) {
+    kpis.push({
+      id: "stock-at-risk",
+      label: copy.atRisk,
+      value: countOf(copy.places, statusCounts.at_risk, locale),
+      tone: "warn",
+    });
+  }
+  if (statusCounts.stock_out) {
+    kpis.push({
+      id: "stock-out",
+      label: copy.stockOut,
+      value: countOf(copy.places, statusCounts.stock_out, locale),
+      tone: "risk",
+    });
+  }
   return (
     <>
-      <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-        <FigureRows rows={[[copy.onHand, money(body.inventory_value, locale), countOf(copy.places, body.places, locale)]]} />
-      </DataTable>
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
       <Section title={copy.coverDays}>
         {shown.length === 0 ? (
           <Empty copy={copy} />
@@ -878,22 +989,26 @@ function StockBody({ body, locale, copy, complete = false }: BodyProps<Stock> & 
 }
 
 function WasteBody({ body, locale, copy }: BodyProps<Waste>) {
+  const kpis: InsightKpi[] = [
+    {
+      id: "waste",
+      label: copy.waste,
+      value: money(body.total, locale),
+      detail: countOf(copy.movements, body.movements, locale),
+      delta: moneyDelta(body.total, locale, copy),
+      tone: body.movements > 0 ? "warn" : "ok",
+    },
+    ...(body.rates ?? []).map((rate) => ({
+      id: `waste-rate-${rate.currency}`,
+      label: `${copy.wasteRate} · ${rate.currency}`,
+      value: rate.rate_pct == null ? "—" : `${num(rate.rate_pct, locale, 1)}%`,
+      detail: rate.above_target ? copy.aboveTarget : undefined,
+      tone: (rate.above_target ? "warn" : "ok") as InsightKpiTone,
+    })),
+  ];
   return (
     <>
-      <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-        <FigureRows rows={[[copy.waste, money(body.total, locale), countOf(copy.movements, body.movements, locale)]]} />
-        {(body.rates ?? []).map((rate) => (
-          <tr key={rate.currency}>
-            <th scope="row" className={`${cell} text-left font-medium`}>
-              {copy.wasteRate} · {rate.currency}
-            </th>
-            <td className={`${numCell} ${rate.above_target ? "text-warn font-medium" : ""}`}>
-              {rate.rate_pct == null ? "—" : `${num(rate.rate_pct, locale, 1)}%`}
-            </td>
-            <td className={`${numCell} text-warn font-medium`}>{rate.above_target ? copy.aboveTarget : null}</td>
-          </tr>
-        ))}
-      </DataTable>
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
       <Section title={copy.reasons}>
         {body.groups.length === 0 ? (
           <Empty copy={copy} />
@@ -920,24 +1035,49 @@ function WasteBody({ body, locale, copy }: BodyProps<Waste>) {
 function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> & { complete?: boolean }) {
   const lots = (n: number) => countOf(copy.lots, n, locale);
   const shown = complete ? body.lots : body.lots.slice(0, EXPIRY_ROWS);
+  const buckets: ExpiryBucket[] = [
+    ...body.buckets.map((bucket) => ({
+      key: `within-${bucket.up_to_days}`,
+      label: copy.withinDays.replace("{days}", String(bucket.up_to_days)),
+      lots: bucket.lots,
+      moneyLabel: money(bucket.money, locale),
+      tone: (bucket.up_to_days <= 30 ? "warn" : "excess") as InsightKpiTone,
+    })),
+    {
+      key: "expired",
+      label: copy.expiredLots,
+      lots: body.expired.lots,
+      moneyLabel: money(body.expired.money, locale),
+      tone: "risk" as InsightKpiTone,
+    },
+    {
+      key: "no-expiry",
+      label: copy.noExpiryLots,
+      lots: body.no_expiry_lots,
+      moneyLabel: "—",
+      tone: "neutral" as InsightKpiTone,
+    },
+  ];
+  const expiringLots = body.buckets.reduce((sum, bucket) => sum + bucket.lots, 0);
+  const kpis: InsightKpi[] = [
+    {
+      id: "expiring-soon",
+      label: copy.statusExpiring,
+      value: lots(expiringLots),
+      tone: expiringLots > 0 ? "warn" : "ok",
+    },
+    {
+      id: "expired",
+      label: copy.expiredLots,
+      value: lots(body.expired.lots),
+      detail: money(body.expired.money, locale),
+      tone: body.expired.lots > 0 ? "risk" : "ok",
+    },
+  ];
   return (
     <>
-      <DataTable head={[copy.measure, copy.money, copy.count]} numeric={[1, 2]}>
-        <FigureRows
-          rows={[
-            ...body.buckets.map(
-              (bucket) =>
-                [
-                  copy.withinDays.replace("{days}", String(bucket.up_to_days)),
-                  money(bucket.money, locale),
-                  lots(bucket.lots),
-                ] as [string, string, string],
-            ),
-            [copy.expiredLots, money(body.expired.money, locale), lots(body.expired.lots)],
-            [copy.noExpiryLots, "—", lots(body.no_expiry_lots)],
-          ]}
-        />
-      </DataTable>
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+      <ExpiryBucketChart title={copy.expiryExposure} buckets={buckets} empty={<Empty copy={copy} />} />
       <Section title={copy.soonestLots}>
         {shown.length === 0 ? (
           <Empty copy={copy} />

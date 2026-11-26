@@ -457,6 +457,24 @@ export function BalanceChart({
           );
         })}
       </svg>
+      <div className="vp-chart-readout" role="status" aria-live="polite">
+        <span className="vp-chart-readout__period">
+          {axisTick(axis[active] ?? row.period_start, active, axis, purchaseDays, granularity, locale)}
+          {active === axis.length - 1 ? ` · ${copy.chartCurrent}` : ""}
+        </span>
+        <span className="vp-chart-readout__metrics">
+          {activeBands
+            .map((item) => {
+              const qty = `${labels[item.key]} ${formatQty(item.value)}`;
+              if (item.baseline == null) return qty;
+              return `${qty} (avg ${formatQty(item.baseline)})`;
+            })
+            .join(" · ")}
+          {` ${row.quantity_uom}`}
+          {increaseLabel ? ` · ${increaseLabel}` : ""}
+          {moneyLabel ? ` · ${copy.chartMoneyIncrease.replace("{money}", moneyLabel)}` : ""}
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {metrics.map((key) => (
           <span key={key} className="inline-flex items-center gap-2">
@@ -490,18 +508,6 @@ export function BalanceChart({
             {copy.windowBand}
             {lookback > 0 ? ` · ${lookback}` : ""}
           </span>
-        </span>
-        <span className="ml-auto tabular-nums text-ink-muted">
-          {axisTick(axis[active] ?? row.period_start, active, axis, purchaseDays, granularity, locale)}
-          {active === axis.length - 1 ? ` · ${copy.chartCurrent}` : ""}
-          {activeBands
-            .map((item) => {
-              const qty = ` · ${labels[item.key]} ${formatQty(item.value)}`;
-              if (item.baseline == null) return qty;
-              return `${qty} (avg ${formatQty(item.baseline)})`;
-            })
-            .join("")}
-          {` ${row.quantity_uom}`}
         </span>
       </div>
     </figure>

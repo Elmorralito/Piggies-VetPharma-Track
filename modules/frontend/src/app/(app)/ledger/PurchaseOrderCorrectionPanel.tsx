@@ -373,7 +373,11 @@ export default function PurchaseOrderCorrectionPanel({
               className="absolute z-20 mt-1 max-h-72 w-full overflow-auto border border-line bg-surface-raised shadow-[var(--shadow-soft)]"
             >
               {hits.map((hit) => (
-                <li key={hit.purchase_order_id} role="option">
+                <li
+                  key={hit.purchase_order_id}
+                  role="option"
+                  aria-selected={selected?.purchase_order_id === hit.purchase_order_id}
+                >
                   <button
                     type="button"
                     onClick={() => pickHit(hit)}
