@@ -1110,22 +1110,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             onRangeTo={setRangeTo}
           />
         </div>
-        <PurchaseChart
-          lines={purchaseDays.filter(
-            (line) =>
-              (!siteId || line.siteId === siteId) &&
-              (!filterItemId || line.itemId === filterItemId),
-          )}
-          names={new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }]))}
-          copy={tt}
-          window={{
-            lookback: Math.min(24, Math.max(1, Math.trunc(Number(trackingLookback) || 3))),
-            toleranceMode: trackingMode,
-            toleranceValue: Number(trackingValue) || 0,
-          }}
-          bucket={purchaseChart.bucket}
-          range={purchaseChart.range}
-        />
+        {/* Balance history is the refined dedicated chart (magnify/resize/scales); Purchases stays as context below. */}
         <div ref={historyChartRef}>
           {chartRow && data && balanceMetrics.length > 0 ? (
             <BalanceChart
@@ -1152,6 +1137,22 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             <p className="text-sm text-ink-muted mt-2 mb-0">{tt.chartPick}</p>
           ) : null}
         </div>
+        <PurchaseChart
+          lines={purchaseDays.filter(
+            (line) =>
+              (!siteId || line.siteId === siteId) &&
+              (!filterItemId || line.itemId === filterItemId),
+          )}
+          names={new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }]))}
+          copy={tt}
+          window={{
+            lookback: Math.min(24, Math.max(1, Math.trunc(Number(trackingLookback) || 3))),
+            toleranceMode: trackingMode,
+            toleranceValue: Number(trackingValue) || 0,
+          }}
+          bucket={purchaseChart.bucket}
+          range={purchaseChart.range}
+        />
       </section>
 
       <BoughtAheadReport
