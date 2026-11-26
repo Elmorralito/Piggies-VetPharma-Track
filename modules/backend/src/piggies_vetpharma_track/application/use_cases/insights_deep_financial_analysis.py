@@ -53,7 +53,10 @@ from piggies_vetpharma_track.domain.insights.ensemble_consensus import (
     synthesize_ensemble_analysis,
     verify_analysis_against_facts,
 )
-from piggies_vetpharma_track.domain.insights.errors import InsightsCostForbiddenError
+from piggies_vetpharma_track.domain.insights.errors import (
+    InsightsCostForbiddenError,
+    InsightsFeatureDisabledError,
+)
 from piggies_vetpharma_track.domain.insights.triage_verbalizer import TriageMoneyInput
 
 _MAX_DEEP_SITES = 3
@@ -424,6 +427,11 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         access = self._access.resolve(tenant_id=tenant_id, user_id=user_id)
         if not access.can_see_cost:
             raise InsightsCostForbiddenError()
+        if not access.dashboard_deep_analysis_enabled:
+            raise InsightsFeatureDisabledError(
+                message="Deep Analysis is turned off for this organization",
+                details={"flag": "dashboard_deep_analysis_enabled"},
+            )
 
         access, overview_res, stock_res, purchasing_res, waste_res, expiry_res = gather_insights_reads(
             tenant_id=tenant_id,

@@ -59,6 +59,7 @@ class InsightsAccess:  # pylint: disable=too-many-instance-attributes
     dashboard_stock_enabled: bool = True
     dashboard_waste_enabled: bool = True
     dashboard_balance_enabled: bool = True
+    dashboard_deep_analysis_enabled: bool = True
 
     @property
     def summary(self) -> ScopeSummary:
@@ -175,6 +176,7 @@ class InsightsAccessResolver:
             dashboard_stock_enabled=policy.dashboard_stock_enabled,
             dashboard_waste_enabled=policy.dashboard_waste_enabled,
             dashboard_balance_enabled=policy.dashboard_balance_enabled,
+            dashboard_deep_analysis_enabled=policy.dashboard_deep_analysis_enabled,
         )
 
 

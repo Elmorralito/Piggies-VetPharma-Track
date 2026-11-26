@@ -358,6 +358,88 @@ export function ReceiveArrivalIcon(props: IconProps) {
   );
 }
 
+/** Insights Overview — compact report board. */
+export function InsightsOverviewIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1" />
+      <rect x="13" y="4" width="7" height="7" rx="1" />
+      <rect x="4" y="13" width="7" height="7" rx="1" />
+      <path d="M13 14.5h7" />
+      <path d="M13 18h5" />
+    </>,
+    props,
+  );
+}
+
+/** Insights Month-by-month — calendar with a spend mark. */
+export function InsightsMonthlyIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <rect x="4" y="5" width="16" height="15" rx="1.5" />
+      <path d="M8 3.5v3" />
+      <path d="M16 3.5v3" />
+      <path d="M4 9.5h16" />
+      <path d="M9 14h2" />
+      <path d="M13 14h2" />
+      <path d="M9 17h6" />
+    </>,
+    props,
+  );
+}
+
+/** Insights Stock — stacked inventory shelves. */
+export function InsightsStockIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M4 7.5 12 4l8 3.5V11l-8 3.5L4 11Z" />
+      <path d="M4 11v5.5L12 20l8-3.5V11" />
+      <path d="M12 14.5V20" />
+    </>,
+    props,
+  );
+}
+
+/** Insights Waste — discard chute (not a destructive trash control). */
+export function InsightsWasteIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M8 7h8l1.5 12.5H6.5Z" />
+      <path d="M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </>,
+    props,
+  );
+}
+
+/** Insights Expiry — lot clock for FEFO windows. */
+export function InsightsExpiryIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <circle cx="12" cy="13" r="7" />
+      <path d="M12 10v3.5l2.5 1.5" />
+      <path d="M9 4.5h6" />
+      <path d="M12 4.5V3" />
+    </>,
+    props,
+  );
+}
+
+/** Insights Balance — trend with band window. */
+export function InsightsBalanceIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M4 17.5h16" />
+      <path d="M5 14.5c2.2-3 4-4.5 7-4.5s4.8 1.5 7 4.5" />
+      <path d="M5 11c2.2-2.2 4-3.2 7-3.2s4.8 1 7 3.2" opacity="0.55" />
+      <path d="M12 7.8V5.5" />
+      <path d="M10.5 5.5h3" />
+    </>,
+    props,
+  );
+}
+
 /** Insights deep analysis — report bars with a scan lens over the signal peak. */
 export function DeepAnalysisIcon({ className, analyzing = false }: IconProps & { analyzing?: boolean }) {
   return (

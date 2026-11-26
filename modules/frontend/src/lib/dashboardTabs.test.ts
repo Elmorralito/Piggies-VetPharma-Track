@@ -7,6 +7,7 @@ import type { TenantSettings } from "./types.ts";
 const settings = {
   dashboard_purchasing_enabled: false,
   dashboard_monthly_enabled: true,
+  dashboard_deep_analysis_enabled: false,
 } as TenantSettings;
 
 describe("dashboardTabEnabled", () => {
@@ -16,5 +17,6 @@ describe("dashboardTabEnabled", () => {
     assert.equal(dashboardTabEnabled("/insights/purchasing", settings), false);
     assert.equal(dashboardTabEnabled("/insights/monthly", settings), true);
     assert.equal(dashboardTabEnabled("/insights/stock", settings), true);
+    assert.equal(dashboardTabEnabled("/insights/deep-analysis", settings), false);
   });
 });

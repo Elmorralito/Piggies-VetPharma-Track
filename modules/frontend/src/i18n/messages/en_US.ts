@@ -2100,7 +2100,13 @@ export const en_US = {
     waste: "Waste",
     expiry: "Expiry",
     balance: "Balance",
+    deepAnalysis: "Deep Analysis",
+    deepAnalysisUnavailable:
+      "Deep Analysis is turned off for this organization, or your role cannot view cost insights.",
     filters: "Filters",
+    filterGroupPlace: "Place",
+    filterGroupCatalog: "Catalog",
+    filterGroupHorizon: "Horizon",
     site: "Site",
     allSites: "All sites",
     barn: "Barn",

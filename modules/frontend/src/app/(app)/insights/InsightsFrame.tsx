@@ -2,22 +2,37 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
-import { DeepAnalysisIcon } from "@/components/icons/NavIcons";
+import {
+  DeepAnalysisIcon,
+  InsightsBalanceIcon,
+  InsightsExpiryIcon,
+  InsightsMonthlyIcon,
+  InsightsOverviewIcon,
+  InsightsStockIcon,
+  InsightsWasteIcon,
+  ProcurementIcon,
+} from "@/components/icons/NavIcons";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { hasPermission } from "@/lib/acl";
-import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
+import { apiFetch, formatApiError } from "@/lib/api";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import { getInventoryItems, getSuppliers } from "@/lib/referenceData";
 import {
   INSIGHTS_BUCKETS,
   INSIGHTS_FILTER_KEYS,
   INSIGHTS_SCENARIO_KEYS,
-  mergeDeepAnalysisHorizonIntoSearchParams,
   searchParamsFromFilters,
   type InsightsFilterKey,
 } from "@/lib/insightsFilters";
@@ -37,16 +52,19 @@ import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
 import type { InventoryItem } from "@/lib/types";
 
-import {
-  DeepAnalysisDialog,
-  type DeepAnalysisConfig,
-} from "./DeepAnalysisDialog";
-import {
-  DeepFinancialAnalysisPanel,
-  type DeepFinancialAnalysisPayload,
-} from "./DeepFinancialAnalysisPanel";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
 import { setPrintingDashboard } from "./dashboardConfig";
+
+type InsightsTabCluster = "summary" | "spend" | "inventory" | "signals";
+
+type InsightsTabIcon = (props: { className?: string }) => ReactNode;
+
+type InsightsTabDef = {
+  href: string;
+  label: string;
+  cluster: InsightsTabCluster;
+  Icon: InsightsTabIcon;
+};
 
 const ANALYSIS_PATHS = [
   "/insights/purchasing",
@@ -61,7 +79,11 @@ const FILTER_BAR_KEYS = INSIGHTS_FILTER_KEYS;
 
 type SupplierOption = { id: string; code: string; name: string };
 
-const SAVED_PARAM_KEYS = new Set<string>([...INSIGHTS_FILTER_KEYS, ...INSIGHTS_SCENARIO_KEYS, "reference_product_id"]);
+const SAVED_PARAM_KEYS = new Set<string>([
+  ...INSIGHTS_FILTER_KEYS,
+  ...INSIGHTS_SCENARIO_KEYS,
+  "reference_product_id",
+]);
 
 const EXPORT_PATHS: Record<string, string> = {
   "/insights": "insights/overview/export",
@@ -109,7 +131,6 @@ function PrinterIcon({ className = "size-5" }: { className?: string }) {
   );
 }
 
-
 type CutCopy = {
   cutLabel: string;
   cutCustom: string;
@@ -155,8 +176,8 @@ function CutFields({
   const months = today && from && to ? monthsInRange(from, to, today) : [];
   return (
     <>
-      <label className="col-span-2 min-w-0 space-y-1 sm:w-52">
-        <span className="block font-medium">{copy.cutLabel}</span>
+      <label className="vp-insights-filters__field">
+        <span>{copy.cutLabel}</span>
         <select
           value={today ? cutOfRange(from, to, today) : ""}
           disabled={!today}
@@ -172,13 +193,14 @@ function CutFields({
           <option value="">{copy.cutCustom}</option>
           {cuts.map((cut) => (
             <option key={cut.key} value={cut.key}>
-              {monthLabel(cut.key, tag)} · {cut.open ? copy.cutOpen : copy.cutClosed}
+              {monthLabel(cut.key, tag)} ·{" "}
+              {cut.open ? copy.cutOpen : copy.cutClosed}
             </option>
           ))}
         </select>
       </label>
-      <label className="min-w-0 space-y-1 sm:w-36">
-        <span className="block font-medium">{copy.from}</span>
+      <label className="vp-insights-filters__field">
+        <span>{copy.from}</span>
         <input
           type="date"
           name="from"
@@ -187,8 +209,8 @@ function CutFields({
           className={fieldClass}
         />
       </label>
-      <label className="min-w-0 space-y-1 sm:w-36">
-        <span className="block font-medium">{copy.to}</span>
+      <label className="vp-insights-filters__field">
+        <span>{copy.to}</span>
         <input
           type="date"
           name="to"
@@ -198,21 +220,24 @@ function CutFields({
         />
       </label>
       {months.length > 0 ? (
-        <div className="col-span-2 basis-full space-y-1.5" aria-label={copy.cutRangeLabel}>
-          <ul className="flex flex-wrap gap-1.5">
+        <div
+          className="vp-insights-filters__span vp-insights-filters__chips"
+          aria-label={copy.cutRangeLabel}
+        >
+          <ul>
             {months.map((month) => (
               <li
                 key={month.key}
-                className={`inline-flex items-center gap-1 border px-2 py-0.5 text-xs ${
-                  month.closed ? "border-line text-ink-muted" : "border-teal bg-teal-soft/60 text-teal-deep font-medium"
-                }`}
+                className="vp-insights-filters__chip"
+                data-open={month.closed ? undefined : "true"}
               >
-                {monthLabel(month.key, tag)} · {month.closed ? copy.cutClosed : copy.cutOpen}
+                {monthLabel(month.key, tag)} ·{" "}
+                {month.closed ? copy.cutClosed : copy.cutOpen}
                 {month.partial ? ` · ${copy.cutPartial}` : ""}
               </li>
             ))}
           </ul>
-          <p className="text-xs text-ink-muted">{copy.cutLegend}</p>
+          <p className="text-xs text-ink-muted m-0">{copy.cutLegend}</p>
         </div>
       ) : null}
     </>
@@ -220,7 +245,7 @@ function CutFields({
 }
 
 function tabClass(active: boolean): string {
-  return `inline-flex shrink-0 items-center min-h-11 px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
+  return `vp-insights-tab inline-flex shrink-0 items-center gap-1.5 min-h-11 px-3 py-2 text-sm whitespace-nowrap border-b-2 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal ${
     active
       ? "border-teal text-teal-deep font-semibold"
       : "border-transparent text-ink-muted hover:text-ink hover:bg-teal-soft/50"
@@ -235,37 +260,20 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { sites, auth, settings } = useSelectedBin();
-  const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
+  const canAnalyse =
+    moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
   const canSeeCost = hasPermission(auth, "insights.cost.view");
   const canConfigure = hasPermission(auth, "insights.configure");
   const canExport = hasPermission(auth, "insights.export");
-  const [aiAnalysis, setAiAnalysis] = useState<DeepFinancialAnalysisPayload | null>(null);
-  const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
-  const [aiDialogOpen, setAiDialogOpen] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiSnapshotSaved, setAiSnapshotSaved] = useState(false);
-  const aiReqSeq = useRef(0);
-  /** Skip one AI reset when we push the analysis horizon into the URL after a successful run. */
-  const suppressAiResetRef = useRef(false);
   const analysis = ANALYSIS_PATHS.includes(pathname);
   const overview = pathname === "/insights";
-  const onStock = pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
+  const onStock =
+    pathname === "/insights/stock" || pathname.startsWith("/insights/stock/");
   // Filter chrome only for callers who can open Insights (matches former home cut-bar gate).
   const cutBar = canAnalyse && (analysis || overview);
   const formRef = useRef<HTMLFormElement>(null);
   const query = searchParams.toString();
   const currentHref = query ? `${pathname}?${query}` : pathname;
-  useEffect(() => {
-    if (suppressAiResetRef.current) {
-      suppressAiResetRef.current = false;
-      return;
-    }
-    aiReqSeq.current += 1;
-    setAiAnalysis(null);
-    setAiSnapshotSaved(false);
-    setAiError(null);
-    setAiDialogOpen(false);
-  }, [pathname, query]);
   const [views, setViews] = useState<SavedInsightView[]>([]);
   const [name, setName] = useState("");
   const [shareView, setShareView] = useState(false);
@@ -273,7 +281,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [viewNotice, setViewNotice] = useState(false);
   const [scenarioMessage, setScenarioMessage] = useState<string | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
-  const scenarioActive = INSIGHTS_SCENARIO_KEYS.some((key) => Boolean(searchParams.get(key)));
+  const scenarioActive = INSIGHTS_SCENARIO_KEYS.some((key) =>
+    Boolean(searchParams.get(key)),
+  );
   const [pdfBusy, setPdfBusy] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
   const pdfCleanupRef = useRef<(() => void) | null>(null);
@@ -293,9 +303,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const siteFilter = searchParams.get("site_id") ?? "";
   const barns = useMemo(() => {
     const list = sites.flatMap((site) =>
-      site.barns.map((barn) => ({ id: barn.id, siteId: site.id, label: `${site.code} / ${barn.code} · ${barn.name}` })),
+      site.barns.map((barn) => ({
+        id: barn.id,
+        siteId: site.id,
+        label: `${site.code} / ${barn.code} · ${barn.name}`,
+      })),
     );
-    return siteFilter ? list.filter((barn) => barn.siteId === siteFilter) : list;
+    return siteFilter
+      ? list.filter((barn) => barn.siteId === siteFilter)
+      : list;
   }, [sites, siteFilter]);
 
   useEffect(() => {
@@ -317,12 +333,18 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     if (!canAnalyse) return;
     let live = true;
     const needFilterCatalog = cutBar;
-    const needStages = cutBar || canSeeCost;
+    const needStages = cutBar;
     Promise.all([
-      needFilterCatalog ? getInventoryItems().catch(() => null) : Promise.resolve(null),
-      needFilterCatalog ? getSuppliers().catch(() => null) : Promise.resolve(null),
+      needFilterCatalog
+        ? getInventoryItems().catch(() => null)
+        : Promise.resolve(null),
+      needFilterCatalog
+        ? getSuppliers().catch(() => null)
+        : Promise.resolve(null),
       needStages
-        ? apiFetch<{ items: ProductionStage[] }>("production-stages").catch(() => null)
+        ? apiFetch<{ items: ProductionStage[] }>("production-stages").catch(
+            () => null,
+          )
         : Promise.resolve(null),
     ]).then(([foundItems, foundSuppliers, foundStages]) => {
       if (!live) return;
@@ -333,40 +355,93 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     return () => {
       live = false;
     };
-  }, [cutBar, canAnalyse, canSeeCost]);
+  }, [cutBar, canAnalyse]);
 
   useEffect(() => {
     const nav = navRef.current;
     const active = nav?.querySelector<HTMLElement>("[aria-current=page]");
-    if (nav && active) nav.scrollLeft = active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+    if (nav && active)
+      nav.scrollLeft =
+        active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
   }, [pathname]);
 
   // Reports behind a switched-off module are left out of the navigation.
+  // Clusters: summary → spend → inventory → signals (Deep Analysis last).
   const links = (
     [
-      ["/insights", copy.overview],
-      ["/insights/purchasing", copy.purchasing],
-      ["/insights/monthly", copy.monthly],
-      ["/insights/stock", copy.stock],
-      ["/insights/waste", copy.waste],
-      ["/insights/expiry", copy.expiry],
-      ["/insights/balance", copy.balance],
-    ] as const
+      {
+        href: "/insights",
+        label: copy.overview,
+        cluster: "summary",
+        Icon: InsightsOverviewIcon,
+      },
+      {
+        href: "/insights/purchasing",
+        label: copy.purchasing,
+        cluster: "spend",
+        Icon: ProcurementIcon,
+      },
+      {
+        href: "/insights/monthly",
+        label: copy.monthly,
+        cluster: "spend",
+        Icon: InsightsMonthlyIcon,
+      },
+      {
+        href: "/insights/stock",
+        label: copy.stock,
+        cluster: "inventory",
+        Icon: InsightsStockIcon,
+      },
+      {
+        href: "/insights/waste",
+        label: copy.waste,
+        cluster: "inventory",
+        Icon: InsightsWasteIcon,
+      },
+      {
+        href: "/insights/expiry",
+        label: copy.expiry,
+        cluster: "inventory",
+        Icon: InsightsExpiryIcon,
+      },
+      {
+        href: "/insights/balance",
+        label: copy.balance,
+        cluster: "signals",
+        Icon: InsightsBalanceIcon,
+      },
+      {
+        href: "/insights/deep-analysis",
+        label: copy.deepAnalysis,
+        cluster: "signals",
+        Icon: DeepAnalysisIcon,
+      },
+    ] as const satisfies readonly InsightsTabDef[]
   ).filter(
-    ([href]) =>
-      dashboardTabEnabled(href, settings) &&
-      (href !== "/insights/expiry" || settings.compliance_module_enabled),
+    (tab) =>
+      dashboardTabEnabled(tab.href, settings) &&
+      (tab.href !== "/insights/expiry" || settings.compliance_module_enabled) &&
+      (tab.href !== "/insights/deep-analysis" || canSeeCost),
   );
 
   const tabHidden =
     !dashboardTabEnabled(pathname, settings) ||
-    (pathname.startsWith("/insights/expiry") && !settings.compliance_module_enabled);
+    (pathname.startsWith("/insights/expiry") &&
+      !settings.compliance_module_enabled) ||
+    (pathname.startsWith("/insights/deep-analysis") && !canSeeCost);
   useEffect(() => {
     if (tabHidden) router.replace("/");
   }, [tabHidden, router]);
 
   const kindOf = (path: string): InsightsKind | "monthly" | null => {
-    for (const kind of ["purchasing", "monthly", "stock", "waste", "expiry"] as const) {
+    for (const kind of [
+      "purchasing",
+      "monthly",
+      "stock",
+      "waste",
+      "expiry",
+    ] as const) {
       if (path.startsWith(`/insights/${kind}`)) return kind;
     }
     return path === "/insights" ? "overview" : null;
@@ -385,7 +460,10 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     INSIGHTS_FILTER_KEYS.some((key) => searchParams.get(key)) ||
     (onStock && INSIGHTS_SCENARIO_KEYS.some((key) => searchParams.get(key)));
 
-  function applyFilters(form: HTMLFormElement, overrides: Partial<Record<InsightsFilterKey, string>> = {}) {
+  function applyFilters(
+    form: HTMLFormElement,
+    overrides: Partial<Record<InsightsFilterKey, string>> = {},
+  ) {
     const data = new FormData(form);
     const nextFilters: Partial<Record<InsightsFilterKey, string>> = {};
     for (const key of FILTER_BAR_KEYS) {
@@ -395,7 +473,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     const siteId = nextFilters.site_id;
     if (siteId && nextFilters.barn_id) {
       const barnOk = sites.some(
-        (site) => site.id === siteId && site.barns.some((barn) => barn.id === nextFilters.barn_id),
+        (site) =>
+          site.id === siteId &&
+          site.barns.some((barn) => barn.id === nextFilters.barn_id),
       );
       if (!barnOk) delete nextFilters.barn_id;
     }
@@ -419,7 +499,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     if (!min && !max && !basis) return;
     try {
       const settings = await listInsightsSettings();
-      const versionOf = (key: string) => settings.find((row) => row.key === key)?.tenant?.version ?? null;
+      const versionOf = (key: string) =>
+        settings.find((row) => row.key === key)?.tenant?.version ?? null;
       if (min) {
         await saveInsightsOverride({
           key: "cover_min_days",
@@ -480,7 +561,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       if (value && SAVED_PARAM_KEYS.has(key)) params[key] = value;
     });
     const owned = views.find((view) => view.mine && view.name === trimmed);
-    const shared = canConfigure ? shareView : Boolean(owned?.shared_with_tenant);
+    const shared = canConfigure
+      ? shareView
+      : Boolean(owned?.shared_with_tenant);
     try {
       if (owned) {
         await updateSavedView(owned.id, {
@@ -529,12 +612,15 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         ? locale === "es_LATAM"
           ? "panel"
           : "insights"
-        : pathname.replace(/^\/insights\//, "").replace(/\W+/g, "-") || "insights";
+        : pathname.replace(/^\/insights\//, "").replace(/\W+/g, "-") ||
+          "insights";
 
     setPrintingDashboard(true);
     document.documentElement.style.setProperty(
       "--vp-print-footer",
-      JSON.stringify(`${t.brandEyebrow} ${t.brand} · ${t.home.title} · ${stamp}`),
+      JSON.stringify(
+        `${t.brandEyebrow} ${t.brand} · ${t.home.title} · ${stamp}`,
+      ),
     );
 
     function cleanup() {
@@ -557,7 +643,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     pdfCleanupRef.current = cleanup;
 
     waitTimer = window.setInterval(() => {
-      if (document.querySelector("[data-report-pending]") && Date.now() - started < 8000) return;
+      if (
+        document.querySelector("[data-report-pending]") &&
+        Date.now() - started < 8000
+      )
+        return;
       window.clearInterval(waitTimer);
       printed = true;
       const day = new Date();
@@ -568,7 +658,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       fallback = window.setTimeout(finish, 10 * 60 * 1000);
       const fonts = document.fonts?.ready ?? Promise.resolve();
       void fonts.then(() => {
-        window.requestAnimationFrame(() => window.requestAnimationFrame(() => window.print()));
+        window.requestAnimationFrame(() =>
+          window.requestAnimationFrame(() => window.print()),
+        );
       });
     }, 120);
   }
@@ -582,12 +674,18 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             helpSlug={pathname === "/" ? "dashboard" : "insights"}
             headingClassName="text-3xl font-semibold text-ink tracking-tight"
           />
-          <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">{t.home.subtitle}</p>
+          <p className="text-ink-muted leading-relaxed text-pretty text-sm sm:text-base">
+            {t.home.subtitle}
+          </p>
         </div>
         <div className="vp-print-only vp-print-brand">
           {/* eslint-disable-next-line @next/next/no-img-element -- locale brand lockup, printed as-is */}
           <img
-            src={locale === "es_LATAM" ? "/brand/lockup-horizontal-es.png" : "/brand/lockup-horizontal-en.png"}
+            src={
+              locale === "es_LATAM"
+                ? "/brand/lockup-horizontal-es.png"
+                : "/brand/lockup-horizontal-en.png"
+            }
             alt={`${t.brandEyebrow} ${t.brand}`}
             width={220}
             height={51}
@@ -608,7 +706,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             title={pdfBusy ? copy.savingPdf : copy.savePdf}
             onClick={savePdf}
           >
-            <PrinterIcon className={pdfBusy ? "size-5 vp-insights-action__busy" : "size-5"} />
+            <PrinterIcon
+              className={pdfBusy ? "size-5 vp-insights-action__busy" : "size-5"}
+            />
             <span role="tooltip" className="vp-insights-tip">
               {pdfBusy ? copy.savingPdf : copy.savePdf}
             </span>
@@ -618,37 +718,13 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               type="button"
               className="vp-insights-action min-h-10 border border-line px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
               onClick={() =>
-                void downloadInsightsCsv(EXPORT_PATHS[pathname], searchParams.toString()).catch((err) =>
-                  setScenarioError(formatApiError(err).guidance),
-                )
+                void downloadInsightsCsv(
+                  EXPORT_PATHS[pathname],
+                  searchParams.toString(),
+                ).catch((err) => setScenarioError(formatApiError(err).guidance))
               }
             >
               {copy.exportCsv}
-            </button>
-          ) : null}
-          {canAnalyse && canSeeCost ? (
-            <button
-              type="button"
-              className={`vp-insights-action vp-insights-action--deep group relative inline-flex min-h-10 items-center gap-2 border border-teal/60 bg-teal-soft/40 px-3 text-sm font-medium text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:cursor-not-allowed disabled:opacity-50${
-                aiAnalysisLoading ? " vp-insights-action--analyzing" : ""
-              }`}
-              disabled={aiAnalysisLoading}
-              aria-busy={aiAnalysisLoading}
-              aria-haspopup="dialog"
-              aria-label={aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
-              title={copy.deepAnalysisTooltip}
-              onClick={() => {
-                setAiError(null);
-                setAiDialogOpen(true);
-              }}
-            >
-              <DeepAnalysisIcon className="size-5 shrink-0" analyzing={aiAnalysisLoading} />
-              <span className="vp-insights-action__label" data-analyzing={aiAnalysisLoading ? "true" : undefined}>
-                {aiAnalysisLoading ? copy.runningDeepFinancialAnalysis : copy.runDeepFinancialAnalysis}
-              </span>
-              <span role="tooltip" className="vp-insights-tip">
-                {copy.deepAnalysisTooltip}
-              </span>
             </button>
           ) : null}
         </div>
@@ -657,27 +733,42 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
         <nav
           ref={navRef}
           aria-label={t.home.title}
-          className="vp-print-hide relative flex overflow-x-auto pr-8 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_var(--color-line)] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:[mask-image:none]"
+          className="vp-insights-tabs vp-print-hide relative flex overflow-x-auto pr-8 sm:pr-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden shadow-[inset_0_-1px_0_var(--color-line)] [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:[mask-image:none]"
         >
-          {links.map(([href, label]) => {
+          {links.map((tab, index) => {
+            const { href, label, cluster, Icon } = tab;
             const current =
-              href === "/insights" ? pathname === "/insights" : pathname === href || pathname.startsWith(`${href}/`);
+              href === "/insights"
+                ? pathname === "/insights"
+                : pathname === href || pathname.startsWith(`${href}/`);
             const carryParams = new URLSearchParams(searchParams.toString());
             const target = kindOf(href);
-            if (!target || !GROUP_BY_BY_KIND[target].includes(carryParams.get("group_by") ?? "")) {
+            if (
+              !target ||
+              !GROUP_BY_BY_KIND[target].includes(
+                carryParams.get("group_by") ?? "",
+              )
+            ) {
               carryParams.delete("group_by");
             }
             const carryQuery = carryParams.toString();
             const carry = carryQuery ? `?${carryQuery}` : "";
+            const prevCluster = index > 0 ? links[index - 1]?.cluster : null;
+            const showClusterBreak = prevCluster != null && prevCluster !== cluster;
             return (
-              <Link
-                key={href}
-                href={`${href}${carry}`}
-                className={tabClass(current)}
-                aria-current={current ? "page" : undefined}
-              >
-                {label}
-              </Link>
+              <span key={href} className="contents">
+                {showClusterBreak ? (
+                  <span className="vp-insights-tabs__break" aria-hidden />
+                ) : null}
+                <Link
+                  href={`${href}${carry}`}
+                  className={tabClass(current)}
+                  aria-current={current ? "page" : undefined}
+                >
+                  <Icon className="size-4 shrink-0 opacity-90" />
+                  <span>{label}</span>
+                </Link>
+              </span>
             );
           })}
         </nav>
@@ -689,136 +780,196 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           ref={formRef}
           onSubmit={apply}
           aria-label={copy.filters}
-          className="vp-print-hide text-sm grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4 border-b border-line/70 pb-4"
+          className="vp-insights-filters vp-print-hide"
         >
-          <label className="col-span-2 space-y-1 sm:w-52">
-            <span className="block font-medium">{copy.site}</span>
-            <select name="site_id" defaultValue={searchParams.get("site_id") ?? ""} className={fieldClass}>
-              <option value="">{copy.allSites}</option>
-              {sites.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.code} · {site.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-52">
-            <span className="block font-medium">{copy.barn}</span>
-            <select name="barn_id" defaultValue={searchParams.get("barn_id") ?? ""} className={fieldClass}>
-              <option value="">{copy.allBarns}</option>
-              {barns.map((barn) => (
-                <option key={barn.id} value={barn.id}>
-                  {barn.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-44">
-            <span className="block font-medium">{copy.stage}</span>
-            <select name="stage_id" defaultValue={searchParams.get("stage_id") ?? ""} className={fieldClass}>
-              <option value="">{copy.allStages}</option>
-              {stages.map((stage) => (
-                <option key={stage.id} value={stage.id}>
-                  {stage.code} · {stageLabel(stage, locale)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-44">
-            <span className="block font-medium">{copy.itemClass}</span>
-            <select name="item_class" defaultValue={searchParams.get("item_class") ?? ""} className={fieldClass}>
-              <option value="">{copy.allClasses}</option>
-              {CLASSES.map(([value, key]) => (
-                <option key={value} value={value}>
-                  {cat[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-52">
-            <span className="block font-medium">{copy.product}</span>
-            <select name="item_id" defaultValue={searchParams.get("item_id") ?? ""} className={fieldClass}>
-              <option value="">{copy.allProducts}</option>
-              {items.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.code} · {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-52">
-            <span className="block font-medium">{copy.supplier}</span>
-            <select name="supplier_id" defaultValue={searchParams.get("supplier_id") ?? ""} className={fieldClass}>
-              <option value="">{copy.allSuppliers}</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>
-                  {supplier.code} · {supplier.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {groupChoices.length > 0 ? (
-            <label className="col-span-2 space-y-1 sm:w-40">
-              <span className="block font-medium">{copy.groupBy}</span>
-              <select
-                name="group_by"
-                defaultValue={groupChoices.includes(groupValue) ? groupValue : ""}
-                className={fieldClass}
-              >
-                <option value="">{copy.groupNone}</option>
-                {groupChoices.map((choice) => (
-                  <option key={choice} value={choice}>
-                    {groupLabel[choice]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <CutFields
-            initialFrom={searchParams.get("from") ?? ""}
-            initialTo={searchParams.get("to") ?? ""}
-            copy={copy}
-            tag={locale === "es_LATAM" ? "es-CO" : "en-US"}
-            onPick={(from, to) => {
-              if (formRef.current) applyFilters(formRef.current, { from, to });
-            }}
-          />
-          <label className="col-span-2 space-y-1 sm:w-36">
-            <span className="block font-medium">{copy.bucket}</span>
-            <select name="bucket" defaultValue={searchParams.get("bucket") ?? ""} className={fieldClass}>
-              <option value="">{copy.bucketDefault}</option>
-              {INSIGHTS_BUCKETS.map((bucket) => (
-                <option key={bucket} value={bucket}>
-                  {copy.buckets[bucket]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="col-span-2 space-y-1 sm:w-28">
-            <span className="block font-medium">{copy.currency}</span>
-            <input
-              name="currency"
-              defaultValue={searchParams.get("currency") ?? ""}
-              placeholder={copy.currencyPlaceholder}
-              className={fieldClass}
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </label>
+          <fieldset className="vp-insights-filters__group">
+            <legend className="vp-insights-filters__legend">
+              {copy.filterGroupPlace}
+            </legend>
+            <div className="vp-insights-filters__row vp-insights-filters__row--place">
+              <label className="vp-insights-filters__field">
+                <span>{copy.site}</span>
+                <select
+                  name="site_id"
+                  defaultValue={searchParams.get("site_id") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allSites}</option>
+                  {sites.map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.code} · {site.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vp-insights-filters__field">
+                <span>{copy.barn}</span>
+                <select
+                  name="barn_id"
+                  defaultValue={searchParams.get("barn_id") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allBarns}</option>
+                  {barns.map((barn) => (
+                    <option key={barn.id} value={barn.id}>
+                      {barn.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vp-insights-filters__field">
+                <span>{copy.stage}</span>
+                <select
+                  name="stage_id"
+                  defaultValue={searchParams.get("stage_id") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allStages}</option>
+                  {stages.map((stage) => (
+                    <option key={stage.id} value={stage.id}>
+                      {stage.code} · {stageLabel(stage, locale)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="vp-insights-filters__group">
+            <legend className="vp-insights-filters__legend">
+              {copy.filterGroupCatalog}
+            </legend>
+            <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
+              <label className="vp-insights-filters__field">
+                <span>{copy.itemClass}</span>
+                <select
+                  name="item_class"
+                  defaultValue={searchParams.get("item_class") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allClasses}</option>
+                  {CLASSES.map(([value, key]) => (
+                    <option key={value} value={value}>
+                      {cat[key]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vp-insights-filters__field">
+                <span>{copy.product}</span>
+                <select
+                  name="item_id"
+                  defaultValue={searchParams.get("item_id") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allProducts}</option>
+                  {items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.code} · {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vp-insights-filters__field">
+                <span>{copy.supplier}</span>
+                <select
+                  name="supplier_id"
+                  defaultValue={searchParams.get("supplier_id") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.allSuppliers}</option>
+                  {suppliers.map((supplier) => (
+                    <option key={supplier.id} value={supplier.id}>
+                      {supplier.code} · {supplier.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {groupChoices.length > 0 ? (
+                <label className="vp-insights-filters__field">
+                  <span>{copy.groupBy}</span>
+                  <select
+                    name="group_by"
+                    defaultValue={
+                      groupChoices.includes(groupValue) ? groupValue : ""
+                    }
+                    className={fieldClass}
+                  >
+                    <option value="">{copy.groupNone}</option>
+                    {groupChoices.map((choice) => (
+                      <option key={choice} value={choice}>
+                        {groupLabel[choice]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+            </div>
+          </fieldset>
+
+          <fieldset className="vp-insights-filters__group">
+            <legend className="vp-insights-filters__legend">
+              {copy.filterGroupHorizon}
+            </legend>
+            <div className="vp-insights-filters__row vp-insights-filters__row--horizon">
+              <CutFields
+                initialFrom={searchParams.get("from") ?? ""}
+                initialTo={searchParams.get("to") ?? ""}
+                copy={copy}
+                tag={locale === "es_LATAM" ? "es-CO" : "en-US"}
+                onPick={(from, to) => {
+                  if (formRef.current)
+                    applyFilters(formRef.current, { from, to });
+                }}
+              />
+              <label className="vp-insights-filters__field">
+                <span>{copy.bucket}</span>
+                <select
+                  name="bucket"
+                  defaultValue={searchParams.get("bucket") ?? ""}
+                  className={fieldClass}
+                >
+                  <option value="">{copy.bucketDefault}</option>
+                  {INSIGHTS_BUCKETS.map((bucket) => (
+                    <option key={bucket} value={bucket}>
+                      {copy.buckets[bucket]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vp-insights-filters__field">
+                <span>{copy.currency}</span>
+                <input
+                  name="currency"
+                  defaultValue={searchParams.get("currency") ?? ""}
+                  placeholder={copy.currencyPlaceholder}
+                  className={fieldClass}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+              </label>
+            </div>
+          </fieldset>
+
           {onStock ? (
-            <div className="col-span-2 space-y-2 border border-line/70 rounded-sm p-3 sm:col-span-full">
+            <div className="vp-insights-filters__scenario space-y-2">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-medium">{copy.scenarioTitle}</span>
                 {scenarioActive ? (
-                  <span className="text-xs uppercase tracking-wide text-teal-deep" data-testid="scenario-badge">
+                  <span
+                    className="text-xs uppercase tracking-wide text-teal-deep"
+                    data-testid="scenario-badge"
+                  >
                     {copy.scenarioBadge}
                   </span>
                 ) : null}
               </div>
-              <p className="text-xs text-ink-muted text-pretty">{copy.scenarioHelp}</p>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="space-y-1">
-                  <span className="block font-medium">{copy.scenarioMin}</span>
+              <p className="text-xs text-ink-muted text-pretty m-0">
+                {copy.scenarioHelp}
+              </p>
+              <div className="vp-insights-filters__row">
+                <label className="vp-insights-filters__field">
+                  <span>{copy.scenarioMin}</span>
                   <input
                     name="cover_min_days"
                     type="number"
@@ -828,8 +979,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                     className={fieldClass}
                   />
                 </label>
-                <label className="space-y-1">
-                  <span className="block font-medium">{copy.scenarioMax}</span>
+                <label className="vp-insights-filters__field">
+                  <span>{copy.scenarioMax}</span>
                   <input
                     name="cover_max_days"
                     type="number"
@@ -839,17 +990,23 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                     className={fieldClass}
                   />
                 </label>
-                <label className="space-y-1">
-                  <span className="block font-medium">{copy.scenarioBasis}</span>
+                <label className="vp-insights-filters__field">
+                  <span>{copy.scenarioBasis}</span>
                   <select
                     name="cover_basis"
                     defaultValue={searchParams.get("cover_basis") ?? ""}
                     className={fieldClass}
                   >
                     <option value="">{copy.scenarioBasisDefault}</option>
-                    <option value="trailing_days">{copy.scenarioBasisTrailing}</option>
-                    <option value="tracking_window">{copy.scenarioBasisWindow}</option>
-                    <option value="stock_policy">{copy.scenarioBasisPolicy}</option>
+                    <option value="trailing_days">
+                      {copy.scenarioBasisTrailing}
+                    </option>
+                    <option value="tracking_window">
+                      {copy.scenarioBasisWindow}
+                    </option>
+                    <option value="stock_policy">
+                      {copy.scenarioBasisPolicy}
+                    </option>
                   </select>
                 </label>
               </div>
@@ -863,23 +1020,37 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                   {copy.scenarioSaveDefault}
                 </button>
               ) : null}
-              {scenarioMessage ? <p className="vp-success text-sm">{scenarioMessage}</p> : null}
+              {scenarioMessage ? (
+                <p className="vp-success text-sm m-0">{scenarioMessage}</p>
+              ) : null}
               {scenarioError ? (
-                <FocusAlert focusKey={scenarioError} className="text-sm text-warn font-medium">
+                <FocusAlert
+                  focusKey={scenarioError}
+                  className="text-sm text-warn font-medium"
+                >
                   {scenarioError}
                 </FocusAlert>
               ) : null}
             </div>
           ) : null}
-          <div className="col-span-2 flex flex-wrap items-center gap-2">
+
+          <div className="vp-insights-filters__actions">
             <button type="submit" className="min-h-10 px-4 py-2 text-sm">
               {copy.apply}
             </button>
-            <button type="button" className={ghostButton} disabled={!filtered} onClick={() => router.replace(pathname)}>
+            <button
+              type="button"
+              className={ghostButton}
+              disabled={!filtered}
+              onClick={() => router.replace(pathname)}
+            >
               {copy.clear}
             </button>
             {canConfigure ? (
-              <Link href="/admin/insights" className={`${ghostButton} inline-flex items-center`}>
+              <Link
+                href="/admin/insights"
+                className={`${ghostButton} inline-flex items-center`}
+              >
                 {copy.openConfigure}
               </Link>
             ) : null}
@@ -893,10 +1064,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             event.preventDefault();
             saveView();
           }}
-          className="vp-print-hide text-sm grid grid-cols-[1fr_auto] items-end gap-3 sm:flex sm:flex-wrap sm:gap-x-4"
+          className="vp-insights-views vp-print-hide"
+          aria-label={copy.savedViews}
         >
-          <label className="col-span-2 space-y-1 sm:min-w-64">
-            <span className="block font-medium">{copy.savedViews}</span>
+          <label className="vp-insights-views__field">
+            <span className="font-medium">{copy.savedViews}</span>
             <select
               className={fieldClass}
               value={activeViewId}
@@ -906,21 +1078,29 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 if (view) router.push(viewHref(view));
               }}
             >
-              <option value="">{views.length === 0 ? copy.noSavedViews : copy.savedViews}</option>
+              <option value="">
+                {views.length === 0 ? copy.noSavedViews : copy.savedViews}
+              </option>
               {views.map((view) => (
                 <option key={view.id} value={view.id}>
-                  {view.shared_with_tenant && !view.mine ? `${view.name} · ${copy.sharedView}` : view.name}
+                  {view.shared_with_tenant && !view.mine
+                    ? `${view.name} · ${copy.sharedView}`
+                    : view.name}
                 </option>
               ))}
             </select>
           </label>
           {activeView?.mine ? (
-            <button type="button" className={ghostButton} onClick={() => void removeView(activeView)}>
+            <button
+              type="button"
+              className={ghostButton}
+              onClick={() => void removeView(activeView)}
+            >
               {copy.deleteView}
             </button>
           ) : null}
-          <label className="min-w-0 space-y-1 sm:w-52">
-            <span className="block font-medium">{copy.viewName}</span>
+          <label className="vp-insights-views__field vp-insights-views__field--name">
+            <span className="font-medium">{copy.viewName}</span>
             <input
               value={name}
               onChange={(event) => onViewName(event.target.value)}
@@ -930,124 +1110,42 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           </label>
           {canConfigure ? (
             <label className="flex min-h-10 items-center gap-2">
-              <input type="checkbox" checked={shareView} onChange={(event) => setShareView(event.target.checked)} />
+              <input
+                type="checkbox"
+                checked={shareView}
+                onChange={(event) => setShareView(event.target.checked)}
+              />
               <span>{copy.shareView}</span>
             </label>
           ) : null}
-          <button type="button" className={ghostButton} disabled={!name.trim()} onClick={() => void saveView()}>
+          <button
+            type="button"
+            className={ghostButton}
+            disabled={!name.trim()}
+            onClick={() => void saveView()}
+          >
             {copy.saveView}
           </button>
           {viewNotice ? (
-            <p className="col-span-2 vp-success text-sm font-medium min-h-10 flex items-center" role="status">
+            <p
+              className="vp-success text-sm font-medium min-h-10 flex items-center m-0"
+              role="status"
+            >
               {copy.viewSaved}
             </p>
           ) : null}
         </form>
       )}
 
-      {aiError ? (
-        <FocusAlert
-          focusKey={aiError}
-          className="vp-print-hide flex items-center justify-between gap-3 border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
-        >
-          <span>{aiError}</span>
-          <button type="button" className="text-xs underline" onClick={() => setAiError(null)}>
-            {copy.aiDismiss}
-          </button>
-        </FocusAlert>
-      ) : null}
       <div
         className={
-          canAnalyse ? "vp-insights-analysis-stack vp-print-live" : "vp-insights-analysis-stack"
+          canAnalyse
+            ? "vp-insights-analysis-stack vp-print-live"
+            : "vp-insights-analysis-stack"
         }
-        data-ai-open={aiAnalysis ? "true" : undefined}
       >
-        {aiAnalysis ? (
-          <DeepFinancialAnalysisPanel
-            data={aiAnalysis}
-            snapshotSaved={aiSnapshotSaved}
-            onDismiss={() => {
-              setAiAnalysis(null);
-              setAiSnapshotSaved(false);
-            }}
-          />
-        ) : null}
-        {canAnalyse && canSeeCost && aiDialogOpen ? (
-          <DeepAnalysisDialog
-            key={query}
-            open={aiDialogOpen}
-            onClose={() => setAiDialogOpen(false)}
-            loading={aiAnalysisLoading}
-            sites={sites}
-            stages={stages}
-            settings={settings}
-            initial={{
-              siteId: searchParams.get("site_id") ?? "",
-              barnId: searchParams.get("barn_id") ?? "",
-              stageId: searchParams.get("stage_id") ?? "",
-              from: searchParams.get("from") ?? "",
-              to: searchParams.get("to") ?? "",
-              coverMin: searchParams.get("cover_min_days") ?? "",
-              coverMax: searchParams.get("cover_max_days") ?? "",
-              coverBasis: searchParams.get("cover_basis") ?? "",
-            }}
-            onRun={(config) => {
-              const seq = ++aiReqSeq.current;
-              setAiAnalysisLoading(true);
-              setAiError(null);
-              setAiDialogOpen(false);
-              setAiSnapshotSaved(false);
-              void apiFetch<DeepFinancialAnalysisPayload>("insights/ai-analysis", {
-                method: "POST",
-                idempotencyKey: newIdempotencyKey(),
-                body: deepAnalysisBody(config),
-              })
-                .then((res) => {
-                  if (aiReqSeq.current !== seq) return;
-                  setAiAnalysis(res);
-                  // Persist → insights AI assessment snapshot already happened server-side.
-                  setAiSnapshotSaved(true);
-                  const next = mergeDeepAnalysisHorizonIntoSearchParams(
-                    new URLSearchParams(searchParams.toString()),
-                    config,
-                  );
-                  const nextQuery = next.toString();
-                  if (nextQuery !== searchParams.toString()) {
-                    suppressAiResetRef.current = true;
-                    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname);
-                  }
-                })
-                .catch((err) => {
-                  if (aiReqSeq.current === seq) {
-                    const formatted = formatApiError(err);
-                    setAiError(formatted.guidance || copy.aiUnavailableError);
-                    setAiSnapshotSaved(false);
-                  }
-                })
-                .finally(() => {
-                  if (aiReqSeq.current === seq) setAiAnalysisLoading(false);
-                });
-            }}
-          />
-        ) : null}
-
         {children}
       </div>
     </div>
   );
-}
-
-function deepAnalysisBody(config: DeepAnalysisConfig): Record<string, unknown> {
-  const body: Record<string, unknown> = {};
-  if (config.site_id?.length) body.site_id = config.site_id;
-  if (config.barn_id?.length) body.barn_id = config.barn_id;
-  if (config.stage_id?.length) body.stage_id = config.stage_id;
-  if (config.from) body.from = config.from;
-  if (config.to) body.to = config.to;
-  if (config.bucket) body.bucket = config.bucket;
-  if (config.cover_min_days !== undefined) body.cover_min_days = config.cover_min_days;
-  if (config.cover_max_days !== undefined) body.cover_max_days = config.cover_max_days;
-  if (config.cover_basis) body.cover_basis = config.cover_basis;
-  if (config.force_refresh) body.force_refresh = true;
-  return body;
 }

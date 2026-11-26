@@ -2151,7 +2151,13 @@ export const es_LATAM: MessageCatalog = {
     waste: "Desperdicio",
     expiry: "Vencimientos",
     balance: "Balance",
+    deepAnalysis: "Análisis profundo",
+    deepAnalysisUnavailable:
+      "El análisis profundo está desactivado para esta organización, o tu rol no puede ver costos en Insights.",
     filters: "Filtros",
+    filterGroupPlace: "Lugar",
+    filterGroupCatalog: "Catálogo",
+    filterGroupHorizon: "Horizonte",
     site: "Sitio",
     allSites: "Todos los sitios",
     barn: "Galpón",

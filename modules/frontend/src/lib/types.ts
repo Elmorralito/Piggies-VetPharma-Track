@@ -60,6 +60,7 @@ export type TenantSettings = {
   dashboard_stock_enabled?: boolean;
   dashboard_waste_enabled?: boolean;
   dashboard_balance_enabled?: boolean;
+  dashboard_deep_analysis_enabled?: boolean;
 };
 
 export type TrackingGranularity = "week" | "month";

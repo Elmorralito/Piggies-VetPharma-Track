@@ -1166,6 +1166,7 @@ export default function AdminConsolePage() {
                   dashboard_stock_enabled: t.insights.stock,
                   dashboard_waste_enabled: t.insights.waste,
                   dashboard_balance_enabled: t.insights.balance,
+                  dashboard_deep_analysis_enabled: t.insights.deepAnalysis,
                 };
                 const label = labels[tab.flag];
                 return (

@@ -88,6 +88,7 @@ class TenantSettingsResponse(BaseModel):
     dashboard_stock_enabled: bool
     dashboard_waste_enabled: bool
     dashboard_balance_enabled: bool
+    dashboard_deep_analysis_enabled: bool
 
 
 class UpdateTenantSettingsRequest(BaseModel):
@@ -132,6 +133,7 @@ class UpdateTenantSettingsRequest(BaseModel):
     dashboard_stock_enabled: bool | None = None
     dashboard_waste_enabled: bool | None = None
     dashboard_balance_enabled: bool | None = None
+    dashboard_deep_analysis_enabled: bool | None = None
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> UpdateTenantSettingsRequest:
@@ -171,6 +173,7 @@ class UpdateTenantSettingsRequest(BaseModel):
             self.dashboard_stock_enabled,
             self.dashboard_waste_enabled,
             self.dashboard_balance_enabled,
+            self.dashboard_deep_analysis_enabled,
         )
         if all(value is None for value in provided) and not self.clear_count_approver_threshold:
             msg = "Provide at least one settings field to update"
@@ -252,6 +255,7 @@ def _to_response(settings: TenantSettings) -> TenantSettingsResponse:
         dashboard_stock_enabled=settings.dashboard_stock_enabled,
         dashboard_waste_enabled=settings.dashboard_waste_enabled,
         dashboard_balance_enabled=settings.dashboard_balance_enabled,
+        dashboard_deep_analysis_enabled=settings.dashboard_deep_analysis_enabled,
     )
 
 
@@ -321,6 +325,7 @@ def update_tenant_settings(
                 dashboard_stock_enabled=body.dashboard_stock_enabled,
                 dashboard_waste_enabled=body.dashboard_waste_enabled,
                 dashboard_balance_enabled=body.dashboard_balance_enabled,
+                dashboard_deep_analysis_enabled=body.dashboard_deep_analysis_enabled,
             ),
         )
         return status.HTTP_200_OK, _to_response(settings)

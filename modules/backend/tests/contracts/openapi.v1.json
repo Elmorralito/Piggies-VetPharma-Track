@@ -15579,6 +15579,10 @@
             "title": "Dashboard Balance Enabled",
             "type": "boolean"
           },
+          "dashboard_deep_analysis_enabled": {
+            "title": "Dashboard Deep Analysis Enabled",
+            "type": "boolean"
+          },
           "dashboard_monthly_enabled": {
             "title": "Dashboard Monthly Enabled",
             "type": "boolean"
@@ -15757,7 +15761,8 @@
           "dashboard_monthly_enabled",
           "dashboard_stock_enabled",
           "dashboard_waste_enabled",
-          "dashboard_balance_enabled"
+          "dashboard_balance_enabled",
+          "dashboard_deep_analysis_enabled"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -17443,6 +17448,17 @@
               }
             ],
             "title": "Dashboard Balance Enabled"
+          },
+          "dashboard_deep_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Deep Analysis Enabled"
           },
           "dashboard_monthly_enabled": {
             "anyOf": [
