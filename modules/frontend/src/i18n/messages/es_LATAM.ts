@@ -796,7 +796,7 @@ export const es_LATAM: MessageCatalog = {
     grantUserHelp:
       "Usuario que recibe el rol. Elige del directorio o pega el UUID del usuario.",
     grantRoleHelp:
-      "Rol de sitio (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) o tenant_admin para acceso total a la organización.",
+      "Rol de sitio (inventory_manager, approver, veterinarian, director, procurement_requests, procurement_orders, procurement_receive) o tenant_admin para acceso total a la organización. Director es solo Insights; las aprobaciones quedan con approver.",
     grantSiteHelp:
       "Granja/sitio donde aplica el rol. tenant_admin igual requiere un id de sitio en el registro de concesión.",
   },
@@ -2357,7 +2357,7 @@ export const es_LATAM: MessageCatalog = {
       "Si Balance está habilitado, estos controles definen la ventana del análisis cuando Desde/Hasta están vacíos, alineados con el período y la banda del reporte de Balance.",
     deepAnalysisForceRefresh: "Omitir caché y recalcular",
     deepAnalysisConfirm: "Ejecutar análisis profundo",
-    aiDeepAnalysisTitle: "Análisis financiero profundo (FinSentQwen-14B + Kev)",
+    aiDeepAnalysisTitle: "Análisis financiero profundo",
     aiConsensusCritical: "Crítico confirmado",
     aiConsensusWarning: "Alerta confirmada",
     aiConsensusDivergent: "Divergente — Vigilar",

@@ -2305,7 +2305,7 @@ export const help_en: HelpContent = {
             {
               kind: "list",
               items: [
-                "You need `veterinarian` or the `compliance.manage` permission at the site (organization administrators always have it), and the module must be enabled. `inventory_manager` can open this screen but cannot create animal groups or issue or revoke VFDs.",
+                "You need `veterinarian` or a custom role with `compliance.read` / `compliance.write` at the site (organization administrators always have it), and the module must be enabled. `inventory_manager` alone does not open Compliance — grant a compliance permission or the veterinarian role.",
                 "The medical item must exist in the Catalog as a `Medical product`. Tick `Requires VFD` there for products that need one.",
                 "Each site's timezone (set in Locations) is used as the farm clock for withdrawal.",
               ],

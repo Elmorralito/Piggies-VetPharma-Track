@@ -46,6 +46,7 @@
     "src/lib/supplierIdentification.test.ts",
     "src/lib/receiptStatusTones.test.ts",
     "src/lib/feedStorage.test.ts",
-    "src/lib/insightsKpisSpark.test.ts"
+    "src/lib/insightsKpisSpark.test.ts",
+    "src/lib/modules.access.test.ts"
   ]
 }

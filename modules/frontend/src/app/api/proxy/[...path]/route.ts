@@ -33,7 +33,21 @@ async function proxy(request: Request, context: RouteContext) {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
     const text = await request.text();
-    body = text ? JSON.parse(text) : undefined;
+    if (text) {
+      try {
+        body = JSON.parse(text);
+      } catch {
+        return NextResponse.json(
+          {
+            error: {
+              error_code: "INVALID_JSON",
+              message: "Request body must be valid JSON",
+            },
+          },
+          { status: 400 },
+        );
+      }
+    }
   }
 
   const idempotencyKey = request.headers.get("Idempotency-Key") ?? undefined;

@@ -361,7 +361,7 @@ def ai_analysis(
     handler: Annotated[RunDeepFinancialAnalysisHandler, Depends(get_deep_financial_analysis_handler)],
     session: Annotated[Any, Depends(get_tenant_db_session)],
 ) -> TenantLocationFinancialAnalysisResponse | JSONResponse:
-    """User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``)."""
+    """User-triggered deep financial analysis (requires ``insights.cost.view``)."""
 
     def execute() -> tuple[int, TenantLocationFinancialAnalysisResponse]:
         try:

@@ -778,7 +778,7 @@ export const en_US = {
     newPasswordHelp: "LAN/dev only. Leave empty to keep the current password; otherwise set a new one (min 8 characters).",
     grantUserHelp: "User who receives the role. Pick from the directory or paste the user UUID.",
     grantRoleHelp:
-      "Site-scoped role (inventory_manager, approver, veterinarian, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full organization access.",
+      "Site-scoped role (inventory_manager, approver, veterinarian, director, procurement_requests, procurement_orders, procurement_receive) or tenant_admin for full organization access. Director is Insights-only; approvals stay with approver.",
     grantSiteHelp: "Farm/site where the role applies. tenant_admin still requires a site id in the grant record.",
   },
 
@@ -2306,7 +2306,7 @@ export const en_US = {
       "When Balance is enabled, these controls set the analysis window if From/To are empty, matching the Balance report’s period and band settings.",
     deepAnalysisForceRefresh: "Bypass cache and recompute",
     deepAnalysisConfirm: "Run deep analysis",
-    aiDeepAnalysisTitle: "Deep Financial Analysis (FinSentQwen-14B + Kev)",
+    aiDeepAnalysisTitle: "Deep Financial Analysis",
     aiConsensusCritical: "Confirmed Critical",
     aiConsensusWarning: "Confirmed Warning",
     aiConsensusDivergent: "Divergent — Watch",

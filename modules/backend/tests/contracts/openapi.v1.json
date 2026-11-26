@@ -22441,7 +22441,7 @@
     },
     "/api/v1/insights/ai-analysis": {
       "post": {
-        "description": "User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``).",
+        "description": "User-triggered deep financial analysis (requires ``insights.cost.view``).",
         "operationId": "ai_analysis_api_v1_insights_ai_analysis_post",
         "requestBody": {
           "content": {
