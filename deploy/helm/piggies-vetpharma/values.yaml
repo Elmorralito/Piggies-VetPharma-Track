@@ -200,23 +200,6 @@ barelyAi:
   kevTimeoutSeconds: ""
   finsentqwenTimeoutSeconds: ""
 
-# Optional Apache Superset BI embedded dashboard integration (VM 235 at 172.16.20.12:8088, subpath /bi).
-# When enabled, InsightsFrame prefers SupersetEmbeddedCanvas; native React reports remain the fallback.
-# existingSecret must provide SUPERSET_GUEST_TOKEN_SECRET (same value as Superset SUPERSET_GUEST_TOKEN_JWT_SECRET).
-# Optional keys in that Secret: SUPERSET_GUEST_TOKEN_EXP_SECONDS, SUPERSET_GUEST_TOKEN_AUDIENCE.
-# Create from deploy/helm/piggies-vetpharma/examples/piggies-reporting-bi.secret.yaml before first enable.
-# internalUrl / vmAddress power Ingress /bi + NetworkPolicy; backend does not call Superset over them.
-reportingBi:
-  enabled: false
-  publicUrl: "/bi"
-  internalUrl: "http://172.16.20.12:8088/bi"
-  existingSecret: ""
-  # -- Host IP for the Endpoints-backed Service that Ingress /bi targets.
-  vmAddress: "172.16.20.12"
-  vmCidrs:
-    - 172.16.20.12/32
-  vmPorts: [8088]
-
 # Hatchet offload (#171/#173/#174/#175). Requires lab addon `stacks/k8s-ha/addons/orchestrator/`
 # and a Secret with HATCHET_CLIENT_TOKEN (+ optional HOST_PORT). Keep legacy workers
 # (`workerOutbox`, `workers.projector|scans|receiptExtract`) disabled when the matching

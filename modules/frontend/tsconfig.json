@@ -45,7 +45,6 @@
     "src/lib/formatDate.test.ts",
     "src/lib/supplierIdentification.test.ts",
     "src/lib/receiptStatusTones.test.ts",
-    "src/lib/supersetEmbed.test.ts",
     "src/lib/feedStorage.test.ts"
   ]
 }

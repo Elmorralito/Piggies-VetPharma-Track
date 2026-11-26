@@ -21,16 +21,6 @@ spec:
     - {{ if .Values.ingress.host }}host: {{ .Values.ingress.host | quote }}
       {{ end }}http:
         paths:
-          {{- if and .Values.reportingBi.enabled .Values.reportingBi.vmAddress }}
-          # More specific than / — nginx Ingress longest-prefix match; keep /bi first.
-          - path: /bi
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "piggies.fullname" . }}-reporting-bi
-                port:
-                  number: {{ index .Values.reportingBi.vmPorts 0 | default 8088 }}
-          {{- end }}
           - path: /
             pathType: Prefix
             backend:

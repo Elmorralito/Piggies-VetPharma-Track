@@ -42,7 +42,6 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_insights_purchasing_monthly_handler,
     get_insights_stock_handler,
     get_insights_waste_handler,
-    get_superset_embed_token_handler,
     get_tenant_db_session,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
@@ -62,8 +61,6 @@ from piggies_vetpharma_track.presentation.api.schemas.insights import (
     OverviewInsightsResponse,
     PurchasingInsightsResponse,
     StockInsightsResponse,
-    SupersetEmbedTokenRequest,
-    SupersetEmbedTokenResponse,
     TenantLocationFinancialAnalysisResponse,
     WasteInsightsResponse,
 )
@@ -322,7 +319,7 @@ def _persist_ai_snapshot(  # pylint: disable=too-many-arguments
     escalate_noul: Any,
     payload: dict[str, object],
 ) -> None:
-    """Best-effort write-through to insights_ai_assessment_snapshot for Superset v_bi_ai_assessments."""
+    """Best-effort write-through to insights_ai_assessment_snapshot (v_bi_ai_assessments)."""
     try:
         from piggies_vetpharma_track.infrastructure.persistence.models.insights import (
             InsightsAiAssessmentSnapshot,
@@ -453,38 +450,5 @@ def ai_analysis(
             payload=response.model_dump(mode="json", exclude_none=True),
         )
         return status.HTTP_200_OK, response
-
-    return gate.run(payload=body.model_dump(mode="json"), execute=execute)
-
-
-@router.post("/embed-token", response_model=SupersetEmbedTokenResponse)
-def superset_embed_token(
-    body: SupersetEmbedTokenRequest,
-    context: Context,
-    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
-    handler: Annotated[Any, Depends(get_superset_embed_token_handler)],
-) -> SupersetEmbedTokenResponse | JSONResponse:
-    """Mint a short-lived Apache Superset Guest JWT scoped to the caller's tenant and site horizon."""
-
-    def execute() -> tuple[int, SupersetEmbedTokenResponse]:
-        try:
-            result = handler.handle(
-                tenant_id=context.tenant_id,
-                user_id=context.user_id,
-                dashboard_kind=body.dashboard_kind,
-                filters=InsightsFilters(
-                    site_ids=frozenset(body.site_id),
-                    barn_ids=frozenset(body.barn_id),
-                    item_ids=frozenset(body.item_id),
-                    item_classes=frozenset(body.item_class),
-                    reference_product_ids=frozenset(body.reference_product_id),
-                    supplier_ids=frozenset(body.supplier_id),
-                    stage_ids=frozenset(body.stage_id),
-                    currency=body.currency,
-                ),
-            )
-        except ValueError as exc:
-            raise _invalid(exc) from exc
-        return status.HTTP_200_OK, SupersetEmbedTokenResponse.model_validate(result)
 
     return gate.run(payload=body.model_dump(mode="json"), execute=execute)

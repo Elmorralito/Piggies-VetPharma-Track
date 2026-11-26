@@ -32,18 +32,6 @@ frontend:
   # Social buttons stay hidden until oauthStateSecretName points at a Secret.
   publicOrigin: http://piggies.lab.papita
 
-# Apache Superset embed (VM 235). Secret piggies-reporting-bi must exist before upgrade
-# (examples/piggies-reporting-bi.secret.yaml). Guest JWT on the VM must match
-# SUPERSET_GUEST_TOKEN_SECRET. Native React remains the automatic embed fallback.
-reportingBi:
-  enabled: true
-  publicUrl: "/bi"
-  existingSecret: piggies-reporting-bi
-  vmAddress: "172.16.20.12"
-  vmCidrs:
-    - 172.16.20.12/32
-  vmPorts: [8088]
-
 ingress:
   enabled: true
   host: piggies.lab.papita
