@@ -77,6 +77,7 @@ class UpdateTenantSettingsCommand:  # pylint: disable=too-many-instance-attribut
     dashboard_stock_enabled: bool | None = None
     dashboard_waste_enabled: bool | None = None
     dashboard_balance_enabled: bool | None = None
+    dashboard_deep_analysis_enabled: bool | None = None
 
 
 def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
@@ -118,6 +119,7 @@ def _tracking_fields_only(command: UpdateTenantSettingsCommand) -> bool:
         command.dashboard_stock_enabled,
         command.dashboard_waste_enabled,
         command.dashboard_balance_enabled,
+        command.dashboard_deep_analysis_enabled,
     )
     others_unchanged = all(value is None for value in others) and not command.clear_count_approver_threshold
     return any(value is not None for value in tracking) and others_unchanged
@@ -225,6 +227,7 @@ class UpdateTenantSettingsHandler:
                 dashboard_stock_enabled=command.dashboard_stock_enabled,
                 dashboard_waste_enabled=command.dashboard_waste_enabled,
                 dashboard_balance_enabled=command.dashboard_balance_enabled,
+                dashboard_deep_analysis_enabled=command.dashboard_deep_analysis_enabled,
             )
             self._uow.commit()
         except Exception:

@@ -25,6 +25,7 @@ colors:
   ok-soft: "#d5e8dc"
   chart-fresh: "#1e8a56"
   chart-hot: "#d24b2c"
+  chart-amber: "#c8860d"
   focus: "#1a5f58"
 typography:
   display:
@@ -125,6 +126,18 @@ components:
     rounded: "{rounded.sm}"
     padding: "0.125rem 0.4rem"
     typography: "{typography.label}"
+  badge-decision:
+    backgroundColor: "{colors.surface-raised}"
+    textColor: "{colors.bark-ink}"
+    rounded: "{rounded.sm}"
+    padding: "0.125rem 0.4rem"
+    typography: "{typography.mono}"
+  segment-active:
+    backgroundColor: "{colors.working-teal}"
+    textColor: "{colors.surface-raised}"
+    rounded: "{rounded.sm}"
+    padding: "0.28rem 0.62rem"
+    typography: "{typography.label}"
   ai-assist-panel:
     backgroundColor: "{colors.teal-soft}"
     textColor: "{colors.bark-ink}"
@@ -150,7 +163,7 @@ components:
 
 VetPharma Track should feel like a **compliance desk in a barn workshop**: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth — codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta “editorial farm” kits outright.
 
-Personality is **accountable first, then practical, quick, and flexible**. Motion is organic and short: soft-layered surfaces at rest, a light lift and teal-tint on hover/active, ~140–160ms feedback, and full respect for `prefers-reduced-motion`. Teach with press and focus, never theatre — the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross), the **AgroRB** parent eyebrow, and the **VetPharma Track** wordmark — assets under `modules/frontend/public/brand/` and `docs/brand/`.
+Personality is **accountable first, then practical, quick, and flexible**. Controls answer in ~140–160ms with a light teal wash and a 1px press; authored continuity (page fade, AI settle, Balance pan) shares `cubic-bezier(0.16, 1, 0.3, 1)` and never blocks the next click. Honor `prefers-reduced-motion` — keep state color, drop travel. Teach with press and focus, never theatre: the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross), the **AgroRB** parent eyebrow, and the **VetPharma Track** wordmark — assets under `modules/frontend/public/brand/` and `docs/brand/`.
 
 **Key Characteristics:**
 
@@ -159,7 +172,8 @@ Personality is **accountable first, then practical, quick, and flexible**. Motio
 - Evidence-first hierarchy: codes, status, and commits outrank ornament
 - Soft-layered depth (tonal panels + soft/lift shadows), not heavy Material elevation
 - Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)
-- Tactile-and-quick controls; motion teaches, never performs
+- Tactile-and-quick controls; motion teaches continuity, never performs
+- Insights charts stay ledger-like: series color + hatch, pan that follows scrub
 - Explicit anti-kits: no cream+terracotta, no purple SaaS glow
 
 ## Colors
@@ -185,7 +199,7 @@ A cool farm-ops palette: moss wash backgrounds, deep bark text, Working Teal for
 - **Block** (`#9a3426`) + soft: destructive / blocked / inactive flags.
 - **Warn** (`#805c0e`) + soft (`#f3e8c8`): caution callouts (`.vp-callout-warn`) and compact status chips (`.vp-badge-warn`); warn text must remain AA on soft (≥4.5:1). Do not substitute raw Tailwind amber utilities.
 - **Ok** (`#2a6b45`) + soft: success messages (`.vp-success`).
-- **Chart Fresh** (`#1e8a56` / `--chart-fresh`) / **Chart Hot** (`#d24b2c` / `--chart-hot`): Purchase/balance trend series only (under vs over). Not brand accents — data semantics next to Working Teal for “on trend.”
+- **Chart Fresh** (`#1e8a56` / `--chart-fresh`) / **Chart Hot** (`#d24b2c` / `--chart-hot`) / **Chart Amber** (`#c8860d` / `--chart-amber`): Insights series only. Purchase trends use fresh vs hot (under vs over). Balance history maps ordered → Teal Deep (`--bh-ordered`), received → Chart Amber (`--bh-received`), consumed → Chart Hot (`--bh-consumed`). Not brand accents — data semantics beside Working Teal for “on trend.”
 
 ### Named Rules
 
@@ -273,6 +287,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 
 - **Warn badge** (`.vp-badge-warn`): Compact Label-role chip — warn-soft fill, warn ink, warn/line mixed border, 2px radius, `0.6875rem` / weight 600 / `0.03em` tracking. Used for caution flags in dense lists (e.g. receipt AI “pending product”).
 - **Decision badge** (`.vp-badge-decision`): Mono code chip for compliance decision IDs (e.g. `DEC-RI-5`) — ink/warn mix on raised wash, normal tracking. Do not reuse `.vp-badge-warn` for decision codes so caution actions stay visually distinct from regulated-review markers.
+- **Segment controls** (Balance Y-scale `.vp-balance-history__scale`, zoom `.vp-balance-history__zoom-btn`; Insights filter chips `.vp-insights-filters__chip`): Inset teal-soft tray; idle = muted ink; selected/`data-active` = solid Working Teal + raised-surface text. Same press language as ghosts (1px active).
 - **Neutral meta chips:** Line border + raised/muted text for kind labels and parser-miss flags — not status color.
 - **Do not** style status with Tailwind `amber-*` / `yellow-*` utilities; use `--warn` / `--warn-soft`.
 
@@ -295,6 +310,18 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Header:** Bark Ink bar, surface-raised text; working-location crumbs + global search on dark chrome.
 - **Mobile:** Floating control + rounded-lg drawer with lift shadow.
 
+### Signature: Balance history (Insights)
+
+- **Surface:** `.vp-balance-history` panel — divergent center-zero plot (supply up / burn down) with Y-scale segment control (Totals / % baseline / PoP Δ / PoP % / Log) and magnify + height-resize tools.
+- **Series:** Ordered hatch in Teal Deep, received solid Chart Amber, consumed Chart Hot; alert tips/marks for spikes, under-consumption, and overdue gaps. Normal burn band (−75% to −125%) only on `% baseline`.
+- **Interaction:** Scrub/pin drives sibling reports; zoom windows a contiguous period strip (≥12 bars); drag the bottom grip to resize plot height (220–720px). When zoomed scrub moves the window, the pan layer FLIP-settles (~240ms) and the leading edge brightens so the chart reads as following the pointer.
+- **Motion budget:** Scale remorph ~420ms; alert marks ~220–280ms; pan sheen ~280ms; honor `prefers-reduced-motion` (instant snap, keep edge tint).
+
+### Signature: Insights filter / deep analyze
+
+- **Filter bar** (`.vp-insights-filters`): Fieldset groups on the moss channel — legends as Label-role teal-deep eyebrows; chip trays match Balance segment controls.
+- **Deep analyze** (`.vp-insights-action--deep` / `--analyzing`): Quiet ghost at rest; while busy, teal sheen + bar pulse. Failure/blocked states retint via `--vp-deep-accent` (teal / block / warn / ok) — status ink, not a second brand.
+
 ### Signature: Detail dialog / help target
 
 - **DetailDialog:** Raised surface, sticky title row with soft teal chrome, max-width ~lg (`max-w-lg`), **8px** radius + lift shadow; close control is a small bordered ghost, not a text-link.
@@ -315,6 +342,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Do** use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.
 - **Do** use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.
 - **Do** let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.
+- **Do** keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe.
 
 ### Don't:
 
@@ -322,7 +350,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Don't** use large pill (`rounded-full`) primary buttons or multi-layer neon glows.
 - **Don't** invent alternate logo glyphs or invent external customers / testimonials.
 - **Don't** recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.
-- **Don't** make status colors (block/warn/ok) into decorative theme accents.
-- **Don't** use raw Tailwind amber/yellow for caution UI when warn tokens exist.
+- **Don't** make status colors (block/warn/ok) or chart series colors into decorative theme accents.
+- **Don't** use raw Tailwind amber/yellow for caution UI when warn tokens exist; don't swap Chart Amber into warn chips.
 - **Don't** use emoji as vote (or other) icons when stroke SVGs exist in the icon set.
 - **Don't** skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.

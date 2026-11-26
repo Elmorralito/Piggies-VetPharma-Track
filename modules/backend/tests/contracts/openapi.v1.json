@@ -395,7 +395,7 @@
         "type": "object"
       },
       "AspectScoreResponse": {
-        "description": "Calibrated 3-class probabilities from FinSentQwen-14B or deterministic fallback.",
+        "description": "Calibrated 3-class probabilities from the financial aspect model or deterministic fallback.",
         "properties": {
           "aspect": {
             "title": "Aspect",
@@ -15579,6 +15579,10 @@
             "title": "Dashboard Balance Enabled",
             "type": "boolean"
           },
+          "dashboard_deep_analysis_enabled": {
+            "title": "Dashboard Deep Analysis Enabled",
+            "type": "boolean"
+          },
           "dashboard_monthly_enabled": {
             "title": "Dashboard Monthly Enabled",
             "type": "boolean"
@@ -15757,7 +15761,8 @@
           "dashboard_monthly_enabled",
           "dashboard_stock_enabled",
           "dashboard_waste_enabled",
-          "dashboard_balance_enabled"
+          "dashboard_balance_enabled",
+          "dashboard_deep_analysis_enabled"
         ],
         "title": "TenantSettingsResponse",
         "type": "object"
@@ -17443,6 +17448,17 @@
               }
             ],
             "title": "Dashboard Balance Enabled"
+          },
+          "dashboard_deep_analysis_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dashboard Deep Analysis Enabled"
           },
           "dashboard_monthly_enabled": {
             "anyOf": [
@@ -22441,7 +22457,7 @@
     },
     "/api/v1/insights/ai-analysis": {
       "post": {
-        "description": "User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``).",
+        "description": "User-triggered deep financial analysis (requires ``insights.cost.view``).",
         "operationId": "ai_analysis_api_v1_insights_ai_analysis_post",
         "requestBody": {
           "content": {
@@ -22488,7 +22504,7 @@
     },
     "/api/v1/insights/ai-triage": {
       "post": {
-        "description": "User-triggered on-demand Kev-0.8B triage over the filtered Insights horizon.",
+        "description": "User-triggered on-demand AI triage over the filtered Insights horizon.",
         "operationId": "ai_triage_api_v1_insights_ai_triage_post",
         "requestBody": {
           "content": {
@@ -30848,7 +30864,7 @@
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/ai-assist": {
       "post": {
-        "description": "User-triggered Kev-0.8B line classification & DEC-RI-5 review hints (never finalizes).",
+        "description": "User-triggered AI line classification & DEC-RI-5 review hints (never finalizes).",
         "operationId": "ai_assist_receipt_import_api_v1_procurement_receipt_imports__receipt_import_id__ai_assist_post",
         "parameters": [
           {
@@ -32801,7 +32817,7 @@
     },
     "/api/v1/replenishment/requests/ai-prioritize": {
       "post": {
-        "description": "User-triggered Kev-0.8B urgency scoring over pending drafts (never auto-approves; FR-7.3).",
+        "description": "User-triggered AI urgency scoring over pending drafts (never auto-approves; FR-7.3).",
         "operationId": "ai_prioritize_replenishment_drafts_api_v1_replenishment_requests_ai_prioritize_post",
         "requestBody": {
           "content": {

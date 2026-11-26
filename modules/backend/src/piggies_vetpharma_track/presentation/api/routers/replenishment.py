@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.ports.replenishment_request import (
@@ -44,6 +44,7 @@ from piggies_vetpharma_track.application.use_cases.upsert_stock_policy import (
     UpsertStockPolicyHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.presentation.api.ai_throttle import require_ai_inference_budget
 from piggies_vetpharma_track.presentation.api.deps import (
     get_approve_replenishment_request_handler,
     get_auth_context,
@@ -328,6 +329,7 @@ def evaluate_reorder_policies(
 
 @router.post("/requests/ai-prioritize", response_model=ReplenishmentAiPrioritizeResponse)
 def ai_prioritize_replenishment_drafts(
+    request: Request,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[
         PrioritizeReplenishmentDraftsHandler,
@@ -336,7 +338,13 @@ def ai_prioritize_replenishment_drafts(
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     body: PrioritizeDraftsRequestBody | None = None,
 ) -> ReplenishmentAiPrioritizeResponse | JSONResponse:
-    """User-triggered Kev-0.8B urgency scoring over pending drafts (never auto-approves; FR-7.3)."""
+    """User-triggered AI urgency scoring over pending drafts (never auto-approves; FR-7.3)."""
+    require_ai_inference_budget(
+        request=request,
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
+        route="replenishment-ai-prioritize",
+    )
     effective_body = body or PrioritizeDraftsRequestBody()
 
     def execute() -> tuple[int, ReplenishmentAiPrioritizeResponse]:

@@ -2241,7 +2241,7 @@ export const help_es: HelpContent = {
             {
               kind: "list",
               items: [
-                "Necesitas `veterinarian` o el permiso `compliance.manage` en el sitio (los administradores siempre lo tienen), y el módulo debe estar activo. `inventory_manager` puede abrir esta pantalla, pero no puede crear grupos de animales ni emitir o revocar VFD.",
+                "Necesitas `veterinarian` o un rol personalizado con `compliance.read` / `compliance.write` en el sitio (los administradores siempre lo tienen), y el módulo debe estar activo. `inventory_manager` solo no abre Cumplimiento: otorga un permiso de cumplimiento o el rol veterinarian.",
                 "El artículo médico debe existir en el Catálogo como `Producto médico`. Marca `Requiere VFD` allí en los productos que lo necesitan.",
                 "La zona horaria de cada sitio (fijada en Ubicaciones) es el reloj de la granja para el retiro.",
               ],

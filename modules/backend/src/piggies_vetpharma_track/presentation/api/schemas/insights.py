@@ -541,7 +541,7 @@ class AiTriageResponse(_Out):
 
 
 class AspectScoreResponse(_Out):
-    """Calibrated 3-class probabilities from FinSentQwen-14B or deterministic fallback."""
+    """Calibrated 3-class probabilities from the financial aspect model or deterministic fallback."""
 
     aspect: str
     label: Literal["positive", "negative", "no signal"]

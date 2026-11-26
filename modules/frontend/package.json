@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/monthCuts.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/formatDate.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts src/lib/insightsKpisSpark.test.ts",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/monthCuts.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/formatDate.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts src/lib/insightsKpisSpark.test.ts src/lib/modules.access.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

@@ -236,6 +236,7 @@ class Tenant(TimestampMixin, Base):
     dashboard_stock_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     dashboard_waste_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     dashboard_balance_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    dashboard_deep_analysis_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
 
     users: Mapped[list[AppUser]] = relationship(back_populates="tenant")
     roles: Mapped[list[Role]] = relationship(back_populates="tenant")

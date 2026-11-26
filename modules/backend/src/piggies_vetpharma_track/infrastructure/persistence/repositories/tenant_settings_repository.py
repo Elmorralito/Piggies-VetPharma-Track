@@ -78,6 +78,7 @@ class SqlAlchemyTenantSettingsRepository:
             dashboard_stock_enabled=bool(row.dashboard_stock_enabled),
             dashboard_waste_enabled=bool(row.dashboard_waste_enabled),
             dashboard_balance_enabled=bool(row.dashboard_balance_enabled),
+            dashboard_deep_analysis_enabled=bool(row.dashboard_deep_analysis_enabled),
         )
 
     def get(self, *, tenant_id: UUID) -> TenantSettings:
@@ -123,6 +124,7 @@ class SqlAlchemyTenantSettingsRepository:
         dashboard_stock_enabled: bool | None = None,
         dashboard_waste_enabled: bool | None = None,
         dashboard_balance_enabled: bool | None = None,
+        dashboard_deep_analysis_enabled: bool | None = None,
     ) -> TenantSettings:
         """function update."""
         row = self._load(tenant_id=tenant_id)
@@ -198,5 +200,7 @@ class SqlAlchemyTenantSettingsRepository:
             row.dashboard_waste_enabled = dashboard_waste_enabled
         if dashboard_balance_enabled is not None:
             row.dashboard_balance_enabled = dashboard_balance_enabled
+        if dashboard_deep_analysis_enabled is not None:
+            row.dashboard_deep_analysis_enabled = dashboard_deep_analysis_enabled
         self._session.flush()
         return self._to_settings(row)

@@ -7,7 +7,7 @@ import binascii
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,7 @@ from piggies_vetpharma_track.application.use_cases.triage_receipt_import import 
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import InvalidReceiptPdfError
+from piggies_vetpharma_track.presentation.api.ai_throttle import require_ai_inference_budget
 from piggies_vetpharma_track.presentation.api.deps import (
     get_attach_receipt_document_handler,
     get_auth_context,
@@ -584,11 +585,18 @@ def list_eligible_receipt_bins(
 @router.post("/receipt-imports/{receipt_import_id}/ai-assist", response_model=ReceiptAiAssistResponse)
 def ai_assist_receipt_import(
     receipt_import_id: UUID,
+    request: Request,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[TriageReceiptImportHandler, Depends(get_triage_receipt_import_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
 ) -> ReceiptAiAssistResponse | JSONResponse:
-    """User-triggered Kev-0.8B line classification & DEC-RI-5 review hints (never finalizes)."""
+    """User-triggered AI line classification & DEC-RI-5 review hints (never finalizes)."""
+    require_ai_inference_budget(
+        request=request,
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
+        route="receipt-ai-assist",
+    )
 
     def execute() -> tuple[int, ReceiptAiAssistResponse]:
         result = handler.handle(context=context, receipt_import_id=receipt_import_id)

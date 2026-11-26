@@ -1,52 +1,16 @@
 /** Workbench module registry: routes, access rules, and manual (help) anchors. */
 
 import type { MessageCatalog } from "@/i18n/messages/en_US";
-import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import type { AuthContext, TenantSettings } from "@/lib/types";
 
-export type ModuleFlag = keyof Pick<
-  TenantSettings,
-  | "compliance_module_enabled"
-  | "replenishment_module_enabled"
-  | "transfers_module_enabled"
-  | "ledger_module_enabled"
-  | "feed_mill_module_enabled"
-  | "consume_module_enabled"
-  | "procurement_requests_enabled"
-  | "procurement_orders_enabled"
-  | "procurement_receive_enabled"
->;
+import {
+  MODULE_ACCESS,
+  moduleAccessDecision,
+  type ModuleAccess,
+} from "./moduleAccess";
 
-export type ModuleAccess = {
-  /** Null = every signed-in user. */
-  roles: readonly string[] | null;
-  /** Granted when the caller holds any of these permissions, including via a custom role. */
-  permissions?: readonly string[];
-  /** When set, the module is hidden unless the matching tenant settings flag is true. */
-  moduleFlag?: ModuleFlag;
-  /** Hidden when every listed flag is off. Any one left on keeps the module visible. */
-  moduleFlagsAny?: readonly ModuleFlag[];
-};
-
-export type AccessDecision = "allowed" | "disabled" | "forbidden";
-
-/** Display-only decision — the API still fail-closes on 403. */
-export function moduleAccessDecision(
-  access: ModuleAccess,
-  auth: AuthContext,
-  settings: TenantSettings,
-): AccessDecision {
-  if (access.moduleFlag && !settings[access.moduleFlag]) return "disabled";
-  if (access.moduleFlagsAny?.every((flag) => !settings[flag])) return "disabled";
-  if (access.roles === null) return "allowed";
-  if (hasTenantAdmin(auth)) return "allowed";
-  const codes = grantRoleCodes(auth);
-  if (access.roles.some((role) => codes.has(role))) return "allowed";
-  if ((access.permissions ?? []).some((permission) => hasPermission(auth, permission))) {
-    return "allowed";
-  }
-  return "forbidden";
-}
+export type { AccessDecision, ModuleAccess, ModuleFlag } from "./moduleAccess";
+export { MODULE_ACCESS, moduleAccessDecision };
 
 /** Section anchors per manual page. Module titles may only link to these. */
 export const HELP_ANCHORS = {
@@ -178,139 +142,7 @@ export type HelpEntry = {
   access: ModuleAccess;
 };
 
-const OPEN: ModuleAccess = { roles: null };
-
-/** Shared access rules for nav, help guides, and optional help sections. */
-export const MODULE_ACCESS = {
-  locations: {
-    roles: ["inventory_manager"],
-    permissions: ["locations.read", "locations.write", "locations.manage"],
-  },
-  suppliers: {
-    roles: ["inventory_manager"],
-    permissions: ["suppliers.read", "suppliers.write", "suppliers.manage"],
-  },
-  catalog: {
-    roles: ["inventory_manager"],
-    permissions: ["catalog.read", "catalog.write", "catalog.manage"],
-  },
-  consume: {
-    roles: ["inventory_manager"],
-    permissions: ["stock.read", "stock.write", "stock.consume"],
-    moduleFlag: "consume_module_enabled",
-  },
-  procurement: {
-    roles: [
-      "inventory_manager",
-      "approver",
-      "procurement_requests",
-      "procurement_orders",
-      "procurement_receive",
-    ],
-    permissions: [
-      "procurement.requests",
-      "procurement.requests.read",
-      "procurement.requests.write",
-      "procurement.orders",
-      "procurement.orders.read",
-      "procurement.orders.write",
-      "procurement.receive",
-      "procurement.receive.read",
-      "procurement.receive.write",
-      "procurement.approve",
-    ],
-    moduleFlagsAny: [
-      "procurement_requests_enabled",
-      "procurement_orders_enabled",
-      "procurement_receive_enabled",
-    ],
-  },
-  procurementRequests: {
-    roles: ["inventory_manager", "approver", "procurement_requests", "procurement_orders"],
-    permissions: [
-      "procurement.requests",
-      "procurement.requests.read",
-      "procurement.requests.write",
-      "procurement.approve",
-      "procurement.orders",
-      "procurement.orders.read",
-      "procurement.orders.write",
-    ],
-    moduleFlag: "procurement_requests_enabled",
-  },
-  procurementOrders: {
-    roles: ["inventory_manager", "procurement_orders"],
-    permissions: ["procurement.orders", "procurement.orders.read", "procurement.orders.write"],
-    moduleFlag: "procurement_orders_enabled",
-  },
-  procurementReceive: {
-    roles: ["inventory_manager", "procurement_receive"],
-    permissions: ["procurement.receive", "procurement.receive.read", "procurement.receive.write"],
-    moduleFlag: "procurement_receive_enabled",
-  },
-  receiptIntake: {
-    roles: ["inventory_manager"],
-    permissions: ["receipts.read", "receipts.write", "receipts.intake"],
-  },
-  transfers: {
-    roles: ["inventory_manager"],
-    permissions: ["transfers.read", "transfers.write", "transfers.manage"],
-    moduleFlag: "transfers_module_enabled",
-  },
-  ledger: {
-    roles: ["inventory_manager"],
-    permissions: ["ledger.read", "ledger.write", "ledger.correct"],
-    moduleFlag: "ledger_module_enabled",
-  },
-  replenishment: {
-    roles: ["inventory_manager", "approver"],
-    permissions: [
-      "replenishment.read",
-      "replenishment.write",
-      "replenishment.manage",
-      "replenishment.approve",
-    ],
-    moduleFlag: "replenishment_module_enabled",
-  },
-  replenishmentManage: {
-    roles: ["inventory_manager"],
-    permissions: ["replenishment.read", "replenishment.write", "replenishment.manage"],
-    moduleFlag: "replenishment_module_enabled",
-  },
-  replenishmentApprove: {
-    roles: ["approver", "inventory_manager"],
-    permissions: ["replenishment.approve"],
-    moduleFlag: "replenishment_module_enabled",
-  },
-  compliance: {
-    roles: ["veterinarian", "inventory_manager"],
-    permissions: ["compliance.read", "compliance.write", "compliance.manage"],
-    moduleFlag: "compliance_module_enabled",
-  },
-  feedMill: {
-    roles: ["inventory_manager"],
-    permissions: ["feed_mill.read", "feed_mill.write", "feed_mill.manage"],
-    moduleFlag: "feed_mill_module_enabled",
-  },
-  feedStorage: {
-    roles: ["inventory_manager", "director", "approver"],
-    permissions: ["stock.read", "stock.consume", "receipts.read", "receipts.intake", "locations.read"],
-  },
-  insights: {
-    roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
-    permissions: ["insights.view"],
-  },
-  insightsExpiry: {
-    roles: ["director", "inventory_manager", "approver", ROLE_TENANT_ADMIN],
-    permissions: ["insights.view"],
-    moduleFlag: "compliance_module_enabled",
-  },
-  adminConsole: { roles: [ROLE_TENANT_ADMIN] },
-  adminGrants: {
-    roles: [ROLE_TENANT_ADMIN, "inventory_manager"],
-    permissions: ["grants.read", "grants.write", "grants.assign"],
-  },
-} as const satisfies Record<string, ModuleAccess>;
+const OPEN: ModuleAccess = MODULE_ACCESS.open;
 
 /** Whether an Insights deep link should be a link. Forbidden modules stay text. */
 export function insightLinkAllowed(href: string, auth: AuthContext, settings: TenantSettings): boolean {

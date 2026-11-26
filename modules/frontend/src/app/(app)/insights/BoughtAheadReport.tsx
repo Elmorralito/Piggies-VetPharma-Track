@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
@@ -32,6 +32,8 @@ type Row = {
   name: string;
   site: string;
   uom: string;
+  previousStart: string;
+  laterStart: string;
   previous: string;
   later: string;
   before: number;
@@ -108,19 +110,23 @@ function rises(items: TrackingItem[], prices: Map<string, Money>, bucket: "week"
     const points = [...item.chart].sort((left, right) => left.period_start.localeCompare(right.period_start));
     const price = prices.get(item.item_id);
     for (let index = 1; index < points.length; index += 1) {
-      const before = Number(points[index - 1].ordered) || 0;
-      const after = Number(points[index].ordered) || 0;
+      const before = Number(points[index - 1]!.ordered) || 0;
+      const after = Number(points[index]!.ordered) || 0;
       if (before <= 1e-9 || after <= before + 1e-9) continue;
       const units = after - before;
+      const previousStart = points[index - 1]!.period_start;
+      const laterStart = points[index]!.period_start;
       rows.push({
-        key: `${item.item_id}-${item.site_code}-${points[index - 1].period_start}`,
+        key: `${item.item_id}-${item.site_code}-${previousStart}`,
         itemId: item.item_id,
         code: item.item_code,
         name: item.item_name,
         site: item.site_code,
         uom: item.quantity_uom,
-        previous: periodLabel(points[index - 1].period_start, bucket, locale),
-        later: periodLabel(points[index].period_start, bucket, locale),
+        previousStart,
+        laterStart,
+        previous: periodLabel(previousStart, bucket, locale),
+        later: periodLabel(laterStart, bucket, locale),
         before,
         after,
         units,
@@ -131,12 +137,22 @@ function rises(items: TrackingItem[], prices: Map<string, Money>, bucket: "week"
   return rows.sort((left, right) => right.units - left.units || left.code.localeCompare(right.code));
 }
 
+export type BoughtAheadFocus = {
+  periodStart: string;
+  itemId?: string;
+  siteCode?: string;
+  pinned?: boolean;
+};
+
 export function BoughtAheadReport({
   siteId,
   bucket = "month",
+  focus = null,
 }: {
   siteId?: string;
   bucket?: "week" | "month";
+  /** When set (Balance chart scrub/pin), filter and highlight rises into that period. */
+  focus?: BoughtAheadFocus | null;
 }) {
   const copy = useMessages().insights;
   const { locale } = useLocale();
@@ -146,6 +162,8 @@ export function BoughtAheadReport({
   const to = search.get("to") ?? "";
   const itemId = search.get("item_id") ?? "";
   const [rows, setRows] = useState<Row[] | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const linked = Boolean(focus?.periodStart);
 
   useEffect(() => {
     let live = true;
@@ -178,17 +196,64 @@ export function BoughtAheadReport({
     };
   }, [site, from, to, itemId, bucket, locale]);
 
+  const focusedRows = useMemo(() => {
+    if (!rows || !focus?.periodStart) return rows;
+    const period = focus.periodStart;
+    const inPeriod = rows.filter((row) => row.laterStart === period || row.previousStart === period);
+    if (inPeriod.length === 0) return [];
+    const chartItem = focus.itemId;
+    const chartSite = focus.siteCode;
+    return [...inPeriod].sort((left, right) => {
+      const leftMatch = chartItem && left.itemId === chartItem && (!chartSite || left.site === chartSite) ? 0 : 1;
+      const rightMatch = chartItem && right.itemId === chartItem && (!chartSite || right.site === chartSite) ? 0 : 1;
+      if (leftMatch !== rightMatch) return leftMatch - rightMatch;
+      return right.units - left.units || left.code.localeCompare(right.code);
+    });
+  }, [rows, focus]);
+
+  const focusLabel = focus?.periodStart ? periodLabel(focus.periodStart, bucket, locale) : null;
+
+  useEffect(() => {
+    if (!focus?.pinned || !focus.periodStart || !sectionRef.current) return;
+    if (typeof window === "undefined") return;
+    // Only nudge into view when the operator pins a period — hover alone should not jump the page.
+    const rect = sectionRef.current.getBoundingClientRect();
+    if (rect.top > 0 && rect.top < window.innerHeight * 0.72) return;
+    sectionRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [focus?.pinned, focus?.periodStart]);
+
+  const displayRows = focusedRows;
+  const showingFocus = linked && displayRows != null;
+
   return (
-    <section className="space-y-2.5 min-w-0" aria-label={copy.overbuy}>
-      <h3 className="text-lg font-semibold tracking-tight text-ink">{copy.overbuy}</h3>
-      <p className="text-sm text-ink-muted leading-relaxed text-pretty">{copy.boughtAheadNote}</p>
-      {rows == null ? (
+    <section
+      ref={sectionRef}
+      className="vp-bought-ahead space-y-2.5 min-w-0"
+      aria-label={copy.overbuy}
+      data-linked={linked ? "true" : undefined}
+      data-pinned={focus?.pinned ? "true" : undefined}
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-lg font-semibold tracking-tight text-ink m-0">{copy.overbuy}</h3>
+        {showingFocus && focusLabel ? (
+          <p className="vp-bought-ahead__focus m-0 text-xs font-medium text-teal-deep" role="status" aria-live="polite">
+            {copy.boughtAheadFocus
+              .replace("{period}", focusLabel)
+              .replace("{count}", String(displayRows?.length ?? 0))}
+            {focus?.pinned ? ` · ${copy.boughtAheadPinned}` : ""}
+          </p>
+        ) : null}
+      </div>
+      <p className="text-sm text-ink-muted leading-relaxed text-pretty m-0">
+        {linked ? copy.boughtAheadNoteLinked : copy.boughtAheadNote}
+      </p>
+      {displayRows == null ? (
         <p className="text-sm text-ink-muted" role="status" data-report-pending="true">
           {copy.loading}
         </p>
-      ) : rows.length === 0 ? (
+      ) : displayRows.length === 0 ? (
         <p className="text-sm text-ink-muted py-2" role="status">
-          {copy.empty}
+          {linked ? copy.boughtAheadEmptyFocus.replace("{period}", focusLabel ?? "") : copy.empty}
         </p>
       ) : (
         <div className="overflow-x-auto border border-line/70 rounded-sm">
@@ -204,36 +269,48 @@ export function BoughtAheadReport({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.map((row) => (
-                <tr key={row.key} className="align-top bg-warn-soft/60">
-                  <td className={cell}>
-                    <Link
-                      href={`/catalog/items/${row.itemId}`}
-                      className="underline underline-offset-2 text-teal hover:text-teal-deep"
-                    >
-                      {row.code}
-                    </Link>
-                    <span className="block text-xs text-ink-muted break-words">{row.name}</span>
-                  </td>
-                  <td className={cell}>{row.site}</td>
-                  <td className={cell}>
-                    {row.previous}
-                    <span className="block text-xs text-ink-muted tabular-nums">
-                      {formatQty(row.before, locale)} {row.uom}
-                    </span>
-                  </td>
-                  <td className={cell}>
-                    {row.later}
-                    <span className="block text-xs text-ink-muted tabular-nums">
-                      {formatQty(row.after, locale)} {row.uom}
-                    </span>
-                  </td>
-                  <td className={numCell}>
-                    +{formatQty(row.units, locale)} <span className="text-ink-muted">{row.uom}</span>
-                  </td>
-                  <td className={numCell}>{formatMoney(row.money, locale)}</td>
-                </tr>
-              ))}
+              {displayRows.map((row) => {
+                const chartMatch =
+                  Boolean(focus?.itemId) &&
+                  row.itemId === focus?.itemId &&
+                  (!focus.siteCode || row.site === focus.siteCode);
+                const intoFocus = linked && row.laterStart === focus?.periodStart;
+                return (
+                  <tr
+                    key={row.key}
+                    className="align-top vp-bought-ahead__row"
+                    data-chart-match={chartMatch ? "true" : undefined}
+                    data-into-focus={intoFocus ? "true" : undefined}
+                  >
+                    <td className={cell}>
+                      <Link
+                        href={`/catalog/items/${row.itemId}`}
+                        className="underline underline-offset-2 text-teal hover:text-teal-deep"
+                      >
+                        {row.code}
+                      </Link>
+                      <span className="block text-xs text-ink-muted break-words">{row.name}</span>
+                    </td>
+                    <td className={cell}>{row.site}</td>
+                    <td className={cell}>
+                      {row.previous}
+                      <span className="block text-xs text-ink-muted tabular-nums">
+                        {formatQty(row.before, locale)} {row.uom}
+                      </span>
+                    </td>
+                    <td className={cell}>
+                      {row.later}
+                      <span className="block text-xs text-ink-muted tabular-nums">
+                        {formatQty(row.after, locale)} {row.uom}
+                      </span>
+                    </td>
+                    <td className={numCell}>
+                      +{formatQty(row.units, locale)} <span className="text-ink-muted">{row.uom}</span>
+                    </td>
+                    <td className={numCell}>{formatMoney(row.money, locale)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

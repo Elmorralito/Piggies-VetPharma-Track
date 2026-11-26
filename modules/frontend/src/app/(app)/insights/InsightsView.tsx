@@ -305,12 +305,14 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [moduleOff, setModuleOff] = useState(false);
 
+  // Stable query string avoids refetch when useSearchParams identity churns.
+  const queryKey = search.toString();
   useEffect(() => {
     let live = true;
     setError(null);
     setModuleOff(false);
     setBody(null);
-    apiFetch<Body>(PATH[kind], { searchParams: paramsOf(search, kind) })
+    apiFetch<Body>(PATH[kind], { searchParams: paramsOf(new URLSearchParams(queryKey), kind) })
       .then((found) => {
         if (live) setBody(found);
       })
@@ -331,7 +333,9 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
     return () => {
       live = false;
     };
-  }, [kind, search, copy, pathname, router]);
+    // copy is locale catalog; refetch only when filters/kind/route change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey replaces `search`
+  }, [kind, queryKey, pathname, router]);
 
   if (moduleOff) return null;
   if (error) return <ErrorPanel title={error.title} guidance={error.guidance} />;

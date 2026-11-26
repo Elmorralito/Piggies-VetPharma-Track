@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from piggies_vetpharma_track.application.use_cases.insights_ai_triage import (
@@ -31,6 +31,7 @@ from piggies_vetpharma_track.application.use_cases.insights_reads import (
 from piggies_vetpharma_track.application.use_cases.insights_support import CoverScenario, InsightsReadCommand
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.insights import InsightsFilters, InsightsInvalidQueryError
+from piggies_vetpharma_track.presentation.api.ai_throttle import require_ai_inference_budget
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_deep_financial_analysis_handler,
@@ -248,14 +249,21 @@ def _body_to_command(body: InsightsAiRequestBody) -> InsightsReadCommand:
 
 
 @router.post("/ai-triage", response_model=AiTriageResponse, response_model_exclude_none=True)
-def ai_triage(
+def ai_triage(  # pylint: disable=too-many-positional-arguments
     body: InsightsAiRequestBody,
+    request: Request,
     context: Context,
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     handler: Annotated[EvaluateInsightsAiTriageHandler, Depends(get_insights_ai_triage_handler)],
     session: Annotated[Any, Depends(get_tenant_db_session)],
 ) -> AiTriageResponse | JSONResponse:
-    """User-triggered on-demand Kev-0.8B triage over the filtered Insights horizon."""
+    """User-triggered on-demand AI triage over the filtered Insights horizon."""
+    require_ai_inference_budget(
+        request=request,
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
+        route="insights-triage",
+    )
 
     def execute() -> tuple[int, AiTriageResponse]:
         try:
@@ -354,14 +362,21 @@ def _slice_response(s: object) -> LocationAnalysisSliceResponse:
 
 
 @router.post("/ai-analysis", response_model=TenantLocationFinancialAnalysisResponse, response_model_exclude_none=True)
-def ai_analysis(
+def ai_analysis(  # pylint: disable=too-many-positional-arguments
     body: InsightsAiRequestBody,
+    request: Request,
     context: Context,
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     handler: Annotated[RunDeepFinancialAnalysisHandler, Depends(get_deep_financial_analysis_handler)],
     session: Annotated[Any, Depends(get_tenant_db_session)],
 ) -> TenantLocationFinancialAnalysisResponse | JSONResponse:
-    """User-triggered Phase 3 FinSentQwen-14B + Kev-0.8B deep financial analysis (requires ``insights.cost.view``)."""
+    """User-triggered deep financial analysis (requires ``insights.cost.view``)."""
+    require_ai_inference_budget(
+        request=request,
+        tenant_id=context.tenant_id,
+        user_id=context.user_id,
+        route="insights-analysis",
+    )
 
     def execute() -> tuple[int, TenantLocationFinancialAnalysisResponse]:
         try:

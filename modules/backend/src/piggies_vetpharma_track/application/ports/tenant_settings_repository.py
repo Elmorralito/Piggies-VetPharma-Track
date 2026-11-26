@@ -47,6 +47,7 @@ class TenantSettings:  # pylint: disable=too-many-instance-attributes
     dashboard_stock_enabled: bool = True
     dashboard_waste_enabled: bool = True
     dashboard_balance_enabled: bool = True
+    dashboard_deep_analysis_enabled: bool = True
 
 
 class TenantSettingsRepository(Protocol):
@@ -94,5 +95,6 @@ class TenantSettingsRepository(Protocol):
         dashboard_stock_enabled: bool | None = None,
         dashboard_waste_enabled: bool | None = None,
         dashboard_balance_enabled: bool | None = None,
+        dashboard_deep_analysis_enabled: bool | None = None,
     ) -> TenantSettings:
         """Persist any provided settings fields."""

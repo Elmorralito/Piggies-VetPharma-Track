@@ -128,7 +128,9 @@ export function MonthlyReport() {
     return () => {
       live = false;
     };
-  }, [site, itemClass, from, to, copy]);
+    // copy is locale catalog; refetch only when filters change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [site, itemClass, from, to]);
 
   const complete = useSyncExternalStore(subscribePrintingDashboard, isPrintingDashboard, () => false);
   const { auth } = useSelectedBin();
