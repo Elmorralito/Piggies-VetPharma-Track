@@ -6,7 +6,6 @@ import { createPortal } from "react-dom";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
-import { grantRoleCodes, hasPermission, hasTenantAdmin, ROLE_TENANT_ADMIN } from "@/lib/acl";
 import { dashboardTabEnabled } from "@/lib/dashboardTabs";
 import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
@@ -18,7 +17,6 @@ import type { ChartArchive } from "./balance/TrackingClient";
 import { setPrintingDashboard } from "./dashboardConfig";
 import { InsightsView } from "./InsightsView";
 
-const BALANCE_ROLES = ["inventory_manager", "approver", "director", ROLE_TENANT_ADMIN] as const;
 const PRINT_BODY_CLASS = "vp-printing";
 const ITEM_CLASSES = [
   ["supply", "itemClassSupply"],
@@ -44,12 +42,8 @@ export function DashboardReport({ archive, onDone }: Props) {
   const { auth, settings, sites } = useSelectedBin();
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
-  const roles = grantRoleCodes(auth);
   const canAnalyse = moduleAccessDecision(MODULE_ACCESS.insights, auth, settings) === "allowed";
-  const canBalance =
-    hasTenantAdmin(auth) ||
-    hasPermission(auth, "insights.view") ||
-    BALANCE_ROLES.some((role) => roles.has(role));
+  const canBalance = canAnalyse;
 
   useEffect(() => {
     const started = Date.now();

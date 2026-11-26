@@ -21,6 +21,9 @@ _ACCESS_REQUEST_LIMIT = 20
 _ACCESS_REQUEST_WINDOW_SECONDS = 60.0
 _COGNITO_EXCHANGE_LIMIT = 30
 _COGNITO_EXCHANGE_WINDOW_SECONDS = 60.0
+# Expensive inference (Insights / receipt / replenishment AI). Per user+tenant, per pod.
+_AI_INFERENCE_LIMIT = 12
+_AI_INFERENCE_WINDOW_SECONDS = 60.0
 
 
 def _prune(bucket: deque[float], *, now: float, window: float) -> None:
@@ -66,6 +69,15 @@ def allow_cognito_exchange_attempt(key: str) -> bool:
         key,
         limit=_COGNITO_EXCHANGE_LIMIT,
         window_seconds=_COGNITO_EXCHANGE_WINDOW_SECONDS,
+    )
+
+
+def allow_ai_inference_attempt(key: str) -> bool:
+    """Throttle user-triggered AI inference (triage, deep analysis, receipt/replenishment assists)."""
+    return allow_attempt(
+        key,
+        limit=_AI_INFERENCE_LIMIT,
+        window_seconds=_AI_INFERENCE_WINDOW_SECONDS,
     )
 
 

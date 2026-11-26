@@ -2331,7 +2331,7 @@ export const es_LATAM: MessageCatalog = {
     aiRecommendedAction: "Acción recomendada",
     aiCachedBadge: "En caché",
     aiFallbackBadge: "Respaldo por reglas (IA no disponible)",
-    aiModelBadge: "Kev-0.8B",
+    aiModelBadge: "Asistido por IA",
     aiEscalationScore: "Señal de escalamiento",
     aiDismiss: "Cerrar",
     aiSnapshotSaved:

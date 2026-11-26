@@ -7,6 +7,9 @@ import { readSessionToken } from "@/lib/session";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
+/** Cap mirrored auth BFF limits — stops oversized proxy bodies before upstream. */
+const PROXY_BODY_BYTES = 1_048_576;
+
 async function proxy(request: Request, context: RouteContext) {
   const token = await readSessionToken();
   if (!token) {
@@ -33,6 +36,17 @@ async function proxy(request: Request, context: RouteContext) {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
     const text = await request.text();
+    if (text.length > PROXY_BODY_BYTES) {
+      return NextResponse.json(
+        {
+          error: {
+            error_code: "PAYLOAD_TOO_LARGE",
+            message: "Request body too large",
+          },
+        },
+        { status: 413 },
+      );
+    }
     if (text) {
       try {
         body = JSON.parse(text);

@@ -2280,7 +2280,7 @@ export const en_US = {
     aiRecommendedAction: "Recommended action",
     aiCachedBadge: "Cached",
     aiFallbackBadge: "Rule-Based Fallback (AI unavailable)",
-    aiModelBadge: "Kev-0.8B",
+    aiModelBadge: "AI assisted",
     aiEscalationScore: "Escalation signal",
     aiDismiss: "Dismiss",
     aiSnapshotSaved:
