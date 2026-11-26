@@ -115,9 +115,6 @@ from piggies_vetpharma_track.application.use_cases.insights_reads import (
     StockHandler,
     WasteHandler,
 )
-from piggies_vetpharma_track.application.use_cases.insights_superset_embed import (
-    MintSupersetEmbedTokenHandler,
-)
 from piggies_vetpharma_track.application.use_cases.issue_access_token import IssueAccessTokenHandler
 from piggies_vetpharma_track.application.use_cases.list_collection_reads import (
     GetCountHandler,
@@ -2200,21 +2197,6 @@ def get_insights_ai_triage_handler(
         decision_model=decision_model,
         cache=cache,
         cache_ttl_seconds=settings.ai_cache_ttl_seconds,
-    )
-
-
-def get_superset_embed_token_handler(
-    session: Annotated[Session, Depends(get_tenant_db_session)],
-    settings: Annotated[Settings, Depends(get_app_settings)],
-) -> MintSupersetEmbedTokenHandler:
-    """Compose Apache Superset Guest JWT embed token minting."""
-    return MintSupersetEmbedTokenHandler(
-        access=_insights_access(session),
-        enabled=settings.superset_embed_enabled,
-        superset_public_url=settings.superset_public_url.strip() or "/bi",
-        guest_token_secret=settings.superset_guest_token_secret,
-        exp_seconds=settings.superset_guest_token_exp_seconds,
-        audience=settings.superset_guest_token_audience.strip() or "piggies-superset",
     )
 
 

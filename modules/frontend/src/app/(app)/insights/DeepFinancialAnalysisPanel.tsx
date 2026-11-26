@@ -235,7 +235,7 @@ export function DeepFinancialAnalysisPanel({
 }: {
   data: DeepFinancialAnalysisPayload;
   onDismiss: () => void;
-  /** When true, results were written through to Superset v_bi_ai_assessments and the embed refreshed. */
+  /** When true, results were written through to the insights AI assessment snapshot. */
   biCoupled?: boolean;
 }) {
   const t = useMessages();

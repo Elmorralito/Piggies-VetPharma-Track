@@ -35,7 +35,6 @@ import { formatDateTime } from "@/lib/formatDate";
 import { MODULE_ACCESS, moduleAccessDecision } from "@/lib/modules";
 import { cutOfRange, monthCuts, monthsInRange } from "@/lib/monthCuts";
 import { stageLabel, type ProductionStage } from "@/lib/productionStage";
-import { resolveSupersetDashboardKind } from "@/lib/supersetEmbed";
 import type { InventoryItem } from "@/lib/types";
 
 import {
@@ -47,7 +46,6 @@ import {
   type DeepFinancialAnalysisPayload,
 } from "./DeepFinancialAnalysisPanel";
 import { GROUP_BY_BY_KIND, type InsightsKind } from "./InsightsView";
-import { SupersetEmbeddedCanvas } from "./SupersetEmbeddedCanvas";
 import { setPrintingDashboard } from "./dashboardConfig";
 
 const ANALYSIS_PATHS = [
@@ -245,7 +243,6 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   const [aiAnalysisLoading, setAiAnalysisLoading] = useState(false);
   const [aiDialogOpen, setAiDialogOpen] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [biRefreshSeq, setBiRefreshSeq] = useState(0);
   const [aiBiCoupled, setAiBiCoupled] = useState(false);
   const aiReqSeq = useRef(0);
   /** Skip one AI reset when we push the analysis horizon into the URL after a successful run. */
@@ -1008,8 +1005,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 .then((res) => {
                   if (aiReqSeq.current !== seq) return;
                   setAiAnalysis(res);
-                  // Persist → v_bi_ai_assessments already happened server-side; refresh embed charts.
-                  setBiRefreshSeq((n) => n + 1);
+                  // Persist → insights AI assessment snapshot already happened server-side.
                   setAiBiCoupled(true);
                   const next = mergeDeepAnalysisHorizonIntoSearchParams(
                     new URLSearchParams(searchParams.toString()),
@@ -1035,15 +1031,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           />
         ) : null}
 
-        {canAnalyse && resolveSupersetDashboardKind(pathname) ? (
-          <SupersetEmbeddedCanvas
-            dashboardKind={resolveSupersetDashboardKind(pathname)!}
-            refreshSeq={viewsRevision + biRefreshSeq}
-            fallback={children}
-          />
-        ) : (
-          children
-        )}
+        {children}
       </div>
     </div>
   );

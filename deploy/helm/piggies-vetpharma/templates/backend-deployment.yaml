@@ -41,10 +41,8 @@ spec:
                 name: {{ .Values.orchestrator.existingSecret }}
             {{- end }}
             {{- include "piggies.barelyAiEnvFrom" . | nindent 12 }}
-            {{- include "piggies.reportingBiEnvFrom" . | nindent 12 }}
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
           {{- $barelyEnv := include "piggies.barelyAiEnv" . }}
-          {{- $reportingBiEnv := include "piggies.reportingBiEnv" . }}
           env:
             - name: RELEASE_TAG
               value: {{ .Values.backend.image.tag | quote }}
@@ -64,9 +62,6 @@ spec:
             {{- end }}
             {{- if $barelyEnv }}
             {{- $barelyEnv | trim | nindent 12 }}
-            {{- end }}
-            {{- if $reportingBiEnv }}
-            {{- $reportingBiEnv | trim | nindent 12 }}
             {{- end }}
           {{- if $env }}
             {{- $env | trim | nindent 12 }}

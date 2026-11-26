@@ -8,11 +8,10 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/monthCuts.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/supersetEmbed.test.ts src/lib/formatDate.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts",
+    "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test src/lib/oauth-transaction.test.ts src/lib/auth-http.origin.test.ts src/lib/monthCuts.test.ts src/lib/tabularDownload.test.ts src/lib/monthlyPurchasesSheet.test.ts src/lib/monthlyProducts.test.ts src/lib/dashboardTabs.test.ts src/lib/insightsFilters.test.ts src/lib/insightsTriage.test.ts src/lib/formatDate.test.ts src/lib/receiptStatusTones.test.ts src/lib/feedStorage.test.ts src/content/help/kpiCodes.test.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@superset-ui/embedded-sdk": "^0.4.0",
     "next": "16.4.5",
     "react": "19.1.0",
     "react-dom": "19.1.0"

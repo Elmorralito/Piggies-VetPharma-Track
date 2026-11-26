@@ -149,25 +149,3 @@ Receipt extract + insights triage run on orchestrator workers, not only the API.
     name: {{ .Values.barelyAi.scoreHeadConfigMap | quote }}
 {{- end -}}
 {{- end -}}
-
-{{- define "piggies.reportingBiEnv" -}}
-{{- if .Values.reportingBi.enabled -}}
-- name: SUPERSET_EMBED_ENABLED
-  value: "true"
-{{- if .Values.reportingBi.publicUrl }}
-- name: SUPERSET_PUBLIC_URL
-  value: {{ .Values.reportingBi.publicUrl | quote }}
-{{- end }}
-{{- if .Values.reportingBi.internalUrl }}
-- name: SUPERSET_INTERNAL_URL
-  value: {{ .Values.reportingBi.internalUrl | quote }}
-{{- end }}
-{{- end -}}
-{{- end -}}
-
-{{- define "piggies.reportingBiEnvFrom" -}}
-{{- if and .Values.reportingBi.enabled .Values.reportingBi.existingSecret }}
-- secretRef:
-    name: {{ .Values.reportingBi.existingSecret }}
-{{- end -}}
-{{- end -}}

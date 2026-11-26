@@ -100,7 +100,7 @@ export function filterPayloadFromSearchParams(
   return payload;
 }
 
-/** Horizon fields deep analysis can push into the Insights URL (shared with Superset embed). */
+/** Horizon fields deep analysis can push into the Insights URL. */
 export type DeepAnalysisHorizon = {
   site_id?: string[];
   barn_id?: string[];

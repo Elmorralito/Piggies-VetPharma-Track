@@ -156,13 +156,6 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | barelyAi.agentPorts | list | `[8009,8080]` | TCP ports on the agent (Kev System One + llama-server embeddings). |
 | barelyAi.kevTimeoutSeconds | string | `""` | Optional overrides for Settings kev_timeout_seconds / finsentqwen_timeout_seconds. Multi-question System One on CPU often needs >8s; leave empty to keep app defaults. |
 | barelyAi.finsentqwenTimeoutSeconds | string | `""` |  |
-| reportingBi.enabled | bool | `false` |  |
-| reportingBi.publicUrl | string | `"/bi"` |  |
-| reportingBi.internalUrl | string | `"http://172.16.20.12:8088/bi"` |  |
-| reportingBi.existingSecret | string | `""` |  |
-| reportingBi.vmAddress | string | `"172.16.20.12"` | Host IP for the Endpoints-backed Service that Ingress /bi targets. |
-| reportingBi.vmCidrs[0] | string | `"172.16.20.12/32"` |  |
-| reportingBi.vmPorts[0] | int | `8088` |  |
 | orchestrator.existingSecret | string | `""` | Secret holding HATCHET_CLIENT_TOKEN / HATCHET_CLIENT_HOST_PORT (not on public chart values). |
 | orchestrator.receiptExtractEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED and enqueues to Hatchet. |
 | orchestrator.insightsJobsEnabled | bool | `false` | When true, backend sets ORCHESTRATOR_INSIGHTS_JOBS_ENABLED and enqueues Insights jobs (#175). |
