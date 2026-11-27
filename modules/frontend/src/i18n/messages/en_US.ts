@@ -1653,7 +1653,14 @@ export const en_US = {
     chartTitle: "Purchases",
     chartBalanceTitle: "Balance history",
     chartPurchaseNote:
-      "Each column is the amount ordered in the bucket you chose. A day is one invoice date. A week or month adds the invoices in that period. The solid line is the trend of those columns. The shaded band is the balance window around the previous periods, counting periods with no purchases as zero.",
+      "Each column is the amount ordered in the bucket you chose, using the invoice date (or confirmation date when none was recorded). The solid line is the trend of those columns. The shaded band is the balance window around the previous periods, counting periods with no purchases as zero.",
+    chartPurchaseQtyNote:
+      "Each column is the quantity ordered in {uom} for the bucket you chose, using the invoice date (or confirmation date when none was recorded)—matching Balance history's ordered series. The solid line is the trend; the shaded band is the balance window counting zero-purchase periods.",
+    chartScopeAria: "Purchase scope",
+    chartScopeAll: "All in view",
+    chartMetricAria: "Purchase metric",
+    chartMetricQty: "Qty ({uom})",
+    chartMetricAmount: "Amount",
     chartBalanceNote:
       "Center line is 0% of moving-average consumption. Purchase orders and receipts plot up; consumption plots down. 100% = one period of expected burn. Each side of the axis fits typical values (so a huge receipt does not crush the burn band); tips mark values beyond the fitted range. The shaded band (−75% to −125%) is routine use; dashed −100% is the baseline. Scrub or arrow-key through periods; click pins focus.",
     chartBalanceNoteAbsolute:

@@ -232,6 +232,8 @@ function dayLabel(iso: string, bucket: ChartUnit, locale: string): string {
   return date.toLocaleDateString(tag, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
+export type PurchaseScope = "selected" | "all";
+
 /** Purchase columns for the window and bucket the user picked. */
 export function PurchaseChart({
   lines,
@@ -240,6 +242,9 @@ export function PurchaseChart({
   window = null,
   range = null,
   bucket = "day",
+  scope,
+  selectedLabel,
+  onScopeChange,
 }: {
   lines: readonly PurchaseLine[];
   names: ReadonlyMap<string, { code: string; name: string }>;
@@ -250,8 +255,12 @@ export function PurchaseChart({
   range?: PurchaseRange | null;
   /** Groups invoice lines into day, week, or month columns. */
   bucket?: ChartUnit;
+  scope?: PurchaseScope;
+  selectedLabel?: string;
+  onScopeChange?: (next: PurchaseScope) => void;
 }) {
   const { locale } = useLocale();
+  const [metric, setMetric] = useState<"qty" | "amount">("qty");
   const named = useMemo<NamedLine[]>(
     () =>
       lines
@@ -268,6 +277,11 @@ export function PurchaseChart({
         .sort((left, right) => left.day.localeCompare(right.day) || left.code.localeCompare(right.code)),
     [lines, names],
   );
+  const singleUom = useMemo(() => {
+    const uoms = new Set(named.map((line) => line.uom).filter(Boolean));
+    return uoms.size === 1 ? [...uoms][0]! : null;
+  }, [named]);
+  const activeMetric: "qty" | "amount" = singleUom ? metric : "amount";
   const days = useMemo(() => {
     const grouped = new Map<string, NamedLine[]>();
     for (const line of named) {
@@ -278,6 +292,7 @@ export function PurchaseChart({
     return [...grouped.entries()].map(([day, items]) => ({
       day,
       items,
+      qty: items.reduce((sum, item) => sum + item.qty, 0),
       amount: items.reduce((sum, item) => sum + item.amount, 0),
       currency: items[0]?.currency ?? "COP",
     }));
@@ -298,24 +313,27 @@ export function PurchaseChart({
         continue;
       }
       existing.items.push(...column.items);
+      existing.qty += column.qty;
       existing.amount += column.amount;
     }
     return [...grouped.values()].sort((left, right) => left.day.localeCompare(right.day));
   }, [bucket, days, range]);
+  const valueOf = (column: { qty: number; amount: number }) =>
+    activeMetric === "qty" ? column.qty : column.amount;
   const history = useMemo(() => {
     const totals = new Map<string, number>();
     let first = "";
     for (const line of named) {
       const key = periodStartIso(line.day, bucket);
-      totals.set(key, (totals.get(key) ?? 0) + line.amount);
+      totals.set(key, (totals.get(key) ?? 0) + (activeMetric === "qty" ? line.qty : line.amount));
       if (!first || key < first) first = key;
     }
     return { totals, first };
-  }, [bucket, named]);
+  }, [activeMetric, bucket, named]);
   const reference = useMemo(() => {
-    const amounts = visible.map((day) => day.amount);
+    const values = visible.map((day) => (activeMetric === "qty" ? day.qty : day.amount));
     return {
-      trend: linearTrend(amounts),
+      trend: linearTrend(values),
       bands: window
         ? rollingBands(
             visible.map((day) => day.day),
@@ -324,9 +342,9 @@ export function PurchaseChart({
             bucket,
             window,
           )
-        : amounts.map(() => null),
+        : values.map(() => null),
     };
-  }, [bucket, history, visible, window]);
+  }, [activeMetric, bucket, history, visible, window]);
   const [hover, setHover] = useState<number | null>(null);
   const active = Math.min(
     hover == null ? Math.max(visible.length - 1, 0) : hover,
@@ -336,10 +354,65 @@ export function PurchaseChart({
   const focusBand = reference.bands[active] ?? null;
   const focusTrend = reference.trend[active] ?? null;
 
+  const controls =
+    (onScopeChange && selectedLabel && scope) || singleUom ? (
+      <div className="flex flex-wrap items-center gap-2">
+        {onScopeChange && selectedLabel && scope ? (
+          <div className="vp-balance-history__scales" role="group" aria-label={copy.chartScopeAria}>
+            <button
+              type="button"
+              className="vp-balance-history__scale"
+              data-active={scope === "selected"}
+              aria-pressed={scope === "selected"}
+              onClick={() => onScopeChange("selected")}
+            >
+              {selectedLabel}
+            </button>
+            <button
+              type="button"
+              className="vp-balance-history__scale"
+              data-active={scope === "all"}
+              aria-pressed={scope === "all"}
+              onClick={() => onScopeChange("all")}
+            >
+              {copy.chartScopeAll}
+            </button>
+          </div>
+        ) : null}
+        {singleUom ? (
+          <div className="vp-balance-history__scales" role="group" aria-label={copy.chartMetricAria}>
+            <button
+              type="button"
+              className="vp-balance-history__scale"
+              data-active={activeMetric === "qty"}
+              aria-pressed={activeMetric === "qty"}
+              onClick={() => setMetric("qty")}
+            >
+              {copy.chartMetricQty.replace("{uom}", singleUom)}
+            </button>
+            <button
+              type="button"
+              className="vp-balance-history__scale"
+              data-active={activeMetric === "amount"}
+              aria-pressed={activeMetric === "amount"}
+              onClick={() => setMetric("amount")}
+            >
+              {copy.chartMetricAmount}
+            </button>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+
   if (visible.length === 0) {
     return (
       <figure className="vp-panel space-y-2">
-        <figcaption className="text-lg font-semibold tracking-tight text-balance text-ink">{copy.chartTitle}</figcaption>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <figcaption className="text-lg font-semibold tracking-tight text-balance text-ink">
+            {copy.chartTitle}
+          </figcaption>
+          {controls}
+        </div>
         <p className="text-sm text-ink-muted">{copy.chartEmpty}</p>
       </figure>
     );
@@ -347,11 +420,19 @@ export function PurchaseChart({
 
   const maxAmount = Math.max(
     1,
-    ...visible.map((day) => day.amount),
+    ...visible.map((day) => valueOf(day)),
     ...reference.trend,
     ...reference.bands.flatMap((band) => (band ? [band.upper] : [])),
   );
   const scaleMax = niceCeiling(maxAmount);
+  const formatAxis = (value: number) =>
+    activeMetric === "qty"
+      ? `${qty(value, locale)}${singleUom ? ` ${singleUom}` : ""}`
+      : axisMoney(value, visible[0].currency, locale);
+  const formatMeasure = (value: number, currency: string) =>
+    activeMetric === "qty"
+      ? `${qty(value, locale)}${singleUom ? ` ${singleUom}` : ""}`
+      : money(value, currency, locale);
   const innerW = W - PAD.l - PAD.r;
   const slot = Math.min(innerW / visible.length, 112);
   const plotW = slot * visible.length;
@@ -395,8 +476,15 @@ export function PurchaseChart({
   return (
     <figure className="vp-panel space-y-3">
       <figcaption className="space-y-1.5">
-        <span className="block text-lg font-semibold tracking-tight text-balance text-ink">{copy.chartTitle}</span>
-        <span className="block max-w-[65ch] text-sm leading-relaxed text-pretty text-ink-muted">{copy.chartPurchaseNote}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="block text-lg font-semibold tracking-tight text-balance text-ink">{copy.chartTitle}</span>
+          {controls}
+        </div>
+        <span className="block max-w-[65ch] text-sm leading-relaxed text-pretty text-ink-muted">
+          {activeMetric === "qty" && singleUom
+            ? copy.chartPurchaseQtyNote.replace("{uom}", singleUom)
+            : copy.chartPurchaseNote}
+        </span>
       </figcaption>
       <svg
         viewBox={`0 0 ${W} ${chartH}`}
@@ -428,7 +516,7 @@ export function PurchaseChart({
                 fontSize="11"
                 fontFamily="Atkinson Hyperlegible, Segoe UI, sans-serif"
               >
-                {axisMoney(value, visible[0].currency, locale)}
+                {formatAxis(value)}
               </text>
             </g>
           );
@@ -487,14 +575,15 @@ export function PurchaseChart({
         ) : null}
         {visible.map((day, index) => {
           const x = xAt(index);
-          const height = (day.amount / scaleMax) * innerH;
+          const dayVal = valueOf(day);
+          const height = (dayVal / scaleMax) * innerH;
           const y = PAD.t + innerH - height;
           const selected = index === active;
           const band = reference.bands[index];
-          const outside = band == null ? null : day.amount > band.upper ? "above" : day.amount < band.lower ? "below" : "within";
+          const outside = band == null ? null : dayVal > band.upper ? "above" : dayVal < band.lower ? "below" : "within";
           const trendValue = reference.trend[index];
           const versusTrend =
-            trendValue == null ? "on" : day.amount > trendValue ? "over" : day.amount < trendValue ? "under" : "on";
+            trendValue == null ? "on" : dayVal > trendValue ? "over" : dayVal < trendValue ? "under" : "on";
           const fill =
             versusTrend === "over" ? "var(--chart-hot)" : versusTrend === "under" ? "var(--chart-fresh)" : "var(--teal)";
           const trendWords =
@@ -507,7 +596,7 @@ export function PurchaseChart({
               role="button"
               tabIndex={0}
               aria-pressed={selected}
-              aria-label={`${label}, ${money(day.amount, day.currency, locale)}, ${trendWords}${outside === "above" ? `, ${copy.statusAbove}` : outside === "below" ? `, ${copy.statusBelow}` : outside === "within" ? `, ${copy.statusWithin}` : ""}`}
+              aria-label={`${label}, ${formatMeasure(dayVal, day.currency)}, ${trendWords}${outside === "above" ? `, ${copy.statusAbove}` : outside === "below" ? `, ${copy.statusBelow}` : outside === "within" ? `, ${copy.statusWithin}` : ""}`}
               className="cursor-pointer outline-none focus-visible:[&_rect]:stroke-[var(--focus)]"
               onMouseEnter={() => setHover(index)}
               onFocus={() => setHover(index)}
@@ -548,7 +637,7 @@ export function PurchaseChart({
                   fontFamily="Atkinson Hyperlegible, Segoe UI, sans-serif"
                   pointerEvents="none"
                 >
-                  {axisMoney(day.amount, day.currency, locale)}
+                  {formatAxis(dayVal)}
                 </text>
               ) : null}
               <text
@@ -582,26 +671,27 @@ export function PurchaseChart({
             <span className="code font-normal text-ink-muted"> · {focus.day}</span>
           </span>
           <span className="vp-chart-readout__metrics">
+            {singleUom ? `${qty(focus.qty, locale)} ${singleUom} · ` : ""}
             {money(focus.amount, focus.currency, locale)}
             {" · "}
             {copy.chartPurchaseCount.replace("{count}", String(focus.items.length))}
             {focusTrend != null
               ? ` · ${
-                  focus.amount > focusTrend
+                  valueOf(focus) > focusTrend
                     ? copy.chartOverTrend
-                    : focus.amount < focusTrend
+                    : valueOf(focus) < focusTrend
                       ? copy.chartUnderTrend
                       : copy.chartOnTrend
-                } · ${copy.chartTrend} ${money(focusTrend, focus.currency, locale)}`
+                } · ${copy.chartTrend} ${formatMeasure(focusTrend, focus.currency)}`
               : ""}
             {focusBand
               ? ` · ${
-                  focus.amount > focusBand.upper
+                  valueOf(focus) > focusBand.upper
                     ? copy.statusAbove
-                    : focus.amount < focusBand.lower
+                    : valueOf(focus) < focusBand.lower
                       ? copy.statusBelow
                       : copy.statusWithin
-                } · ${copy.baseline} ${money(focusBand.baseline, focus.currency, locale)}`
+                } · ${copy.baseline} ${formatMeasure(focusBand.baseline, focus.currency)}`
               : ""}
           </span>
         </div>

@@ -216,6 +216,13 @@ function TrashIcon({ className }: { className?: string }) {
   );
 }
 
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
+
 function composePresentation(quantity: string, uomCode: string): string | null {
   const qty = quantity.trim().replace(",", ".");
   if (!qty) return null;
@@ -327,6 +334,7 @@ export default function CatalogClient() {
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
+  const registrationRef = useRef<HTMLDivElement | null>(null);
   const [repoint, setRepoint] = useState<
     | {
         kind: "product";
@@ -557,6 +565,9 @@ export default function CatalogClient() {
         setProducts(classSeed ? rows.filter((row) => row.item_class === classSeed) : rows);
         setProductPageCursor(cursor);
         setProductNextCursor(data.next_cursor ?? null);
+      } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        throw err;
       } finally {
         if (listAbort.current === controller) setListBusy(false);
       }
@@ -588,6 +599,9 @@ export default function CatalogClient() {
         setItems(supplierSeed ? rows.filter((row) => row.supplier_id === supplierSeed) : rows);
         setItemPageCursor(cursor);
         setItemNextCursor(data.next_cursor ?? null);
+      } catch (err) {
+        if (controller.signal.aborted || isAbortError(err)) return;
+        throw err;
       } finally {
         if (listAbort.current === controller) setListBusy(false);
       }
@@ -685,6 +699,11 @@ export default function CatalogClient() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
+
+  useEffect(() => {
+    if (!registration) return;
+    registrationRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [registration]);
 
   function normalizeProductName(value: string): string {
     return value.trim().toLowerCase();
@@ -799,12 +818,12 @@ export default function CatalogClient() {
       setProductOptions((prev) =>
         prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
       );
+      setProducts((prev) =>
+        prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
+      );
       setProductPrevCursors([]);
-      replaceCatalogParams({ tab: "browse", view: "products", q: null });
-      await loadProductPage(null);
-      openDetail({ kind: "product", id: created.id });
     } catch (err) {
-      setError(formatApiError(err));
+      if (!isAbortError(err)) setError(formatApiError(err));
     } finally {
       createLock.current = false;
       setCreateBusy(null);
@@ -940,12 +959,12 @@ export default function CatalogClient() {
         presentation: created.presentation?.trim() || undefined,
         supplierLabel: supplier ? `${supplier.code} — ${supplier.name}` : undefined,
       });
+      setItems((prev) =>
+        prev.some((item) => item.id === created.id) ? prev : [created, ...prev],
+      );
       setItemPrevCursors([]);
-      replaceCatalogParams({ tab: "browse", view: "items", q: null });
-      await loadItemPage(null);
-      openDetail({ kind: "item", id: created.id });
     } catch (err) {
-      setError(formatApiError(err));
+      if (!isAbortError(err)) setError(formatApiError(err));
     } finally {
       createLock.current = false;
       setCreateBusy(null);
@@ -1528,7 +1547,7 @@ export default function CatalogClient() {
         ) : null}
       </DetailDialog>
       {registration ? (
-        <div role="status" className="vp-panel space-y-2">
+        <div ref={registrationRef} role="status" className="vp-panel space-y-2">
           <p className="font-semibold tracking-tight vp-success">
             {registration.kind === "product" ? cat.productCreated : cat.itemCreated}
           </p>
