@@ -74,22 +74,6 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
     if (open) panelRef.current?.querySelector<HTMLElement>("button, input, select")?.focus();
   }, [open]);
 
-  const sortableOptions = prefs.flexibleColumns;
-
-  function onSortColumnChange(columnId: string) {
-    if (!columnId) {
-      prefs.setSort(null);
-      return;
-    }
-    const direction = prefs.sort?.direction ?? "asc";
-    prefs.setSort({ columnId, direction });
-  }
-
-  function onSortDirectionChange(direction: TableSortState["direction"]) {
-    if (!prefs.sort) return;
-    prefs.setSort({ ...prefs.sort, direction });
-  }
-
   return (
     <div className={`relative inline-flex ${className ?? ""}`}>
       <button
@@ -181,53 +165,6 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
                   );
                 })}
               </ul>
-            </section>
-
-            <section className="space-y-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-                {labels.sortHeading}
-              </p>
-              <label className="block space-y-1 text-sm">
-                <span className="text-ink-muted text-xs">{labels.sortBy}</span>
-                <select
-                  className="w-full border border-line px-2 py-1.5 bg-surface-raised"
-                  value={prefs.sort?.columnId ?? ""}
-                  onChange={(event) => onSortColumnChange(event.target.value)}
-                >
-                  <option value="">{labels.sortNone}</option>
-                  {sortableOptions.map((col) => (
-                    <option key={col.id} value={col.id}>
-                      {col.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="flex gap-2" role="group" aria-label={labels.sortHeading}>
-                <button
-                  type="button"
-                  disabled={!prefs.sort}
-                  className={`flex-1 border px-2 py-1.5 text-xs disabled:opacity-40 ${
-                    prefs.sort?.direction === "asc"
-                      ? "border-teal bg-teal/10 text-teal-deep"
-                      : "border-line/80 text-ink-muted hover:bg-teal-soft/70"
-                  }`}
-                  onClick={() => onSortDirectionChange("asc")}
-                >
-                  {labels.sortAsc}
-                </button>
-                <button
-                  type="button"
-                  disabled={!prefs.sort}
-                  className={`flex-1 border px-2 py-1.5 text-xs disabled:opacity-40 ${
-                    prefs.sort?.direction === "desc"
-                      ? "border-teal bg-teal/10 text-teal-deep"
-                      : "border-line/80 text-ink-muted hover:bg-teal-soft/70"
-                  }`}
-                  onClick={() => onSortDirectionChange("desc")}
-                >
-                  {labels.sortDesc}
-                </button>
-              </div>
             </section>
 
             <section className="space-y-2">

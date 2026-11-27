@@ -290,28 +290,51 @@ export default function CatalogClient() {
 
   const productColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "name", label: c.name, defaultOrder: 0 },
-      { id: "code", label: c.code, defaultOrder: 1 },
-      { id: "item_class", label: cat.classColumn, defaultOrder: 2 },
-      { id: "base_uom", label: c.uom, defaultOrder: 3 },
-      { id: "stage", label: cat.stageApplicability, defaultOrder: 4, defaultVisible: false },
-      { id: "status", label: c.status, defaultOrder: 5 },
-      { id: "updated", label: cat.updatedColumn, defaultOrder: 6 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
+      { id: "name", label: c.name, defaultOrder: 0, dataType: "text" },
+      { id: "code", label: c.code, defaultOrder: 1, dataType: "text" },
+      {
+        id: "item_class",
+        label: cat.classColumn,
+        defaultOrder: 2,
+        dataType: "select",
+        filterOptions: [
+          { value: "supply", label: cat.itemClassSupply },
+          { value: "feed_ingredient", label: cat.itemClassFeedIngredient },
+          { value: "supervised_supply", label: cat.itemClassSupervisedSupply },
+          { value: "medical_product", label: cat.itemClassMedicalProduct },
+        ],
+      },
+      { id: "base_uom", label: c.uom, defaultOrder: 3, dataType: "text" },
+      {
+        id: "stage",
+        label: cat.stageApplicability,
+        defaultOrder: 4,
+        defaultVisible: false,
+        dataType: "text",
+      },
+      { id: "status", label: c.status, defaultOrder: 5, dataType: "boolean" },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 6, dataType: "date" },
+      { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.code, c.name, c.status, c.uom, cat.classColumn, cat.stageApplicability],
+    [c.code, c.name, c.status, c.uom, cat],
   );
 
   const itemColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "code", label: c.code, defaultOrder: 0 },
-      { id: "reference_product", label: cat.referenceProduct, defaultOrder: 1 },
-      { id: "presentation", label: cat.presentation, defaultOrder: 2, defaultVisible: false },
-      { id: "supplier", label: cat.supplier, defaultOrder: 3 },
-      { id: "updated", label: cat.updatedColumn, defaultOrder: 4 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
+      { id: "code", label: c.code, defaultOrder: 0, dataType: "text" },
+      { id: "reference_product", label: cat.referenceProduct, defaultOrder: 1, dataType: "text" },
+      {
+        id: "presentation",
+        label: cat.presentation,
+        defaultOrder: 2,
+        defaultVisible: false,
+        dataType: "text",
+      },
+      { id: "supplier", label: cat.supplier, defaultOrder: 3, dataType: "text" },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 4, dataType: "date" },
+      { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.code, cat.presentation, cat.referenceProduct, cat.supplier],
+    [c.code, cat.presentation, cat.referenceProduct, cat.supplier, cat.updatedColumn],
   );
 
   const productCustomCodes = useCustomCodes("reference_product");
@@ -468,52 +491,98 @@ export default function CatalogClient() {
   // Server already filtered by `q`; sort only the current page (Operate: snappy).
   const sortedProducts = useMemo(
     () =>
-      productPrefs.sortRows(products, (product, columnId) => {
-        switch (columnId) {
-          case "name":
-            return product.name;
-          case "code":
-            return product.code;
-          case "item_class":
-            return itemClassLabel(product.item_class, cat);
-          case "base_uom":
-            return product.base_uom;
-          case "stage":
-            return product.stage_applicability ?? "";
-          case "status":
-            return product.is_active ? 0 : 1;
-          case "updated":
-            return lastUpdatedAt(product);
-          default:
-            return "";
-        }
-      }),
-    [cat, products, productPrefs.sort, productPrefs.sortRows],
+      productPrefs.filterAndSortRows(
+        products,
+        (product, columnId) => {
+          switch (columnId) {
+            case "name":
+              return product.name;
+            case "code":
+              return product.code;
+            case "item_class":
+              return itemClassLabel(product.item_class, cat);
+            case "base_uom":
+              return product.base_uom;
+            case "stage":
+              return product.stage_applicability ?? "";
+            case "status":
+              return product.is_active ? 0 : 1;
+            case "updated":
+              return lastUpdatedAt(product);
+            default:
+              return "";
+          }
+        },
+        (product, columnId) => {
+          switch (columnId) {
+            case "name":
+              return product.name;
+            case "code":
+              return product.code;
+            case "item_class":
+              return product.item_class;
+            case "base_uom":
+              return product.base_uom;
+            case "stage":
+              return product.stage_applicability ?? "";
+            case "status":
+              return product.is_active;
+            case "updated":
+              return lastUpdatedAt(product);
+            default:
+              return "";
+          }
+        },
+      ),
+    [cat, products, productPrefs],
   );
 
   const sortedItems = useMemo(
     () =>
-      itemPrefs.sortRows(items, (item, columnId) => {
-        const product = item.reference_product_id
-          ? productById[item.reference_product_id]
-          : undefined;
-        const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
-        switch (columnId) {
-          case "code":
-            return item.code;
-          case "reference_product":
-            return product ? `${product.code} ${product.name}` : "";
-          case "presentation":
-            return item.presentation ?? "";
-          case "supplier":
-            return supplier?.code ?? "";
-          case "updated":
-            return lastUpdatedAt(item);
-          default:
-            return "";
-        }
-      }),
-    [items, itemPrefs.sort, itemPrefs.sortRows, productById, supplierById],
+      itemPrefs.filterAndSortRows(
+        items,
+        (item, columnId) => {
+          const product = item.reference_product_id
+            ? productById[item.reference_product_id]
+            : undefined;
+          const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
+          switch (columnId) {
+            case "code":
+              return item.code;
+            case "reference_product":
+              return product ? `${product.code} ${product.name}` : "";
+            case "presentation":
+              return item.presentation ?? "";
+            case "supplier":
+              return supplier?.code ?? "";
+            case "updated":
+              return lastUpdatedAt(item);
+            default:
+              return "";
+          }
+        },
+        (item, columnId) => {
+          const product = item.reference_product_id
+            ? productById[item.reference_product_id]
+            : undefined;
+          const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
+          switch (columnId) {
+            case "code":
+              return item.code;
+            case "reference_product":
+              return product ? `${product.code} ${product.name}` : "";
+            case "presentation":
+              return item.presentation ?? "";
+            case "supplier":
+              return supplier ? `${supplier.code} ${supplier.name ?? ""}`.trim() : "";
+            case "updated":
+              return lastUpdatedAt(item);
+            default:
+              return "";
+          }
+        },
+      ),
+    [items, itemPrefs, productById, supplierById],
   );
 
   const detail = detailStack[detailStack.length - 1] ?? null;

@@ -44,6 +44,7 @@ import {
 } from "@/lib/procurementStatusVisual";
 import {
   mergePoStatusTones,
+  PO_HEADER_STATUSES,
   type PoHeaderStatus,
   type PoStatusToneMap,
 } from "@/lib/poStatusTones";
@@ -690,15 +691,24 @@ export default function ProcurementClient() {
 
   const orderColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "number", label: p.poNumberColumn, defaultOrder: 0 },
-      { id: "receipt", label: p.poReceiptFile, defaultOrder: 1 },
-      { id: "status", label: c.status, defaultOrder: 2 },
-      { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 3 },
-      { id: "date", label: p.purchaseDate, defaultOrder: 4 },
-      { id: "lines", label: p.linesColumn, defaultOrder: 5 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
+      { id: "number", label: p.poNumberColumn, defaultOrder: 0, dataType: "text" },
+      { id: "receipt", label: p.poReceiptFile, defaultOrder: 1, dataType: "text" },
+      {
+        id: "status",
+        label: c.status,
+        defaultOrder: 2,
+        dataType: "select",
+        filterOptions: PO_HEADER_STATUSES.map((status) => ({
+          value: status,
+          label: p.poStatus[status] ?? status,
+        })),
+      },
+      { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 3, dataType: "text" },
+      { id: "date", label: p.purchaseDate, defaultOrder: 4, dataType: "date" },
+      { id: "lines", label: p.linesColumn, defaultOrder: 5, dataType: "number" },
+      { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.status, p.linesColumn, p.poNumberColumn, p.poReceiptFile, p.purchaseDate, p.supplierInvoiceRef],
+    [c.status, p.linesColumn, p.poNumberColumn, p.poReceiptFile, p.poStatus, p.purchaseDate, p.supplierInvoiceRef],
   );
   const orderPrefs = useTablePrefs("procurement.orders", orderColumns, {
     userId: auth.user_id,
@@ -714,25 +724,46 @@ export default function ProcurementClient() {
   );
   const sortedOrders = useMemo(
     () =>
-      orderPrefs.sortRows(orders, (po, columnId) => {
-        switch (columnId) {
-          case "number":
-            return po.po_number;
-          case "receipt":
-            return po.receipt_filename ?? "";
-          case "status":
-            return p.poStatus[po.status] ?? po.status;
-          case "invoice":
-            return po.supplier_invoice_ref ?? "";
-          case "date":
-            return po.invoice_date ?? "";
-          case "lines":
-            return po.lines.length;
-          default:
-            return "";
-        }
-      }),
-    [orderPrefs.sort, orderPrefs.sortRows, orders, p.pendingApproval],
+      orderPrefs.filterAndSortRows(
+        orders,
+        (po, columnId) => {
+          switch (columnId) {
+            case "number":
+              return po.po_number;
+            case "receipt":
+              return po.receipt_filename ?? "";
+            case "status":
+              return p.poStatus[po.status] ?? po.status;
+            case "invoice":
+              return po.supplier_invoice_ref ?? "";
+            case "date":
+              return po.invoice_date ?? "";
+            case "lines":
+              return po.lines.length;
+            default:
+              return "";
+          }
+        },
+        (po, columnId) => {
+          switch (columnId) {
+            case "number":
+              return po.po_number;
+            case "receipt":
+              return po.receipt_filename ?? "";
+            case "status":
+              return po.status;
+            case "invoice":
+              return po.supplier_invoice_ref ?? "";
+            case "date":
+              return po.invoice_date ?? null;
+            case "lines":
+              return po.lines.length;
+            default:
+              return "";
+          }
+        },
+      ),
+    [orderPrefs, orders, p.poStatus],
   );
   const visibleOrders = useMemo(
     () =>

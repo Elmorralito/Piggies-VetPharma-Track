@@ -97,15 +97,25 @@ export default function TransfersPage() {
 
   const columns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "product", label: tr.colProduct, defaultOrder: 0 },
-      { id: "from", label: tr.colFrom, defaultOrder: 1 },
-      { id: "to", label: tr.colTo, defaultOrder: 2 },
-      { id: "quantity", label: tr.colQuantity, defaultOrder: 3 },
-      { id: "status", label: c.status, defaultOrder: 4 },
-      { id: "outbound", label: tr.colOutbound, defaultOrder: 5 },
-      { id: "inbound", label: tr.colInbound, defaultOrder: 6 },
+      { id: "product", label: tr.colProduct, defaultOrder: 0, dataType: "text" },
+      { id: "from", label: tr.colFrom, defaultOrder: 1, dataType: "text" },
+      { id: "to", label: tr.colTo, defaultOrder: 2, dataType: "text" },
+      { id: "quantity", label: tr.colQuantity, defaultOrder: 3, dataType: "number" },
+      {
+        id: "status",
+        label: c.status,
+        defaultOrder: 4,
+        dataType: "select",
+        filterOptions: [
+          { value: "initiated", label: tr.status.initiated ?? "initiated" },
+          { value: "completed", label: tr.status.completed ?? "completed" },
+          { value: "cancelled", label: tr.status.cancelled ?? "cancelled" },
+        ],
+      },
+      { id: "outbound", label: tr.colOutbound, defaultOrder: 5, dataType: "text" },
+      { id: "inbound", label: tr.colInbound, defaultOrder: 6, dataType: "text" },
     ],
-    [c.status, tr.colFrom, tr.colInbound, tr.colOutbound, tr.colProduct, tr.colQuantity, tr.colTo],
+    [c.status, tr.colFrom, tr.colInbound, tr.colOutbound, tr.colProduct, tr.colQuantity, tr.colTo, tr.status],
   );
 
   const prefs = useTablePrefs("transfers.recent.v3", columns, {
@@ -114,27 +124,56 @@ export default function TransfersPage() {
 
   const sorted = useMemo(
     () =>
-      prefs.sortRows(transfers, (row, columnId) => {
-        switch (columnId) {
-          case "product":
-            return itemById.get(row.item_id)?.name ?? row.item_id;
-          case "from":
-            return binById.get(row.source_bin_id)?.label ?? row.source_bin_id;
-          case "to":
-            return binById.get(row.destination_bin_id)?.label ?? row.destination_bin_id;
-          case "quantity":
-            return Number(row.quantity ?? 0) || 0;
-          case "status":
-            return tr.status[row.status] ?? row.status;
-          case "outbound":
-            return row.outbound_transaction_id ?? "";
-          case "inbound":
-            return row.inbound_transaction_id ?? "";
-          default:
-            return "";
-        }
-      }),
-    [binById, itemById, prefs.sort, prefs.sortRows, tr.status, transfers],
+      prefs.filterAndSortRows(
+        transfers,
+        (row, columnId) => {
+          switch (columnId) {
+            case "product":
+              return itemById.get(row.item_id)?.name ?? row.item_id;
+            case "from":
+              return binById.get(row.source_bin_id)?.label ?? row.source_bin_id;
+            case "to":
+              return binById.get(row.destination_bin_id)?.label ?? row.destination_bin_id;
+            case "quantity":
+              return Number(row.quantity ?? 0) || 0;
+            case "status":
+              return tr.status[row.status] ?? row.status;
+            case "outbound":
+              return row.outbound_transaction_id ?? "";
+            case "inbound":
+              return row.inbound_transaction_id ?? "";
+            default:
+              return "";
+          }
+        },
+        (row, columnId) => {
+          switch (columnId) {
+            case "product": {
+              const item = itemById.get(row.item_id);
+              return [item?.name, item?.code, row.transfer_id].filter(Boolean).join(" ");
+            }
+            case "from": {
+              const bin = binById.get(row.source_bin_id);
+              return bin ? `${bin.name ?? ""} ${bin.label ?? ""}`.trim() : row.source_bin_id;
+            }
+            case "to": {
+              const bin = binById.get(row.destination_bin_id);
+              return bin ? `${bin.name ?? ""} ${bin.label ?? ""}`.trim() : row.destination_bin_id;
+            }
+            case "quantity":
+              return Number(row.quantity ?? 0);
+            case "status":
+              return row.status;
+            case "outbound":
+              return row.outbound_transaction_id ?? "";
+            case "inbound":
+              return row.inbound_transaction_id ?? "";
+            default:
+              return "";
+          }
+        },
+      ),
+    [binById, itemById, prefs, tr.status, transfers],
   );
 
   const paging = usePagedList(sorted, prefs.pageSize);
