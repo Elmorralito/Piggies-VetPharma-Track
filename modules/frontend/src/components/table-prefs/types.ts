@@ -1,3 +1,19 @@
+export type TableFilterType = "text" | "select" | "date" | "number" | "boolean";
+
+export type TableFilterOption = {
+  value: string;
+  label: string;
+};
+
+export type TableColumnFilter =
+  | { type: "text"; value: string }
+  | { type: "select"; value: string }
+  | { type: "date"; from?: string; to?: string }
+  | { type: "number"; min?: string; max?: string }
+  | { type: "boolean"; value: "true" | "false" };
+
+export type TableColumnFilterMap = Record<string, TableColumnFilter>;
+
 /** Column definition for a platform table that adopts table-prefs. */
 export type TableColumnDef = {
   id: string;
@@ -16,6 +32,12 @@ export type TableColumnDef = {
    * Excluded from visibility toggles and reorder controls.
    */
   pinned?: "last";
+  /** Column data type powering typed column filters in `PrefsTablePanel` / `TableFilterControl`. */
+  dataType?: TableFilterType;
+  /** Explicit options when `dataType === "select"`. */
+  filterOptions?: readonly TableFilterOption[];
+  /** Exclude a non-pinned column from filtering when `false`. Defaults to `true` when filtering is enabled. */
+  filterable?: boolean;
 };
 
 export type TableSortDirection = "asc" | "desc";
@@ -53,11 +75,6 @@ export type TablePrefsLabels = {
   organizeAria: string;
   panelTitle: string;
   columnsHeading: string;
-  sortHeading: string;
-  sortBy: string;
-  sortNone: string;
-  sortAsc: string;
-  sortDesc: string;
   /** e.g. "Sort by {column}" when the column is unsorted. */
   sortColumnNone: string;
   /** e.g. "{column}, sorted ascending. Activate to sort descending" */
@@ -70,6 +87,20 @@ export type TablePrefsLabels = {
   moveDown: string;
   reset: string;
   close: string;
+  filterAria: string;
+  filterPanelTitle: string;
+  filterAll: string;
+  filterContainsPlaceholder: string;
+  filterFrom: string;
+  filterTo: string;
+  filterMin: string;
+  filterMax: string;
+  filterYes: string;
+  filterNo: string;
+  filterClearColumn: string;
+  filterClearAll: string;
+  filterActiveCount: string;
+  filterEmptyResult: string;
 };
 
 export type TablePaginationLabels = {

@@ -8,6 +8,7 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import {
   PrefsTable,
+  TableFilterControl,
   TablePagination,
   TablePrefsControl,
   TableSortHeader,
@@ -1152,35 +1153,63 @@ function ExpiryLotsTable({
   const { auth } = useSelectedBin();
   const columns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "lot", label: copy.lot },
-      { id: "product", label: copy.product },
-      { id: "site", label: copy.site },
-      { id: "days", label: copy.daysLeft },
-      { id: "status", label: copy.status },
+      { id: "lot", label: copy.lot, dataType: "text" },
+      { id: "product", label: copy.product, dataType: "text" },
+      { id: "site", label: copy.site, dataType: "text" },
+      { id: "days", label: copy.daysLeft, dataType: "number" },
+      {
+        id: "status",
+        label: copy.status,
+        dataType: "select",
+        filterOptions: [
+          { value: "ok", label: copy.statusOk },
+          { value: "expiring", label: copy.statusExpiring },
+          { value: "expired", label: copy.statusExpired },
+        ],
+      },
     ],
     [copy],
   );
   const prefs = useTablePrefs("insights.expiryLots", columns, { userId: auth?.user_id });
-  const sortRows = prefs.sortRows;
+  const filterAndSortRows = prefs.filterAndSortRows;
   const sorted = useMemo(
     () =>
-      sortRows(lots, (row, columnId) => {
-        switch (columnId) {
-          case "lot":
-            return row.lot_code;
-          case "product":
-            return row.place.item_code;
-          case "site":
-            return row.place.site_code;
-          case "days":
-            return row.days_left;
-          case "status":
-            return row.status;
-          default:
-            return "";
-        }
-      }),
-    [lots, sortRows],
+      filterAndSortRows(
+        lots,
+        (row, columnId) => {
+          switch (columnId) {
+            case "lot":
+              return row.lot_code;
+            case "product":
+              return row.place.item_code;
+            case "site":
+              return row.place.site_code;
+            case "days":
+              return row.days_left;
+            case "status":
+              return row.status;
+            default:
+              return "";
+          }
+        },
+        (row, columnId) => {
+          switch (columnId) {
+            case "lot":
+              return row.lot_code;
+            case "product":
+              return `${row.place.item_code} ${row.place.item_name ?? ""}`.trim();
+            case "site":
+              return row.place.site_code;
+            case "days":
+              return row.days_left;
+            case "status":
+              return row.status;
+            default:
+              return "";
+          }
+        },
+      ),
+    [filterAndSortRows, lots],
   );
   const paging = usePagedList(sorted, prefs.pageSize);
   const displayRows = complete ? sorted : paging.pageRows;
@@ -1238,7 +1267,8 @@ function ExpiryLotsTable({
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="text-lg font-semibold tracking-tight text-ink m-0">{copy.soonestLots}</h3>
         {lots.length > 0 ? (
-          <span className="vp-print-hide">
+          <span className="inline-flex items-center gap-2 vp-print-hide">
+            <TableFilterControl prefs={prefs} labels={messages.tablePrefs} />
             <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
           </span>
         ) : null}

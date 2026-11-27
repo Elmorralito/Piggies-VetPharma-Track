@@ -26,6 +26,10 @@
  */
 export type {
   TableColumnDef,
+  TableColumnFilter,
+  TableColumnFilterMap,
+  TableFilterOption,
+  TableFilterType,
   TablePageSize,
   TablePaginationLabels,
   TablePrefsLabels,
@@ -39,18 +43,26 @@ export {
   clampTablePageSize,
 } from "./types";
 export {
+  countActiveFilters,
   defaultsFromColumns,
+  filterRowsByPrefs,
+  hasFilterableTypedColumns,
+  isFilterActive,
+  matchesColumnFilter,
   nextSortState,
   normalizePrefs,
   pageRows,
+  resolveFilterableColumns,
   resolveFlexibleColumns,
   resolveVisibleColumns,
   sortRowsByPrefs,
 } from "./applyPrefs";
+export type { FilterComparable, SortComparable } from "./applyPrefs";
 export { tablePrefsStorageKey } from "./storage";
 export { useTablePrefs } from "./useTablePrefs";
 export type { UseTablePrefsOptions, UseTablePrefsResult } from "./useTablePrefs";
 export { usePagedList } from "./usePagedList";
+export { TableFilterControl } from "./TableFilterControl";
 export { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
 export { TableRefreshButton } from "./TableRefreshButton";
 export { TablePagination } from "./TablePagination";

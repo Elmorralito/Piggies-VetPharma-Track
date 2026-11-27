@@ -25,10 +25,9 @@ import {
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
-  TablePagination,
-  TablePrefsControl,
+  PrefsTable,
+  PrefsTablePanel,
   TableRefreshButton,
-  TableSortHeader,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -45,6 +44,7 @@ import {
 } from "@/lib/procurementStatusVisual";
 import {
   mergeReceiptStatusRowTones,
+  RECEIPT_IMPORT_STATES,
   type ReceiptImportState,
 } from "@/lib/receiptStatusTones";
 import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
@@ -415,28 +415,33 @@ export function ReceiptIntakeClient() {
 
   const historyColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "file", label: p.receiptIntakeFile, defaultOrder: 0 },
-      { id: "supplier", label: p.receiptIntakeSupplier, defaultOrder: 1 },
-      { id: "location", label: p.receiptIntakeLocation, defaultOrder: 2 },
-      { id: "state", label: p.receiptIntakeState, defaultOrder: 3 },
-      { id: "receipt_date", label: p.receiptIntakeReceiptDate, defaultOrder: 4 },
-      { id: "uploaded_at", label: p.receiptIntakeUploadedAt, defaultOrder: 5 },
-      { id: "approved_at", label: p.receiptIntakeApprovedAt, defaultOrder: 6 },
-      { id: "cancelled_at", label: p.receiptIntakeCancelledAt, defaultOrder: 7 },
-      { id: "pages", label: p.receiptIntakePages, defaultOrder: 8 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
+      { id: "file", label: p.receiptIntakeFile, defaultOrder: 0, dataType: "text" },
+      { id: "supplier", label: p.receiptIntakeSupplier, defaultOrder: 1, dataType: "text" },
+      { id: "location", label: p.receiptIntakeLocation, defaultOrder: 2, dataType: "text" },
+      {
+        id: "state",
+        label: p.receiptIntakeState,
+        defaultOrder: 3,
+        dataType: "select",
+        filterOptions: RECEIPT_IMPORT_STATES.map((state) => ({
+          value: state,
+          label: receiptStateLabel(state, p),
+        })),
+      },
+      { id: "receipt_date", label: p.receiptIntakeReceiptDate, defaultOrder: 4, dataType: "date" },
+      { id: "uploaded_at", label: p.receiptIntakeUploadedAt, defaultOrder: 5, dataType: "date" },
+      { id: "approved_at", label: p.receiptIntakeApprovedAt, defaultOrder: 6, dataType: "date" },
+      { id: "cancelled_at", label: p.receiptIntakeCancelledAt, defaultOrder: 7, dataType: "date" },
+      { id: "pages", label: p.receiptIntakePages, defaultOrder: 8, dataType: "number" },
+      {
+        id: "actions",
+        label: p.receiptIntakeOpen,
+        pinned: "last",
+        sortable: false,
+        filterable: false,
+      },
     ],
-    [
-      p.receiptIntakeApprovedAt,
-      p.receiptIntakeCancelledAt,
-      p.receiptIntakeFile,
-      p.receiptIntakeLocation,
-      p.receiptIntakePages,
-      p.receiptIntakeReceiptDate,
-      p.receiptIntakeState,
-      p.receiptIntakeSupplier,
-      p.receiptIntakeUploadedAt,
-    ],
+    [p],
   );
   // v2: merged location column + Estado before dates (reset saved column order).
   const historyPrefs = useTablePrefs("procurement.receipt-intake.v2", historyColumns, {
@@ -444,31 +449,58 @@ export function ReceiptIntakeClient() {
   });
   const sortedHistory = useMemo(
     () =>
-      historyPrefs.sortRows(history, (item, columnId) => {
-        switch (columnId) {
-          case "file":
-            return item.document?.original_filename ?? item.id;
-          case "supplier":
-            return supplierById[item.supplier_id]?.name ?? "";
-          case "location":
-            return `${siteById[item.destination_site_id] ?? ""} ${barnById[item.destination_barn_id]?.label ?? ""}`;
-          case "state":
-            return receiptStateLabel(item.state, p);
-          case "receipt_date":
-            return item.receipt_date ?? "";
-          case "uploaded_at":
-            return item.uploaded_at ?? "";
-          case "approved_at":
-            return item.approved_at ?? "";
-          case "cancelled_at":
-            return item.cancelled_at ?? "";
-          case "pages":
-            return item.document?.page_count ?? 0;
-          default:
-            return "";
-        }
-      }),
-    [history, historyPrefs.sort, historyPrefs.sortRows, p, supplierById, siteById, barnById],
+      historyPrefs.filterAndSortRows(
+        history,
+        (item, columnId) => {
+          switch (columnId) {
+            case "file":
+              return item.document?.original_filename ?? item.id;
+            case "supplier":
+              return supplierById[item.supplier_id]?.name ?? "";
+            case "location":
+              return `${siteById[item.destination_site_id] ?? ""} ${barnById[item.destination_barn_id]?.label ?? ""}`;
+            case "state":
+              return receiptStateLabel(item.state, p);
+            case "receipt_date":
+              return item.receipt_date ?? "";
+            case "uploaded_at":
+              return item.uploaded_at ?? "";
+            case "approved_at":
+              return item.approved_at ?? "";
+            case "cancelled_at":
+              return item.cancelled_at ?? "";
+            case "pages":
+              return item.document?.page_count ?? 0;
+            default:
+              return "";
+          }
+        },
+        (item, columnId) => {
+          switch (columnId) {
+            case "file":
+              return item.document?.original_filename ?? item.id;
+            case "supplier":
+              return supplierById[item.supplier_id]?.name ?? "";
+            case "location":
+              return `${siteById[item.destination_site_id] ?? ""} ${barnById[item.destination_barn_id]?.label ?? ""}`;
+            case "state":
+              return item.state;
+            case "receipt_date":
+              return item.receipt_date ?? null;
+            case "uploaded_at":
+              return item.uploaded_at ?? null;
+            case "approved_at":
+              return item.approved_at ?? null;
+            case "cancelled_at":
+              return item.cancelled_at ?? null;
+            case "pages":
+              return item.document?.page_count ?? null;
+            default:
+              return "";
+          }
+        },
+      ),
+    [history, historyPrefs, p, supplierById, siteById, barnById],
   );
   const historyPaging = usePagedList(sortedHistory, historyPrefs.pageSize);
 
@@ -2268,214 +2300,151 @@ export function ReceiptIntakeClient() {
         </div>
       ) : null}
 
-      <section className="vp-panel space-y-4 w-full min-w-0">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <p className="font-semibold tracking-tight text-balance">{p.receiptIntakeHistory}</p>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <TableRefreshButton
-              label={t.common.refresh}
-              busyLabel={t.common.refreshing}
-              busy={historyRefreshing}
-              onClick={() => loadHistory()}
-            />
-            {history.length > 0 ? (
-              <TablePrefsControl prefs={historyPrefs} labels={t.tablePrefs} />
-            ) : null}
-          </div>
-        </div>
-        {history.length === 0 ? (
-          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
-            {p.receiptIntakeHistoryEmpty}
-          </p>
-        ) : (
-          <>
-            <div className="-mx-1 overflow-x-auto overscroll-x-contain px-1">
-              <table className="vp-receipt-history w-full min-w-[48rem] text-sm vp-list [content-visibility:auto] lg:min-w-[60rem]">
-                <thead className="text-left text-ink-muted">
-                  <tr>
-                    {historyPrefs.visibleColumns.map((col) => (
-                      <th
-                        key={col.id}
-                        scope="col"
-                        className={`px-3 py-2.5 whitespace-nowrap ${col.pinned === "last" ? "text-right" : ""}`}
-                      >
-                        {col.pinned === "last" ? (
-                          <span className="sr-only">{p.receiptIntakeOpen}</span>
-                        ) : (
-                          <TableSortHeader
-                            label={col.label}
-                            columnId={col.id}
-                            sort={historyPrefs.sort}
-                            sortable
-                            onCycle={historyPrefs.cycleSort}
-                          />
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {historyPaging.pageRows.map((item) => {
-                    const filename = item.document?.original_filename;
-                    const supplier = supplierById[item.supplier_id];
-                    const open = result?.id === item.id;
-                    const tone =
-                      statusTones[item.state as ReceiptImportState] ?? statusTones.uploaded;
-                    const rowTint = statusTableRowClass(tone, statusHighlightMode, open);
-                    return (
-                      <tr
-                        key={item.id}
-                        data-tone={tone}
-                        data-open={open ? "true" : "false"}
-                        className={`border-t border-line/80 align-top ${rowTint}`}
-                      >
-                        {historyPrefs.visibleColumns.map((col) => {
-                          if (col.id === "file") {
-                            return (
-                              <td key={col.id} className="px-3 py-2.5 min-w-[12rem] max-w-[28rem]">
-                                {filename ? (
-                                  <p className="font-medium text-ink break-words">{filename}</p>
-                                ) : (
-                                  <p className="code text-ink">{item.id.slice(0, 8)}</p>
-                                )}
-                              </td>
-                            );
-                          }
-                          if (col.id === "supplier") {
-                            return (
-                              <td key={col.id} className="px-3 py-2.5 text-ink min-w-[10rem] max-w-[22rem]">
-                                <p className="break-words">{supplier ? supplier.name : "—"}</p>
-                              </td>
-                            );
-                          }
-                          if (col.id === "location") {
-                            const site = siteById[item.destination_site_id];
-                            const barn = barnById[item.destination_barn_id]?.label;
-                            return (
-                              <td key={col.id} className="px-3 py-2.5 text-ink min-w-[10rem] max-w-[20rem]">
-                                {site ? (
-                                  <p className="break-words">{site}</p>
-                                ) : (
-                                  <p className="text-ink-muted">—</p>
-                                )}
-                                {barn ? (
-                                  <span className="block text-xs text-ink-muted break-words">{barn}</span>
-                                ) : null}
-                              </td>
-                            );
-                          }
-                          if (col.id === "state") {
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                <StatusToneChip
-                                  label={receiptStateLabel(item.state, p)}
-                                  tone={statusChipTone(tone, statusHighlightMode)}
-                                />
-                              </td>
-                            );
-                          }
-                          if (col.id === "receipt_date") {
-                            return (
-                              <td key={col.id} className={stampCellClass(!item.receipt_date)}>
-                                {formatDate(item.receipt_date, locale)}
-                              </td>
-                            );
-                          }
-                          if (col.id === "uploaded_at") {
-                            return (
-                              <td key={col.id} className={stampCellClass(!item.uploaded_at)}>
-                                {formatDateTime(item.uploaded_at, locale)}
-                              </td>
-                            );
-                          }
-                          if (col.id === "approved_at") {
-                            return (
-                              <td key={col.id} className={stampCellClass(!item.approved_at)}>
-                                {formatDateTime(item.approved_at, locale)}
-                              </td>
-                            );
-                          }
-                          if (col.id === "cancelled_at") {
-                            return (
-                              <td key={col.id} className={stampCellClass(!item.cancelled_at)}>
-                                {formatDateTime(item.cancelled_at, locale)}
-                              </td>
-                            );
-                          }
-                          if (col.id === "pages") {
-                            return (
-                              <td key={col.id} className="px-3 py-2 text-ink">
-                                {item.document ? item.document.page_count : "—"}
-                              </td>
-                            );
-                          }
-                          if (col.id === "actions") {
-                            const rowDeleting = historyCancellingId === item.id;
-                            const showDelete = canDeleteReceipt(item);
-                            return (
-                              <td key={col.id} className="px-3 py-2">
-                                <div className="ml-auto flex items-center justify-end gap-1.5">
-                                  {showDelete ? (
-                                    <button
-                                      type="button"
-                                      aria-label={
-                                        rowDeleting ? p.receiptIntakeDeleting : p.receiptIntakeDelete
-                                      }
-                                      title={
-                                        rowDeleting ? p.receiptIntakeDeleting : p.receiptIntakeDelete
-                                      }
-                                      disabled={rowDeleting || Boolean(historyCancellingId)}
-                                      className="flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-warn-soft/80 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-40"
-                                      onClick={() => void cancelFromHistory(item)}
-                                    >
-                                      <TrashIcon className="h-4 w-4" />
-                                    </button>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    aria-label={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
-                                    title={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
-                                    disabled={rowDeleting}
-                                    className="flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-40"
-                                    onClick={() => {
-                                      if (open) {
-                                        cleanView();
-                                        return;
-                                      }
-                                      apiFetch<ReceiptImport>(`procurement/receipt-imports/${item.id}`)
-                                        .then((body) => openSavedImport(body))
-                                        .catch((err: unknown) => setError(formatApiError(err)));
-                                    }}
-                                  >
-                                    {open ? (
-                                      <CloseIcon className="h-4 w-4" />
-                                    ) : (
-                                      <EyeIcon className="h-4 w-4" />
-                                    )}
-                                  </button>
-                                </div>
-                              </td>
-                            );
-                          }
-                          return <td key={col.id} className="px-3 py-2" />;
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <TablePagination
-              labels={t.tablePagination}
-              pageIndex={historyPaging.pageIndex}
-              pageCount={historyPaging.pageCount}
-              total={historyPaging.total}
-              pageSize={historyPaging.pageSize}
-              onPageChange={historyPaging.setPageIndex}
-            />
-          </>
-        )}
-      </section>
+      <PrefsTablePanel
+        title={p.receiptIntakeHistory}
+        prefs={historyPrefs}
+        prefsLabels={t.tablePrefs}
+        showPrefs={history.length > 0}
+        showFilters={history.length > 0}
+        className="w-full min-w-0"
+        refresh={{
+          label: t.common.refresh,
+          busyLabel: t.common.refreshing,
+          busy: historyRefreshing,
+          onClick: () => void loadHistory(),
+        }}
+      >
+        <PrefsTable
+          prefs={historyPrefs}
+          rows={historyPaging.pageRows}
+          getRowKey={(item) => item.id}
+          tableClassName="vp-receipt-history min-w-[48rem] lg:min-w-[60rem]"
+          getRowClassName={(item) => {
+            const open = result?.id === item.id;
+            const tone = statusTones[item.state as ReceiptImportState] ?? statusTones.uploaded;
+            return statusTableRowClass(tone, statusHighlightMode, open);
+          }}
+          headerClassName={(col) => (col.pinned === "last" ? "text-right" : "whitespace-nowrap")}
+          cellClassName={(col, item) => {
+            if (col.id === "file") return "min-w-[12rem] max-w-[28rem]";
+            if (col.id === "supplier") return "text-ink min-w-[10rem] max-w-[22rem]";
+            if (col.id === "location") return "text-ink min-w-[10rem] max-w-[20rem]";
+            if (col.id === "receipt_date") return stampCellClass(!item.receipt_date);
+            if (col.id === "uploaded_at") return stampCellClass(!item.uploaded_at);
+            if (col.id === "approved_at") return stampCellClass(!item.approved_at);
+            if (col.id === "cancelled_at") return stampCellClass(!item.cancelled_at);
+            if (col.id === "pages") return "text-ink tabular-nums";
+            return undefined;
+          }}
+          empty={
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+              {p.receiptIntakeHistoryEmpty}
+            </p>
+          }
+          renderCell={(col, item) => {
+            const filename = item.document?.original_filename;
+            const supplier = supplierById[item.supplier_id];
+            const open = result?.id === item.id;
+            const tone = statusTones[item.state as ReceiptImportState] ?? statusTones.uploaded;
+            if (col.id === "file") {
+              return filename ? (
+                <p className="font-medium text-ink break-words">{filename}</p>
+              ) : (
+                <p className="code text-ink">{item.id.slice(0, 8)}</p>
+              );
+            }
+            if (col.id === "supplier") {
+              return <p className="break-words">{supplier ? supplier.name : "—"}</p>;
+            }
+            if (col.id === "location") {
+              const site = siteById[item.destination_site_id];
+              const barn = barnById[item.destination_barn_id]?.label;
+              return (
+                <>
+                  {site ? (
+                    <p className="break-words">{site}</p>
+                  ) : (
+                    <p className="text-ink-muted">—</p>
+                  )}
+                  {barn ? (
+                    <span className="block text-xs text-ink-muted break-words">{barn}</span>
+                  ) : null}
+                </>
+              );
+            }
+            if (col.id === "state") {
+              return (
+                <StatusToneChip
+                  label={receiptStateLabel(item.state, p)}
+                  tone={statusChipTone(tone, statusHighlightMode)}
+                />
+              );
+            }
+            if (col.id === "receipt_date") {
+              return formatDate(item.receipt_date, locale);
+            }
+            if (col.id === "uploaded_at") {
+              return formatDateTime(item.uploaded_at, locale);
+            }
+            if (col.id === "approved_at") {
+              return formatDateTime(item.approved_at, locale);
+            }
+            if (col.id === "cancelled_at") {
+              return formatDateTime(item.cancelled_at, locale);
+            }
+            if (col.id === "pages") {
+              return item.document ? item.document.page_count : "—";
+            }
+            if (col.id === "actions") {
+              const rowDeleting = historyCancellingId === item.id;
+              const showDelete = canDeleteReceipt(item);
+              return (
+                <div className="ml-auto flex items-center justify-end gap-1.5">
+                  {showDelete ? (
+                    <button
+                      type="button"
+                      aria-label={rowDeleting ? p.receiptIntakeDeleting : p.receiptIntakeDelete}
+                      title={rowDeleting ? p.receiptIntakeDeleting : p.receiptIntakeDelete}
+                      disabled={rowDeleting || Boolean(historyCancellingId)}
+                      className="flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-warn-soft/80 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-40"
+                      onClick={() => void cancelFromHistory(item)}
+                    >
+                      <TrashIcon className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
+                    title={open ? p.receiptIntakeClose : p.receiptIntakeOpen}
+                    disabled={rowDeleting}
+                    className="flex h-9 w-9 items-center justify-center rounded-sm border border-line/80 bg-surface-raised/70 text-ink transition-[background-color,border-color] duration-150 hover:bg-teal-soft/70 hover:border-line-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal disabled:opacity-40"
+                    onClick={() => {
+                      if (open) {
+                        cleanView();
+                        return;
+                      }
+                      apiFetch<ReceiptImport>(`procurement/receipt-imports/${item.id}`)
+                        .then((body) => openSavedImport(body))
+                        .catch((err: unknown) => setError(formatApiError(err)));
+                    }}
+                  >
+                    {open ? <CloseIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
+                  </button>
+                </div>
+              );
+            }
+            return null;
+          }}
+          pagination={{
+            labels: t.tablePagination,
+            pageIndex: historyPaging.pageIndex,
+            pageCount: historyPaging.pageCount,
+            total: historyPaging.total,
+            pageSize: historyPaging.pageSize,
+            onPageChange: historyPaging.setPageIndex,
+          }}
+        />
+      </PrefsTablePanel>
 
       {canReviewDetachedFeedback && detachedFeedback.length > 0 ? (
         <section className="vp-panel space-y-3 w-full min-w-0">

@@ -48,6 +48,7 @@
     "src/lib/receiptStatusTones.test.ts",
     "src/lib/feedStorage.test.ts",
     "src/lib/insightsKpisSpark.test.ts",
-    "src/lib/modules.access.test.ts"
+    "src/lib/modules.access.test.ts",
+    "src/components/table-prefs/applyPrefs.test.ts"
   ]
 }

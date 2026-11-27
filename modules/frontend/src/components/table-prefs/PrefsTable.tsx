@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { useMessages } from "@/i18n/LocaleProvider";
 
+import { TableFilterControl } from "./TableFilterControl";
 import { TablePagination } from "./TablePagination";
 import { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
 import { TableRefreshButton } from "./TableRefreshButton";
@@ -48,12 +49,14 @@ export type PrefsTablePanelProps = {
   prefsLabels: TablePrefsLabels;
   /** When false, hide the gear even if rows exist. Default: show when ``showPrefs`` is true. */
   showPrefs?: boolean;
+  /** Show typed column filter popover alongside the gear. Defaults to `showPrefs && prefs.hasFilters`. */
+  showFilters?: boolean;
   children: ReactNode;
   className?: string;
   "aria-busy"?: boolean | undefined;
 };
 
-/** Standard list panel chrome: title, optional hint, refresh + prefs gear. */
+/** Standard list panel chrome: title, optional hint, refresh + filter + prefs gear. */
 export function PrefsTablePanel({
   title,
   description,
@@ -62,10 +65,12 @@ export function PrefsTablePanel({
   prefs,
   prefsLabels,
   showPrefs = true,
+  showFilters,
   children,
   className,
   "aria-busy": ariaBusy,
 }: PrefsTablePanelProps) {
+  const filtersVisible = (showFilters ?? showPrefs) && prefs.hasFilters;
   return (
     <section
       className={`vp-panel vp-prefs-panel space-y-4 ${className ?? ""}`.trim()}
@@ -89,7 +94,12 @@ export function PrefsTablePanel({
               onClick={refresh.onClick}
             />
           ) : null}
-          {showPrefs ? <TablePrefsControl prefs={prefs} labels={prefsLabels} /> : null}
+          {filtersVisible || showPrefs ? (
+            <div className="inline-flex items-center gap-2 shrink-0">
+              {filtersVisible ? <TableFilterControl prefs={prefs} labels={prefsLabels} /> : null}
+              {showPrefs ? <TablePrefsControl prefs={prefs} labels={prefsLabels} /> : null}
+            </div>
+          ) : null}
         </div>
       </div>
       {children}
@@ -149,7 +159,22 @@ export function PrefsTable<T>({
     <>
       {before}
       {loading && rows.length === 0 && loadingLabel ? loadingLabel : null}
-      {!loading && rows.length === 0 && empty ? empty : null}
+      {!loading && rows.length === 0 ? (
+        prefs.activeFilterCount > 0 ? (
+          <div className="flex flex-wrap items-center gap-3 text-sm text-ink-muted">
+            <p className="text-pretty leading-relaxed">{sortLabels.filterEmptyResult}</p>
+            <button
+              type="button"
+              className="border border-line/80 bg-surface-raised/70 px-2.5 py-1 text-xs font-medium text-ink hover:bg-teal-soft/70"
+              onClick={() => prefs.clearFilters()}
+            >
+              {sortLabels.filterClearAll}
+            </button>
+          </div>
+        ) : (
+          (empty ?? null)
+        )
+      ) : null}
       {rows.length > 0 ? (
         <>
           <div className="vp-prefs-scroll overflow-x-auto">

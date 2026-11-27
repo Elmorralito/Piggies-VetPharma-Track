@@ -3,12 +3,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  countActiveFilters,
   defaultsFromColumns,
+  filterRowsByPrefs,
+  hasFilterableTypedColumns,
+  isFilterActive,
   nextSortState,
   normalizePrefs,
+  resolveFilterableColumns,
   resolveFlexibleColumns,
   resolveVisibleColumns,
   sortRowsByPrefs,
+  type FilterComparable,
   type SortComparable,
 } from "./applyPrefs";
 import {
@@ -20,6 +26,8 @@ import {
 import {
   clampTablePageSize,
   type TableColumnDef,
+  type TableColumnFilter,
+  type TableColumnFilterMap,
   type TablePageSize,
   type TablePrefsState,
   type TableSortState,
@@ -28,6 +36,8 @@ import {
 export type UseTablePrefsOptions = {
   /** When set, prefs are scoped per user in localStorage. */
   userId?: string | null;
+  /** Enable the typed column filter control even if columns do not set `dataType`. */
+  enableFilters?: boolean;
 };
 
 export type UseTablePrefsResult = {
@@ -38,6 +48,15 @@ export type UseTablePrefsResult = {
   visibleColumns: TableColumnDef[];
   /** Non-pinned columns in prefs order (panel). */
   flexibleColumns: TableColumnDef[];
+  /** Non-pinned filterable columns in prefs order (filter popover). */
+  filterableColumns: TableColumnDef[];
+  /** True when the table declares typed filter columns or opts in via `enableFilters`. */
+  hasFilters: boolean;
+  filters: TableColumnFilterMap;
+  activeFilterCount: number;
+  setFilter: (columnId: string, filter: TableColumnFilter | null) => void;
+  clearFilter: (columnId: string) => void;
+  clearFilters: () => void;
   sort: TableSortState | null;
   setSort: (sort: TableSortState | null) => void;
   /** Header click: asc → desc → clear. */
@@ -48,9 +67,18 @@ export type UseTablePrefsResult = {
   setColumnVisible: (columnId: string, visible: boolean) => void;
   moveColumn: (columnId: string, direction: "up" | "down") => void;
   reset: () => void;
+  filterRows: <T>(
+    rows: readonly T[],
+    getValue: (row: T, columnId: string) => FilterComparable,
+  ) => T[];
   sortRows: <T>(
     rows: readonly T[],
     getValue: (row: T, columnId: string) => SortComparable,
+  ) => T[];
+  filterAndSortRows: <T>(
+    rows: readonly T[],
+    getSortValue: (row: T, columnId: string) => SortComparable,
+    getFilterValue?: (row: T, columnId: string) => FilterComparable,
   ) => T[];
 };
 
@@ -71,11 +99,15 @@ export function useTablePrefs(
   const [prefs, setPrefs] = useState<TablePrefsState>(() =>
     normalizePrefs(columns, null),
   );
+  const [filters, setFilters] = useState<TableColumnFilterMap>({});
   const [hydrated, setHydrated] = useState(false);
 
   // Re-normalize when column defs change (new labels/ids).
   const columnSignature = columns
-    .map((c) => `${c.id}:${c.defaultVisible !== false}:${c.pinned ?? ""}:${c.sortable !== false}`)
+    .map(
+      (c) =>
+        `${c.id}:${c.defaultVisible !== false}:${c.pinned ?? ""}:${c.sortable !== false}:${c.dataType ?? ""}:${c.filterable !== false}`,
+    )
     .join("|");
 
   useEffect(() => {
@@ -105,6 +137,45 @@ export function useTablePrefs(
     () => resolveFlexibleColumns(columns, prefs),
     [columns, prefs],
   );
+  const filterableColumns = useMemo(
+    () => resolveFilterableColumns(columns, prefs),
+    [columns, prefs],
+  );
+  const hasFilters = useMemo(
+    () =>
+      (Boolean(options?.enableFilters) || hasFilterableTypedColumns(columns)) &&
+      filterableColumns.length > 0,
+    [columns, filterableColumns.length, options?.enableFilters],
+  );
+  const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
+
+  const setFilter = useCallback(
+    (columnId: string, filter: TableColumnFilter | null) => {
+      setFilters((prev) => {
+        const next = { ...prev };
+        if (!filter || !isFilterActive(filter)) {
+          delete next[columnId];
+        } else {
+          next[columnId] = filter;
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const clearFilter = useCallback((columnId: string) => {
+    setFilters((prev) => {
+      if (!(columnId in prev)) return prev;
+      const next = { ...prev };
+      delete next[columnId];
+      return next;
+    });
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    setFilters((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+  }, []);
 
   const setSort = useCallback(
     (sort: TableSortState | null) => {
@@ -169,8 +240,17 @@ export function useTablePrefs(
 
   const reset = useCallback(() => {
     clearTablePrefs(storageKey);
+    setFilters({});
     persist(() => defaultsFromColumns(columns));
   }, [columns, persist, storageKey]);
+
+  const filterRows = useCallback(
+    <T,>(
+      rows: readonly T[],
+      getValue: (row: T, columnId: string) => FilterComparable,
+    ) => filterRowsByPrefs(rows, filters, getValue),
+    [filters],
+  );
 
   const sortRows = useCallback(
     <T,>(
@@ -180,21 +260,70 @@ export function useTablePrefs(
     [prefs.sort],
   );
 
-  return {
-    tableId,
-    storageKey,
-    prefs,
-    visibleColumns,
-    flexibleColumns,
-    sort: prefs.sort,
-    setSort,
-    cycleSort,
-    pageSize: prefs.pageSize,
-    setPageSize,
-    isColumnVisible,
-    setColumnVisible,
-    moveColumn,
-    reset,
-    sortRows,
-  };
+  const filterAndSortRows = useCallback(
+    <T,>(
+      rows: readonly T[],
+      getSortValue: (row: T, columnId: string) => SortComparable,
+      getFilterValue?: (row: T, columnId: string) => FilterComparable,
+    ) =>
+      sortRowsByPrefs(
+        filterRowsByPrefs(rows, filters, getFilterValue ?? getSortValue),
+        prefs.sort,
+        getSortValue,
+      ),
+    [filters, prefs.sort],
+  );
+
+  return useMemo(
+    () => ({
+      tableId,
+      storageKey,
+      prefs,
+      visibleColumns,
+      flexibleColumns,
+      filterableColumns,
+      hasFilters,
+      filters,
+      activeFilterCount,
+      setFilter,
+      clearFilter,
+      clearFilters,
+      sort: prefs.sort,
+      setSort,
+      cycleSort,
+      pageSize: prefs.pageSize,
+      setPageSize,
+      isColumnVisible,
+      setColumnVisible,
+      moveColumn,
+      reset,
+      filterRows,
+      sortRows,
+      filterAndSortRows,
+    }),
+    [
+      activeFilterCount,
+      clearFilter,
+      clearFilters,
+      cycleSort,
+      filterAndSortRows,
+      filterRows,
+      filterableColumns,
+      filters,
+      flexibleColumns,
+      hasFilters,
+      isColumnVisible,
+      moveColumn,
+      prefs,
+      reset,
+      setColumnVisible,
+      setFilter,
+      setPageSize,
+      setSort,
+      sortRows,
+      storageKey,
+      tableId,
+      visibleColumns,
+    ],
+  );
 }

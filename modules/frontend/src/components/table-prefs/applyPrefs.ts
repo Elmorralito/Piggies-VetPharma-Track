@@ -6,6 +6,18 @@ import {
   type TableSortState,
 } from "./types";
 
+export {
+  countActiveFilters,
+  filterRowsByPrefs,
+  hasFilterableTypedColumns,
+  isFilterActive,
+  matchesColumnFilter,
+  resolveFilterableColumns,
+  sortRowsByPrefs,
+  type FilterComparable,
+  type SortComparable,
+} from "./filterRows";
+
 function isPinned(col: TableColumnDef): boolean {
   return col.pinned === "last";
 }
@@ -126,40 +138,6 @@ export function resolveFlexibleColumns(
     if (col && !isPinned(col)) out.push(col);
   }
   return out;
-}
-
-export type SortComparable = string | number | boolean | null | undefined;
-
-/** Locale-aware row sort using current prefs.sort. Stable when sort is null. */
-export function sortRowsByPrefs<T>(
-  rows: readonly T[],
-  sort: TableSortState | null,
-  getValue: (row: T, columnId: string) => SortComparable,
-  collator?: Intl.Collator,
-): T[] {
-  if (!sort) return [...rows];
-  const cmp =
-    collator ??
-    new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-  const dir = sort.direction === "asc" ? 1 : -1;
-  const indexed = rows.map((row, index) => ({ row, index }));
-  indexed.sort((a, b) => {
-    const av = getValue(a.row, sort.columnId);
-    const bv = getValue(b.row, sort.columnId);
-    let result = 0;
-    if (av == null && bv == null) result = 0;
-    else if (av == null) result = 1;
-    else if (bv == null) result = -1;
-    else if (typeof av === "number" && typeof bv === "number") result = av - bv;
-    else if (typeof av === "boolean" && typeof bv === "boolean") {
-      result = Number(av) - Number(bv);
-    } else {
-      result = cmp.compare(String(av), String(bv));
-    }
-    if (result !== 0) return result * dir;
-    return a.index - b.index;
-  });
-  return indexed.map((x) => x.row);
 }
 
 export function nextSortState(

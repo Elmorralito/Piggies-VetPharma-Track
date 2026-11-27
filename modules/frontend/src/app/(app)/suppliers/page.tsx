@@ -621,13 +621,13 @@ export default function SuppliersPage() {
 
   const supplierColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "name", label: c.name, defaultOrder: 0 },
-      { id: "code", label: c.code, defaultOrder: 1 },
-      { id: "identification", label: s.identificationNumber, defaultOrder: 2 },
-      { id: "industry", label: s.industry, defaultOrder: 3 },
-      { id: "contact", label: s.mainContact, defaultOrder: 4 },
-      { id: "status", label: c.status, defaultOrder: 5 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
+      { id: "name", label: c.name, defaultOrder: 0, dataType: "text" },
+      { id: "code", label: c.code, defaultOrder: 1, dataType: "text" },
+      { id: "identification", label: s.identificationNumber, defaultOrder: 2, dataType: "text" },
+      { id: "industry", label: s.industry, defaultOrder: 3, dataType: "text" },
+      { id: "contact", label: s.mainContact, defaultOrder: 4, dataType: "text" },
+      { id: "status", label: c.status, defaultOrder: 5, dataType: "boolean" },
+      { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
     [c.code, c.name, c.status, s.identificationNumber, s.industry, s.mainContact],
   );
@@ -649,33 +649,62 @@ export default function SuppliersPage() {
 
   const sortedSuppliers = useMemo(
     () =>
-      supplierPrefs.sortRows(suppliers, (supplier, columnId) => {
-        switch (columnId) {
-          case "name":
-            return supplier.name;
-          case "code":
-            return supplier.code;
-          case "identification": {
-            const typeLabel = supplierTypeLabel(supplier, locale) ?? "";
-            return `${typeLabel} ${supplier.identification_number ?? ""}`.trim();
+      supplierPrefs.filterAndSortRows(
+        suppliers,
+        (supplier, columnId) => {
+          switch (columnId) {
+            case "name":
+              return supplier.name;
+            case "code":
+              return supplier.code;
+            case "identification": {
+              const typeLabel = supplierTypeLabel(supplier, locale) ?? "";
+              return `${typeLabel} ${supplier.identification_number ?? ""}`.trim();
+            }
+            case "industry":
+              return supplier.industry ?? "";
+            case "contact": {
+              const primary =
+                supplier.contacts.find((contact) => contact.is_primary) ?? supplier.contacts[0];
+              if (!primary) return "";
+              return [primary.name, primary.phone, primary.email, primary.webpage]
+                .filter(Boolean)
+                .join(" ");
+            }
+            case "status":
+              return supplier.is_active ? 0 : 1;
+            default:
+              return "";
           }
-          case "industry":
-            return supplier.industry ?? "";
-          case "contact": {
-            const primary =
-              supplier.contacts.find((contact) => contact.is_primary) ?? supplier.contacts[0];
-            if (!primary) return "";
-            return [primary.name, primary.phone, primary.email, primary.webpage]
-              .filter(Boolean)
-              .join(" ");
+        },
+        (supplier, columnId) => {
+          switch (columnId) {
+            case "name":
+              return supplier.name;
+            case "code":
+              return supplier.code;
+            case "identification": {
+              const typeLabel = supplierTypeLabel(supplier, locale) ?? "";
+              return `${typeLabel} ${supplier.identification_number ?? ""}`.trim();
+            }
+            case "industry":
+              return supplier.industry ?? "";
+            case "contact": {
+              const primary =
+                supplier.contacts.find((contact) => contact.is_primary) ?? supplier.contacts[0];
+              if (!primary) return "";
+              return [primary.name, primary.phone, primary.email, primary.webpage]
+                .filter(Boolean)
+                .join(" ");
+            }
+            case "status":
+              return supplier.is_active;
+            default:
+              return "";
           }
-          case "status":
-            return supplier.is_active ? 0 : 1;
-          default:
-            return "";
-        }
-      }),
-    [locale, supplierPrefs.sort, supplierPrefs.sortRows, suppliers],
+        },
+      ),
+    [locale, supplierPrefs, suppliers],
   );
 
   const supplierPaging = usePagedList(sortedSuppliers, supplierPrefs.pageSize);

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useSelectedBin } from "@/components/AppProviders";
 import {
   PrefsTable,
+  TableFilterControl,
   TablePrefsControl,
   TableRefreshButton,
   usePagedList,
@@ -186,12 +187,12 @@ export function BoughtAheadReport({
 
   const columns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "product", label: copy.product, defaultOrder: 0 },
-      { id: "site", label: copy.site, defaultOrder: 1 },
-      { id: "previous", label: copy.previousPeriod, defaultOrder: 2 },
-      { id: "later", label: copy.laterPeriod, defaultOrder: 3 },
-      { id: "increase", label: copy.increase, defaultOrder: 4 },
-      { id: "money", label: copy.money, defaultOrder: 5 },
+      { id: "product", label: copy.product, defaultOrder: 0, dataType: "text" },
+      { id: "site", label: copy.site, defaultOrder: 1, dataType: "text" },
+      { id: "previous", label: copy.previousPeriod, defaultOrder: 2, dataType: "date" },
+      { id: "later", label: copy.laterPeriod, defaultOrder: 3, dataType: "date" },
+      { id: "increase", label: copy.increase, defaultOrder: 4, dataType: "number" },
+      { id: "money", label: copy.money, defaultOrder: 5, dataType: "number" },
     ],
     [copy.increase, copy.laterPeriod, copy.money, copy.previousPeriod, copy.product, copy.site],
   );
@@ -252,11 +253,10 @@ export function BoughtAheadReport({
     });
   }, [rows, focus]);
 
-  const sortRows = prefs.sortRows;
+  const filterAndSortRows = prefs.filterAndSortRows;
   const sortedRows = useMemo(() => {
     const list = focusedRows ?? [];
-    if (!prefs.sort) return list;
-    return sortRows(list, (row, columnId) => {
+    return filterAndSortRows(list, (row, columnId) => {
       switch (columnId) {
         case "product":
           return row.code;
@@ -274,7 +274,7 @@ export function BoughtAheadReport({
           return "";
       }
     });
-  }, [focusedRows, prefs.sort, sortRows]);
+  }, [focusedRows, filterAndSortRows]);
 
   const paging = usePagedList(sortedRows, prefs.pageSize);
   const focusKey = `${focus?.periodStart ?? ""}:${focus?.itemId ?? ""}:${focus?.siteCode ?? ""}`;
@@ -381,7 +381,12 @@ export function BoughtAheadReport({
             busy={loading}
             onClick={() => void reload()}
           />
-          {sortedRows.length > 0 ? <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} /> : null}
+          {(focusedRows?.length ?? 0) > 0 ? (
+            <>
+              <TableFilterControl prefs={prefs} labels={messages.tablePrefs} />
+              <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
+            </>
+          ) : null}
         </div>
       </div>
 
