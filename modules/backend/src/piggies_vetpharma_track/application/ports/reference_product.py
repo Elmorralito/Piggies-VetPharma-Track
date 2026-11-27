@@ -93,6 +93,14 @@ class UpdateReferenceProductRequest:  # pylint: disable=too-many-instance-attrib
 class ReferenceProductRepository(Protocol):
     """Tenant-scoped reference product reads/writes."""
 
+    def list_tags(
+        self,
+        *,
+        tenant_id: UUID,
+        q: str | None = None,
+    ) -> tuple[str, ...]:
+        """Return distinct normalized tags owned by ``tenant_id`` sorted alphabetically."""
+
     def list_products(
         self,
         *,

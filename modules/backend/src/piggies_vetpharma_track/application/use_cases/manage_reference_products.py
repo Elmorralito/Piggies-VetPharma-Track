@@ -59,6 +59,29 @@ class ListReferenceProductsHandler:
 
 
 @dataclass(frozen=True, slots=True)
+class ListReferenceProductTagsCommand:
+    """Query distinct normalized tags scoped to the caller tenant."""
+
+    q: str | None = None
+
+
+class ListReferenceProductTagsHandler:
+    """Return sorted distinct tags across a tenant's reference products."""
+
+    def __init__(self, *, repo: ReferenceProductRepository) -> None:
+        self._repo = repo
+
+    def handle(
+        self,
+        *,
+        tenant_id: UUID,
+        command: ListReferenceProductTagsCommand,
+    ) -> tuple[str, ...]:
+        """List distinct normalized tags for ``tenant_id``."""
+        return self._repo.list_tags(tenant_id=tenant_id, q=command.q)
+
+
+@dataclass(frozen=True, slots=True)
 class CreateReferenceProductCommand:  # pylint: disable=too-many-instance-attributes
     """class CreateReferenceProductCommand."""
 

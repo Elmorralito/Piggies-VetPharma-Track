@@ -6,7 +6,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
 
@@ -117,6 +117,14 @@ class CreatePurchaseOrderRequestBody(BaseModel):
     po_number: OptionalCode64 = ""
     lines: list[CreatePurchaseOrderLineBody] = Field(min_length=1)
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
+
+    @model_validator(mode="after")
+    def require_distinct_line_numbers(self) -> CreatePurchaseOrderRequestBody:
+        """Reject duplicate line numbers on the same PO."""
+        numbers = [line.line_number for line in self.lines]
+        if len(numbers) != len(set(numbers)):
+            raise ValueError("line_number must be unique per purchase order")
+        return self
 
 
 class ConfirmPurchaseOrderRequestBody(BaseModel):

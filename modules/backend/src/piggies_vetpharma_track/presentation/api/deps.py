@@ -224,6 +224,7 @@ from piggies_vetpharma_track.application.use_cases.manage_reference_products imp
     CreateReferenceProductHandler,
     DeleteReferenceProductHandler,
     ListReferenceProductsHandler,
+    ListReferenceProductTagsHandler,
     UpdateReferenceProductHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_supplier_identifier_types import (
@@ -1580,6 +1581,13 @@ def get_list_reference_products_handler(
 ) -> ListReferenceProductsHandler:
     """function get_list_reference_products_handler."""
     return ListReferenceProductsHandler(repo=SqlAlchemyCatalogQuery(session))
+
+
+def get_list_reference_product_tags_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> ListReferenceProductTagsHandler:
+    """Compose distinct tag listing over tenant reference products."""
+    return ListReferenceProductTagsHandler(repo=SqlAlchemyCatalogQuery(session))
 
 
 def get_create_reference_product_handler(

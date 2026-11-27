@@ -226,6 +226,7 @@ export type InventoryItem = {
   reference_product_id?: string | null;
   sack_weight?: string | null;
   bulk_density?: string | null;
+  tags?: string[];
   created_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;

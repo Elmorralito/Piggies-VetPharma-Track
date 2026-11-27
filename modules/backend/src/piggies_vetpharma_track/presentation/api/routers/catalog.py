@@ -37,6 +37,8 @@ from piggies_vetpharma_track.application.use_cases.manage_reference_products imp
     DeleteReferenceProductHandler,
     ListReferenceProductsCommand,
     ListReferenceProductsHandler,
+    ListReferenceProductTagsCommand,
+    ListReferenceProductTagsHandler,
     UpdateReferenceProductCommand,
     UpdateReferenceProductHandler,
 )
@@ -54,6 +56,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_get_inventory_item_handler,
     get_idempotency_gate,
     get_list_inventory_items_handler,
+    get_list_reference_product_tags_handler,
     get_list_reference_products_handler,
     get_update_inventory_item_handler,
     get_update_reference_product_handler,
@@ -68,6 +71,7 @@ from piggies_vetpharma_track.presentation.api.schemas.catalog import (
     MedicalProductAttributesResponse,
     ReferenceProductListResponse,
     ReferenceProductResponse,
+    ReferenceProductTagListResponse,
     UpdateInventoryItemRequestBody,
     UpdateReferenceProductRequestBody,
 )
@@ -131,6 +135,7 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         unit_price=item.unit_price,
         currency=item.currency,
         reference_product_id=item.reference_product_id,
+        tags=list(item.tags),
         created_at=item.created_at,
         updated_at=item.updated_at,
         author_email=item.author_email,
@@ -168,6 +173,23 @@ def list_reference_products(  # pylint: disable=too-many-positional-arguments
         next_cursor=result.next_cursor,
         limit=limit,
     )
+
+
+@products_router.get("/tags", response_model=ReferenceProductTagListResponse)
+def list_reference_product_tags(
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        ListReferenceProductTagsHandler,
+        Depends(get_list_reference_product_tags_handler),
+    ],
+    q: Annotated[str | None, Query(max_length=64)] = None,
+) -> ReferenceProductTagListResponse:
+    """List distinct normalized product tags scoped to the caller tenant."""
+    tags = handler.handle(
+        tenant_id=context.tenant_id,
+        command=ListReferenceProductTagsCommand(q=q),
+    )
+    return ReferenceProductTagListResponse(tags=list(tags))
 
 
 @products_router.post(
@@ -299,6 +321,7 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
     cursor: Annotated[str | None, Query()] = None,
     include_inactive: Annotated[bool, Query()] = False,
     q: Annotated[str | None, Query(max_length=128)] = None,
+    tag: Annotated[str | None, Query(max_length=64)] = None,
 ) -> InventoryItemListResponse:
     """List inventory items, cursor-paginated; inactive excluded by default."""
     result = handler.handle(
@@ -308,6 +331,7 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
             cursor=cursor,
             include_inactive=include_inactive,
             q=q,
+            tag=tag,
         ),
     )
     return InventoryItemListResponse(
@@ -328,6 +352,7 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
                 reference_product_id=item.reference_product_id,
                 sack_weight=item.sack_weight,
                 bulk_density=item.bulk_density,
+                tags=list(item.tags),
                 created_at=item.created_at,
                 updated_at=item.updated_at,
                 author_email=item.author_email,

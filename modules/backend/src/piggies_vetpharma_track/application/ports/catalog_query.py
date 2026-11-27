@@ -32,6 +32,7 @@ class InventoryItemSummary:
     reference_product_id: UUID | None = None
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
+    tags: tuple[str, ...] = ()
     created_at: datetime | None = None
     updated_at: datetime | None = None
     author_email: str | None = None
@@ -71,6 +72,7 @@ class InventoryItemDetail:
     unit_price: Decimal | None = None
     currency: str | None = None
     reference_product_id: UUID | None = None
+    tags: tuple[str, ...] = ()
     created_at: datetime | None = None
     updated_at: datetime | None = None
     author_email: str | None = None
@@ -120,6 +122,7 @@ class CatalogQuery(Protocol):
         page: PageRequest,
         include_inactive: bool = False,
         q: str | None = None,
+        tag: str | None = None,
     ) -> PageResult[InventoryItemSummary]:
         """Return one page of items ordered by (code, id)."""
 
