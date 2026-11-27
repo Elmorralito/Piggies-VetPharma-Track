@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { WorkbenchShell } from "@/components/WorkbenchShell";
@@ -12,6 +12,39 @@ import "@/lib/referenceData";
 import type { AuthContext, LocationTree, SiteNode, TenantSettings } from "@/lib/types";
 
 const BIN_KEY = "vp_selected_bin";
+
+function binStorageKey(tenantId?: string | null, userId?: string | null): string {
+  return tenantId && userId ? `${BIN_KEY}:${tenantId}:${userId}` : BIN_KEY;
+}
+
+function readStoredBin(storageKey: string): string | null {
+  try {
+    const scoped = window.localStorage.getItem(storageKey);
+    if (scoped) return scoped;
+    if (storageKey !== BIN_KEY) {
+      const legacyLocal = window.localStorage.getItem(BIN_KEY);
+      if (legacyLocal) return legacyLocal;
+    }
+    return window.sessionStorage.getItem(BIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredBin(storageKey: string, binId: string | null): void {
+  try {
+    if (binId) {
+      window.localStorage.setItem(storageKey, binId);
+    } else {
+      window.localStorage.removeItem(storageKey);
+    }
+    if (storageKey !== BIN_KEY) {
+      window.sessionStorage.removeItem(BIN_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy-mode errors; in-memory selection still works.
+  }
+}
 
 function binStillActive(sites: SiteNode[], binId: string): boolean {
   return sites.some(
@@ -132,6 +165,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     feed_weight_uom: "kg",
   });
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
+  const binKeyRef = useRef<string>(BIN_KEY);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(
     null,
   );
@@ -161,28 +195,32 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     applyTenantDefaultLocale(resolveLocale(body.default_locale));
   }
 
-  function resolveBinSelection(sites: SiteNode[], preferred: string | null): string | null {
-    if (preferred && binStillActive(sites, preferred)) return preferred;
-    const fallback = firstActiveBinId(sites);
-    if (fallback) {
-      window.sessionStorage.setItem(BIN_KEY, fallback);
-      return fallback;
+  function resolveBinSelection(
+    sites: SiteNode[],
+    preferred: string | null,
+    storageKey: string,
+  ): string | null {
+    if (preferred && binStillActive(sites, preferred)) {
+      writeStoredBin(storageKey, preferred);
+      return preferred;
     }
-    window.sessionStorage.removeItem(BIN_KEY);
-    return null;
+    const fallback = firstActiveBinId(sites);
+    writeStoredBin(storageKey, fallback);
+    return fallback;
   }
 
   async function refreshSites(): Promise<SiteNode[]> {
     const tree = await apiFetch<LocationTree>("locations/tree");
     const next = tree.sites ?? [];
     setSites(next);
-    setSelectedBinId((current) => resolveBinSelection(next, current));
+    const storageKey = binKeyRef.current;
+    setSelectedBinId((current) =>
+      resolveBinSelection(next, current ?? readStoredBin(storageKey), storageKey),
+    );
     return next;
   }
 
   useEffect(() => {
-    const saved = window.sessionStorage.getItem(BIN_KEY);
-
     void (async () => {
       try {
         const me = await fetch("/api/auth/me", { credentials: "same-origin" });
@@ -191,6 +229,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           return;
         }
         const authBody = (await me.json()) as AuthContext;
+        const storageKey = binStorageKey(authBody.tenant_id, authBody.user_id);
+        binKeyRef.current = storageKey;
+        const saved = readStoredBin(storageKey);
         setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
         setViewerIsTenantAdmin(hasTenantAdmin(authBody));
 
@@ -201,7 +242,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
           ]);
           const next = tree.sites ?? [];
           setSites(next);
-          setSelectedBinId(resolveBinSelection(next, saved));
+          setSelectedBinId(resolveBinSelection(next, saved, storageKey));
           setSettings(normalizeSettings(tenantSettings));
           applyTenantDefaultLocale(resolveLocale(tenantSettings.default_locale));
         } catch {
@@ -219,7 +260,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   function onSelectBin(binId: string) {
     setSelectedBinId(binId);
-    window.sessionStorage.setItem(BIN_KEY, binId);
+    writeStoredBin(binKeyRef.current, binId);
   }
 
   async function refreshAuth() {
@@ -229,6 +270,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       return;
     }
     const authBody = (await me.json()) as AuthContext;
+    binKeyRef.current = binStorageKey(authBody.tenant_id, authBody.user_id);
     setApiGetCacheScope(`${authBody.user_id}:${authBody.tenant_id}`);
     setViewerIsTenantAdmin(hasTenantAdmin(authBody));
     setAuth(authBody);

@@ -1695,7 +1695,14 @@ export const es_LATAM: MessageCatalog = {
     chartTitle: "Compras",
     chartBalanceTitle: "Historial de balance",
     chartPurchaseNote:
-      "Cada columna es el monto pedido en el grupo que elegiste. Un día es una fecha de factura. Una semana o un mes suma las facturas de ese periodo. La línea continua es la tendencia de esas columnas. La banda sombreada es la ventana de balance alrededor de los periodos anteriores, contando como cero los periodos sin compras.",
+      "Cada columna es el monto pedido en el grupo que elegiste, usando la fecha de factura (o de confirmación si no hay factura). La línea continua es la tendencia de esas columnas. La banda sombreada es la ventana de balance alrededor de los periodos anteriores, contando como cero los periodos sin compras.",
+    chartPurchaseQtyNote:
+      "Cada columna es la cantidad pedida en {uom} para el grupo que elegiste, usando la fecha de factura (o de confirmación si no hay factura), igual que Órdenes de compra en Historial de balance. La línea continua es la tendencia; la banda sombreada es la ventana de balance contando periodos sin compras como cero.",
+    chartScopeAria: "Alcance de compras",
+    chartScopeAll: "Todo en vista",
+    chartMetricAria: "Métrica de compras",
+    chartMetricQty: "Cant. ({uom})",
+    chartMetricAmount: "Monto",
     chartBalanceNote:
       "La línea central es 0% del consumo promedio móvil. Órdenes de compra y recibos van hacia arriba; el consumo hacia abajo. 100% = un periodo de consumo esperado. Cada lado del eje se ajusta a valores típicos (un recibo enorme no aplasta la banda de consumo); las puntas marcan valores fuera del rango. La banda sombreada (−75% a −125%) es uso rutinario; la línea punteada −100% es la referencia. Recorre con el cursor o las flechas; un clic fija el foco.",
     chartBalanceNoteAbsolute:

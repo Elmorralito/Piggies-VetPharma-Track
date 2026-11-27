@@ -46,7 +46,7 @@ import {
   type MonthSpan,
   type WindowPreset,
 } from "./ChartWindow";
-import { periodStartIso, PurchaseChart, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
+import { periodStartIso, PurchaseChart, type PurchaseScope, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
 
 type Period = "current" | "previous";
 type MetricKey = BalanceTableMetric;
@@ -157,6 +157,29 @@ function visibleMetrics(filter: MetricFilter, available: readonly MetricKey[]): 
   return available.includes(filter) ? [filter] : [...available];
 }
 
+function siteLocalIsoDate(iso: string | null, timeZone?: string): string | null {
+  if (!iso) return null;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso.slice(0, 10) || null;
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(parsed);
+      const year = parts.find((p) => p.type === "year")?.value;
+      const month = parts.find((p) => p.type === "month")?.value;
+      const day = parts.find((p) => p.type === "day")?.value;
+      if (year && month && day) return `${year}-${month}-${day}`;
+    } catch {
+      // Unrecognized IANA timezone falls back to UTC date prefix.
+    }
+  }
+  return parsed.toISOString().slice(0, 10);
+}
+
 function localToday(): string {
   const now = new Date();
   const month = String(now.getMonth() + 1).padStart(2, "0");
@@ -246,6 +269,8 @@ function chartSearchParams(
   rangeTo: string,
   bucket: ChartUnit | "",
   earliestPurchase: string | null,
+  alertGrain: "week" | "month",
+  lookback: number,
   monthCount: MonthSpan,
 ): Record<string, string> {
   const view = purchaseView(
@@ -254,8 +279,8 @@ function chartSearchParams(
     rangeFrom,
     rangeTo,
     earliestPurchase,
-    "month",
-    3,
+    alertGrain,
+    lookback,
     monthCount,
   );
   if (preset === "") return {};
@@ -266,6 +291,22 @@ function chartSearchParams(
     chart_bucket: view.bucket,
   };
 }
+
+type PoListItem = {
+  id: string;
+  invoice_date: string | null;
+  confirmed_at: string | null;
+  destination_site_id: string;
+  cancelled_at: string | null;
+  lines?: {
+    item_id: string;
+    cancelled_at: string | null;
+    qty_ordered: string;
+    qty_uom: string;
+    unit_cost: string;
+    currency: string;
+  }[] | null;
+};
 
 type PurchaseDay = PurchaseLine;
 
@@ -314,7 +355,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [purchaseDays, setPurchaseDays] = useState<PurchaseDay[]>([]);
+  const [purchaseScope, setPurchaseScope] = useState<PurchaseScope>("selected");
+  const [confirmedOrders, setConfirmedOrders] = useState<PoListItem[]>([]);
   const [windowSaved, setWindowSaved] = useState<string | null>(null);
   const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
     archive?.trackingGranularity ?? settings.tracking_granularity,
@@ -329,6 +371,36 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     archive?.trackingValue ?? settings.tracking_tolerance_value,
   );
 
+  const siteTimezoneById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const site of sites) map.set(site.id, site.timezone);
+    return map;
+  }, [sites]);
+
+  const purchaseDays = useMemo<PurchaseDay[]>(() => {
+    const marks: PurchaseDay[] = [];
+    for (const order of confirmedOrders) {
+      if (!order.confirmed_at || order.cancelled_at) continue;
+      const day =
+        order.invoice_date ||
+        siteLocalIsoDate(order.confirmed_at, siteTimezoneById.get(order.destination_site_id));
+      if (!day) continue;
+      for (const line of order.lines ?? []) {
+        if (line.cancelled_at) continue;
+        marks.push({
+          itemId: line.item_id,
+          siteId: order.destination_site_id,
+          day,
+          qty: Number(line.qty_ordered) || 0,
+          uom: line.qty_uom,
+          unitCost: Number(line.unit_cost) || 0,
+          currency: line.currency,
+        });
+      }
+    }
+    return marks;
+  }, [confirmedOrders, siteTimezoneById]);
+
   useEffect(() => {
     void getInventoryItems()
       .then((list) => setCatalog(list))
@@ -340,9 +412,19 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     setLoading(true);
     const earliestPurchase = purchaseDays.reduce<string | null>((earliest, mark) => {
       if (siteId && mark.siteId !== siteId) return earliest;
+      if (filterItemId && mark.itemId !== filterItemId) return earliest;
       return earliest == null || mark.day < earliest ? mark.day : earliest;
     }, null);
-    const chartParams = chartSearchParams(windowPreset, rangeFrom, rangeTo, chartBucket, earliestPurchase, monthCount);
+    const chartParams = chartSearchParams(
+      windowPreset,
+      rangeFrom,
+      rangeTo,
+      chartBucket,
+      earliestPurchase,
+      trackingGranularity === "week" ? "week" : "month",
+      Number(trackingLookback) || 3,
+      monthCount,
+    );
     apiFetch<ConsumptionTracking>("consumption-tracking", {
       searchParams: {
         period,
@@ -365,7 +447,19 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     return () => {
       cancelled = true;
     };
-  }, [period, siteId, windowPreset, rangeFrom, rangeTo, chartBucket, purchaseDays, monthCount]);
+  }, [
+    period,
+    siteId,
+    filterItemId,
+    windowPreset,
+    rangeFrom,
+    rangeTo,
+    chartBucket,
+    purchaseDays,
+    monthCount,
+    trackingGranularity,
+    trackingLookback,
+  ]);
 
   useEffect(() => {
     if (archive) return;
@@ -454,21 +548,6 @@ export default function TrackingClient({ embedded = false, framed = false, archi
 
   useEffect(() => {
     let cancelled = false;
-    type PoListItem = {
-      id: string;
-      invoice_date: string | null;
-      confirmed_at: string | null;
-      destination_site_id: string;
-      cancelled_at: string | null;
-      lines?: {
-        item_id: string;
-        cancelled_at: string | null;
-        qty_ordered: string;
-        qty_uom: string;
-        unit_cost: string;
-        currency: string;
-      }[] | null;
-    };
     apiFetch<{ items: PoListItem[]; next_cursor?: string | null }>(
       "procurement/purchase-orders",
       { searchParams: { limit: "200", include_lines: "true" } },
@@ -485,26 +564,10 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           cursor = page.next_cursor ?? "";
         }
         if (cancelled) return;
-        const marks: PurchaseDay[] = [];
-        for (const order of orders) {
-          if (!order.confirmed_at || order.cancelled_at || !order.invoice_date) continue;
-          for (const line of order.lines ?? []) {
-            if (line.cancelled_at) continue;
-            marks.push({
-              itemId: line.item_id,
-              siteId: order.destination_site_id,
-              day: order.invoice_date,
-              qty: Number(line.qty_ordered) || 0,
-              uom: line.qty_uom,
-              unitCost: Number(line.unit_cost) || 0,
-              currency: line.currency,
-            });
-          }
-        }
-        setPurchaseDays(marks);
+        setConfirmedOrders(orders);
       })
       .catch(() => {
-        if (!cancelled) setPurchaseDays([]);
+        if (!cancelled) setConfirmedOrders([]);
       })
       .finally(() => {
         if (!cancelled) setPurchasesReady(true);
@@ -1127,6 +1190,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             copy={tt}
             spanFrom={purchaseDays.reduce<string>((earliest, mark) => {
               if (siteId && mark.siteId !== siteId) return earliest;
+              if (filterItemId && mark.itemId !== filterItemId) return earliest;
               if (!earliest || mark.day < earliest) return mark.day;
               return earliest;
             }, "")}
@@ -1173,11 +1237,15 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           ) : null}
         </div>
         <PurchaseChart
-          lines={purchaseDays.filter(
-            (line) =>
+          lines={purchaseDays.filter((line) => {
+            if (chartRow && purchaseScope === "selected") {
+              return line.itemId === chartRow.item_id && line.siteId === chartRow.site_id;
+            }
+            return (
               (!siteId || line.siteId === siteId) &&
-              (!filterItemId || line.itemId === filterItemId),
-          )}
+              (!filterItemId || line.itemId === filterItemId)
+            );
+          })}
           names={new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }]))}
           copy={tt}
           window={{
@@ -1185,8 +1253,19 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             toleranceMode: trackingMode,
             toleranceValue: Number(trackingValue) || 0,
           }}
-          bucket={purchaseChart.bucket}
-          range={purchaseChart.range}
+          bucket={data?.chart_unit ?? purchaseChart.bucket}
+          range={{
+            from:
+              data?.chart_from && windowPreset !== "range"
+                ? data.chart_from
+                : purchaseChart.range.from,
+            to: purchaseChart.range.to,
+          }}
+          scope={chartRow && rows.length > 1 ? purchaseScope : undefined}
+          selectedLabel={
+            chartRow ? `${chartRow.item_code} · ${chartRow.site_code}` : undefined
+          }
+          onScopeChange={chartRow && rows.length > 1 ? setPurchaseScope : undefined}
         />
       </section>
 
