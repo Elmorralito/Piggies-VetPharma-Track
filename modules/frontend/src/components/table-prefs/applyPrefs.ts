@@ -63,7 +63,7 @@ export function normalizePrefs(
   let sort: TableSortState | null = null;
   if (stored.sort && flexibleIds.has(stored.sort.columnId)) {
     const col = columns.find((c) => c.id === stored.sort!.columnId);
-    if (col && col.sortable !== false && !isPinned(col)) {
+    if (col && !isPinned(col)) {
       sort = stored.sort;
     }
   }

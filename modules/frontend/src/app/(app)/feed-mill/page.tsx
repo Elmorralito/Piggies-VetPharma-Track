@@ -150,7 +150,7 @@ export default function FeedMillPage() {
         <FormField label={fm.pctInclusion} description={fm.pctInclusionHelp}>
           <input name="pct_inclusion" required defaultValue="100" placeholder={fm.pctInclusion} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised">{fm.createRation}</button>
+        <button type="submit" className="vp-btn-primary ">{fm.createRation}</button>
       </form>
 
       <form onSubmit={createBatch} className="grid sm:grid-cols-2 gap-4 vp-panel">
@@ -175,7 +175,7 @@ export default function FeedMillPage() {
         <FormField label="Produced at (optional)" description="Leave blank to use server time (UTC now).">
           <input name="produced_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{fm.recordBatchButton}</button>
+        <button type="submit" className="sm:col-span-2 vp-btn-primary py-2">{fm.recordBatchButton}</button>
       </form>
 
       <div className="grid sm:grid-cols-2 gap-4">

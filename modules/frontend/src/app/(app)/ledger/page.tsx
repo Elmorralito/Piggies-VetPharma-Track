@@ -455,7 +455,7 @@ export default function LedgerCorrectionsPage() {
         <button
           type="submit"
           disabled={!canSubmit}
-          className="bg-teal text-surface-raised px-4 py-2 justify-self-start disabled:opacity-40"
+          className="vp-btn-primary px-4 py-2 justify-self-start disabled:opacity-40"
         >
           {lg.postCorrection}
         </button>

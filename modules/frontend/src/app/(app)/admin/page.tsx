@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState, type ReactNode } from "react";
+import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { hasPermission, hasTenantAdmin } from "@/lib/acl";
 import { DASHBOARD_TAB_FLAGS, type DashboardTabFlag } from "@/lib/dashboardTabs";
@@ -280,6 +280,16 @@ function Tile({
 export default function AdminConsolePage() {
   const { auth, settings, refreshSettings } = useSelectedBin();
   const t = useMessages();
+  const { locale } = useLocale();
+  const moduleTiles = useMemo(
+    () =>
+      [...MODULE_ENTRIES].sort((left, right) =>
+        t.admin[left.labelKey].localeCompare(t.admin[right.labelKey], locale.replaceAll("_", "-"), {
+          sensitivity: "base",
+        }),
+      ),
+    [locale, t.admin],
+  );
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -662,7 +672,7 @@ export default function AdminConsolePage() {
                   <span className="font-medium">{item.label}</span>
                   {showBadge ? (
                     <span
-                      className="shrink-0 inline-flex min-w-[1.35rem] items-center justify-center rounded-sm bg-teal px-1.5 py-0.5 text-xs font-semibold text-surface-raised"
+                      className="shrink-0 inline-flex min-w-[1.35rem] items-center justify-center rounded-sm bg-teal text-surface-raised px-1.5 py-0.5 text-xs font-semibold"
                       aria-label={t.admin.accessRequestsPendingBadge.replace(
                         "{count}",
                         badgeCount,
@@ -745,7 +755,7 @@ export default function AdminConsolePage() {
 
       <TileSection title={t.admin.modulesTitle} help={t.admin.modulesHelp}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {MODULE_ENTRIES.map((item) => {
+          {moduleTiles.map((item) => {
             const procurementOn = [
               settings.procurement_requests_enabled !== false,
               settings.procurement_orders_enabled !== false,
@@ -941,7 +951,7 @@ export default function AdminConsolePage() {
                   </label>
                 ))}
               </div>
-              <button type="submit" disabled={busy} className="min-h-9 bg-teal px-4 text-sm text-surface-raised disabled:opacity-40">
+              <button type="submit" disabled={busy} className="min-h-9 vp-btn-primary px-4 text-sm disabled:opacity-40">
                 {t.admin.receiptTaxRatesSave}
               </button>
             </form>
@@ -1124,7 +1134,7 @@ export default function AdminConsolePage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-9 bg-teal px-4 text-sm text-surface-raised disabled:opacity-40"
+                  className="min-h-9 vp-btn-primary px-4 text-sm disabled:opacity-40"
                 >
                   {t.admin.receiptStatusTonesSave}
                 </button>
@@ -1238,7 +1248,7 @@ export default function AdminConsolePage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="bg-teal text-surface-raised disabled:opacity-40 px-4 py-2"
+                className="vp-btn-primary disabled:opacity-40 px-4 py-2"
               >
                 {t.admin.countsPolicySave}
               </button>

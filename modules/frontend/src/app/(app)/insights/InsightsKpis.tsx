@@ -8,6 +8,8 @@ export { sparkValues };
 
 export type InsightKpiTone = "neutral" | "ok" | "warn" | "risk" | "excess";
 
+export type InsightKpiDeltaDir = "up" | "down" | "flat";
+
 export type InsightKpi = {
   id: string;
   label: string;
@@ -18,6 +20,8 @@ export type InsightKpi = {
   tone?: InsightKpiTone;
   /** Optional delta vs prior period when the API supplies it. */
   delta?: string | null;
+  /** Semantic direction for the delta line (color, not color-only). */
+  deltaDir?: InsightKpiDeltaDir | null;
   /** Mini trend (oldest → newest). Drawn when length ≥ 2. */
   spark?: number[] | null;
 };
@@ -75,7 +79,14 @@ export function InsightKpiGrid({ items, ariaLabel }: GridProps) {
             {item.spark && item.spark.length >= 2 ? <KpiSpark values={item.spark} tone={item.tone} /> : null}
           </div>
           <p className="vp-insight-kpi__value tabular-nums text-pretty">{item.value}</p>
-          {item.delta ? <p className="vp-insight-kpi__delta tabular-nums">{item.delta}</p> : null}
+          {item.delta ? (
+            <p
+              className="vp-insight-kpi__delta tabular-nums"
+              data-dir={item.deltaDir ?? undefined}
+            >
+              {item.delta}
+            </p>
+          ) : null}
           {item.detail ? <p className="vp-insight-kpi__detail">{item.detail}</p> : null}
         </li>
       ))}

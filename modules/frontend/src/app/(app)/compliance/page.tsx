@@ -185,7 +185,7 @@ export default function CompliancePage() {
         <FormField label={c.name} description={c.nameHelp}>
           <input name="name" required placeholder={c.name} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised">{c.create}</button>
+        <button type="submit" className="vp-btn-primary ">{c.create}</button>
       </form>
 
       <form onSubmit={issueVfd} className="grid sm:grid-cols-2 gap-4 vp-panel">
@@ -226,7 +226,7 @@ export default function CompliancePage() {
         <FormField label={cp.validTo} description={cp.validToHelp}>
           <input name="valid_to" required type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{cp.issueVfdButton}</button>
+        <button type="submit" className="sm:col-span-2 vp-btn-primary py-2">{cp.issueVfdButton}</button>
       </form>
 
       <ul className="vp-list divide-y divide-line">
@@ -251,7 +251,7 @@ export default function CompliancePage() {
           <FormField label={cp.vfdIdPlaceholder} description={cp.vfdIdHelp}>
             <input name="vfd_id" required placeholder={cp.vfdIdPlaceholder} className="w-full border border-line px-2.5 py-2 code text-xs" />
           </FormField>
-          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">{cp.load}</button>
+          <button type="submit" className="vp-btn-primary px-3 py-2">{cp.load}</button>
           {evidence ? <pre className="text-xs overflow-auto max-h-48">{evidence}</pre> : null}
         </form>
         <form onSubmit={loadClearance} className="vp-panel space-y-4">
@@ -272,7 +272,7 @@ export default function CompliancePage() {
               ))}
             </select>
           </FormField>
-          <button type="submit" className="bg-teal text-surface-raised px-3 py-2">{cp.compute}</button>
+          <button type="submit" className="vp-btn-primary px-3 py-2">{cp.compute}</button>
           {clearance ? <pre className="text-xs overflow-auto max-h-48">{clearance}</pre> : null}
         </form>
       </div>

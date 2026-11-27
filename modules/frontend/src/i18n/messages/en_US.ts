@@ -43,6 +43,9 @@ export const en_US = {
     sortNone: "None",
     sortAsc: "Ascending",
     sortDesc: "Descending",
+    sortColumnNone: "Sort by {column}",
+    sortColumnAsc: "{column}, sorted ascending. Activate to sort descending",
+    sortColumnDesc: "{column}, sorted descending. Activate to clear sort",
     pageSizeHeading: "Rows per page",
     pageSizeLabel: "Show",
     moveUp: "Move up",
@@ -695,6 +698,11 @@ export const en_US = {
     insightsAdminTitle: "Insights configuration",
     insightsAdminSubtitle:
       "Set organization defaults, add narrower overrides, choose who sees which slice, and review what will change before you save.",
+    insightsAdminOnThisPage: "On this page",
+    insightsAdminNavAria: "Jump to a configuration section",
+    insightsAdminBusy: "Saving…",
+    insightsAlertMetricsUnavailable:
+      "Turn on consume and purchase-order / receive modules in organization settings to choose alerting metrics.",
     insightsAdminDeniedTitle: "Insights configuration required",
     insightsAdminDeniedGuidance:
       "You need insights.configure or insights.scope.assign. Ask an organization administrator to grant one of those permissions.",
@@ -1702,6 +1710,8 @@ export const en_US = {
     chartEach: "{money} each",
     chartEmpty: "No confirmed purchases in this view.",
     chartBalanceEmpty: "Select a product row to see its ordered, received, and consumed history.",
+    chartBalanceModulesOff:
+      "Turn on consume and/or purchase-order / receive modules to plot Balance history.",
     chartCaption: "{product} at {site}",
     chartAria: "Balance for {product} at {site} across {count} periods",
     chartCurrent: "this period",
@@ -2153,6 +2163,9 @@ export const en_US = {
     deepAnalysisUnavailable:
       "Deep Analysis is turned off for this organization, or your role cannot view cost insights.",
     filters: "Filters",
+    filtersShow: "Show filters",
+    filtersHide: "Hide filters",
+    filtersSummaryDefault: "All places · all catalog · default horizon",
     filterGroupPlace: "Place",
     filterGroupCatalog: "Catalog",
     filterGroupHorizon: "Horizon",
@@ -2433,6 +2446,11 @@ export const en_US = {
     money: "Money",
     count: "Count",
     kpiStrip: "Key figures",
+    overviewPressure: "Stock pressure",
+    overviewAlsoMoney: "Also {money}",
+    overviewOpenBalance: "Open in Balance",
+    overviewOpenExpiry: "Open in Expiry",
+    overviewProxyConsumed: "Consumed mirrors receipts (use not recorded).",
     expiryExposure: "Expiry exposure",
     vsPrevious: "vs prior {money}",
     changePctUp: "↑ {pct}%",

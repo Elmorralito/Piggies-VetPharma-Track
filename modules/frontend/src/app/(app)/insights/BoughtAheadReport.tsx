@@ -2,10 +2,21 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useSelectedBin } from "@/components/AppProviders";
+import {
+  PrefsTable,
+  TablePrefsControl,
+  TableRefreshButton,
+  usePagedList,
+  useTablePrefs,
+  type TableColumnDef,
+} from "@/components/table-prefs";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
+
+import { isPrintingDashboard, subscribePrintingDashboard } from "./dashboardConfig";
 
 type Money = { currency: string; amount: string };
 type SpendGroup = {
@@ -41,9 +52,6 @@ type Row = {
   units: number;
   money: Money[];
 };
-
-const cell = "px-2.5 sm:px-3 py-2.5";
-const numCell = `${cell} text-right tabular-nums whitespace-nowrap`;
 
 function tagOf(locale: string): string {
   return locale === "es_LATAM" ? "es-CO" : "en-US";
@@ -146,27 +154,53 @@ export type BoughtAheadFocus = {
 
 export function BoughtAheadReport({
   siteId,
+  itemId: itemIdProp,
   bucket = "month",
+  range = null,
   focus = null,
 }: {
   siteId?: string;
+  itemId?: string;
   bucket?: "week" | "month";
+  /** When set (Balance chart window), prefer this over URL from/to. */
+  range?: { from: string; to: string } | null;
   /** When set (Balance chart scrub/pin), filter and highlight rises into that period. */
   focus?: BoughtAheadFocus | null;
 }) {
-  const copy = useMessages().insights;
+  const messages = useMessages();
+  const copy = messages.insights;
+  const common = messages.common;
   const { locale } = useLocale();
+  const { auth } = useSelectedBin();
   const search = useSearchParams();
   const site = siteId ?? search.get("site_id") ?? "";
-  const from = search.get("from") ?? "";
-  const to = search.get("to") ?? "";
-  const itemId = search.get("item_id") ?? "";
+  const from = range?.from || search.get("from") || "";
+  const to = range?.to || search.get("to") || "";
+  const itemId = itemIdProp || search.get("item_id") || "";
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [loading, setLoading] = useState(true);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const fetchGen = useRef(0);
   const linked = Boolean(focus?.periodStart);
+  const printing = useSyncExternalStore(subscribePrintingDashboard, isPrintingDashboard, () => false);
 
-  useEffect(() => {
-    let live = true;
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "product", label: copy.product, defaultOrder: 0 },
+      { id: "site", label: copy.site, defaultOrder: 1 },
+      { id: "previous", label: copy.previousPeriod, defaultOrder: 2 },
+      { id: "later", label: copy.laterPeriod, defaultOrder: 3 },
+      { id: "increase", label: copy.increase, defaultOrder: 4 },
+      { id: "money", label: copy.money, defaultOrder: 5 },
+    ],
+    [copy.increase, copy.laterPeriod, copy.money, copy.previousPeriod, copy.product, copy.site],
+  );
+
+  const prefs = useTablePrefs("insights.boughtAhead", columns, { userId: auth?.user_id });
+
+  const reload = useCallback(async () => {
+    const gen = ++fetchGen.current;
+    setLoading(true);
     const dates = span(bucket, from, to);
     const trackingParams: Record<string, string> = {
       period: "current",
@@ -179,22 +213,29 @@ export function BoughtAheadReport({
     if (itemId) trackingParams.item_id = itemId;
     const priceParams: Record<string, string> = { group_by: "item", limit: "500" };
     if (site) priceParams.site_id = site;
-    Promise.all([
-      apiFetch<{ items: TrackingItem[] }>("consumption-tracking", { searchParams: trackingParams }),
-      apiFetch<PurchasingGroups>("insights/purchasing", { searchParams: priceParams }).catch(() => ({
-        committed: { groups: [] as SpendGroup[] },
-      })),
-    ])
-      .then(([tracking, purchasing]) => {
-        if (live) setRows(rises(tracking.items ?? [], unitPrices(purchasing.committed.groups), bucket, locale));
-      })
-      .catch(() => {
-        if (live) setRows([]);
-      });
+    try {
+      const [tracking, purchasing] = await Promise.all([
+        apiFetch<{ items: TrackingItem[] }>("consumption-tracking", { searchParams: trackingParams }),
+        apiFetch<PurchasingGroups>("insights/purchasing", { searchParams: priceParams }).catch(() => ({
+          committed: { groups: [] as SpendGroup[] },
+        })),
+      ]);
+      if (gen !== fetchGen.current) return;
+      setRows(rises(tracking.items ?? [], unitPrices(purchasing.committed.groups), bucket, locale));
+    } catch {
+      if (gen !== fetchGen.current) return;
+      setRows([]);
+    } finally {
+      if (gen === fetchGen.current) setLoading(false);
+    }
+  }, [bucket, from, itemId, locale, site, to]);
+
+  useEffect(() => {
+    void reload();
     return () => {
-      live = false;
+      fetchGen.current += 1;
     };
-  }, [site, from, to, itemId, bucket, locale]);
+  }, [reload]);
 
   const focusedRows = useMemo(() => {
     if (!rows || !focus?.periodStart) return rows;
@@ -211,7 +252,42 @@ export function BoughtAheadReport({
     });
   }, [rows, focus]);
 
+  const sortRows = prefs.sortRows;
+  const sortedRows = useMemo(() => {
+    const list = focusedRows ?? [];
+    if (!prefs.sort) return list;
+    return sortRows(list, (row, columnId) => {
+      switch (columnId) {
+        case "product":
+          return row.code;
+        case "site":
+          return row.site;
+        case "previous":
+          return row.previousStart;
+        case "later":
+          return row.laterStart;
+        case "increase":
+          return row.units;
+        case "money":
+          return row.money.reduce((sum, part) => sum + (Number(part.amount) || 0), 0);
+        default:
+          return "";
+      }
+    });
+  }, [focusedRows, prefs.sort, sortRows]);
+
+  const paging = usePagedList(sortedRows, prefs.pageSize);
+  const focusKey = `${focus?.periodStart ?? ""}:${focus?.itemId ?? ""}:${focus?.siteCode ?? ""}`;
+
+  useEffect(() => {
+    paging.setPageIndex(0);
+    // Reset when Balance chart focus changes even if row count stays the same.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pageIndex setter is stable enough for focus resets
+  }, [focusKey]);
+
   const focusLabel = focus?.periodStart ? periodLabel(focus.periodStart, bucket, locale) : null;
+  const displayRows = printing ? sortedRows : paging.pageRows;
+  const showingFocus = linked && focusedRows != null;
 
   useEffect(() => {
     if (!focus?.pinned || !focus.periodStart || !sectionRef.current) return;
@@ -222,99 +298,144 @@ export function BoughtAheadReport({
     sectionRef.current.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [focus?.pinned, focus?.periodStart]);
 
-  const displayRows = focusedRows;
-  const showingFocus = linked && displayRows != null;
+  const renderCell = useCallback(
+    (column: TableColumnDef, row: Row) => {
+      switch (column.id) {
+        case "product":
+          return (
+            <>
+              <Link
+                href={`/catalog/items/${row.itemId}`}
+                className="underline underline-offset-2 text-teal hover:text-teal-deep"
+              >
+                {row.code}
+              </Link>
+              <span className="block text-xs text-ink-muted break-words">{row.name}</span>
+            </>
+          );
+        case "site":
+          return row.site;
+        case "previous":
+          return (
+            <>
+              {row.previous}
+              <span className="block text-xs text-ink-muted tabular-nums">
+                {formatQty(row.before, locale)} {row.uom}
+              </span>
+            </>
+          );
+        case "later":
+          return (
+            <>
+              {row.later}
+              <span className="block text-xs text-ink-muted tabular-nums">
+                {formatQty(row.after, locale)} {row.uom}
+              </span>
+            </>
+          );
+        case "increase":
+          return (
+            <>
+              +{formatQty(row.units, locale)} <span className="text-ink-muted">{row.uom}</span>
+            </>
+          );
+        case "money":
+          return formatMoney(row.money, locale);
+        default:
+          return null;
+      }
+    },
+    [locale],
+  );
 
   return (
     <section
       ref={sectionRef}
       className="vp-bought-ahead space-y-2.5 min-w-0"
       aria-label={copy.overbuy}
+      aria-busy={loading || undefined}
       data-linked={linked ? "true" : undefined}
       data-pinned={focus?.pinned ? "true" : undefined}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-lg font-semibold tracking-tight text-ink m-0">{copy.overbuy}</h3>
-        {showingFocus && focusLabel ? (
-          <p className="vp-bought-ahead__focus m-0 text-xs font-medium text-teal-deep" role="status" aria-live="polite">
-            {copy.boughtAheadFocus
-              .replace("{period}", focusLabel)
-              .replace("{count}", String(displayRows?.length ?? 0))}
-            {focus?.pinned ? ` · ${copy.boughtAheadPinned}` : ""}
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-0 max-w-[65ch] space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h3 className="text-lg font-semibold tracking-tight text-ink m-0">{copy.overbuy}</h3>
+            {showingFocus && focusLabel ? (
+              <p className="vp-bought-ahead__focus m-0 text-xs font-medium text-teal-deep" role="status" aria-live="polite">
+                {copy.boughtAheadFocus
+                  .replace("{period}", focusLabel)
+                  .replace("{count}", String(focusedRows?.length ?? 0))}
+                {focus?.pinned ? ` · ${copy.boughtAheadPinned}` : ""}
+              </p>
+            ) : null}
+          </div>
+          <p className="text-sm text-ink-muted leading-relaxed text-pretty m-0">
+            {linked ? copy.boughtAheadNoteLinked : copy.boughtAheadNote}
           </p>
-        ) : null}
-      </div>
-      <p className="text-sm text-ink-muted leading-relaxed text-pretty m-0">
-        {linked ? copy.boughtAheadNoteLinked : copy.boughtAheadNote}
-      </p>
-      {displayRows == null ? (
-        <p className="text-sm text-ink-muted" role="status" data-report-pending="true">
-          {copy.loading}
-        </p>
-      ) : displayRows.length === 0 ? (
-        <p className="text-sm text-ink-muted py-2" role="status">
-          {linked ? copy.boughtAheadEmptyFocus.replace("{period}", focusLabel ?? "") : copy.empty}
-        </p>
-      ) : (
-        <div className="overflow-x-auto border border-line/70 rounded-sm">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-sunken text-left">
-              <tr>
-                <th className={`${cell} font-medium`}>{copy.product}</th>
-                <th className={`${cell} font-medium`}>{copy.site}</th>
-                <th className={`${cell} font-medium`}>{copy.previousPeriod}</th>
-                <th className={`${cell} font-medium`}>{copy.laterPeriod}</th>
-                <th className={`${cell} font-medium text-right`}>{copy.increase}</th>
-                <th className={`${cell} font-medium text-right`}>{copy.money}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {displayRows.map((row) => {
-                const chartMatch =
-                  Boolean(focus?.itemId) &&
-                  row.itemId === focus?.itemId &&
-                  (!focus.siteCode || row.site === focus.siteCode);
-                const intoFocus = linked && row.laterStart === focus?.periodStart;
-                return (
-                  <tr
-                    key={row.key}
-                    className="align-top vp-bought-ahead__row"
-                    data-chart-match={chartMatch ? "true" : undefined}
-                    data-into-focus={intoFocus ? "true" : undefined}
-                  >
-                    <td className={cell}>
-                      <Link
-                        href={`/catalog/items/${row.itemId}`}
-                        className="underline underline-offset-2 text-teal hover:text-teal-deep"
-                      >
-                        {row.code}
-                      </Link>
-                      <span className="block text-xs text-ink-muted break-words">{row.name}</span>
-                    </td>
-                    <td className={cell}>{row.site}</td>
-                    <td className={cell}>
-                      {row.previous}
-                      <span className="block text-xs text-ink-muted tabular-nums">
-                        {formatQty(row.before, locale)} {row.uom}
-                      </span>
-                    </td>
-                    <td className={cell}>
-                      {row.later}
-                      <span className="block text-xs text-ink-muted tabular-nums">
-                        {formatQty(row.after, locale)} {row.uom}
-                      </span>
-                    </td>
-                    <td className={numCell}>
-                      +{formatQty(row.units, locale)} <span className="text-ink-muted">{row.uom}</span>
-                    </td>
-                    <td className={numCell}>{formatMoney(row.money, locale)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
         </div>
-      )}
+        <div className="flex flex-wrap items-center gap-2 shrink-0" data-report-skip="">
+          <TableRefreshButton
+            label={common.refresh}
+            busyLabel={common.refreshing}
+            busy={loading}
+            onClick={() => void reload()}
+          />
+          {sortedRows.length > 0 ? <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} /> : null}
+        </div>
+      </div>
+
+      <PrefsTable
+        prefs={prefs}
+        rows={displayRows}
+        getRowKey={(row) => row.key}
+        renderCell={renderCell}
+        getRowClassName={(row) => {
+          const chartMatch =
+            Boolean(focus?.itemId) &&
+            row.itemId === focus?.itemId &&
+            (!focus.siteCode || row.site === focus.siteCode);
+          const intoFocus = linked && row.laterStart === focus?.periodStart;
+          return [
+            "vp-bought-ahead__row",
+            intoFocus ? "vp-bought-ahead__row--into-focus" : "",
+            chartMatch ? "vp-bought-ahead__row--chart-match" : "",
+          ]
+            .filter(Boolean)
+            .join(" ");
+        }}
+        cellClassName={(column) =>
+          column.id === "increase" || column.id === "money"
+            ? "text-right tabular-nums whitespace-nowrap"
+            : undefined
+        }
+        headerClassName={(column) =>
+          column.id === "increase" || column.id === "money" ? "text-right" : undefined
+        }
+        loading={loading && rows == null}
+        loadingLabel={
+          <p className="text-sm text-ink-muted" role="status" data-report-pending="true">
+            {copy.loading}
+          </p>
+        }
+        empty={
+          <p className="text-sm text-ink-muted py-2" role="status">
+            {linked ? copy.boughtAheadEmptyFocus.replace("{period}", focusLabel ?? "") : copy.empty}
+          </p>
+        }
+        pagination={
+          printing || sortedRows.length === 0
+            ? null
+            : {
+                labels: messages.tablePagination,
+                pageIndex: paging.pageIndex,
+                pageCount: paging.pageCount,
+                total: paging.total,
+                pageSize: paging.pageSize,
+                onPageChange: paging.setPageIndex,
+              }
+        }
+      />
     </section>
   );
 }

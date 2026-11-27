@@ -12,12 +12,13 @@ import {
 
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
+import type { BalanceScaleMode } from "@/lib/balanceCapabilities";
 import type { ChartMetricBand, ChartUnit, TrackingRow } from "@/lib/types";
 
 type MetricKey = "ordered" | "received" | "consumed";
 type AlertKind = "spike" | "under" | "low_replenish" | "overdue";
 /** Y-axis encoding for the divergent Balance history chart. */
-export type ScaleMode = "absolute" | "baseline_pct" | "delta" | "delta_pct" | "log";
+export type ScaleMode = BalanceScaleMode;
 
 const SCALE_MODES: readonly ScaleMode[] = ["absolute", "baseline_pct", "delta", "delta_pct", "log"];
 
@@ -167,9 +168,9 @@ function numOrNull(value: string | null | undefined): number | null {
 function bandOf(
   pointBand: ChartMetricBand | undefined,
   fallback?: {
-    baseline: string | null;
-    lower: string | null;
-    upper: string | null;
+  baseline: string | null;
+  lower: string | null;
+  upper: string | null;
   },
 ): Point["band"] {
   return {
@@ -365,6 +366,11 @@ type Props = {
   purchaseDays?: readonly string[];
   /** Emits the scrubbed/pinned period so sibling reports can sync (e.g. Purchases that rose). */
   onFocusPeriod?: (focus: BalanceFocusPeriod | null) => void;
+  /** Scales offered for this tenant’s module set (defaults to all). */
+  allowedScales?: readonly ScaleMode[];
+  defaultScale?: ScaleMode;
+  showSupplyHemi?: boolean;
+  showBurnHemi?: boolean;
 };
 
 /**
@@ -381,6 +387,10 @@ export function BalanceChart({
   unitPrice: _unitPrice = null,
   purchaseDays = [],
   onFocusPeriod,
+  allowedScales = SCALE_MODES,
+  defaultScale = "baseline_pct",
+  showSupplyHemi = true,
+  showBurnHemi = true,
 }: Props) {
   const { locale } = useLocale();
   const hatchId = useId();
@@ -391,8 +401,15 @@ export function BalanceChart({
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [pinIndex, setPinIndex] = useState<number | null>(null);
-  const [scaleMode, setScaleMode] = useState<ScaleMode>("baseline_pct");
+  const [scaleMode, setScaleMode] = useState<ScaleMode>(() =>
+    allowedScales.includes(defaultScale) ? defaultScale : (allowedScales[0] ?? "absolute"),
+  );
   const [plotH, setPlotH] = useState(H_DEFAULT);
+
+  useEffect(() => {
+    if (allowedScales.includes(scaleMode)) return;
+    setScaleMode(allowedScales.includes(defaultScale) ? defaultScale : (allowedScales[0] ?? "absolute"));
+  }, [allowedScales, defaultScale, scaleMode]);
   const [zoom, setZoom] = useState(1);
   /** CSS % of viewBox width — FLIP residual while the window slides under scrub. */
   const [panShiftPct, setPanShiftPct] = useState(0);
@@ -875,7 +892,7 @@ export function BalanceChart({
     const emptyDelta = !isPolarityMode(scaleMode) && plot == null;
 
     if (emptyPolarity || emptyDelta || plot == null || plot === 0) {
-      return (
+  return (
         <rect
           key={key}
           className="vp-balance-history__bar"
@@ -1006,16 +1023,16 @@ export function BalanceChart({
               {axis.length} · {grainLabel}
             </span>
             <span className="text-ink-muted font-normal">
-              {copy.chartCaption
-                .replace("{product}", `${row.item_code} · ${row.item_name}`)
-                .replace("{site}", row.site_code)}
+          {copy.chartCaption
+            .replace("{product}", `${row.item_code} · ${row.item_name}`)
+            .replace("{site}", row.site_code)}
               {purchaseStamp}
-            </span>
+        </span>
           </span>
         </div>
 
         <div className="vp-balance-history__scales" role="radiogroup" aria-label={copy.chartScaleLabel}>
-          {SCALE_MODES.map((mode) => {
+          {SCALE_MODES.filter((mode) => allowedScales.includes(mode)).map((mode) => {
             const selected = scaleMode === mode;
             const label =
               mode === "delta" && granularity === "month"
@@ -1093,13 +1110,13 @@ export function BalanceChart({
       >
         <svg
           ref={svgRef}
-          viewBox={`0 0 ${W} ${H}`}
+        viewBox={`0 0 ${W} ${H}`}
           className="vp-balance-history__svg w-full h-auto touch-none"
-          role="img"
+        role="img"
           tabIndex={0}
-          aria-label={`${copy.chartAria
-            .replace("{product}", row.item_code)
-            .replace("{site}", row.site_code)
+        aria-label={`${copy.chartAria
+          .replace("{product}", row.item_code)
+          .replace("{site}", row.site_code)
             .replace("{count}", String(axis.length))} · ${String(copy[scaleLabelKey(scaleMode)])}${
             zoom > 1 ? ` · ${copy.chartZoomLevel.replace("{n}", String(zoom))}` : ""
           }${primaryAlert ? `. ${primaryAlert.text}` : ""}`}
@@ -1216,24 +1233,28 @@ export function BalanceChart({
           </defs>
 
           {/* Hemisphere atmosphere: cool supply above zero, warm burn below. */}
-          <rect
-            className="vp-balance-history__hemi vp-balance-history__hemi--supply"
-            x={PAD.l}
-            y={PAD.t}
-            width={innerW}
-            height={Math.max(yZero - PAD.t, 0)}
-            fill={`url(#${hatchId}-supply)`}
-            pointerEvents="none"
-          />
-          <rect
-            className="vp-balance-history__hemi vp-balance-history__hemi--burn"
-            x={PAD.l}
-            y={yZero}
-            width={innerW}
-            height={Math.max(PAD.t + innerH - yZero, 0)}
-            fill={`url(#${hatchId}-burn)`}
-            pointerEvents="none"
-          />
+          {showSupplyHemi ? (
+            <rect
+              className="vp-balance-history__hemi vp-balance-history__hemi--supply"
+              x={PAD.l}
+              y={PAD.t}
+              width={innerW}
+              height={Math.max(yZero - PAD.t, 0)}
+              fill={`url(#${hatchId}-supply)`}
+              pointerEvents="none"
+            />
+          ) : null}
+          {showBurnHemi ? (
+            <rect
+              className="vp-balance-history__hemi vp-balance-history__hemi--burn"
+              x={PAD.l}
+              y={yZero}
+              width={innerW}
+              height={Math.max(PAD.t + innerH - yZero, 0)}
+              fill={`url(#${hatchId}-burn)`}
+              pointerEvents="none"
+            />
+          ) : null}
 
           {showBand ? (
             <rect
@@ -1250,29 +1271,29 @@ export function BalanceChart({
 
           {yTicks.map((tick) => (
             <g key={tick} pointerEvents="none">
-              <line
-                x1={PAD.l}
-                x2={W - PAD.r}
-                y1={yAt(tick)}
-                y2={yAt(tick)}
+            <line
+              x1={PAD.l}
+              x2={W - PAD.r}
+              y1={yAt(tick)}
+              y2={yAt(tick)}
                 className={tick === 0 ? "vp-balance-history__zero" : undefined}
                 stroke={tick === 0 ? "var(--teal-deep)" : "var(--line)"}
                 strokeWidth={tick === 0 ? 1.5 : 1}
                 strokeDasharray={scaleMode === "baseline_pct" && tick === -100 ? "3 3" : undefined}
                 strokeOpacity={tick === 0 ? 0.9 : tick === -100 ? 0.95 : 0.65}
-              />
-              <text
-                x={PAD.l - 8}
-                y={yAt(tick) + 4}
-                textAnchor="end"
+            />
+            <text
+              x={PAD.l - 8}
+              y={yAt(tick) + 4}
+              textAnchor="end"
                 fill={tick === 0 ? "var(--teal-deep)" : "var(--ink-muted)"}
                 fontSize="10"
                 fontWeight={tick === 0 ? 650 : 400}
-              >
+            >
                 {formatTick(tick)}
-              </text>
-            </g>
-          ))}
+            </text>
+          </g>
+        ))}
 
           {/* Scrub-driven window: FLIP pan so hover toward an edge feels like the chart following. */}
           <g
@@ -1296,7 +1317,7 @@ export function BalanceChart({
                   const tick = dense ? 3.5 : Math.min(upH, downH);
                   if (dense) {
                     return (
-                      <line
+          <line
                         key={`seam-${start}`}
                         className="vp-balance-history__seam"
                         data-seam="slot"
@@ -1317,7 +1338,7 @@ export function BalanceChart({
                       data-seam="slot"
                       x1={x}
                       x2={x}
-                      y1={PAD.t}
+            y1={PAD.t}
                       y2={PAD.t + innerH}
                       stroke="var(--line)"
                       strokeWidth="1"
@@ -1327,7 +1348,7 @@ export function BalanceChart({
                 }
                 const major = seam === "year" || seam === "month";
                 return (
-                  <line
+                <line
                     key={`seam-${start}`}
                     className="vp-balance-history__seam"
                     data-seam={seam}
@@ -1346,7 +1367,7 @@ export function BalanceChart({
 
             {overdueGaps.map((overdue, index) => {
               if (!overdue || !inView(index)) return null;
-              return (
+          return (
                 <rect
                   key={`gap-${axis[index]}`}
                   className="vp-balance-history__overdue-gap"
@@ -1357,9 +1378,9 @@ export function BalanceChart({
                   fill={ALERT_AMBER}
                   opacity={index === active ? 0.16 : 0.08}
                   pointerEvents="none"
-                />
-              );
-            })}
+                  />
+                );
+              })}
 
             {axis.length > 0 && inView(active) ? (
               <rect
@@ -1409,19 +1430,19 @@ export function BalanceChart({
                     ) : (
                       metrics.map((key, peerIndex) => renderBar(key, index, peerIndex, metrics.length, opts))
                     )}
-                  </g>
-                );
-              })}
+            </g>
+          );
+        })}
             </g>
 
-            {axis.map((start, index) => {
+        {axis.map((start, index) => {
               if (!inView(index)) return null;
               const viewEdgeStart = index === viewStart;
               const viewEdgeEnd = index === viewEnd - 1;
               const local = index - viewStart;
               if (local % tickStep !== 0 && !viewEdgeStart && !viewEdgeEnd && index !== active) return null;
-              return (
-                <text
+          return (
+            <text
                   key={`tick-${start}`}
                   x={
                     viewEdgeStart
@@ -1433,16 +1454,16 @@ export function BalanceChart({
                   y={H - 12}
                   textAnchor={viewEdgeStart ? "start" : viewEdgeEnd ? "end" : "middle"}
                   fill={index === active ? "var(--teal-deep)" : "var(--ink-muted)"}
-                  fontSize="11"
+              fontSize="11"
                   fontWeight={index === active || viewEdgeEnd ? 650 : 400}
                   pointerEvents="none"
-                >
+            >
                   {periodLabel(start, granularity, locale)}
-                </text>
-              );
-            })}
+            </text>
+          );
+        })}
           </g>
-        </svg>
+      </svg>
 
         {zoom > 1 ? (
           <div className="vp-balance-history__pan-cues" aria-hidden="true">
@@ -1573,16 +1594,16 @@ export function BalanceChart({
           </span>
         ))}
         {showBand ? (
-          <span className="inline-flex items-center gap-2 text-ink-muted" title={copy.windowBandHelp}>
+        <span className="inline-flex items-center gap-2 text-ink-muted" title={copy.windowBandHelp}>
             <svg width="16" height="10" aria-hidden="true">
               <rect x="0" y="1" width="16" height="8" fill="var(--teal-soft)" opacity="0.7" />
               <line x1="1" x2="15" y1="5" y2="5" stroke="var(--teal-deep)" strokeWidth="1.5" strokeDasharray="2 2" />
-            </svg>
-            <span>
+          </svg>
+          <span>
               {copy.chartNormalBand}
-              {lookback > 0 ? ` · ${lookback}` : ""}
-            </span>
+            {lookback > 0 ? ` · ${lookback}` : ""}
           </span>
+        </span>
         ) : null}
         <span className="text-xs text-ink-muted">{copy.chartHoverHint}</span>
       </div>

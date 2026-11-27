@@ -185,7 +185,7 @@ export default function AdminAccessRequestsPage() {
               <textarea name="note" maxLength={500} rows={2} className="w-full border border-line px-2.5 py-2" />
             </FormField>
             <div className="sm:col-span-2 flex gap-3">
-              <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+              <button type="submit" className="vp-btn-primary px-4 py-2">
                 {t.admin.accessRequestApprove}
               </button>
               <button

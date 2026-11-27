@@ -14,6 +14,7 @@ import {
 import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
+import { CsvExportIcon } from "@/components/icons/ExportIcons";
 import {
   DeepAnalysisIcon,
   InsightsBalanceIcon,
@@ -286,6 +287,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
   );
   const [pdfBusy, setPdfBusy] = useState(false);
   const [printedAt, setPrintedAt] = useState("");
+  /** Collapsed by default so the report owns the first viewport (Operate density). */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const pdfCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     return () => {
@@ -460,6 +463,71 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     INSIGHTS_FILTER_KEYS.some((key) => searchParams.get(key)) ||
     (onStock && INSIGHTS_SCENARIO_KEYS.some((key) => searchParams.get(key)));
 
+  const filterSummary = useMemo(() => {
+    const parts: string[] = [];
+    const siteId = searchParams.get("site_id");
+    if (siteId) {
+      const site = sites.find((row) => row.id === siteId);
+      parts.push(site ? `${site.code} · ${site.name}` : copy.site);
+    }
+    const barnId = searchParams.get("barn_id");
+    if (barnId) {
+      const barn = barns.find((row) => row.id === barnId);
+      parts.push(barn ? barn.label : copy.barn);
+    }
+    const stageId = searchParams.get("stage_id");
+    if (stageId) {
+      const stage = stages.find((row) => row.id === stageId);
+      parts.push(stage ? `${stage.code} · ${stageLabel(stage, locale)}` : copy.stage);
+    }
+    const itemClass = searchParams.get("item_class");
+    if (itemClass) {
+      const match = CLASSES.find(([value]) => value === itemClass);
+      parts.push(match ? cat[match[1]] : copy.itemClass);
+    }
+    const itemId = searchParams.get("item_id");
+    if (itemId) {
+      const item = items.find((row) => row.id === itemId);
+      parts.push(item ? `${item.code} · ${item.name}` : copy.product);
+    }
+    const supplierId = searchParams.get("supplier_id");
+    if (supplierId) {
+      const supplier = suppliers.find((row) => row.id === supplierId);
+      parts.push(supplier ? `${supplier.code} · ${supplier.name}` : copy.supplier);
+    }
+    const from = searchParams.get("from");
+    const to = searchParams.get("to");
+    if (from || to) parts.push([from, to].filter(Boolean).join(" → "));
+    const bucket = searchParams.get("bucket");
+    if (bucket && bucket in copy.buckets) {
+      parts.push(copy.buckets[bucket as keyof typeof copy.buckets]);
+    }
+    const currency = searchParams.get("currency");
+    if (currency) parts.push(currency.toUpperCase());
+    if (onStock && scenarioActive) parts.push(copy.scenarioBadge);
+    return parts.length > 0 ? parts.join(" · ") : copy.filtersSummaryDefault;
+  }, [
+    barns,
+    cat,
+    copy.barn,
+    copy.buckets,
+    copy.filtersSummaryDefault,
+    copy.itemClass,
+    copy.product,
+    copy.scenarioBadge,
+    copy.site,
+    copy.stage,
+    copy.supplier,
+    items,
+    locale,
+    onStock,
+    scenarioActive,
+    searchParams,
+    sites,
+    stages,
+    suppliers,
+  ]);
+
   function applyFilters(
     form: HTMLFormElement,
     overrides: Partial<Record<InsightsFilterKey, string>> = {},
@@ -488,6 +556,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
     }
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
+    setFiltersOpen(false);
   }
 
   async function saveScenarioAsDefault() {
@@ -716,7 +785,9 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
           {canExport && EXPORT_PATHS[pathname] ? (
             <button
               type="button"
-              className="vp-insights-action min-h-10 border border-line px-3 text-sm font-medium text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              className="vp-insights-action group relative inline-flex size-10 shrink-0 items-center justify-center border border-line text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+              aria-label={copy.exportCsv}
+              title={copy.exportCsv}
               onClick={() =>
                 void downloadInsightsCsv(
                   EXPORT_PATHS[pathname],
@@ -724,7 +795,10 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 ).catch((err) => setScenarioError(formatApiError(err).guidance))
               }
             >
-              {copy.exportCsv}
+              <CsvExportIcon className="size-5" />
+              <span role="tooltip" className="vp-insights-tip">
+                {copy.exportCsv}
+              </span>
             </button>
           ) : null}
         </div>
@@ -775,12 +849,64 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
       ) : null}
 
       {!cutBar ? null : (
+        <div className="vp-insights-scope vp-print-hide">
+          <div className="vp-insights-scope__bar">
+            <button
+              type="button"
+              className="vp-insights-scope__toggle"
+              aria-expanded={filtersOpen}
+              aria-controls="insights-filters-panel"
+              onClick={() => setFiltersOpen((open) => !open)}
+            >
+              {filtersOpen ? copy.filtersHide : copy.filtersShow}
+            </button>
+            {!filtersOpen ? (
+              <p className="vp-insights-scope__summary m-0 text-sm text-ink-muted text-pretty">
+                {filterSummary}
+              </p>
+            ) : null}
+            {filtered && !filtersOpen ? (
+              <button
+                type="button"
+                className={ghostButton}
+                onClick={() => router.replace(pathname)}
+              >
+                {copy.clear}
+              </button>
+            ) : null}
+            <label className="vp-insights-scope__views">
+              <span className="sr-only">{copy.savedViews}</span>
+              <select
+                className={fieldClass}
+                value={activeViewId}
+                disabled={views.length === 0}
+                aria-label={copy.savedViews}
+                onChange={(event) => {
+                  const view = views.find((row) => row.id === event.target.value);
+                  if (view) router.push(viewHref(view));
+                }}
+              >
+                <option value="">
+                  {views.length === 0 ? copy.noSavedViews : copy.savedViews}
+                </option>
+                {views.map((view) => (
+                  <option key={view.id} value={view.id}>
+                    {view.shared_with_tenant && !view.mine
+                      ? `${view.name} · ${copy.sharedView}`
+                      : view.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        {filtersOpen ? (
         <form
           key={`${query}-${sites.length}`}
+          id="insights-filters-panel"
           ref={formRef}
           onSubmit={apply}
           aria-label={copy.filters}
-          className="vp-insights-filters vp-print-hide"
+          className="vp-insights-filters"
         >
           <fieldset className="vp-insights-filters__group">
             <legend className="vp-insights-filters__legend">
@@ -1056,40 +1182,17 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </form>
-      )}
+        ) : null}
 
-      {!cutBar ? null : (
+        {filtersOpen ? (
         <form
           onSubmit={(event) => {
             event.preventDefault();
             saveView();
           }}
-          className="vp-insights-views vp-print-hide"
+          className="vp-insights-views"
           aria-label={copy.savedViews}
         >
-          <label className="vp-insights-views__field">
-            <span className="font-medium">{copy.savedViews}</span>
-            <select
-              className={fieldClass}
-              value={activeViewId}
-              disabled={views.length === 0}
-              onChange={(event) => {
-                const view = views.find((row) => row.id === event.target.value);
-                if (view) router.push(viewHref(view));
-              }}
-            >
-              <option value="">
-                {views.length === 0 ? copy.noSavedViews : copy.savedViews}
-              </option>
-              {views.map((view) => (
-                <option key={view.id} value={view.id}>
-                  {view.shared_with_tenant && !view.mine
-                    ? `${view.name} · ${copy.sharedView}`
-                    : view.name}
-                </option>
-              ))}
-            </select>
-          </label>
           {activeView?.mine ? (
             <button
               type="button"
@@ -1135,6 +1238,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             </p>
           ) : null}
         </form>
+        ) : null}
+        </div>
       )}
 
       <div

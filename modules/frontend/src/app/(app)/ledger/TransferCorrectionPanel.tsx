@@ -337,7 +337,7 @@ export default function TransferCorrectionPanel() {
       <button
         type="submit"
         disabled={!canSubmit || submitting}
-        className="bg-teal text-surface-raised px-4 py-2 justify-self-start disabled:opacity-40"
+        className="vp-btn-primary px-4 py-2 justify-self-start disabled:opacity-40"
       >
         {submitting ? lg.poPostWorking : lg.transferPostCorrection}
       </button>

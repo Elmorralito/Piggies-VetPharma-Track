@@ -162,7 +162,7 @@ export default function AdminUsersPage() {
       { id: "label", label: t.admin.usersColLabel, defaultOrder: 0 },
       { id: "email", label: t.admin.usersColEmail, defaultOrder: 1 },
       { id: "profile", label: t.admin.usersColProfile, defaultOrder: 2 },
-      { id: "roles", label: t.admin.usersColRoles, defaultOrder: 3, sortable: false },
+      { id: "roles", label: t.admin.usersColRoles, defaultOrder: 3 },
       { id: "status", label: t.admin.usersColStatus, defaultOrder: 4 },
       { id: "id", label: t.admin.usersColId, defaultOrder: 5, defaultVisible: false },
       { id: "actions", label: "", pinned: "last", sortable: false },
@@ -182,6 +182,11 @@ export default function AdminUsersPage() {
             return row.email;
           case "profile":
             return row.display_name_provisional ? "" : row.display_name;
+          case "roles":
+            return row.site_role_grants
+              .map((g) => `${g.role_code}@${g.site_id}`)
+              .sort()
+              .join("\0");
           case "status":
             return row.is_active ? "1" : "0";
           case "id":
@@ -564,7 +569,7 @@ export default function AdminUsersPage() {
                 <button
                   type="submit"
                   disabled={rowBusy || !user.is_active}
-                  className="sm:col-span-2 bg-teal text-surface-raised px-4 py-2 w-fit disabled:opacity-40"
+                  className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit disabled:opacity-40"
                 >
                   {t.admin.updateUser}
                 </button>
@@ -701,7 +706,7 @@ export default function AdminUsersPage() {
           </FormField>
           <button
             type="submit"
-            className="sm:col-span-2 bg-teal text-surface-raised px-4 py-2 w-fit"
+            className="sm:col-span-2 vp-btn-primary px-4 py-2 w-fit"
           >
             {t.admin.inviteUser}
           </button>
@@ -751,7 +756,7 @@ export default function AdminUsersPage() {
             ))}
           </select>
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+        <button type="submit" className="vp-btn-primary px-4 py-2">
           {t.admin.assign}
         </button>
       </form>

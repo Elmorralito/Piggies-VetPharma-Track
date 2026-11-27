@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { useMessages } from "@/i18n/LocaleProvider";
+
 import type { UseTablePrefsResult } from "./useTablePrefs";
 import {
   TABLE_PAGE_SIZE_OPTIONS,
@@ -72,7 +74,7 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
     if (open) panelRef.current?.querySelector<HTMLElement>("button, input, select")?.focus();
   }, [open]);
 
-  const sortableOptions = prefs.flexibleColumns.filter((c) => c.sortable !== false);
+  const sortableOptions = prefs.flexibleColumns;
 
   function onSortColumnChange(columnId: string) {
     if (!columnId) {
@@ -266,33 +268,75 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
   );
 }
 
-/** Sortable column header button used with `cycleSort`. */
+function SortGlyph({ state }: { state: "idle" | "asc" | "desc" }) {
+  return (
+    <svg
+      className="vp-prefs-sort__glyph"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 12 16"
+      width="12"
+      height="16"
+      aria-hidden
+      data-state={state}
+    >
+      <path
+        className="vp-prefs-sort__up"
+        d="M6 2.5 9.5 7H2.5L6 2.5Z"
+        fill="currentColor"
+      />
+      <path
+        className="vp-prefs-sort__down"
+        d="M6 13.5 2.5 9h7L6 13.5Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+/** Sortable column header button used with `cycleSort`. Always shows a sort affordance. */
 export function TableSortHeader({
   label,
   columnId,
   sort,
   sortable = true,
   onCycle,
+  labels,
 }: {
   label: string;
   columnId: string;
   sort: TableSortState | null;
   sortable?: boolean;
   onCycle: (columnId: string) => void;
+  /** Overrides locale tablePrefs sort strings when provided. */
+  labels?: Pick<TablePrefsLabels, "sortColumnNone" | "sortColumnAsc" | "sortColumnDesc">;
 }) {
+  const catalog = useMessages().tablePrefs;
+  const copy = labels ?? catalog;
   if (!sortable) {
-    return <span>{label}</span>;
+    return <span className="vp-prefs-sort__static">{label}</span>;
   }
   const active = sort?.columnId === columnId;
-  const marker = !active ? "" : sort.direction === "asc" ? " ↑" : " ↓";
+  const direction = active ? sort.direction : null;
+  const state = direction === "asc" ? "asc" : direction === "desc" ? "desc" : "idle";
+  const ariaLabel = (
+    direction === "asc"
+      ? copy.sortColumnAsc
+      : direction === "desc"
+        ? copy.sortColumnDesc
+        : copy.sortColumnNone
+  ).replace("{column}", label);
   return (
     <button
       type="button"
-      className={`text-left hover:text-teal ${active ? "text-teal" : ""}`}
+      className="vp-prefs-sort"
+      data-active={active ? "true" : undefined}
+      data-dir={direction ?? undefined}
+      aria-label={ariaLabel}
+      title={ariaLabel}
       onClick={() => onCycle(columnId)}
     >
-      {label}
-      {marker}
+      <span className="vp-prefs-sort__label">{label}</span>
+      <SortGlyph state={state} />
     </button>
   );
 }

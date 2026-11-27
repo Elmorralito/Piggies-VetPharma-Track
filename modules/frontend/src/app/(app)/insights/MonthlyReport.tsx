@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { CsvExportIcon, ExcelExportIcon } from "@/components/icons/ExportIcons";
 import {
   TablePagination,
   TablePrefsControl,
@@ -207,11 +208,20 @@ export function MonthlyReport() {
     const change = changeOf(current, previous);
     if (change.kind === "flat") return null;
     if (change.kind === "new") {
-      return <span className="block text-xs font-medium text-warn">▲ {copy.monthlyNew}</span>;
+      return (
+        <span className="vp-monthly-delta vp-monthly-delta--new" title={copy.monthlyNew}>
+          {copy.monthlyNew}
+        </span>
+      );
     }
-    const pct = new Intl.NumberFormat(tag, { maximumFractionDigits: 0, signDisplay: "exceptZero" }).format(change.pct ?? 0);
+    const pct = new Intl.NumberFormat(tag, {
+      maximumFractionDigits: 0,
+      signDisplay: "exceptZero",
+    }).format(change.pct ?? 0);
     return (
-      <span className={`block text-xs font-medium ${change.kind === "up" ? "text-warn" : "text-teal-deep"}`}>
+      <span
+        className={`vp-monthly-delta ${change.kind === "up" ? "vp-monthly-delta--up" : "vp-monthly-delta--down"}`}
+      >
         {change.kind === "up" ? "▲" : "▼"} {pct}%
       </span>
     );
@@ -316,24 +326,25 @@ export function MonthlyReport() {
               role="group"
               aria-label={copy.monthlyDownload}
               title={copy.monthlyDownloadHelp}
-              className="flex items-stretch border border-line"
+              className="vp-monthly-export"
             >
-              <span className="flex min-h-10 items-center px-3 text-sm font-medium text-ink-muted border-r border-line">
-                {copy.monthlyDownload}
-              </span>
               <button
                 type="button"
-                className="min-h-10 px-3.5 py-2 text-sm text-ink hover:bg-teal-soft/50"
-                onClick={() => void downloadInsightsCsv("insights/purchasing/monthly/export", search.toString())}
+                className="vp-monthly-export__btn"
+                onClick={() =>
+                  void downloadInsightsCsv("insights/purchasing/monthly/export", search.toString())
+                }
               >
-                {copy.monthlyDownloadCsv}
+                <CsvExportIcon className="size-4 shrink-0" />
+                <span>{copy.monthlyDownloadCsv}</span>
               </button>
               <button
                 type="button"
-                className="min-h-10 border-l border-line px-3.5 py-2 text-sm text-ink hover:bg-teal-soft/50"
+                className="vp-monthly-export__btn"
                 onClick={() => downloadExcel(downloadSheet(), `${fileStem()}.xls`)}
               >
-                {copy.monthlyDownloadExcel}
+                <ExcelExportIcon className="size-4 shrink-0" />
+                <span>{copy.monthlyDownloadExcel}</span>
               </button>
             </div>
           ) : null}
@@ -346,28 +357,33 @@ export function MonthlyReport() {
           {copy.monthlyEmpty}
         </p>
       ) : (
-        <div className="overflow-x-auto border border-line/70 rounded-sm">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-sunken text-left">
+        <div className="vp-monthly-table overflow-x-auto border border-line/70 rounded-sm">
+          <table className="w-full text-sm vp-list [content-visibility:auto]">
+            <thead className="vp-monthly-table__head text-left">
               <tr>
                 {prefs.visibleColumns.map((col) => {
                   const month = col.id.startsWith("m:") ? col.id.slice(2) : null;
+                  const open = month ? isOpenMonth(month) : false;
                   return (
                     <th
                       key={col.id}
                       scope="col"
-                      className={`${cell} font-medium ${col.id === "product" ? "" : "text-right whitespace-nowrap"}`}
+                      className={`${cell} font-medium ${col.id === "product" ? "" : "text-right whitespace-nowrap"} ${
+                        month ? (open ? "vp-monthly-col--open" : "vp-monthly-col--closed") : ""
+                      }`}
                     >
                       <TableSortHeader
                         label={col.label}
                         columnId={col.id}
                         sort={prefs.sort}
-                        sortable={col.sortable !== false}
+                        sortable
                         onCycle={prefs.cycleSort}
                       />
                       {month ? (
-                        <span className="block text-xs font-normal text-ink-muted">
-                          {isOpenMonth(month) ? copy.cutOpen : copy.cutClosed}
+                        <span
+                          className={`vp-monthly-cut ${open ? "vp-monthly-cut--open" : "vp-monthly-cut--closed"}`}
+                        >
+                          {open ? copy.cutOpen : copy.cutClosed}
                         </span>
                       ) : null}
                     </th>
@@ -380,7 +396,7 @@ export function MonthlyReport() {
                 const sum: Figure = new Map();
                 for (const figure of figures) addFigure(sum, figure);
                 return (
-                  <tr key={product.item_id} className="align-top">
+                  <tr key={product.item_id} className="align-top vp-monthly-row">
                     {prefs.visibleColumns.map((col) => {
                       if (col.id === "product") {
                         return (

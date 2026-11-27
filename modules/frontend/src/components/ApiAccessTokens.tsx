@@ -296,7 +296,7 @@ export function ApiAccessTokens({
                           label={col.label}
                           columnId={col.id}
                           sort={prefs.sort}
-                          sortable={col.sortable !== false}
+                          sortable
                           onCycle={prefs.cycleSort}
                         />
                       )}
