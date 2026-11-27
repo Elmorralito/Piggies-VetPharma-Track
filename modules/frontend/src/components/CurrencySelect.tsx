@@ -5,6 +5,9 @@ import { currencies, currencyLabel } from "@/data/reference";
 type Props = {
   name?: string;
   defaultValue?: string;
+  value?: string;
+  onChange?: (value: string) => void;
+  ariaLabel?: string;
   required?: boolean;
   className?: string;
   emptyLabel?: string;
@@ -14,6 +17,9 @@ type Props = {
 export function CurrencySelect({
   name = "currency",
   defaultValue = "USD",
+  value,
+  onChange,
+  ariaLabel,
   required,
   className = "w-full border border-line px-2.5 py-2",
   emptyLabel,
@@ -21,7 +27,9 @@ export function CurrencySelect({
   return (
     <select
       name={name}
-      defaultValue={defaultValue}
+      {...(value !== undefined ? { value } : { defaultValue })}
+      onChange={onChange ? (event) => onChange(event.target.value) : undefined}
+      aria-label={ariaLabel}
       required={required}
       className={className}
     >

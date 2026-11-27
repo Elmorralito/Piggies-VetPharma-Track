@@ -7592,6 +7592,13 @@
             ],
             "title": "Supplier Sku"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
           "unit_price": {
             "anyOf": [
               {
@@ -7813,6 +7820,13 @@
               }
             ],
             "title": "Supplier Sku"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
           },
           "unit_price": {
             "anyOf": [
@@ -12931,6 +12945,20 @@
           "is_active"
         ],
         "title": "ReferenceProductResponse",
+        "type": "object"
+      },
+      "ReferenceProductTagListResponse": {
+        "description": "Distinct normalized product tags belonging to the caller tenant.",
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Tags",
+            "type": "array"
+          }
+        },
+        "title": "ReferenceProductTagListResponse",
         "type": "object"
       },
       "ReplaceScopeRequest": {
@@ -28147,6 +28175,23 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
           }
         ],
         "responses": {
@@ -32023,6 +32068,63 @@
           }
         ],
         "summary": "Create Reference Product",
+        "tags": [
+          "catalog",
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/products/tags": {
+      "get": {
+        "description": "List distinct normalized product tags scoped to the caller tenant.",
+        "operationId": "list_reference_product_tags_api_v1_products_tags_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceProductTagListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Reference Product Tags",
         "tags": [
           "catalog",
           "catalog"

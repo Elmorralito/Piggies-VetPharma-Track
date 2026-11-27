@@ -29,7 +29,6 @@ import {
   PrefsTable,
   PrefsTablePanel,
   TablePagination,
-  TablePrefsControl,
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
@@ -42,6 +41,9 @@ import { formatDateTime } from "@/lib/formatDate";
 import { stageLabel, stageLabelForCode, type ProductionStage } from "@/lib/productionStage";
 import { getSuppliers } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
+
+import { ProductTagsField } from "./ProductTagsField";
+import { parseTagsInput } from "./tags";
 
 type CatalogTab = "create" | "browse";
 type CatalogView = "products" | "items";
@@ -115,24 +117,6 @@ type ReferenceProduct = {
   created_at?: string | null;
   updated_at?: string | null;
 };
-
-const MAX_PRODUCT_TAGS = 20;
-const MAX_TAG_LENGTH = 64;
-/** Enough for 20×64 tags plus separators in the free-text field. */
-const TAGS_INPUT_MAX_LENGTH = MAX_PRODUCT_TAGS * (MAX_TAG_LENGTH + 2);
-
-function parseTagsInput(raw: string): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of raw.split(/[,;]+/)) {
-    const tag = part.trim().toLowerCase().replace(/\s+/g, " ");
-    if (!tag || tag.length > MAX_TAG_LENGTH || seen.has(tag)) continue;
-    seen.add(tag);
-    out.push(tag);
-    if (out.length >= MAX_PRODUCT_TAGS) break;
-  }
-  return out;
-}
 
 function lastUpdatedAt(row: { created_at?: string | null; updated_at?: string | null }): string {
   return row.updated_at ?? row.created_at ?? "";
@@ -284,6 +268,7 @@ export default function CatalogClient() {
   const tab = resolveTab(searchParams.get("tab"));
   const view = resolveView(searchParams.get("view"));
   const query = searchParams.get("q") ?? "";
+  const [searchDraft, setSearchDraft] = useState(query);
   const tagFilter = (searchParams.get("tag") ?? "").trim().toLowerCase();
   const deferredQuery = useDeferredValue(query);
   const queryNorm = deferredQuery.trim().toLowerCase();
@@ -354,6 +339,8 @@ export default function CatalogClient() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
   const [stages, setStages] = useState<ProductionStage[]>([]);
+  const [tenantTags, setTenantTags] = useState<string[]>([]);
+  const [createFormResetKey, setCreateFormResetKey] = useState(0);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [registration, setRegistration] = useState<RegistrationConfirm | null>(null);
@@ -429,7 +416,6 @@ export default function CatalogClient() {
         params.delete("q");
         params.delete("tag");
       }
-      if (nextView === "items") params.delete("tag");
       const qs = params.toString();
       router.replace(qs ? `/catalog?${qs}` : "/catalog");
     },
@@ -660,6 +646,7 @@ export default function CatalogClient() {
               include_inactive: "true",
               ...(cursor ? { cursor } : {}),
               ...(queryNorm ? { q: deferredQuery.trim() } : {}),
+              ...(tagFilter ? { tag: tagFilter } : {}),
             },
           },
         );
@@ -675,7 +662,7 @@ export default function CatalogClient() {
         if (listAbort.current === controller) setListBusy(false);
       }
     },
-    [deferredQuery, itemPrefs.pageSize, queryNorm, supplierSeed],
+    [deferredQuery, itemPrefs.pageSize, queryNorm, supplierSeed, tagFilter],
   );
 
   async function reloadProductOptions() {
@@ -702,9 +689,31 @@ export default function CatalogClient() {
     setStages(data.items ?? []);
   }
 
+  async function reloadTenantTags() {
+    const data = await apiFetch<{ tags: string[] }>("products/tags");
+    setTenantTags(data.tags ?? []);
+  }
+
   useEffect(() => {
     void reloadStages().catch((err) => setError(formatApiError(err)));
+    void reloadTenantTags().catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    setSearchDraft(query);
+  }, [query]);
+
+  useEffect(() => {
+    if (tab !== "browse" || searchDraft === query) return;
+    const handle = window.setTimeout(() => {
+      replaceCatalogParams({
+        tab: "browse",
+        view,
+        q: searchDraft.trim() ? searchDraft : null,
+      });
+    }, 180);
+    return () => window.clearTimeout(handle);
+  }, [tab, view, searchDraft, query, replaceCatalogParams]);
 
   // Browse products: one page sized by table prefs (cursor API).
   useEffect(() => {
@@ -880,9 +889,11 @@ export default function CatalogClient() {
       if (customCode) await saveCustomCode("reference_product", created.id, customCode);
       void productCustomCodes.reload();
       formEl.reset();
+      setCreateFormResetKey((k) => k + 1);
       setItemClass("supply");
       setCreateBaseUom("");
       setRegistration({ kind: "product", code: created.code, name: created.name });
+      void reloadTenantTags().catch(() => undefined);
       setDetailExtras((prev) => ({ ...prev, [created.id]: created }));
       setProductOptions((prev) =>
         prev.some((p) => p.id === created.id) ? prev : [created, ...prev],
@@ -965,7 +976,10 @@ export default function CatalogClient() {
       setDetailExtras((prev) => ({ ...prev, [updated.id]: updated }));
       setMessage(cat.productUpdated);
       setEditProductId(null);
-      await loadProductPage(productPageCursor);
+      await Promise.all([
+        loadProductPage(productPageCursor),
+        reloadTenantTags().catch(() => undefined),
+      ]);
     } catch (err) {
       setError(formatApiError(err));
     } finally {
@@ -1335,7 +1349,10 @@ export default function CatalogClient() {
         if (detailProduct?.id === sourceSnapshot.source.id) closeDetail();
         await loadProductPage(productPageCursor);
         setProductOptions((prev) => prev.filter((p) => p.id !== sourceSnapshot.source.id));
-        await loadItemPage(itemPageCursor);
+        await Promise.all([
+          loadItemPage(itemPageCursor),
+          reloadTenantTags().catch(() => undefined),
+        ]);
       } else {
         await apiFetch(`items/${sourceSnapshot.source.id}`, {
           method: "DELETE",
@@ -1737,15 +1754,14 @@ export default function CatalogClient() {
             ) : null}
           </FormField>
           <div className="sm:col-span-2">
-            <FormField label={cat.tags} description={cat.tagsHelp}>
-              <input
-                name="tags"
-                maxLength={TAGS_INPUT_MAX_LENGTH}
-                placeholder={cat.tagsPlaceholder}
-                className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
-                autoComplete="off"
-              />
-            </FormField>
+            <ProductTagsField
+              key={`create-tags-${createFormResetKey}`}
+              label={cat.tags}
+              description={cat.tagsHelp}
+              placeholder={cat.tagsPlaceholder}
+              existingTagsLabel={cat.existingTagsLabel}
+              tenantTags={tenantTags}
+            />
           </div>
           <div className="sm:col-span-2">
             <FormField label={cat.characteristics} description={cat.characteristicsHelp}>
@@ -1958,7 +1974,7 @@ export default function CatalogClient() {
       </div>
       ) : (
       <div className="space-y-5" role="tabpanel">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div
           role="group"
           aria-label={cat.viewLabel}
@@ -1981,12 +1997,67 @@ export default function CatalogClient() {
             {cat.viewItems}
           </button>
         </div>
-        {queryNorm ? (
-          <p className="text-sm text-ink-muted text-pretty max-w-prose">
-            {cat.browseFilterHint.replace("{q}", query.trim())}
-          </p>
-        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <input
+            type="search"
+            value={searchDraft}
+            aria-label={cat.catalogSearchLabel}
+            placeholder={cat.catalogSearchPlaceholder}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && searchDraft) {
+                setSearchDraft("");
+                replaceCatalogParams({ tab: "browse", view, q: null });
+              }
+            }}
+            className="vp-input min-h-10 w-full sm:w-56 px-2.5 py-1.5 text-sm"
+          />
+          <div className="flex items-center gap-1.5">
+            <select
+              aria-label={cat.tagFilterLabel}
+              value={tagFilter}
+              onChange={(event) =>
+                replaceCatalogParams({
+                  tab: "browse",
+                  view,
+                  tag: event.target.value || null,
+                })
+              }
+              className="vp-input min-h-10 px-2.5 py-1.5 text-sm"
+            >
+              <option value="">{cat.allTags}</option>
+              {(tagFilter && !tenantTags.includes(tagFilter)
+                ? [tagFilter, ...tenantTags]
+                : tenantTags
+              ).map((tag) => (
+                <option key={tag} value={tag}>
+                  {tag}
+                </option>
+              ))}
+            </select>
+            {tagFilter ? (
+              <button
+                type="button"
+                className="vp-btn-secondary min-h-10 px-2.5 py-1.5 text-xs shrink-0"
+                aria-label={cat.clearTagFilter}
+                onClick={() => replaceCatalogParams({ tab: "browse", view, tag: null })}
+              >
+                {cat.clearTagFilter}
+              </button>
+            ) : null}
+          </div>
+        </div>
       </div>
+      {queryNorm || tagFilter ? (
+        <p className="text-sm text-ink-muted text-pretty max-w-prose">
+          {[
+            queryNorm ? cat.browseFilterHint.replace("{q}", query.trim()) : null,
+            tagFilter ? cat.browseTagFilterHint.replace("{tag}", tagFilter) : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        </p>
+      ) : null}
 
       {view === "products" ? (
       <PrefsTablePanel
@@ -2002,10 +2073,10 @@ export default function CatalogClient() {
             void loadProductPage(productPageCursor).catch((err) => setError(formatApiError(err))),
         }}
       >
-        {products.length === 0 && queryNorm && !listBusy ? (
+        {products.length === 0 && (queryNorm || tagFilter) && !listBusy ? (
           <p className="text-sm text-ink-muted text-pretty">{cat.noProductMatches}</p>
         ) : null}
-        {products.length === 0 && !queryNorm && !listBusy ? (
+        {products.length === 0 && !queryNorm && !tagFilter && !listBusy ? (
           <div className="space-y-3 py-1">
             <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
               {cat.emptyProducts}
@@ -2222,16 +2293,15 @@ export default function CatalogClient() {
                                 </select>
                               </FormField>
                               <div className="sm:col-span-2">
-                                <FormField label={cat.tags} description={cat.tagsHelp}>
-                                  <input
-                                    name="tags"
-                                    maxLength={TAGS_INPUT_MAX_LENGTH}
-                                    defaultValue={(product.tags ?? []).join(", ")}
-                                    placeholder={cat.tagsPlaceholder}
-                                    className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
-                                    autoComplete="off"
-                                  />
-                                </FormField>
+                                <ProductTagsField
+                                  key={`edit-tags-${product.id}:${(product.tags ?? []).join(",")}`}
+                                  label={cat.tags}
+                                  description={cat.tagsHelp}
+                                  placeholder={cat.tagsPlaceholder}
+                                  existingTagsLabel={cat.existingTagsLabel}
+                                  defaultValue={(product.tags ?? []).join(", ")}
+                                  tenantTags={tenantTags}
+                                />
                               </div>
                               <div className="sm:col-span-2">
                                 <FormField
@@ -2411,11 +2481,18 @@ export default function CatalogClient() {
         prefs={itemPrefs}
         prefsLabels={tablePrefsLabels}
         aria-busy={listBusy || undefined}
+        refresh={{
+          label: t.common.refresh,
+          busyLabel: t.common.refreshing,
+          busy: listBusy,
+          onClick: () =>
+            void loadItemPage(itemPageCursor).catch((err) => setError(formatApiError(err))),
+        }}
       >
-        {items.length === 0 && queryNorm && !listBusy ? (
+        {items.length === 0 && (queryNorm || tagFilter) && !listBusy ? (
           <p className="text-sm text-ink-muted text-pretty">{cat.noItemMatches}</p>
         ) : null}
-        {items.length === 0 && !queryNorm && !listBusy ? (
+        {items.length === 0 && !queryNorm && !tagFilter && !listBusy ? (
           <div className="space-y-3 py-1">
             <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
               {activeProductCount === 0 ? cat.emptyItemsNeedsProduct : cat.emptyItems}
@@ -2472,6 +2549,33 @@ export default function CatalogClient() {
                                 {itemCustomCodes.codes[item.id]}
                               </span>
                             ) : null}
+                            {(() => {
+                              const itemTags = item.tags?.length ? item.tags : (product?.tags ?? []);
+                              if (itemTags.length === 0) return null;
+                              return (
+                                <div className="flex flex-wrap gap-1 mt-1">
+                                  {itemTags.map((tag) => (
+                                    <button
+                                      key={tag}
+                                      type="button"
+                                      className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted hover:border-teal/50 hover:text-teal"
+                                      aria-label={cat.filterByTag.replace("{tag}", tag)}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        replaceCatalogParams({
+                                          tab: "browse",
+                                          view: "items",
+                                          q: null,
+                                          tag,
+                                        });
+                                      }}
+                                    >
+                                      {tag}
+                                    </button>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                             <AuditStamp
                               author={item.author_display_name || item.author_email}
                               createdAt={item.created_at}
@@ -2628,14 +2732,15 @@ export default function CatalogClient() {
                         type="button"
                         className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-xs text-ink-muted hover:border-teal/50 hover:text-teal"
                         aria-label={cat.filterByTag.replace("{tag}", tag)}
-                        onClick={() =>
+                        onClick={() => {
+                          closeDetail();
                           replaceCatalogParams({
                             tab: "browse",
                             view: "products",
                             q: null,
                             tag,
-                          })
-                        }
+                          });
+                        }}
                       >
                         {tag}
                       </button>
@@ -2777,6 +2882,39 @@ export default function CatalogClient() {
                   "—"
                 )}
               </SpecField>
+              {(() => {
+                const detailTags = detailItem.tags?.length
+                  ? detailItem.tags
+                  : (detailItemProduct?.tags ?? []);
+                if (detailTags.length === 0) return null;
+                return (
+                  <div className="sm:col-span-2">
+                    <SpecField label={cat.tags}>
+                      <div className="flex flex-wrap gap-1">
+                        {detailTags.map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-xs text-ink-muted hover:border-teal/50 hover:text-teal"
+                            aria-label={cat.filterByTag.replace("{tag}", tag)}
+                            onClick={() => {
+                              closeDetail();
+                              replaceCatalogParams({
+                                tab: "browse",
+                                view: "items",
+                                q: null,
+                                tag,
+                              });
+                            }}
+                          >
+                            {tag}
+                          </button>
+                        ))}
+                      </div>
+                    </SpecField>
+                  </div>
+                );
+              })()}
             </dl>
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm border-t border-line pt-3">
               <Link href={`/catalog/items/${detailItem.id}`} className="underline text-teal">

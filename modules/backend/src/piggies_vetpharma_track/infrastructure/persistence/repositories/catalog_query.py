@@ -328,6 +328,18 @@ def _to_product(
     )
 
 
+def _parse_exact_tag(tag: str | None) -> str | None:
+    if tag is None or not tag.strip():
+        return None
+    try:
+        exact_tag = normalize_tag(tag)
+    except ValueError as exc:
+        raise InvalidProductTagsError(str(exc)) from exc
+    if exact_tag is None:
+        raise InvalidProductTagsError("tag filter is empty")
+    return exact_tag
+
+
 def _tags_map(
     session: Session,
     *,
@@ -382,7 +394,23 @@ def _audit(authors: dict[UUID, AuthorLabel], user_id: UUID | None) -> tuple[str 
     return author
 
 
-def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = None) -> InventoryItemSummary:
+def _item_tags(
+    session: Session,
+    *,
+    tenant_id: UUID,
+    product_id: UUID | None,
+) -> tuple[str, ...]:
+    if product_id is None:
+        return ()
+    return _tags_map(session, tenant_id=tenant_id, product_ids=[product_id]).get(product_id, ())
+
+
+def _to_summary(
+    row: InventoryItem,
+    authors: dict[UUID, AuthorLabel] | None = None,
+    *,
+    tags: tuple[str, ...] = (),
+) -> InventoryItemSummary:
     email, name = _audit(authors or {}, row.created_by_user_id)
     return InventoryItemSummary(
         id=row.id,
@@ -400,6 +428,7 @@ def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = No
         reference_product_id=row.reference_product_id,
         sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
         bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
+        tags=tags,
         created_at=row.created_at,
         updated_at=row.updated_at,
         author_email=email,
@@ -407,7 +436,12 @@ def _to_summary(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = No
     )
 
 
-def _to_detail(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = None) -> InventoryItemDetail:
+def _to_detail(
+    row: InventoryItem,
+    authors: dict[UUID, AuthorLabel] | None = None,
+    *,
+    tags: tuple[str, ...] = (),
+) -> InventoryItemDetail:
     medical = None
     if row.medical_product is not None:
         mp = row.medical_product
@@ -437,6 +471,7 @@ def _to_detail(row: InventoryItem, authors: dict[UUID, AuthorLabel] | None = Non
         unit_price=row.unit_price,
         currency=row.currency,
         reference_product_id=row.reference_product_id,
+        tags=tags,
         created_at=row.created_at,
         updated_at=row.updated_at,
         author_email=email,
@@ -464,14 +499,7 @@ class SqlAlchemyCatalogRepository:
         statement = select(ReferenceProduct).where(ReferenceProduct.tenant_id == tenant_id)
         if not include_inactive:
             statement = statement.where(ReferenceProduct.is_active.is_(True))
-        exact_tag: str | None = None
-        if tag is not None and tag.strip():
-            try:
-                exact_tag = normalize_tag(tag)
-            except ValueError as exc:
-                raise InvalidProductTagsError(str(exc)) from exc
-            if exact_tag is None:
-                raise InvalidProductTagsError("tag filter is empty")
+        exact_tag = _parse_exact_tag(tag)
         if exact_tag:
             statement = statement.where(
                 select(ReferenceProductTag.tag)
@@ -529,6 +557,20 @@ class SqlAlchemyCatalogRepository:
             last = page_rows[-1]
             next_cursor = encode_cursor({"code": last.code, "id": str(last.id)})
         return PageResult(items=items, next_cursor=next_cursor)
+
+    def list_tags(self, *, tenant_id: UUID, q: str | None = None) -> tuple[str, ...]:
+        """Return distinct normalized tags owned by ``tenant_id`` sorted alphabetically."""
+        statement = (
+            select(ReferenceProductTag.tag)
+            .where(ReferenceProductTag.tenant_id == tenant_id)
+            .distinct()
+            .order_by(ReferenceProductTag.tag.asc())
+        )
+        needle = (q or "").strip().lower()
+        if needle:
+            statement = statement.where(ReferenceProductTag.tag.ilike(f"%{needle}%"))
+        rows = self._session.execute(statement).scalars().all()
+        return tuple(rows)
 
     def list_active_product_names(self, *, tenant_id: UUID) -> list[tuple[UUID, str]]:
         """Id and name of every active reference product, for near-duplicate checks."""
@@ -976,6 +1018,7 @@ class SqlAlchemyCatalogRepository:
         page: PageRequest,
         include_inactive: bool = False,
         q: str | None = None,
+        tag: str | None = None,
     ) -> PageResult[InventoryItemSummary]:
         """function list_items."""
         limit = page.clamped_limit()
@@ -989,14 +1032,35 @@ class SqlAlchemyCatalogRepository:
         )
         if not include_inactive:
             statement = statement.where(InventoryItem.is_active.is_(True))
+        exact_tag = _parse_exact_tag(tag)
+        if exact_tag:
+            statement = statement.where(
+                select(ReferenceProductTag.tag)
+                .where(
+                    ReferenceProductTag.tenant_id == tenant_id,
+                    ReferenceProductTag.reference_product_id == InventoryItem.reference_product_id,
+                    ReferenceProductTag.tag == exact_tag,
+                )
+                .exists()
+            )
         needle = (q or "").strip()
         if needle:
             pattern = f"%{needle}%"
+            tag_match = (
+                select(ReferenceProductTag.tag)
+                .where(
+                    ReferenceProductTag.tenant_id == tenant_id,
+                    ReferenceProductTag.reference_product_id == InventoryItem.reference_product_id,
+                    ReferenceProductTag.tag.ilike(pattern),
+                )
+                .exists()
+            )
             statement = statement.where(
                 or_(
                     InventoryItem.code.ilike(pattern),
                     InventoryItem.name.ilike(pattern),
                     InventoryItem.supplier_sku.ilike(pattern),
+                    tag_match,
                 )
             )
 
@@ -1023,7 +1087,19 @@ class SqlAlchemyCatalogRepository:
             tenant_id=tenant_id,
             user_ids=[row.created_by_user_id for row in page_rows],
         )
-        items = tuple(_to_summary(row, authors) for row in page_rows)
+        tags_by_product = _tags_map(
+            self._session,
+            tenant_id=tenant_id,
+            product_ids=[row.reference_product_id for row in page_rows if row.reference_product_id is not None],
+        )
+        items = tuple(
+            _to_summary(
+                row,
+                authors,
+                tags=tags_by_product.get(row.reference_product_id, ()) if row.reference_product_id else (),
+            )
+            for row in page_rows
+        )
         next_cursor = None
         if has_more and page_rows:
             last = page_rows[-1]
@@ -1036,7 +1112,11 @@ class SqlAlchemyCatalogRepository:
         if row is None:
             raise InventoryItemNotFoundError()
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
-        return _to_detail(row, authors)
+        return _to_detail(
+            row,
+            authors,
+            tags=_item_tags(self._session, tenant_id=tenant_id, product_id=row.reference_product_id),
+        )
 
     def create_item(
         self,
@@ -1118,7 +1198,11 @@ class SqlAlchemyCatalogRepository:
         loaded = self._load(tenant_id=tenant_id, item_id=item_id)
         assert loaded is not None
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[loaded.created_by_user_id])
-        return _to_detail(loaded, authors)
+        return _to_detail(
+            loaded,
+            authors,
+            tags=_item_tags(self._session, tenant_id=tenant_id, product_id=loaded.reference_product_id),
+        )
 
     def update_item(  # pylint: disable=too-many-branches
         self,
@@ -1159,7 +1243,11 @@ class SqlAlchemyCatalogRepository:
         loaded = self._load(tenant_id=tenant_id, item_id=item_id)
         assert loaded is not None
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[loaded.created_by_user_id])
-        return _to_detail(loaded, authors)
+        return _to_detail(
+            loaded,
+            authors,
+            tags=_item_tags(self._session, tenant_id=tenant_id, product_id=loaded.reference_product_id),
+        )
 
     def _apply_item_sack_weight_patch(
         self,

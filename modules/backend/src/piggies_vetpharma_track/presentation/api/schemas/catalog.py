@@ -243,6 +243,12 @@ class ReferenceProductListResponse(BaseModel):
     limit: int = Field(ge=1, le=200)
 
 
+class ReferenceProductTagListResponse(BaseModel):
+    """Distinct normalized product tags belonging to the caller tenant."""
+
+    tags: list[str] = Field(default_factory=list)
+
+
 class InventoryItemResponse(BaseModel):
     """Inventory item (supplier SKU) linked to a reference product."""
 
@@ -261,6 +267,7 @@ class InventoryItemResponse(BaseModel):
     reference_product_id: UUID | None = None
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
+    tags: list[str] = Field(default_factory=list)
     created_at: datetime | None = None
     updated_at: datetime | None = None
     author_email: str | None = None

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { LedgerIcon, OrderDetailIcon, ReceiveArrivalIcon } from "@/components/icons/NavIcons";
@@ -50,6 +50,12 @@ import {
 } from "@/lib/poStatusTones";
 
 import { PoReceipts } from "./PoReceipts";
+import {
+  applyItemDefaultsToPoLine,
+  createEmptyPoLine,
+  serializePoLineDrafts,
+  type PoLineDraft,
+} from "./poLines";
 import { oversizedReceipt, RECEIPT_ACCEPT, uploadReceipts } from "./receipts";
 
 const RECEIPT_INPUT_CLASS =
@@ -654,6 +660,8 @@ export default function ProcurementClient() {
   const [requests, setRequests] = useState<PurchaseRequest[]>([]);
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [products, setProducts] = useState<ReferenceProduct[]>([]);
+  const nextPoLineSeq = useRef(1);
+  const [poLines, setPoLines] = useState<PoLineDraft[]>(() => [createEmptyPoLine("1")]);
   const [requestProductId, setRequestProductId] = useState("");
   const [convertingId, setConvertingId] = useState<string | null>(null);
   const [convertSupplierId, setConvertSupplierId] = useState("");
@@ -1069,6 +1077,19 @@ export default function ProcurementClient() {
     }
   }
 
+  function updatePoLine(key: string, patch: Partial<PoLineDraft>) {
+    setPoLines((prev) =>
+      prev.map((row) => {
+        if (row.key !== key) return row;
+        const next = { ...row, ...patch };
+        if (patch.item_id !== undefined && patch.item_id !== row.item_id) {
+          return applyItemDefaultsToPoLine(next, itemById[patch.item_id]);
+        }
+        return next;
+      }),
+    );
+  }
+
   async function createPo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -1092,19 +1113,12 @@ export default function ProcurementClient() {
           destination_site_id: destinationSite.id,
           po_number: String(form.get("po_number")),
           supplier_invoice_ref: String(form.get("supplier_invoice_ref") || "").trim() || null,
-          lines: [
-            {
-              item_id: String(form.get("item_id")),
-              line_number: 1,
-              qty_ordered: String(form.get("qty_ordered")),
-              qty_uom: String(form.get("qty_uom")),
-              unit_cost: String(form.get("unit_cost")),
-              currency: String(form.get("currency") || "USD"),
-            },
-          ],
+          lines: serializePoLineDrafts(poLines),
         },
       });
       formEl.reset();
+      nextPoLineSeq.current += 1;
+      setPoLines([createEmptyPoLine(String(nextPoLineSeq.current))]);
       setMessage(p.poCreated);
       await attachAfterSave(created.id, receiptFiles);
       await reload();
@@ -1781,38 +1795,117 @@ export default function ProcurementClient() {
             <FormField label={p.receipts} description={p.receiptsHelp}>
               <input type="file" name="receipts" multiple accept={RECEIPT_ACCEPT} className={RECEIPT_INPUT_CLASS} />
             </FormField>
-            <FormField label={c.item} description={c.itemHelp}>
-              <select name="item_id" required className="w-full border border-line px-2.5 py-2">
-                <option value="">{c.item}</option>
-                {items.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {itemOptionLabel(i)}
-                  </option>
+            <section className="sm:col-span-2 space-y-3" aria-labelledby="po-create-lines-heading">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="po-create-lines-heading" className="text-sm font-semibold text-ink">
+                  {p.poLinesHeading}
+                </h3>
+                <button
+                  type="button"
+                  className="vp-btn-secondary min-h-9 px-3 py-1.5 text-sm"
+                  onClick={() => {
+                    nextPoLineSeq.current += 1;
+                    setPoLines((prev) => [
+                      ...prev,
+                      createEmptyPoLine(String(nextPoLineSeq.current)),
+                    ]);
+                  }}
+                >
+                  {p.addPoLine}
+                </button>
+              </div>
+              <ul className="space-y-3 list-none p-0 m-0">
+                {poLines.map((line, index) => (
+                  <li key={line.key} className="vp-tile space-y-3 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-medium uppercase tracking-[0.04em] text-ink-muted">
+                        {p.poLineLabel.replace("{n}", String(index + 1))}
+                      </p>
+                      {poLines.length > 1 ? (
+                        <button
+                          type="button"
+                          className="text-xs text-block underline underline-offset-2"
+                          onClick={() =>
+                            setPoLines((prev) => prev.filter((row) => row.key !== line.key))
+                          }
+                        >
+                          {p.removePoLine}
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
+                        <FormField label={c.item} description={c.itemHelp}>
+                          <select
+                            name={`po_line_item_${index}`}
+                            required
+                            value={line.item_id}
+                            onChange={(event) =>
+                              updatePoLine(line.key, { item_id: event.target.value })
+                            }
+                            className="w-full border border-line px-2.5 py-2"
+                          >
+                            <option value="">{c.item}</option>
+                            {items.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {itemOptionLabel(i)}
+                              </option>
+                            ))}
+                          </select>
+                        </FormField>
+                      </div>
+                      <FormField label={p.qtyOrderedPlaceholder} description={p.qtyOrderedHelp}>
+                        <input
+                          name={`po_line_qty_${index}`}
+                          inputMode="decimal"
+                          required
+                          value={line.qty_ordered}
+                          onChange={(event) =>
+                            updatePoLine(line.key, { qty_ordered: event.target.value })
+                          }
+                          placeholder={p.qtyOrderedPlaceholder}
+                          className="w-full border border-line px-2.5 py-2"
+                        />
+                      </FormField>
+                      <FormField label={c.uom} description={c.uomHelp}>
+                        <input
+                          name={`po_line_uom_${index}`}
+                          required
+                          value={line.qty_uom}
+                          onChange={(event) =>
+                            updatePoLine(line.key, { qty_uom: event.target.value })
+                          }
+                          placeholder={c.uom}
+                          className="w-full border border-line px-2.5 py-2"
+                        />
+                      </FormField>
+                      <FormField label={p.unitCostPlaceholder} description={p.unitCostHelp}>
+                        <input
+                          name={`po_line_cost_${index}`}
+                          inputMode="decimal"
+                          required
+                          value={line.unit_cost}
+                          onChange={(event) =>
+                            updatePoLine(line.key, { unit_cost: event.target.value })
+                          }
+                          placeholder={p.unitCostPlaceholder}
+                          className="w-full border border-line px-2.5 py-2"
+                        />
+                      </FormField>
+                      <FormField label={p.currency} description={c.currencyHelp}>
+                        <CurrencySelect
+                          name={`po_line_currency_${index}`}
+                          value={line.currency}
+                          onChange={(currency) => updatePoLine(line.key, { currency })}
+                          ariaLabel={p.currency}
+                          required
+                        />
+                      </FormField>
+                    </div>
+                  </li>
                 ))}
-              </select>
-            </FormField>
-            <FormField label={p.qtyOrderedPlaceholder} description={p.qtyOrderedHelp}>
-              <input
-                name="qty_ordered"
-                required
-                placeholder={p.qtyOrderedPlaceholder}
-                className="w-full border border-line px-2.5 py-2"
-              />
-            </FormField>
-            <FormField label={c.uom} description={c.uomHelp}>
-              <input name="qty_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
-            </FormField>
-            <FormField label={p.unitCostPlaceholder} description={p.unitCostHelp}>
-              <input
-                name="unit_cost"
-                required
-                placeholder={p.unitCostPlaceholder}
-                className="w-full border border-line px-2.5 py-2"
-              />
-            </FormField>
-            <FormField label={p.currency} description={c.currencyHelp}>
-              <CurrencySelect required />
-            </FormField>
+              </ul>
+            </section>
             <button
               type="submit"
               disabled={!destinationSite}

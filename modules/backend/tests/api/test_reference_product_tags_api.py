@@ -147,6 +147,62 @@ def test_product_tags_create_patch_and_filters(
     assert by_tag.status_code == 200
     assert [item["name"] for item in by_tag.json()["items"]] == ["ANHISTAN INY"]
 
+    # Tenant-distinct tag listing (+ q substring filter + tenant isolation)
+    tenant_tags = auth_client.get("/api/v1/products/tags", headers=headers)
+    assert tenant_tags.status_code == 200
+    assert tenant_tags.json()["tags"] == ["antibiotic", "injectable"]
+
+    filtered_tags = auth_client.get("/api/v1/products/tags", headers=headers, params={"q": "anti"})
+    assert filtered_tags.status_code == 200
+    assert filtered_tags.json()["tags"] == ["antibiotic"]
+
+    _seed_admin(
+        db_engine,
+        tenant_slug="tags-other-tenant",
+        email="other@tags.test",
+        password="s3cret-password",
+    )
+    other_token = access_token(
+        auth_client,
+        tenant_slug="tags-other-tenant",
+        email="other@tags.test",
+        password="s3cret-password",
+    )
+    other_tags = auth_client.get("/api/v1/products/tags", headers=bearer_headers(other_token))
+    assert other_tags.status_code == 200
+    assert other_tags.json()["tags"] == []
+
+    # Supplier items inherit parent product tags and filter via GET /v1/items?tag=...
+    untagged_id = other.json()["id"]
+    item_tagged = auth_client.post(
+        "/api/v1/items",
+        headers=bearer_headers(token, idempotency_key="create-item-tagged"),
+        json={"reference_product_id": product_id, "name": "ANHISTAN SKU"},
+    )
+    assert item_tagged.status_code == 201, item_tagged.text
+    assert item_tagged.json()["tags"] == ["antibiotic", "injectable"]
+
+    item_untagged = auth_client.post(
+        "/api/v1/items",
+        headers=bearer_headers(token, idempotency_key="create-item-untagged"),
+        json={"reference_product_id": untagged_id, "name": "PLAIN SKU"},
+    )
+    assert item_untagged.status_code == 201, item_untagged.text
+    assert item_untagged.json()["tags"] == []
+
+    items_by_tag = auth_client.get("/api/v1/items", headers=headers, params={"tag": "Injectable"})
+    assert items_by_tag.status_code == 200
+    assert [row["name"] for row in items_by_tag.json()["items"]] == ["ANHISTAN SKU"]
+    assert items_by_tag.json()["items"][0]["tags"] == ["antibiotic", "injectable"]
+
+    items_by_q = auth_client.get("/api/v1/items", headers=headers, params={"q": "antibiotic"})
+    assert items_by_q.status_code == 200
+    assert [row["name"] for row in items_by_q.json()["items"]] == ["ANHISTAN SKU"]
+
+    detail_item = auth_client.get(f"/api/v1/items/{item_tagged.json()['id']}", headers=headers)
+    assert detail_item.status_code == 200
+    assert detail_item.json()["tags"] == ["antibiotic", "injectable"]
+
     patched = auth_client.patch(
         f"/api/v1/products/{product_id}",
         headers=bearer_headers(token, idempotency_key="clear-tags"),
@@ -158,3 +214,11 @@ def test_product_tags_create_patch_and_filters(
     after_clear = auth_client.get("/api/v1/products", headers=headers, params={"tag": "antibiotic"})
     assert after_clear.status_code == 200
     assert after_clear.json()["items"] == []
+
+    items_after_clear = auth_client.get("/api/v1/items", headers=headers, params={"tag": "antibiotic"})
+    assert items_after_clear.status_code == 200
+    assert items_after_clear.json()["items"] == []
+
+    tags_after_clear = auth_client.get("/api/v1/products/tags", headers=headers)
+    assert tags_after_clear.status_code == 200
+    assert tags_after_clear.json()["tags"] == []

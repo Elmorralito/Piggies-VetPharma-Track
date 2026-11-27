@@ -20,6 +20,7 @@ class ListInventoryItemsCommand:
     cursor: str | None = None
     include_inactive: bool = False
     q: str | None = None
+    tag: str | None = None
 
 
 class ListInventoryItemsHandler:
@@ -40,4 +41,5 @@ class ListInventoryItemsHandler:
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             include_inactive=command.include_inactive,
             q=command.q,
+            tag=command.tag,
         )
