@@ -1039,8 +1039,11 @@ def get_query_stock_handler(
 def get_search_inventory_items_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> SearchInventoryItemsHandler:
-    """Compose holistic catalog/stock search for typeahead picking."""
-    return SearchInventoryItemsHandler(items=SqlAlchemyInventoryItemQuery(session))
+    """Compose holistic catalog/stock search with site-scoped authZ."""
+    return SearchInventoryItemsHandler(
+        items=SqlAlchemyInventoryItemQuery(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_search_everything_handler(

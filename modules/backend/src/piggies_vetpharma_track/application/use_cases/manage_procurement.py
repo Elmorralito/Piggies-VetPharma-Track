@@ -292,17 +292,11 @@ class ListPurchaseOrdersHandler:
         """Reject callers with neither orders nor receive permission, and scope to granted sites."""
         self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_PO_READ))
         allowed_sites = self._authorizer.sites_with_any_permission(context, tuple(PROCUREMENT_PO_READ))
-        page = self._repo.list_purchase_orders(
+        return self._repo.list_purchase_orders(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             include_lines=command.include_lines,
-        )
-        if allowed_sites is None:
-            return page
-        allowed_set = set(allowed_sites)
-        return PageResult(
-            items=tuple(item for item in page.items if item.destination_site_id in allowed_set),
-            next_cursor=page.next_cursor,
+            site_ids=allowed_sites,
         )
 
 

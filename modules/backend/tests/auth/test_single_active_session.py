@@ -163,7 +163,7 @@ def _seed_user(engine: Engine) -> tuple[str, str, str]:
 
 
 def test_default_session_max_concurrent_is_one() -> None:
-    settings = Settings.model_validate({"jwt_secret_key": "test-jwt-secret-key-minimum-32-characters"})
+    settings = Settings(_env_file=None, jwt_secret_key="test-jwt-secret-key-minimum-32-characters")
     assert settings.session_max_concurrent == 1
     assert isolated_auth_settings().session_max_concurrent == 1
 

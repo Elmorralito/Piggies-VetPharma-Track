@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import select
@@ -20,6 +21,9 @@ from piggies_vetpharma_track.domain.replenishment import (
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Bin
 from piggies_vetpharma_track.infrastructure.persistence.models.replenishment import StockPolicy
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    bins_in_sites_subquery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
@@ -101,6 +105,7 @@ class SqlAlchemyStockPolicyWriter:
         tenant_id: UUID,
         bin_id: UUID | None = None,
         item_id: UUID | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> tuple[StockPolicySnapshot, ...]:
         """function list."""
         statement = select(StockPolicy).where(StockPolicy.tenant_id == tenant_id)
@@ -108,6 +113,12 @@ class SqlAlchemyStockPolicyWriter:
             statement = statement.where(StockPolicy.bin_id == bin_id)
         if item_id is not None:
             statement = statement.where(StockPolicy.item_id == item_id)
+        if site_ids is not None:
+            allowed_sites = tuple(dict.fromkeys(site_ids))
+            if not allowed_sites:
+                return ()
+            allowed_bins = bins_in_sites_subquery(tenant_id=tenant_id, site_ids=allowed_sites)
+            statement = statement.where(StockPolicy.bin_id.in_(allowed_bins))
         statement = statement.order_by(StockPolicy.id.asc())
         rows = self._session.execute(statement).scalars().all()
         return tuple(self._to_snapshot(row) for row in rows)

@@ -87,6 +87,7 @@ def _seed_rbac_world(engine: Engine) -> dict[str, object]:
         "mgr_a": uuid.uuid4(),
         "vet_a": uuid.uuid4(),
         "orders_a": uuid.uuid4(),
+        "director": uuid.uuid4(),
         "staff": uuid.uuid4(),
     }
 
@@ -168,6 +169,7 @@ def _seed_rbac_world(engine: Engine) -> dict[str, object]:
             ("mgr_a", ROLE_DISPATCH, site_a),
             ("vet_a", ROLE_VETERINARIAN, site_a),
             ("orders_a", ROLE_PROCUREMENT_ORDERS, site_a),
+            ("director", ROLE_DIRECTOR, site_a),
         ):
             conn.execute(
                 text("INSERT INTO user_role (tenant_id, user_id, role_id, site_id) VALUES (:t, :u, :r, :s)"),
@@ -316,6 +318,10 @@ def _seed_rbac_world(engine: Engine) -> dict[str, object]:
         "rep_b": rep_b,
         "po_a": po_a,
         "po_b": po_b,
+        "supplier_id": supplier_id,
+        "lot_b": lot_b,
+        "dst_b": dst_b,
+        "now": now,
     }
 
 
@@ -493,3 +499,84 @@ def test_collection_reads_stock_compliance_feed_mill_and_po_site_isolation(
     pos = api_client.get("/api/v1/procurement/purchase-orders", headers=orders_headers)
     assert pos.status_code == 200
     assert [row["id"] for row in pos.json()["items"]] == [str(world["po_a"])]
+
+
+def test_stock_search_authorization_and_sql_site_pagination(
+    api_client: TestClient,
+    db_engine: Engine,
+) -> None:
+    world = _seed_rbac_world(db_engine)
+    slug = str(world["slug"])
+    emails = dict(world["emails"])  # type: ignore[arg-type]
+
+    mgr_headers = bearer_headers(access_token(api_client, tenant_slug=slug, email=emails["mgr_a"], password=PASSWORD))
+    vet_headers = bearer_headers(access_token(api_client, tenant_slug=slug, email=emails["vet_a"], password=PASSWORD))
+    orders_headers = bearer_headers(
+        access_token(api_client, tenant_slug=slug, email=emails["orders_a"], password=PASSWORD)
+    )
+    director_headers = bearer_headers(
+        access_token(api_client, tenant_slug=slug, email=emails["director"], password=PASSWORD)
+    )
+
+    bin_a = str(world["bin_a"])
+    bin_b = str(world["bin_b"])
+
+    # bin_id requires site-scoped bin stock read permission; cross-site bin_b is rejected
+    assert api_client.get(f"/api/v1/stock/search?q=SUP&bin_id={bin_b}", headers=mgr_headers).status_code == 403
+    assert api_client.get(f"/api/v1/stock/search?q=SUP&bin_id={bin_a}", headers=vet_headers).status_code == 403
+    assert api_client.get("/api/v1/stock/search?q=SUP", headers=director_headers).status_code == 403
+
+    vet_catalog = api_client.get("/api/v1/stock/search?q=SUP", headers=vet_headers)
+    assert vet_catalog.status_code == 200
+    assert [row["item_code"] for row in vet_catalog.json()["items"]] == ["SUP-1"]
+
+    mgr_bin = api_client.get(f"/api/v1/stock/search?q=SUP&bin_id={bin_a}", headers=mgr_headers)
+    assert mgr_bin.status_code == 200
+    assert [row["item_code"] for row in mgr_bin.json()["items"]] == ["SUP-1"]
+
+    # Insert site_b rows that sort strictly BEFORE site_a rows in SQL cursor order
+    with db_engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                INSERT INTO purchase_order (tenant_id, id, supplier_id, destination_site_id, po_number)
+                VALUES (:t, :id, :sup, :site, 'PO-0-EARLY')
+                """
+            ),
+            {
+                "t": world["tenant_id"],
+                "id": uuid.uuid4(),
+                "sup": world["supplier_id"],
+                "site": world["site_b"],
+            },
+        )
+        conn.execute(
+            text(
+                """
+                INSERT INTO stock_transfer (
+                    tenant_id, id, status, item_id, lot_id, source_bin_id,
+                    destination_bin_id, quantity, quantity_uom, initiated_at, cancelled_at
+                )
+                VALUES (:t, :id, 'cancelled', :item, :lot, :sbin, :dbin, 2, 'ea', :init, :init)
+                """
+            ),
+            {
+                "t": world["tenant_id"],
+                "id": uuid.uuid4(),
+                "item": world["item_id"],
+                "lot": world["lot_b"],
+                "sbin": world["bin_b"],
+                "dbin": world["dst_b"],
+                "init": world["now"] - timedelta(days=5),  # type: ignore[operator]
+            },
+        )
+
+    po_page1 = api_client.get("/api/v1/procurement/purchase-orders?limit=1", headers=orders_headers)
+    assert po_page1.status_code == 200
+    assert [row["id"] for row in po_page1.json()["items"]] == [str(world["po_a"])]
+    assert po_page1.json()["next_cursor"] is None
+
+    xfer_page1 = api_client.get("/api/v1/transfers?limit=1", headers=mgr_headers)
+    assert xfer_page1.status_code == 200
+    assert [row["transfer_id"] for row in xfer_page1.json()["items"]] == [str(world["xfer_a"])]
+    assert xfer_page1.json()["next_cursor"] is None

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -261,6 +262,7 @@ class ProcurementRepository(Protocol):
         tenant_id: UUID,
         page: PageRequest,
         include_lines: bool = False,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[PurchaseOrderSummary]: ...
 
     def get_purchase_order(

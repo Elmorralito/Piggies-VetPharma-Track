@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import (
@@ -106,3 +106,13 @@ class SqlAlchemyLocationSiteResolver:
             .where(Bin.tenant_id == tenant_id, Bin.id.in_(unique))
         ).all()
         return {row.id: row.site_id for row in rows}
+
+
+def bins_in_sites_subquery(*, tenant_id: UUID, site_ids: Collection[UUID]) -> Select[UUID]:
+    """Select bin IDs owned by any of ``site_ids`` within ``tenant_id``."""
+    return (
+        select(Bin.id)
+        .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+        .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+        .where(Bin.tenant_id == tenant_id, Barn.site_id.in_(tuple(dict.fromkeys(site_ids))))
+    )

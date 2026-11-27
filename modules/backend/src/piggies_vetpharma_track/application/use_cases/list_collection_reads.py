@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.inventory_count import (
@@ -64,18 +64,14 @@ class ListTransfersHandler:
         command: ListTransfersCommand,
     ) -> PageResult[StockTransferSnapshot]:
         """function handle."""
-        page = self._writer.list(
+        self._authorizer.assert_any_permission_any_site(context, (TRANSFERS_READ,))
+        allowed_sites = self._authorizer.sites_with_any_permission(context, (TRANSFERS_READ,))
+        return self._writer.list(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
-        filtered = self._authorizer.filter_by_bin_sites(
-            context,
-            permissions=(TRANSFERS_READ,),
-            items=page.items,
-            bin_ids_of=lambda row: (row.route.source_bin_id, row.route.destination_bin_id),
-        )
-        return replace(page, items=filtered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,18 +139,14 @@ class ListCountsHandler:
         command: ListCountsCommand,
     ) -> PageResult[InventoryCountSnapshot]:
         """function handle."""
-        page = self._writer.list(
+        self._authorizer.assert_any_permission_any_site(context, (COUNTS_READ,))
+        allowed_sites = self._authorizer.sites_with_any_permission(context, (COUNTS_READ,))
+        return self._writer.list(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
-        filtered = self._authorizer.filter_by_bin_sites(
-            context,
-            permissions=(COUNTS_READ,),
-            items=page.items,
-            bin_ids_of=lambda row: (row.bin_id,),
-        )
-        return replace(page, items=filtered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -215,18 +207,14 @@ class ListReplenishmentRequestsHandler:
         command: ListReplenishmentRequestsCommand,
     ) -> PageResult[ReplenishmentRequestSnapshot]:
         """function handle."""
-        page = self._writer.list(
+        self._authorizer.assert_any_permission_any_site(context, _REPLENISHMENT_READ_PERMS)
+        allowed_sites = self._authorizer.sites_with_any_permission(context, _REPLENISHMENT_READ_PERMS)
+        return self._writer.list(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
-        filtered = self._authorizer.filter_by_bin_sites(
-            context,
-            permissions=_REPLENISHMENT_READ_PERMS,
-            items=page.items,
-            bin_ids_of=lambda row: (row.bin_id,),
-        )
-        return replace(page, items=filtered)
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,14 +275,12 @@ class ListStockPoliciesHandler:
                 AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
                 _REPLENISHMENT_READ_PERMS,
             )
-        rows = self._writer.list(
+        else:
+            self._authorizer.assert_any_permission_any_site(context, _REPLENISHMENT_READ_PERMS)
+        allowed_sites = self._authorizer.sites_with_any_permission(context, _REPLENISHMENT_READ_PERMS)
+        return self._writer.list(
             tenant_id=context.tenant_id,
             bin_id=command.bin_id,
             item_id=command.item_id,
-        )
-        return self._authorizer.filter_by_bin_sites(
-            context,
-            permissions=_REPLENISHMENT_READ_PERMS,
-            items=rows,
-            bin_ids_of=lambda row: (row.bin_id,),
+            site_ids=allowed_sites,
         )

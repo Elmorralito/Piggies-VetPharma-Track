@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Protocol
@@ -53,5 +54,6 @@ class StockPolicyWriter(Protocol):
         tenant_id: UUID,
         bin_id: UUID | None = None,
         item_id: UUID | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> tuple[StockPolicySnapshot, ...]:
         """List policies optionally filtered by bin and/or item."""

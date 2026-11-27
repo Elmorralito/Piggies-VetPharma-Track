@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -620,6 +621,7 @@ class SqlAlchemyProcurementRepository:
         tenant_id: UUID,
         page: PageRequest,
         include_lines: bool = False,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[PurchaseOrderSummary]:
         """function list_purchase_orders."""
         limit = page.clamped_limit()
@@ -630,6 +632,11 @@ class SqlAlchemyProcurementRepository:
                 selectinload(PurchaseOrder.lines).selectinload(PurchaseOrderLine.receipts),
             )
         )
+        if site_ids is not None:
+            allowed_sites = tuple(dict.fromkeys(site_ids))
+            if not allowed_sites:
+                return PageResult(items=(), next_cursor=None)
+            statement = statement.where(PurchaseOrder.destination_site_id.in_(allowed_sites))
         if page.cursor is not None:
             try:
                 parts = decode_cursor(page.cursor)

@@ -22,4 +22,4 @@ def isolated_auth_settings(**overrides: Any) -> Settings:
         "session_require_redis": False,
     }
     payload.update(overrides)
-    return Settings.model_validate(payload)
+    return Settings(_env_file=None, **payload)

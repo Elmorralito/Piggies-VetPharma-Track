@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -114,6 +115,7 @@ class StockTransferWriter(Protocol):
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[StockTransferSnapshot]:
         """Return one page of transfers ordered by (initiated_at, id)."""
 

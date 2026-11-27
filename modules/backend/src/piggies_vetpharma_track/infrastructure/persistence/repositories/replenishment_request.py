@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from uuid import UUID
 
@@ -38,6 +39,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.replenishment imp
     ReplenishmentRequest,
     StockPolicy,
 )
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    bins_in_sites_subquery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
@@ -63,6 +67,7 @@ class SqlAlchemyReplenishmentRequestWriter:
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[ReplenishmentRequestSnapshot]:
         """function list."""
         limit = page.clamped_limit()
@@ -77,13 +82,14 @@ class SqlAlchemyReplenishmentRequestWriter:
         )
         if status is not None:
             statement = statement.where(ReplenishmentRequest.status == status)
+        if site_ids is not None:
+            if not site_ids:
+                return PageResult(items=(), next_cursor=None)
+            statement = statement.where(
+                StockPolicy.bin_id.in_(bins_in_sites_subquery(tenant_id=tenant_id, site_ids=site_ids)),
+            )
         if page.cursor is not None:
-            try:
-                parts = decode_cursor(page.cursor)
-                cursor_id = UUID(parts["id"])
-            except (CursorDecodeError, KeyError, ValueError) as exc:
-                raise InvalidCursorError("invalid list cursor") from exc
-            statement = statement.where(ReplenishmentRequest.id > cursor_id)
+            statement = statement.where(ReplenishmentRequest.id > self._decode_replenishment_cursor(page.cursor))
         statement = statement.order_by(ReplenishmentRequest.id.asc()).limit(limit + 1)
         rows = list(self._session.execute(statement).all())
         has_more = len(rows) > limit
@@ -96,6 +102,15 @@ class SqlAlchemyReplenishmentRequestWriter:
             items=tuple(self._to_snapshot(req, policy) for req, policy in page_rows),
             next_cursor=next_cursor,
         )
+
+    @staticmethod
+    def _decode_replenishment_cursor(cursor: str) -> UUID:
+        """Decode `id` pagination cursor for replenishment requests."""
+        try:
+            parts = decode_cursor(cursor)
+            return UUID(parts["id"])
+        except (CursorDecodeError, KeyError, ValueError) as exc:
+            raise InvalidCursorError("invalid list cursor") from exc
 
     def approve(
         self,
