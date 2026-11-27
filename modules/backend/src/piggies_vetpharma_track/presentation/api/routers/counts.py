@@ -117,7 +117,7 @@ def list_counts(
 ) -> InventoryCountListResponse:
     """List inventory counts, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListCountsCommand(limit=limit, cursor=cursor, status=status_filter),
     )
     return InventoryCountListResponse(
@@ -141,7 +141,7 @@ def list_unadjusted_variances(
 ) -> UnadjustedVarianceExceptionListResponse:
     """Closed count lines with non-zero variance and no adjustment yet."""
     items = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListUnadjustedVariancesCommand(limit=limit),
     )
     return UnadjustedVarianceExceptionListResponse(
@@ -175,7 +175,7 @@ def list_bins_due_for_count(
 ) -> BinDueForCountListResponse:
     """Bins whose last closed count is older than the stale window (tenant default)."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListBinsDueForCountCommand(stale_days=stale_days, limit=limit),
     )
     return BinDueForCountListResponse(
@@ -270,7 +270,7 @@ def get_count(
 ) -> InventoryCountResponse:
     """Get an inventory count with its lines."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=GetCountCommand(count_id=count_id),
     )
     return _to_count_response(result)

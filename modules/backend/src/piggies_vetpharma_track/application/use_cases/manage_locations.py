@@ -73,14 +73,27 @@ class CreateSiteCommand:
 
 
 class CreateSiteHandler:
-    """Create a site; any authenticated tenant user may bootstrap the tree."""
+    """Create a site. Initial empty-tenant bootstrap is allowed; subsequent sites require locations.manage."""
 
-    def __init__(self, *, writer: LocationWriter, uow: UnitOfWork) -> None:
+    def __init__(
+        self,
+        *,
+        writer: LocationWriter,
+        uow: UnitOfWork,
+        tree_query: LocationTreeQuery | None = None,
+        authorizer: AuthorizeSiteScopedActionHandler | None = None,
+    ) -> None:
         self._writer = writer
         self._uow = uow
+        self._tree_query = tree_query
+        self._authorizer = authorizer
 
     def handle(self, *, context: AuthContext, command: CreateSiteCommand) -> SiteNode:
         """function handle."""
+        if self._authorizer is not None and self._tree_query is not None:
+            existing = self._tree_query.get_tree(tenant_id=context.tenant_id, include_inactive=True)
+            if existing.sites:
+                self._authorizer.assert_any_site_ledger_write(context, LOCATIONS_MANAGE)
         timezone = require_timezone(command.timezone)
         country_code = require_country(command.country_code) if command.country_code else None
         try:

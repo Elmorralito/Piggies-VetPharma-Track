@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -57,6 +58,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.ledger import Inp
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.transfers import StockTransfer
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    bins_in_sites_subquery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import (
     SqlAlchemyOutboxWriter,
     emit_outbox,
@@ -126,19 +130,26 @@ class SqlAlchemyStockTransferWriter:
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[StockTransferSnapshot]:
         """function list."""
         limit = page.clamped_limit()
         statement = select(StockTransfer).where(StockTransfer.tenant_id == tenant_id)
         if status is not None:
             statement = statement.where(StockTransfer.status == status)
+        if site_ids is not None:
+            if not site_ids:
+                return PageResult(items=(), next_cursor=None)
+            statement = statement.where(
+                StockTransfer.source_bin_id.in_(
+                    bins_in_sites_subquery(tenant_id=tenant_id, site_ids=site_ids),
+                )
+                | StockTransfer.destination_bin_id.in_(
+                    bins_in_sites_subquery(tenant_id=tenant_id, site_ids=site_ids),
+                ),
+            )
         if page.cursor is not None:
-            try:
-                parts = decode_cursor(page.cursor)
-                cursor_at = datetime.fromisoformat(parts["initiated_at"])
-                cursor_id = UUID(parts["id"])
-            except (CursorDecodeError, KeyError, ValueError) as exc:
-                raise InvalidCursorError("invalid list cursor") from exc
+            cursor_at, cursor_id = self._decode_transfer_cursor(page.cursor)
             statement = statement.where(
                 or_(
                     StockTransfer.initiated_at > cursor_at,
@@ -165,6 +176,15 @@ class SqlAlchemyStockTransferWriter:
                 }
             )
         return PageResult(items=tuple(_snapshot(row) for row in page_rows), next_cursor=next_cursor)
+
+    @staticmethod
+    def _decode_transfer_cursor(cursor: str) -> tuple[datetime, UUID]:
+        """Decode `(initiated_at, id)` pagination cursor for stock transfers."""
+        try:
+            parts = decode_cursor(cursor)
+            return datetime.fromisoformat(parts["initiated_at"]), UUID(parts["id"])
+        except (CursorDecodeError, KeyError, ValueError) as exc:
+            raise InvalidCursorError("invalid list cursor") from exc
 
     def initiate(
         self,

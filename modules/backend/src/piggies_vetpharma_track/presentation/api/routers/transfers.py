@@ -97,7 +97,7 @@ def list_transfers(
 ) -> StockTransferListResponse:
     """List stock transfers, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListTransfersCommand(limit=limit, cursor=cursor, status=status_filter),
     )
     return StockTransferListResponse(
@@ -115,7 +115,7 @@ def get_transfer(
 ) -> StockTransferResponse:
     """Get a stock transfer."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=GetTransferCommand(transfer_id=transfer_id),
     )
     return _to_response(result)

@@ -33,14 +33,30 @@ class ListAnimalGroupsCommand:
 
 
 class ListAnimalGroupsHandler:
-    """class ListAnimalGroupsHandler."""
+    """List animal groups for callers who manage compliance or consume at the site."""
 
-    def __init__(self, *, repo: ComplianceRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: ComplianceRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListAnimalGroupsCommand) -> tuple[AnimalGroupSnapshot, ...]:
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: ListAnimalGroupsCommand,
+    ) -> tuple[AnimalGroupSnapshot, ...]:
         """function handle."""
-        return self._repo.list_animal_groups(tenant_id=tenant_id, site_id=command.site_id)
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=command.site_id)),
+            tuple(VFD_READ),
+        )
+        return self._repo.list_animal_groups(tenant_id=context.tenant_id, site_id=command.site_id)
 
 
 @dataclass(frozen=True, slots=True)

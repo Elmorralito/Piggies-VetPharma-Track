@@ -124,7 +124,7 @@ def list_stock_policies(
 ) -> StockPolicyListResponse:
     """List stock policies (reorder min/max), optionally filtered by bin and item."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListStockPoliciesCommand(bin_id=bin_id, item_id=item_id),
     )
     return StockPolicyListResponse(items=[_to_policy_response(item) for item in result])
@@ -140,7 +140,7 @@ def list_replenishment_requests(
 ) -> ReplenishmentRequestListResponse:
     """List replenishment requests, cursor-paginated, optionally filtered by status."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListReplenishmentRequestsCommand(limit=limit, cursor=cursor, status=status_filter),
     )
     return ReplenishmentRequestListResponse(
@@ -158,7 +158,7 @@ def get_replenishment_request(
 ) -> ReplenishmentRequestResponse:
     """Get a replenishment request."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=GetReplenishmentRequestCommand(request_id=request_id),
     )
     return _to_request_response(result)

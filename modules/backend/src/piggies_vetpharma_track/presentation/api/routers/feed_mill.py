@@ -79,7 +79,7 @@ def list_rations(
 ) -> RationListResponse:
     """List feed mill rations, cursor-paginated."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListRationsCommand(limit=limit, cursor=cursor),
     )
     return RationListResponse(
@@ -113,7 +113,7 @@ def get_ration(
 ) -> RationDetailResponse:
     """Get a feed mill ration with its ingredient lines."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=GetRationCommand(ration_id=ration_id),
     )
     return _ration_detail_response(result)
@@ -158,7 +158,7 @@ def list_feed_batches(
 ) -> FeedBatchListResponse:
     """List feed batches, cursor-paginated."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListFeedBatchesCommand(limit=limit, cursor=cursor),
     )
     return FeedBatchListResponse(

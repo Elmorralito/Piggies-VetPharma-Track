@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -56,6 +56,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.counts import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
+from piggies_vetpharma_track.infrastructure.persistence.repositories.location_site_resolver import (
+    bins_in_sites_subquery,
+)
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
 
 
@@ -135,19 +138,21 @@ class SqlAlchemyInventoryCountWriter:
         tenant_id: UUID,
         page: PageRequest,
         status: str | None = None,
+        site_ids: Collection[UUID] | None = None,
     ) -> PageResult[InventoryCountSnapshot]:
         """function list."""
         limit = page.clamped_limit()
         statement = select(InventoryCount).where(InventoryCount.tenant_id == tenant_id)
         if status is not None:
             statement = statement.where(InventoryCount.status == status)
+        if site_ids is not None:
+            if not site_ids:
+                return PageResult(items=(), next_cursor=None)
+            statement = statement.where(
+                InventoryCount.bin_id.in_(bins_in_sites_subquery(tenant_id=tenant_id, site_ids=site_ids)),
+            )
         if page.cursor is not None:
-            try:
-                parts = decode_cursor(page.cursor)
-                cursor_at = datetime.fromisoformat(parts["opened_at"])
-                cursor_id = UUID(parts["id"])
-            except (CursorDecodeError, KeyError, ValueError) as exc:
-                raise InvalidCursorError("invalid list cursor") from exc
+            cursor_at, cursor_id = self._decode_count_cursor(page.cursor)
             statement = statement.where(
                 or_(
                     InventoryCount.opened_at > cursor_at,
@@ -172,6 +177,15 @@ class SqlAlchemyInventoryCountWriter:
             items=tuple(_snapshot(count=row, lines=[]) for row in page_rows),
             next_cursor=next_cursor,
         )
+
+    @staticmethod
+    def _decode_count_cursor(cursor: str) -> tuple[datetime, UUID]:
+        """Decode `(opened_at, id)` pagination cursor for inventory counts."""
+        try:
+            parts = decode_cursor(cursor)
+            return datetime.fromisoformat(parts["opened_at"]), UUID(parts["id"])
+        except (CursorDecodeError, KeyError, ValueError) as exc:
+            raise InvalidCursorError("invalid list cursor") from exc
 
     def list_unadjusted_variances(
         self,

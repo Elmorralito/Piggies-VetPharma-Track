@@ -13,7 +13,6 @@ constructed with a live client; create/revoke raise so callers can fail closed.
 from __future__ import annotations
 
 import logging
-import time
 from uuid import UUID
 
 from redis import Redis
@@ -24,24 +23,26 @@ from piggies_vetpharma_track.application.ports.session_store import SessionStore
 
 logger = logging.getLogger(__name__)
 
-# Atomic create + concurrency eviction (closes TOCTOU on max concurrent).
+# Atomic create + monotonic sequence + concurrency eviction (closes TOCTOU and same-ms ties).
 _CREATE_LUA = """
 local sess = KEYS[1]
 local usess = KEYS[2]
+local useq = KEYS[3]
 local user_id = ARGV[1]
 local jti = ARGV[2]
 local idle = tonumber(ARGV[3])
 local absolute = tonumber(ARGV[4])
 local max_concurrent = tonumber(ARGV[5])
-local now = tonumber(ARGV[6])
+local seq = redis.call('INCR', useq)
+redis.call('EXPIRE', useq, absolute)
 redis.call('SET', sess, user_id, 'EX', idle)
-redis.call('ZADD', usess, now, jti)
+redis.call('ZADD', usess, seq, jti)
 redis.call('EXPIRE', usess, absolute)
 local overflow = redis.call('ZCARD', usess) - max_concurrent
 if overflow > 0 then
   local stale = redis.call('ZRANGE', usess, 0, overflow - 1)
   for _, member in ipairs(stale) do
-    redis.call('DEL', 'sess:' .. ARGV[7] .. ':' .. member)
+    redis.call('DEL', 'sess:' .. ARGV[6] .. ':' .. member)
     redis.call('ZREM', usess, member)
   end
 end
@@ -138,14 +139,17 @@ class RedisSessionStore:
         absolute = max(idle, absolute_seconds)
         try:
             self._create_script(
-                keys=[_sess_key(tenant_id, jti), _usess_key(tenant_id, user_id)],
+                keys=[
+                    _sess_key(tenant_id, jti),
+                    _usess_key(tenant_id, user_id),
+                    _useq_key(tenant_id, user_id),
+                ],
                 args=[
                     str(user_id),
                     str(jti),
                     idle,
                     absolute,
                     max(1, max_concurrent),
-                    time.time(),
                     str(tenant_id),
                 ],
             )
@@ -212,6 +216,7 @@ class RedisSessionStore:
                     continue
                 pipe.delete(_sess_key(tenant_id, jti))
             pipe.delete(usess)
+            pipe.delete(_useq_key(tenant_id, user_id))
             pipe.delete(_memb_key(tenant_id, user_id))
             pipe.execute()
         except RedisError:
@@ -300,6 +305,10 @@ def _sess_key(tenant_id: UUID, jti: UUID) -> str:
 
 def _usess_key(tenant_id: UUID, user_id: UUID) -> str:
     return f"usess:{tenant_id}:{user_id}"
+
+
+def _useq_key(tenant_id: UUID, user_id: UUID) -> str:
+    return f"useq:{tenant_id}:{user_id}"
 
 
 def _urevoked_key(tenant_id: UUID, user_id: UUID) -> str:

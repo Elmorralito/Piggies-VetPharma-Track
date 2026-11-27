@@ -9,6 +9,7 @@ from piggies_vetpharma_track.application.ports.inventory_count import (
     InventoryCountSnapshot,
     InventoryCountWriter,
 )
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
 from piggies_vetpharma_track.application.ports.replenishment_request import (
     ReplenishmentRequestSnapshot,
@@ -19,6 +20,20 @@ from piggies_vetpharma_track.application.ports.stock_transfer import (
     StockTransferSnapshot,
     StockTransferWriter,
 )
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
+from piggies_vetpharma_track.domain.identity.permissions import (
+    COUNTS_READ,
+    REPLENISHMENT_APPROVE,
+    REPLENISHMENT_READ,
+    TRANSFERS_READ,
+)
+
+_REPLENISHMENT_READ_PERMS = (REPLENISHMENT_READ, REPLENISHMENT_APPROVE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,17 +46,31 @@ class ListTransfersCommand:
 
 
 class ListTransfersHandler:
-    """class ListTransfersHandler."""
+    """List stock transfers scoped to sites where the caller holds ``transfers.read``."""
 
-    def __init__(self, *, writer: StockTransferWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: StockTransferWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListTransfersCommand) -> PageResult[StockTransferSnapshot]:
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: ListTransfersCommand,
+    ) -> PageResult[StockTransferSnapshot]:
         """function handle."""
+        self._authorizer.assert_any_permission_any_site(context, (TRANSFERS_READ,))
+        allowed_sites = self._authorizer.sites_with_any_permission(context, (TRANSFERS_READ,))
         return self._writer.list(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
 
 
@@ -53,14 +82,33 @@ class GetTransferCommand:
 
 
 class GetTransferHandler:
-    """class GetTransferHandler."""
+    """Return one stock transfer when the caller holds ``transfers.read`` at either endpoint."""
 
-    def __init__(self, *, writer: StockTransferWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: StockTransferWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetTransferCommand) -> StockTransferSnapshot:
+    def handle(self, *, context: AuthContext, command: GetTransferCommand) -> StockTransferSnapshot:
         """function handle."""
-        return self._writer.get(tenant_id=tenant_id, transfer_id=command.transfer_id)
+        snapshot = self._writer.get(tenant_id=context.tenant_id, transfer_id=command.transfer_id)
+        try:
+            self._authorizer.assert_permission(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=snapshot.route.source_bin_id)),
+                TRANSFERS_READ,
+            )
+        except AuthorizationError:
+            self._authorizer.assert_permission(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=snapshot.route.destination_bin_id)),
+                TRANSFERS_READ,
+            )
+        return snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,17 +121,31 @@ class ListCountsCommand:
 
 
 class ListCountsHandler:
-    """class ListCountsHandler."""
+    """List inventory counts scoped to sites where the caller holds ``counts.read``."""
 
-    def __init__(self, *, writer: InventoryCountWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: InventoryCountWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListCountsCommand) -> PageResult[InventoryCountSnapshot]:
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: ListCountsCommand,
+    ) -> PageResult[InventoryCountSnapshot]:
         """function handle."""
+        self._authorizer.assert_any_permission_any_site(context, (COUNTS_READ,))
+        allowed_sites = self._authorizer.sites_with_any_permission(context, (COUNTS_READ,))
         return self._writer.list(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
 
 
@@ -95,14 +157,26 @@ class GetCountCommand:
 
 
 class GetCountHandler:
-    """class GetCountHandler."""
+    """Return one inventory count when the caller holds ``counts.read`` at its bin's site."""
 
-    def __init__(self, *, writer: InventoryCountWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: InventoryCountWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetCountCommand) -> InventoryCountSnapshot:
+    def handle(self, *, context: AuthContext, command: GetCountCommand) -> InventoryCountSnapshot:
         """function handle."""
-        return self._writer.get(tenant_id=tenant_id, count_id=command.count_id)
+        snapshot = self._writer.get(tenant_id=context.tenant_id, count_id=command.count_id)
+        self._authorizer.assert_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=snapshot.bin_id)),
+            COUNTS_READ,
+        )
+        return snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,19 +189,31 @@ class ListReplenishmentRequestsCommand:
 
 
 class ListReplenishmentRequestsHandler:
-    """class ListReplenishmentRequestsHandler."""
+    """List replenishment requests scoped to sites where caller can read or approve them."""
 
-    def __init__(self, *, writer: ReplenishmentRequestWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: ReplenishmentRequestWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
     def handle(
-        self, *, tenant_id: UUID, command: ListReplenishmentRequestsCommand
+        self,
+        *,
+        context: AuthContext,
+        command: ListReplenishmentRequestsCommand,
     ) -> PageResult[ReplenishmentRequestSnapshot]:
         """function handle."""
+        self._authorizer.assert_any_permission_any_site(context, _REPLENISHMENT_READ_PERMS)
+        allowed_sites = self._authorizer.sites_with_any_permission(context, _REPLENISHMENT_READ_PERMS)
         return self._writer.list(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             status=command.status,
+            site_ids=allowed_sites,
         )
 
 
@@ -139,14 +225,26 @@ class GetReplenishmentRequestCommand:
 
 
 class GetReplenishmentRequestHandler:
-    """class GetReplenishmentRequestHandler."""
+    """Return one replenishment request when caller can read or approve at its bin's site."""
 
-    def __init__(self, *, writer: ReplenishmentRequestWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: ReplenishmentRequestWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetReplenishmentRequestCommand) -> ReplenishmentRequestSnapshot:
+    def handle(self, *, context: AuthContext, command: GetReplenishmentRequestCommand) -> ReplenishmentRequestSnapshot:
         """function handle."""
-        return self._writer.get(tenant_id=tenant_id, request_id=command.request_id)
+        snapshot = self._writer.get(tenant_id=context.tenant_id, request_id=command.request_id)
+        self._authorizer.assert_any_permission(
+            context,
+            AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=snapshot.bin_id)),
+            _REPLENISHMENT_READ_PERMS,
+        )
+        return snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,15 +256,31 @@ class ListStockPoliciesCommand:
 
 
 class ListStockPoliciesHandler:
-    """class ListStockPoliciesHandler."""
+    """List reorder policies scoped to sites where caller can read or approve replenishment."""
 
-    def __init__(self, *, writer: StockPolicyWriter) -> None:
+    def __init__(
+        self,
+        *,
+        writer: StockPolicyWriter,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._writer = writer
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListStockPoliciesCommand) -> tuple[StockPolicySnapshot, ...]:
+    def handle(self, *, context: AuthContext, command: ListStockPoliciesCommand) -> tuple[StockPolicySnapshot, ...]:
         """function handle."""
+        if command.bin_id is not None:
+            self._authorizer.assert_any_permission(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=command.bin_id)),
+                _REPLENISHMENT_READ_PERMS,
+            )
+        else:
+            self._authorizer.assert_any_permission_any_site(context, _REPLENISHMENT_READ_PERMS)
+        allowed_sites = self._authorizer.sites_with_any_permission(context, _REPLENISHMENT_READ_PERMS)
         return self._writer.list(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             bin_id=command.bin_id,
             item_id=command.item_id,
+            site_ids=allowed_sites,
         )

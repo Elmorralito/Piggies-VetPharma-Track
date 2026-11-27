@@ -13,12 +13,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.inventory_consumer import DoseLimitApproachingEvent
+from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteActionCommand,
+    AuthorizeSiteScopedActionHandler,
+)
 from piggies_vetpharma_track.application.use_cases.consume_inventory import (
     BulkConsumeInventoryCommand,
     BulkConsumeInventoryLineCommand,
     ConsumeInventoryHandler,
 )
 from piggies_vetpharma_track.application.use_cases.query_stock import (
+    BIN_STOCK_READ_PERMISSIONS,
     QueryBinContentsCommand,
     QueryConsumptionCommand,
     QueryStockHandler,
@@ -33,6 +39,7 @@ from piggies_vetpharma_track.infrastructure.persistence.lot_locks import lot_led
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
+    get_authorize_site_scoped_action_handler,
     get_consume_inventory_handler,
     get_idempotency_gate,
     get_query_stock_handler,
@@ -116,6 +123,7 @@ def get_stock_on_hand(
     result = handler.stock_on_hand(
         tenant_id=context.tenant_id,
         command=QueryStockOnHandCommand(item_id=item_id, bin_id=bin_id, as_of=as_of),
+        context=context,
     )
     return StockOnHandResponse(
         item_id=item_id,
@@ -147,6 +155,7 @@ def get_bin_contents(
             limit=limit,
             cursor=cursor,
         ),
+        context=context,
     )
     return BinContentsResponse(
         bin_id=bin_id,
@@ -178,6 +187,7 @@ def get_consumption(
     result = handler.consumption(
         tenant_id=context.tenant_id,
         command=QueryConsumptionCommand(item_id=item_id, bin_id=bin_id, days=days),
+        context=context,
     )
     return ConsumptionResponse(
         item_id=item_id,
@@ -197,9 +207,18 @@ def get_bin_lots(
     item_id: Annotated[UUID, Query()],
     *,
     context: Annotated[AuthContext, Depends(get_auth_context)],
+    authorizer: Annotated[
+        AuthorizeSiteScopedActionHandler,
+        Depends(get_authorize_site_scoped_action_handler),
+    ],
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> BinLotsResponse:
     """List purchased lots with positive on-hand for an item in a bin."""
+    authorizer.assert_any_permission(
+        context,
+        AuthorizeSiteActionCommand(location=LocationScopeRef(bin_id=bin_id)),
+        BIN_STOCK_READ_PERMISSIONS,
+    )
     lots = list(
         session.execute(
             select(InventoryLot)

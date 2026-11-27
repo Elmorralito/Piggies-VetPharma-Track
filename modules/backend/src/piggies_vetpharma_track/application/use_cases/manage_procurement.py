@@ -289,12 +289,14 @@ class ListPurchaseOrdersHandler:
         self._authorizer = authorizer
 
     def handle(self, *, context: AuthContext, command: ListPurchaseOrdersCommand) -> PageResult[PurchaseOrderSummary]:
-        """Reject callers with neither orders nor receive permission."""
+        """Reject callers with neither orders nor receive permission, and scope to granted sites."""
         self._authorizer.assert_any_permission_any_site(context, tuple(PROCUREMENT_PO_READ))
+        allowed_sites = self._authorizer.sites_with_any_permission(context, tuple(PROCUREMENT_PO_READ))
         return self._repo.list_purchase_orders(
             tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
             include_lines=command.include_lines,
+            site_ids=allowed_sites,
         )
 
 

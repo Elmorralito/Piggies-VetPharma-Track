@@ -22,7 +22,7 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteScopedActionHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
-from piggies_vetpharma_track.domain.identity.permissions import FEED_MILL_MANAGE
+from piggies_vetpharma_track.domain.identity.permissions import FEED_MILL_MANAGE, FEED_MILL_READ
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,15 +34,22 @@ class ListRationsCommand:
 
 
 class ListRationsHandler:
-    """class ListRationsHandler."""
+    """List feed rations for callers holding ``feed_mill.read``."""
 
-    def __init__(self, *, repo: FeedMillRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: FeedMillRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListRationsCommand) -> PageResult[RationSummary]:
+    def handle(self, *, context: AuthContext, command: ListRationsCommand) -> PageResult[RationSummary]:
         """function handle."""
+        self._authorizer.assert_any_permission_any_site(context, (FEED_MILL_READ,))
         return self._repo.list_rations(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
         )
 
@@ -55,14 +62,21 @@ class GetRationCommand:
 
 
 class GetRationHandler:
-    """class GetRationHandler."""
+    """Get a feed ration for callers holding ``feed_mill.read``."""
 
-    def __init__(self, *, repo: FeedMillRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: FeedMillRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: GetRationCommand) -> RationDetail:
+    def handle(self, *, context: AuthContext, command: GetRationCommand) -> RationDetail:
         """function handle."""
-        return self._repo.get_ration(tenant_id=tenant_id, ration_id=command.ration_id)
+        self._authorizer.assert_any_permission_any_site(context, (FEED_MILL_READ,))
+        return self._repo.get_ration(tenant_id=context.tenant_id, ration_id=command.ration_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,15 +146,22 @@ class ListFeedBatchesCommand:
 
 
 class ListFeedBatchesHandler:
-    """class ListFeedBatchesHandler."""
+    """List feed batches for callers holding ``feed_mill.read``."""
 
-    def __init__(self, *, repo: FeedMillRepository) -> None:
+    def __init__(
+        self,
+        *,
+        repo: FeedMillRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
         self._repo = repo
+        self._authorizer = authorizer
 
-    def handle(self, *, tenant_id: UUID, command: ListFeedBatchesCommand) -> PageResult[FeedBatchSnapshot]:
+    def handle(self, *, context: AuthContext, command: ListFeedBatchesCommand) -> PageResult[FeedBatchSnapshot]:
         """function handle."""
+        self._authorizer.assert_any_permission_any_site(context, (FEED_MILL_READ,))
         return self._repo.list_batches(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             page=PageRequest(limit=command.limit, cursor=command.cursor),
         )
 
