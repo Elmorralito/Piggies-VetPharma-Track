@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from uuid import UUID
 
 from sqlalchemy import select
@@ -92,3 +93,16 @@ class SqlAlchemyLocationSiteResolver:
             storage_kind=row.storage_kind,
             capacity_uom=row.capacity_uom,
         )
+
+    def resolve_bin_sites(self, *, tenant_id: UUID, bin_ids: Iterable[UUID]) -> dict[UUID, UUID]:
+        """Batch-map bin IDs to their owning site IDs within ``tenant_id``."""
+        unique = tuple(dict.fromkeys(bin_ids))
+        if not unique:
+            return {}
+        rows = self._session.execute(
+            select(Bin.id, Barn.site_id)
+            .join(Pen, (Pen.tenant_id == Bin.tenant_id) & (Pen.id == Bin.pen_id))
+            .join(Barn, (Barn.tenant_id == Pen.tenant_id) & (Barn.id == Pen.barn_id))
+            .where(Bin.tenant_id == tenant_id, Bin.id.in_(unique))
+        ).all()
+        return {row.id: row.site_id for row in rows}

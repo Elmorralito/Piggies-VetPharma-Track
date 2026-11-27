@@ -1028,10 +1028,11 @@ _latency_recorder = get_platform_metrics().as_query_latency_recorder()
 def get_query_stock_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> QueryStockHandler:
-    """Compose derived stock queries with process-local p95 instrumentation."""
+    """Compose derived stock queries with site-scoped authZ + process-local p95 instrumentation."""
     return QueryStockHandler(
         stock=SqlAlchemyStockQuery(session),
         latency=_latency_recorder,
+        authorizer=_authorizer(session),
     )
 
 
@@ -1077,10 +1078,12 @@ def get_location_tree_handler(
 def get_create_site_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> CreateSiteHandler:
-    """Compose site creation (authenticated bootstrap; flush-only UoW)."""
+    """Compose site creation (bootstrap when empty; else locations.manage)."""
     return CreateSiteHandler(
         writer=SqlAlchemyLocationWriter(session),
         uow=_http_uow(session),
+        tree_query=SqlAlchemyLocationTreeQuery(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -1876,7 +1879,10 @@ def get_list_animal_groups_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListAnimalGroupsHandler:
     """Compose animal-group listing by site."""
-    return ListAnimalGroupsHandler(repo=SqlAlchemyComplianceRepository(session))
+    return ListAnimalGroupsHandler(
+        repo=SqlAlchemyComplianceRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_animal_group_handler(
@@ -1937,14 +1943,20 @@ def get_list_rations_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListRationsHandler:
     """Compose paginated ration listing."""
-    return ListRationsHandler(repo=SqlAlchemyFeedMillRepository(session))
+    return ListRationsHandler(
+        repo=SqlAlchemyFeedMillRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_get_ration_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetRationHandler:
     """Compose ration detail get."""
-    return GetRationHandler(repo=SqlAlchemyFeedMillRepository(session))
+    return GetRationHandler(
+        repo=SqlAlchemyFeedMillRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_ration_handler(
@@ -1962,7 +1974,10 @@ def get_list_feed_batches_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListFeedBatchesHandler:
     """Compose paginated feed-batch listing."""
-    return ListFeedBatchesHandler(repo=SqlAlchemyFeedMillRepository(session))
+    return ListFeedBatchesHandler(
+        repo=SqlAlchemyFeedMillRepository(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_create_feed_batch_handler(
@@ -1980,21 +1995,30 @@ def get_list_transfers_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListTransfersHandler:
     """Compose paginated transfer listing."""
-    return ListTransfersHandler(writer=SqlAlchemyStockTransferWriter(session))
+    return ListTransfersHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_get_transfer_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetTransferHandler:
     """Compose single transfer get."""
-    return GetTransferHandler(writer=SqlAlchemyStockTransferWriter(session))
+    return GetTransferHandler(
+        writer=SqlAlchemyStockTransferWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_list_counts_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListCountsHandler:
     """Compose paginated inventory-count listing."""
-    return ListCountsHandler(writer=SqlAlchemyInventoryCountWriter(session))
+    return ListCountsHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_list_unadjusted_variances_handler(
@@ -2004,6 +2028,7 @@ def get_list_unadjusted_variances_handler(
     return ListUnadjustedVariancesHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -2014,6 +2039,7 @@ def get_list_bins_due_for_count_handler(
     return ListBinsDueForCountHandler(
         writer=SqlAlchemyInventoryCountWriter(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
+        authorizer=_authorizer(session),
     )
 
 
@@ -2301,28 +2327,40 @@ def get_get_count_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetCountHandler:
     """Compose single inventory-count get."""
-    return GetCountHandler(writer=SqlAlchemyInventoryCountWriter(session))
+    return GetCountHandler(
+        writer=SqlAlchemyInventoryCountWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_list_replenishment_requests_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListReplenishmentRequestsHandler:
     """Compose paginated replenishment-request listing."""
-    return ListReplenishmentRequestsHandler(writer=SqlAlchemyReplenishmentRequestWriter(session))
+    return ListReplenishmentRequestsHandler(
+        writer=SqlAlchemyReplenishmentRequestWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_get_replenishment_request_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> GetReplenishmentRequestHandler:
     """Compose single replenishment-request get."""
-    return GetReplenishmentRequestHandler(writer=SqlAlchemyReplenishmentRequestWriter(session))
+    return GetReplenishmentRequestHandler(
+        writer=SqlAlchemyReplenishmentRequestWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_list_stock_policies_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> ListStockPoliciesHandler:
     """Compose stock-policy listing."""
-    return ListStockPoliciesHandler(writer=SqlAlchemyStockPolicyWriter(session))
+    return ListStockPoliciesHandler(
+        writer=SqlAlchemyStockPolicyWriter(session),
+        authorizer=_authorizer(session),
+    )
 
 
 def get_list_supplier_identifier_types_handler(

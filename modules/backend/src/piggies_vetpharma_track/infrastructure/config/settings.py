@@ -38,8 +38,8 @@ class Settings(BaseSettings):
     redis_url: str = ""
     # When true, refuse to boot without REDIS_URL (required for public/lab session enforcement).
     session_require_redis: bool = False
-    # Cap concurrent live JWTs per user when Redis is enabled (anti session-flood).
-    session_max_concurrent: int = Field(default=5, ge=1, le=50)
+    # Cap concurrent live JWTs per user when Redis is enabled (1 = single active session).
+    session_max_concurrent: int = Field(default=1, ge=1, le=50)
     # Cognito user pool for AdminCreateUser / AdminDisableUser (outbox worker / invite principal).
     cognito_user_pool_id: str = ""
     # Optional explicit IAM user keys; blank → default AWS credential chain (worker role).

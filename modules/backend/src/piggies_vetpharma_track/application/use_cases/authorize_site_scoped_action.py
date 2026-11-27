@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import cast
+from typing import TypeVar, cast
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import (
@@ -30,6 +31,8 @@ from piggies_vetpharma_track.domain.identity.permissions import (
     REPLENISHMENT_MANAGE,
 )
 from piggies_vetpharma_track.domain.identity.roles import ROLE_LEDGER_WRITER
+
+_T = TypeVar("_T")
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +188,41 @@ class AuthorizeSiteScopedActionHandler:
                     )
                 }
             )
+        )
+
+    def filter_by_bin_sites(
+        self,
+        context: AuthContext,
+        *,
+        permissions: tuple[str, ...],
+        items: Iterable[_T],
+        bin_ids_of: Callable[[_T], tuple[UUID, ...]],
+    ) -> tuple[_T, ...]:
+        """Require any of ``permissions`` at some site, then filter items to allowed sites."""
+        self.assert_any_permission_any_site(context, permissions)
+        allowed_sites = self.sites_with_any_permission(context, permissions)
+        item_tuple = tuple(items)
+        if allowed_sites is None:
+            return item_tuple
+        if not allowed_sites:
+            return ()
+        allowed_set = set(allowed_sites)
+        all_bin_ids = {bin_id for item in item_tuple for bin_id in bin_ids_of(item)}
+        if not all_bin_ids:
+            return ()
+        batch_resolver = getattr(self._locations, "resolve_bin_sites", None)
+        if batch_resolver is not None:
+            bin_sites = cast(dict[UUID, UUID], batch_resolver(tenant_id=context.tenant_id, bin_ids=all_bin_ids))
+        else:
+            bin_sites = {
+                bin_id: self._locations.resolve_site_id(
+                    tenant_id=context.tenant_id,
+                    location=LocationScopeRef(bin_id=bin_id),
+                )
+                for bin_id in all_bin_ids
+            }
+        return tuple(
+            item for item in item_tuple if any(bin_sites.get(bin_id) in allowed_set for bin_id in bin_ids_of(item))
         )
 
     def assert_ledger_write(

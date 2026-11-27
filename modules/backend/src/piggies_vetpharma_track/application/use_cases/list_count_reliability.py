@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.inventory_count import (
     BinDueForCount,
@@ -12,6 +11,11 @@ from piggies_vetpharma_track.application.ports.inventory_count import (
     UnadjustedVarianceException,
 )
 from piggies_vetpharma_track.application.ports.tenant_settings_repository import TenantSettingsRepository
+from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action import (
+    AuthorizeSiteScopedActionHandler,
+)
+from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.identity.permissions import COUNTS_READ
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,29 +35,37 @@ class ListBinsDueForCountCommand:
 
 
 class ListUnadjustedVariancesHandler:
-    """Read unadjusted closed-count variances for manager exception queues."""
+    """Read unadjusted closed-count variances scoped to caller's ``counts.read`` sites."""
 
     def __init__(
         self,
         *,
         writer: InventoryCountWriter,
         settings: TenantSettingsRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
         self._writer = writer
         self._settings = settings
+        self._authorizer = authorizer
 
     def handle(
         self,
         *,
-        tenant_id: UUID,
+        context: AuthContext,
         command: ListUnadjustedVariancesCommand,
     ) -> tuple[UnadjustedVarianceException, ...]:
         """function handle."""
-        policy = self._settings.get(tenant_id=tenant_id)
-        return self._writer.list_unadjusted_variances(
-            tenant_id=tenant_id,
+        policy = self._settings.get(tenant_id=context.tenant_id)
+        rows = self._writer.list_unadjusted_variances(
+            tenant_id=context.tenant_id,
             limit=command.limit,
             tolerance=policy.count_variance_tolerance,
+        )
+        return self._authorizer.filter_by_bin_sites(
+            context,
+            permissions=(COUNTS_READ,),
+            items=rows,
+            bin_ids_of=lambda row: (row.bin_id,),
         )
 
 
@@ -66,31 +78,39 @@ class ListBinsDueForCountResult:
 
 
 class ListBinsDueForCountHandler:
-    """Read bins that are due for a fresh physical count (cycle prompt)."""
+    """Read bins due for a physical count, scoped to caller's ``counts.read`` sites."""
 
     def __init__(
         self,
         *,
         writer: InventoryCountWriter,
         settings: TenantSettingsRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
     ) -> None:
         self._writer = writer
         self._settings = settings
+        self._authorizer = authorizer
 
     def handle(
         self,
         *,
-        tenant_id: UUID,
+        context: AuthContext,
         command: ListBinsDueForCountCommand,
     ) -> ListBinsDueForCountResult:
         """function handle."""
-        policy = self._settings.get(tenant_id=tenant_id)
+        policy = self._settings.get(tenant_id=context.tenant_id)
         stale_days = command.stale_days if command.stale_days is not None else policy.count_stale_days
         as_of = command.as_of or datetime.now(tz=UTC)
         items = self._writer.list_bins_due_for_count(
-            tenant_id=tenant_id,
+            tenant_id=context.tenant_id,
             stale_days=stale_days,
             limit=command.limit,
             as_of=as_of,
         )
-        return ListBinsDueForCountResult(items=items, stale_days=stale_days)
+        filtered = self._authorizer.filter_by_bin_sites(
+            context,
+            permissions=(COUNTS_READ,),
+            items=items,
+            bin_ids_of=lambda row: (row.bin_id,),
+        )
+        return ListBinsDueForCountResult(items=filtered, stale_days=stale_days)

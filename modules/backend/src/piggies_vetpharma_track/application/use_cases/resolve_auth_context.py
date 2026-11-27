@@ -38,8 +38,11 @@ class ResolveAuthContextHandler:
         if gate is None or not gate.is_active:
             raise MembershipInactiveError()
 
-        # Legacy tokens without jti: absolute exp + membership only (pre-idle rollout).
+        # When Redis session enforcement is active, tokens without jti must fail closed
+        # so single-session eviction and idle timeout cannot be bypassed.
         if validated.jti is None:
+            if self._sessions.is_enforcing():
+                raise InvalidTokenError("Token jti is required")
             return context
 
         # Live tenant policy wins over idle baked into the JWT (H3).

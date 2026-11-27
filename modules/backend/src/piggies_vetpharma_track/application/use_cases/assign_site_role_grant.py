@@ -17,8 +17,38 @@ from piggies_vetpharma_track.domain.identity.authorization import (
     has_tenant_admin,
 )
 from piggies_vetpharma_track.domain.identity.errors import AuthorizationError
-from piggies_vetpharma_track.domain.identity.permissions import GRANTS_ASSIGN
+from piggies_vetpharma_track.domain.identity.permissions import (
+    API_TOKENS_MANAGE,
+    API_TOKENS_READ,
+    API_TOKENS_WRITE,
+    GRANTS_ASSIGN,
+    GRANTS_READ,
+    GRANTS_WRITE,
+    INSIGHTS_CONFIGURE,
+    INSIGHTS_COST_VIEW,
+    INSIGHTS_EXPORT,
+    INSIGHTS_SCOPE_ASSIGN,
+    INSIGHTS_VIEW,
+    expand_permissions,
+    permissions_for_role,
+)
 from piggies_vetpharma_track.domain.identity.roles import ROLE_DISPATCH, ROLE_TENANT_ADMIN
+
+_PRIVILEGED_ESCALATION_CODES: frozenset[str] = frozenset(
+    {
+        INSIGHTS_VIEW,
+        INSIGHTS_COST_VIEW,
+        INSIGHTS_CONFIGURE,
+        INSIGHTS_SCOPE_ASSIGN,
+        INSIGHTS_EXPORT,
+        API_TOKENS_READ,
+        API_TOKENS_WRITE,
+        API_TOKENS_MANAGE,
+        GRANTS_READ,
+        GRANTS_WRITE,
+        GRANTS_ASSIGN,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +103,11 @@ class AssignSiteRoleGrantHandler:
                     details={"role_code": ROLE_TENANT_ADMIN},
                 )
         elif not caller_is_admin:
+            if command.user_id == context.user_id:
+                raise AuthorizationError(
+                    message="Only tenant administrators may assign roles to themselves",
+                    details={"user_id": str(command.user_id), "role_code": role_code},
+                )
             stored = {}
             loader = getattr(self._grants, "stored_permissions", None)
             if loader is not None:
@@ -91,6 +126,21 @@ class AssignSiteRoleGrantHandler:
                     caller_grants,
                     role_code=ROLE_DISPATCH,
                     site_id=command.site_id,
+                )
+            target_permissions = expand_permissions(permissions_for_role(role_code, stored))
+            privileged = target_permissions & _PRIVILEGED_ESCALATION_CODES
+            if any(
+                not has_permission_at_site(
+                    caller_grants,
+                    permission=perm,
+                    site_id=command.site_id,
+                    stored=stored,
+                )
+                for perm in privileged
+            ):
+                raise AuthorizationError(
+                    message="Only tenant administrators may assign elevated capabilities",
+                    details={"role_code": role_code},
                 )
 
         return self._writer.assign(

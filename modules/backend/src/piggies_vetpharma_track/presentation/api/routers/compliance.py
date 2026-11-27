@@ -95,7 +95,7 @@ def list_animal_groups(
 ) -> AnimalGroupListResponse:
     """List animal groups for a site."""
     result = handler.handle(
-        tenant_id=context.tenant_id,
+        context=context,
         command=ListAnimalGroupsCommand(site_id=site_id),
     )
     return AnimalGroupListResponse(
