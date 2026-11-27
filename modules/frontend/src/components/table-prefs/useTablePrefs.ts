@@ -116,7 +116,7 @@ export function useTablePrefs(
   const cycleSort = useCallback(
     (columnId: string) => {
       const col = columns.find((c) => c.id === columnId);
-      if (!col || col.pinned === "last" || col.sortable === false) return;
+      if (!col || col.pinned === "last") return;
       persist((prev) => ({ ...prev, sort: nextSortState(prev.sort, columnId) }));
     },
     [columns, persist],

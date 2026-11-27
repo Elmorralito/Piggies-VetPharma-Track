@@ -243,7 +243,7 @@ export default function ReplenishmentPage() {
         <FormField label={r.safetyStock} description={r.safetyStockHelp}>
           <input name="safety_stock" required placeholder={r.safetyStock} className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="bg-teal text-surface-raised">{r.savePolicy}</button>
+        <button type="submit" className="vp-btn-primary ">{r.savePolicy}</button>
       </form>
 
       <div className="vp-list">
@@ -287,7 +287,7 @@ export default function ReplenishmentPage() {
           ) : null}
           <button
             type="button"
-            className="bg-teal text-surface-raised px-4 py-2"
+            className="vp-btn-primary px-4 py-2"
             onClick={() => void evaluatePolicies()}
           >
             {r.evaluatePolicies}

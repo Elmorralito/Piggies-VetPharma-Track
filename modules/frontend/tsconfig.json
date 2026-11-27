@@ -40,6 +40,7 @@
     "src/lib/monthlyPurchasesSheet.test.ts",
     "src/lib/monthlyProducts.test.ts",
     "src/lib/dashboardTabs.test.ts",
+    "src/lib/balanceCapabilities.test.ts",
     "src/lib/insightsFilters.test.ts",
     "src/lib/insightsTriage.test.ts",
     "src/lib/formatDate.test.ts",

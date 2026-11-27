@@ -110,17 +110,17 @@ function PagerShell({
 }) {
   return (
     <div
-      className={`mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line/70 pt-3 ${className ?? ""}`}
+      className={`vp-prefs-pager mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-3 ${className ?? ""}`}
       aria-busy={busy || undefined}
     >
       <p
-        className="text-xs text-ink-muted text-pretty tabular-nums tracking-wide"
+        className="vp-prefs-pager__status text-xs text-pretty tabular-nums tracking-wide"
         aria-live="polite"
       >
         {status}
       </p>
       {showControls ? (
-        <nav aria-label={navLabel} className="flex items-center gap-1.5">
+        <nav aria-label={navLabel} className="vp-prefs-pager__nav flex items-center gap-1.5">
           {children}
         </nav>
       ) : null}

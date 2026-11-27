@@ -266,7 +266,7 @@ function OrderDetail({
           {po.status === "DRAFT" ? (
             <button
               type="button"
-              className="min-h-9 bg-teal px-3 text-sm text-surface-raised disabled:opacity-60"
+              className="min-h-9 vp-btn-primary px-3 text-sm disabled:opacity-60"
               disabled={approving}
               aria-busy={approving}
               onClick={onApprove}
@@ -1490,7 +1490,7 @@ export default function ProcurementClient() {
             <button
               type="submit"
               disabled={!destinationSite || !requestProduct}
-              className="sm:col-span-2 bg-teal text-surface-raised py-2 disabled:opacity-40"
+              className="sm:col-span-2 vp-btn-primary py-2 disabled:opacity-40"
             >
               {p.createRequestButton}
             </button>
@@ -1691,7 +1691,7 @@ export default function ProcurementClient() {
                       })}
                       <button
                         type="submit"
-                        className="sm:col-span-2 bg-teal text-surface-raised py-2"
+                        className="sm:col-span-2 vp-btn-primary py-2"
                       >
                         {p.convertButton}
                       </button>
@@ -1785,7 +1785,7 @@ export default function ProcurementClient() {
             <button
               type="submit"
               disabled={!destinationSite}
-              className="sm:col-span-2 bg-teal text-surface-raised py-2 disabled:opacity-40"
+              className="sm:col-span-2 vp-btn-primary py-2 disabled:opacity-40"
             >
               {p.createPoButton}
             </button>
@@ -2045,7 +2045,7 @@ export default function ProcurementClient() {
             <button
               type="submit"
               disabled={!selectedBinId || receivableLines.length === 0}
-              className="sm:col-span-2 bg-teal text-surface-raised py-2 disabled:opacity-40"
+              className="sm:col-span-2 vp-btn-primary py-2 disabled:opacity-40"
             >
               {p.receiveLot}
             </button>

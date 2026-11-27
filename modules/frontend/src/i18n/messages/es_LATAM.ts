@@ -45,6 +45,9 @@ export const es_LATAM: MessageCatalog = {
     sortNone: "Ninguno",
     sortAsc: "Ascendente",
     sortDesc: "Descendente",
+    sortColumnNone: "Ordenar por {column}",
+    sortColumnAsc: "{column}, orden ascendente. Activar para orden descendente",
+    sortColumnDesc: "{column}, orden descendente. Activar para quitar el orden",
     pageSizeHeading: "Filas por página",
     pageSizeLabel: "Mostrar",
     moveUp: "Subir",
@@ -708,6 +711,11 @@ export const es_LATAM: MessageCatalog = {
     insightsAdminTitle: "Configuración de Análisis",
     insightsAdminSubtitle:
       "Define los valores de la organización, agrega excepciones más estrechas, elige quién ve qué parte y revisa qué cambiará antes de guardar.",
+    insightsAdminOnThisPage: "En esta página",
+    insightsAdminNavAria: "Ir a una sección de configuración",
+    insightsAdminBusy: "Guardando…",
+    insightsAlertMetricsUnavailable:
+      "Activa los módulos de consumo y de órdenes / recepción de compra en la configuración de la organización para elegir métricas de alerta.",
     insightsAdminDeniedTitle: "Se necesita configurar Análisis",
     insightsAdminDeniedGuidance:
       "Necesitas insights.configure o insights.scope.assign. Pide a un administrador de la organización que te otorgue uno de esos permisos.",
@@ -1744,6 +1752,8 @@ export const es_LATAM: MessageCatalog = {
     chartEach: "{money} cada uno",
     chartEmpty: "No hay compras confirmadas en esta vista.",
     chartBalanceEmpty: "Selecciona una fila de producto para ver su historial de pedido, recepción y consumo.",
+    chartBalanceModulesOff:
+      "Activa los módulos de consumo y/o de órdenes / recepción de compra para graficar el historial de balance.",
     chartCaption: "{product} en {site}",
     chartAria: "Balance de {product} en {site} a lo largo de {count} periodos",
     chartCurrent: "este periodo",
@@ -2204,6 +2214,9 @@ export const es_LATAM: MessageCatalog = {
     deepAnalysisUnavailable:
       "El análisis profundo está desactivado para esta organización, o tu rol no puede ver costos en Insights.",
     filters: "Filtros",
+    filtersShow: "Mostrar filtros",
+    filtersHide: "Ocultar filtros",
+    filtersSummaryDefault: "Todos los lugares · todo el catálogo · horizonte predeterminado",
     filterGroupPlace: "Lugar",
     filterGroupCatalog: "Catálogo",
     filterGroupHorizon: "Horizonte",
@@ -2484,6 +2497,11 @@ export const es_LATAM: MessageCatalog = {
     money: "Dinero",
     count: "Cantidad",
     kpiStrip: "Cifras clave",
+    overviewPressure: "Presión de stock",
+    overviewAlsoMoney: "También {money}",
+    overviewOpenBalance: "Abrir en Balance",
+    overviewOpenExpiry: "Abrir en Vencimiento",
+    overviewProxyConsumed: "Consumido refleja lo recibido (el uso no se registra).",
     expiryExposure: "Exposición a vencimiento",
     vsPrevious: "vs anterior {money}",
     changePctUp: "↑ {pct}%",

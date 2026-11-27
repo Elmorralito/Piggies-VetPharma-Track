@@ -290,7 +290,7 @@ export default function AccountPage() {
           <button
             type="submit"
             disabled={busy}
-            className="bg-teal text-surface-raised px-4 py-2 w-fit disabled:opacity-40"
+            className="vp-btn-primary px-4 py-2 w-fit disabled:opacity-40"
           >
             {t.account.saveProfile}
           </button>

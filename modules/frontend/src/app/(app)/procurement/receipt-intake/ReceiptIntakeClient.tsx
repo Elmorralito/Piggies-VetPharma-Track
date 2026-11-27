@@ -1642,7 +1642,7 @@ export function ReceiptIntakeClient() {
           <button
             type="submit"
             disabled={busy || suppliers.length === 0}
-            className="min-h-11 bg-teal px-5 py-2 text-sm font-medium text-surface-raised transition-colors hover:bg-teal-deep disabled:opacity-40"
+            className="vp-btn-primary min-h-11 px-5 py-2 text-sm font-medium disabled:opacity-40"
           >
             {busy ? p.receiptIntakeWorking : p.receiptIntakeSubmit}
           </button>
@@ -2203,7 +2203,7 @@ export function ReceiptIntakeClient() {
                   type="button"
                   disabled={loadingOrder || busy || provisioning || cancelling}
                   title={p.receiptLoadOrderHelp}
-                  className="w-fit bg-teal px-4 py-2 text-sm font-medium text-surface-raised disabled:opacity-40"
+                  className="w-fit vp-btn-primary px-4 py-2 text-sm font-medium disabled:opacity-40"
                   onClick={() => void loadOrder()}
                 >
                   {loadingOrder ? p.receiptLoadOrderWorking : p.receiptLoadOrder}
@@ -2306,7 +2306,7 @@ export function ReceiptIntakeClient() {
                             label={col.label}
                             columnId={col.id}
                             sort={historyPrefs.sort}
-                            sortable={col.sortable !== false}
+                            sortable
                             onCycle={historyPrefs.cycleSort}
                           />
                         )}

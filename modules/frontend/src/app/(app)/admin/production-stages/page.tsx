@@ -390,7 +390,7 @@ export default function AdminProductionStagesPage() {
                             label={col.label}
                             columnId={col.id}
                             sort={stagePrefs.sort}
-                            sortable={col.sortable !== false}
+                            sortable
                             onCycle={stagePrefs.cycleSort}
                           />
                         )}

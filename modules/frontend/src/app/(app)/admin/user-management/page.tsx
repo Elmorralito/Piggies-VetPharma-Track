@@ -103,7 +103,7 @@ export default function UserManagementPage() {
                 <span className="font-medium">{item.label}</span>
                 {showBadge ? (
                   <span
-                    className="shrink-0 inline-flex min-w-[1.35rem] items-center justify-center rounded-sm bg-teal px-1.5 py-0.5 text-xs font-semibold text-surface-raised"
+                    className="shrink-0 inline-flex min-w-[1.35rem] items-center justify-center rounded-sm bg-teal text-surface-raised px-1.5 py-0.5 text-xs font-semibold"
                     aria-label={t.admin.accessRequestsPendingBadge.replace(
                       "{count}",
                       badgeCount,

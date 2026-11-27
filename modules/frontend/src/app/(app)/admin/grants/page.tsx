@@ -64,7 +64,7 @@ export default function GrantsPage() {
       { id: "code", label: t.admin.rolesColCode, defaultOrder: 0 },
       { id: "name", label: t.admin.rolesColName, defaultOrder: 1 },
       { id: "kind", label: t.admin.rolesColKind, defaultOrder: 2 },
-      { id: "permissions", label: t.admin.rolesColPermissions, defaultOrder: 3, sortable: false },
+      { id: "permissions", label: t.admin.rolesColPermissions, defaultOrder: 3 },
     ],
     [t.admin],
   );
@@ -82,6 +82,8 @@ export default function GrantsPage() {
             return row.name;
           case "kind":
             return row.is_system ? "0" : "1";
+          case "permissions":
+            return [...row.permissions].sort().join("\0");
           default:
             return "";
         }
@@ -340,7 +342,7 @@ export default function GrantsPage() {
               ))}
             </select>
           </FormField>
-          <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+          <button type="submit" className="vp-btn-primary px-4 py-2">
             {t.admin.assign}
           </button>
         </form>
@@ -398,7 +400,7 @@ export default function GrantsPage() {
               );
             })}
           </fieldset>
-          <button type="submit" className="bg-teal text-surface-raised px-4 py-2">
+          <button type="submit" className="vp-btn-primary px-4 py-2">
             {t.admin.customRoleCreate}
           </button>
         </form>

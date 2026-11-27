@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 
+import { useMessages } from "@/i18n/LocaleProvider";
+
 import { TablePagination } from "./TablePagination";
 import { TablePrefsControl, TableSortHeader } from "./TablePrefsControl";
 import { TableRefreshButton } from "./TableRefreshButton";
@@ -65,10 +67,13 @@ export function PrefsTablePanel({
   "aria-busy": ariaBusy,
 }: PrefsTablePanelProps) {
   return (
-    <section className={`vp-panel space-y-4 ${className ?? ""}`.trim()} aria-busy={ariaBusy}>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+    <section
+      className={`vp-panel vp-prefs-panel space-y-4 ${className ?? ""}`.trim()}
+      aria-busy={ariaBusy}
+    >
+      <div className="vp-prefs-panel__head flex flex-wrap items-baseline justify-between gap-3">
         <div className={`min-w-0 ${description ? "space-y-1" : ""}`}>
-          <p className="font-semibold tracking-tight text-balance">{title}</p>
+          <p className="vp-prefs-panel__title font-semibold tracking-tight text-balance">{title}</p>
           {description ? (
             <p className="text-sm text-ink-muted leading-relaxed max-w-2xl">{description}</p>
           ) : null}
@@ -138,6 +143,7 @@ export function PrefsTable<T>({
   cellClassName,
 }: PrefsTableProps<T>) {
   const columns = prefs.visibleColumns;
+  const sortLabels = useMessages().tablePrefs;
 
   return (
     <>
@@ -146,27 +152,44 @@ export function PrefsTable<T>({
       {!loading && rows.length === 0 && empty ? empty : null}
       {rows.length > 0 ? (
         <>
-          <div className="overflow-x-auto">
+          <div className="vp-prefs-scroll overflow-x-auto">
             <table
-              className={`w-full text-sm vp-list [content-visibility:auto] ${tableClassName ?? ""}`.trim()}
+              className={`vp-prefs-table w-full text-sm vp-list [content-visibility:auto] ${tableClassName ?? ""}`.trim()}
             >
-              <thead className="text-left text-ink-muted">
+              <thead className="vp-prefs-thead text-left">
                 <tr>
                   {columns.map((col) => {
                     const pinnedLast = col.pinned === "last";
                     const extra = headerClassName?.(col);
+                    const sorted =
+                      !pinnedLast && prefs.sort?.columnId === col.id ? prefs.sort.direction : null;
+                    const ariaSort =
+                      pinnedLast || !sorted
+                        ? pinnedLast
+                          ? undefined
+                          : ("none" as const)
+                        : sorted === "asc"
+                          ? ("ascending" as const)
+                          : ("descending" as const);
                     return (
                       <th
                         key={col.id}
-                        className={`px-3 py-2 ${pinnedLast ? "text-right" : ""} ${extra ?? ""}`.trim()}
+                        scope="col"
+                        aria-sort={ariaSort}
+                        className={`vp-prefs-th ${pinnedLast ? "text-right" : ""} ${extra ?? ""}`.trim()}
+                        data-sortable={pinnedLast ? undefined : "true"}
+                        data-sorted={sorted ?? undefined}
                       >
-                        {pinnedLast ? null : (
+                        {pinnedLast ? (
+                          <span className="sr-only">{col.label || undefined}</span>
+                        ) : (
                           <TableSortHeader
                             label={col.label}
                             columnId={col.id}
                             sort={prefs.sort}
-                            sortable={col.sortable !== false}
+                            sortable
                             onCycle={prefs.cycleSort}
+                            labels={sortLabels}
                           />
                         )}
                       </th>
@@ -175,18 +198,18 @@ export function PrefsTable<T>({
                 </tr>
               </thead>
               {renderBody ? (
-                <tbody>{renderBody({ columns, rows, renderCell })}</tbody>
+                <tbody className="vp-prefs-tbody">{renderBody({ columns, rows, renderCell })}</tbody>
               ) : (
-                <tbody>
+                <tbody className="vp-prefs-tbody">
                   {rows.map((row) => (
                     <tr
                       key={getRowKey(row)}
-                      className={`border-t border-line align-top ${getRowClassName?.(row) ?? ""}`.trim()}
+                      className={`vp-prefs-row align-top ${getRowClassName?.(row) ?? ""}`.trim()}
                     >
                       {columns.map((col) => (
                         <td
                           key={col.id}
-                          className={`px-3 py-2 ${cellClassName?.(col, row) ?? ""}`.trim()}
+                          className={`vp-prefs-td ${cellClassName?.(col, row) ?? ""}`.trim()}
                         >
                           {renderCell(col, row)}
                         </td>

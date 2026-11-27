@@ -26,11 +26,10 @@ import { FormField } from "@/components/FormField";
 import { CloseIcon } from "@/components/icons/NavIcons";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
+  PrefsTable,
   PrefsTablePanel,
   TablePagination,
   TablePrefsControl,
-  TableRefreshButton,
-  TableSortHeader,
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
@@ -1932,40 +1931,25 @@ export default function CatalogClient() {
             </button>
           </div>
         ) : products.length > 0 || listBusy ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm vp-list [content-visibility:auto]">
-            <thead className="text-left text-ink-muted">
-              <tr>
-                {productPrefs.visibleColumns.map((col) => (
-                  <th
-                    key={col.id}
-                    className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
-                  >
-                    {col.pinned === "last" ? null : (
-                      <TableSortHeader
-                        label={col.label}
-                        columnId={col.id}
-                        sort={productPrefs.sort}
-                        sortable={col.sortable !== false}
-                        onCycle={productPrefs.cycleSort}
-                      />
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedProducts.map((product) => {
+        <PrefsTable
+          prefs={productPrefs}
+          rows={sortedProducts}
+          getRowKey={(product) => product.id}
+          loading={listBusy && products.length === 0}
+          loadingLabel={<p className="text-sm text-ink-muted">{t.common.refreshing}</p>}
+          renderCell={() => null}
+          renderBody={({ columns, rows }) =>
+            rows.map((product) => {
                 const showEdit = editProductId === product.id;
                 const rowBusy = busyProductId === product.id;
-                const colSpan = productPrefs.visibleColumns.length;
+                const colSpan = columns.length;
                 return (
                   <Fragment key={product.id}>
-                    <tr className="border-t border-line align-top">
-                      {productPrefs.visibleColumns.map((col) => {
+                    <tr className="vp-prefs-row align-top">
+                      {columns.map((col) => {
                         if (col.id === "name") {
                           return (
-                            <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
+                            <td key={col.id} className="vp-prefs-td min-w-0 max-w-[18rem] sm:max-w-[24rem]">
                               <button
                                 type="button"
                                 className="text-left font-medium text-teal hover:underline underline-offset-2 break-words"
@@ -2018,7 +2002,7 @@ export default function CatalogClient() {
                         }
                         if (col.id === "code") {
                           return (
-                            <td key={col.id} className="px-3 py-2">
+                            <td key={col.id} className="vp-prefs-td">
                               <button
                                 type="button"
                                 className="code text-xs text-teal hover:underline underline-offset-2"
@@ -2037,42 +2021,42 @@ export default function CatalogClient() {
                         }
                         if (col.id === "item_class") {
                           return (
-                            <td key={col.id} className="px-3 py-2 text-ink-muted">
+                            <td key={col.id} className="vp-prefs-td text-ink-muted">
                               {itemClassLabel(product.item_class, cat)}
                             </td>
                           );
                         }
                         if (col.id === "base_uom") {
                           return (
-                            <td key={col.id} className="px-3 py-2 code text-xs">
+                            <td key={col.id} className="vp-prefs-td code text-xs">
                               {product.base_uom}
                             </td>
                           );
                         }
                         if (col.id === "stage") {
                           return (
-                            <td key={col.id} className="px-3 py-2 text-ink-muted">
+                            <td key={col.id} className="vp-prefs-td text-ink-muted">
                               {stageLabelForCode(product.stage_applicability, stages, locale) || "—"}
                             </td>
                           );
                         }
                         if (col.id === "status") {
                           return (
-                            <td key={col.id} className="px-3 py-2 text-xs text-ink-muted">
+                            <td key={col.id} className="vp-prefs-td text-xs text-ink-muted">
                               {product.is_active ? cat.productActiveOn : cat.productActiveOff}
                             </td>
                           );
                         }
                         if (col.id === "updated") {
                           return (
-                            <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                            <td key={col.id} className="vp-prefs-td text-xs text-ink-muted whitespace-nowrap tabular-nums">
                               {formatUpdatedAt(product, locale)}
                             </td>
                           );
                         }
                         if (col.id === "actions") {
                           return (
-                            <td key={col.id} className="px-3 py-2">
+                            <td key={col.id} className="vp-prefs-td">
                               <div className="flex flex-wrap items-center justify-end gap-2">
                                 <button
                                   type="button"
@@ -2103,11 +2087,11 @@ export default function CatalogClient() {
                             </td>
                           );
                         }
-                        return <td key={col.id} className="px-3 py-2" />;
+                        return <td key={col.id} className="vp-prefs-td" />;
                       })}
                     </tr>
                     {showEdit ? (
-                      <tr className="border-t border-line bg-surface-raised/40">
+                      <tr className="align-top bg-surface-sunken/55">
                         <td colSpan={colSpan} className="px-3 py-3">
                           <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5 space-y-3">
                             <p className="font-semibold tracking-tight text-sm">{cat.productEdit}</p>
@@ -2316,10 +2300,9 @@ export default function CatalogClient() {
                     ) : null}
                   </Fragment>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+            })
+          }
+        />
         ) : null}
         {products.length > 0 || productPrevCursors.length > 0 || productNextCursor ? (
           <TablePagination
@@ -2335,11 +2318,12 @@ export default function CatalogClient() {
         ) : null}
       </PrefsTablePanel>
       ) : (
-      <div className="space-y-4 vp-panel" aria-busy={listBusy || undefined}>
-        <div className="flex items-baseline justify-between gap-3">
-          <p className="font-semibold tracking-tight text-balance">{cat.itemsHeading}</p>
-          <TablePrefsControl prefs={itemPrefs} labels={tablePrefsLabels} />
-        </div>
+      <PrefsTablePanel
+        title={cat.itemsHeading}
+        prefs={itemPrefs}
+        prefsLabels={tablePrefsLabels}
+        aria-busy={listBusy || undefined}
+      >
         {items.length === 0 && queryNorm && !listBusy ? (
           <p className="text-sm text-ink-muted text-pretty">{cat.noItemMatches}</p>
         ) : null}
@@ -2357,41 +2341,26 @@ export default function CatalogClient() {
             </button>
           </div>
         ) : items.length > 0 || listBusy ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm vp-list [content-visibility:auto]">
-            <thead className="text-left text-ink-muted">
-              <tr>
-                {itemPrefs.visibleColumns.map((col) => (
-                  <th
-                    key={col.id}
-                    className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
-                  >
-                    {col.pinned === "last" ? null : (
-                      <TableSortHeader
-                        label={col.label}
-                        columnId={col.id}
-                        sort={itemPrefs.sort}
-                        sortable={col.sortable !== false}
-                        onCycle={itemPrefs.cycleSort}
-                      />
-                    )}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {sortedItems.map((item) => {
+        <PrefsTable
+          prefs={itemPrefs}
+          rows={sortedItems}
+          getRowKey={(item) => item.id}
+          loading={listBusy && items.length === 0}
+          loadingLabel={<p className="text-sm text-ink-muted">{t.common.refreshing}</p>}
+          renderCell={() => null}
+          renderBody={({ columns, rows }) =>
+            rows.map((item) => {
                 const product = item.reference_product_id
                   ? productById[item.reference_product_id]
                   : null;
                 const supplier = item.supplier_id ? supplierById[item.supplier_id] : null;
                 const presentation = item.presentation?.trim() || null;
                 return (
-                  <tr key={item.id} className="border-t border-line align-top">
-                    {itemPrefs.visibleColumns.map((col) => {
+                  <tr key={item.id} className="vp-prefs-row align-top">
+                    {columns.map((col) => {
                       if (col.id === "code") {
                         return (
-                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[16rem] sm:max-w-[22rem]">
+                          <td key={col.id} className="vp-prefs-td min-w-0 max-w-[16rem] sm:max-w-[22rem]">
                             <button
                               type="button"
                               className="code text-xs text-teal hover:underline underline-offset-2 text-left break-all"
@@ -2424,7 +2393,7 @@ export default function CatalogClient() {
                       }
                       if (col.id === "reference_product") {
                         return (
-                          <td key={col.id} className="px-3 py-2 min-w-0 max-w-[18rem] sm:max-w-[24rem]">
+                          <td key={col.id} className="vp-prefs-td min-w-0 max-w-[18rem] sm:max-w-[24rem]">
                             {product ? (
                               <div className="min-w-0">
                                 <button
@@ -2454,14 +2423,14 @@ export default function CatalogClient() {
                       }
                       if (col.id === "presentation") {
                         return (
-                          <td key={col.id} className="px-3 py-2 text-ink-muted">
+                          <td key={col.id} className="vp-prefs-td text-ink-muted">
                             {presentation ? `× ${presentation}` : "—"}
                           </td>
                         );
                       }
                       if (col.id === "supplier") {
                         return (
-                          <td key={col.id} className="px-3 py-2">
+                          <td key={col.id} className="vp-prefs-td">
                             {supplier ? (
                               <Link href="/suppliers" className="text-teal hover:underline underline-offset-2">
                                 <span className="code text-xs">{supplier.code}</span>
@@ -2475,14 +2444,14 @@ export default function CatalogClient() {
                       }
                       if (col.id === "updated") {
                         return (
-                          <td key={col.id} className="px-3 py-2 text-xs text-ink-muted whitespace-nowrap tabular-nums">
+                          <td key={col.id} className="vp-prefs-td text-xs text-ink-muted whitespace-nowrap tabular-nums">
                             {formatUpdatedAt(item, locale)}
                           </td>
                         );
                       }
                       if (col.id === "actions") {
                         return (
-                          <td key={col.id} className="px-3 py-2">
+                          <td key={col.id} className="vp-prefs-td">
                             <div className="flex flex-wrap items-center justify-end gap-2">
                               <button
                                 type="button"
@@ -2515,14 +2484,13 @@ export default function CatalogClient() {
                           </td>
                         );
                       }
-                      return <td key={col.id} className="px-3 py-2" />;
+                      return <td key={col.id} className="vp-prefs-td" />;
                     })}
                   </tr>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+            })
+          }
+        />
         ) : null}
         {items.length > 0 || itemPrevCursors.length > 0 || itemNextCursor ? (
           <TablePagination
@@ -2536,7 +2504,7 @@ export default function CatalogClient() {
             busy={listBusy}
           />
         ) : null}
-      </div>
+      </PrefsTablePanel>
       )}
       </div>
       )}

@@ -16,6 +16,7 @@ import {
 } from "@/components/table-prefs";
 import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError } from "@/lib/api";
+import { balanceCapabilities, type BalanceTableMetric } from "@/lib/balanceCapabilities";
 import { getInventoryItems } from "@/lib/referenceData";
 import type {
   BandRules,
@@ -48,11 +49,9 @@ import {
 import { periodStartIso, PurchaseChart, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
 
 type Period = "current" | "previous";
-type MetricKey = "ordered" | "received" | "consumed" | "consumption_purchase_ratio";
+type MetricKey = BalanceTableMetric;
 type BalanceMetricKey = "ordered" | "received" | "consumed";
 type MetricFilter = "all" | MetricKey;
-
-const ALL_METRICS: MetricKey[] = ["ordered", "received", "consumed", "consumption_purchase_ratio"];
 
 const STATUS_BADGE: Record<TrackingStatus, string> = {
   above: "bg-block-soft text-block border-block",
@@ -153,8 +152,9 @@ function bandProvenance(
   return copy.bandProvenanceOrg;
 }
 
-function visibleMetrics(filter: MetricFilter): MetricKey[] {
-  return filter === "all" ? ALL_METRICS : [filter];
+function visibleMetrics(filter: MetricFilter, available: readonly MetricKey[]): MetricKey[] {
+  if (filter === "all") return [...available];
+  return available.includes(filter) ? [filter] : [...available];
 }
 
 function localToday(): string {
@@ -289,6 +289,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const tt = t.tracking;
   const tablePaginationLabels = t.tablePagination;
   const { auth, sites, settings } = useSelectedBin();
+  const caps = useMemo(() => balanceCapabilities(settings), [settings]);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -547,7 +548,15 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     router.replace(qs ? `${pathname}?${qs}` : pathname);
   }
 
-  const metrics = useMemo(() => visibleMetrics(metricFilter), [metricFilter]);
+  useEffect(() => {
+    if (metricFilter === "all") return;
+    if (!caps.tableMetrics.includes(metricFilter)) setMetricFilter("all");
+  }, [caps.tableMetrics, metricFilter]);
+
+  const metrics = useMemo(
+    () => visibleMetrics(metricFilter, caps.tableMetrics),
+    [metricFilter, caps.tableMetrics],
+  );
   const columnLabel = useMemo<Record<MetricKey, string>>(
     () => ({
       ordered: tt.colOrdered,
@@ -637,8 +646,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   }, [rows, selectedKey]);
 
   const balanceMetrics = useMemo(
-    () => metrics.filter((key): key is BalanceMetricKey => key !== "consumption_purchase_ratio"),
-    [metrics],
+    () =>
+      metrics.filter(
+        (key): key is BalanceMetricKey =>
+          key !== "consumption_purchase_ratio" && caps.plotMetrics.includes(key),
+      ),
+    [metrics, caps.plotMetrics],
   );
 
   const chartUnitPrice = useMemo(() => {
@@ -837,7 +850,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     [
       tt.metricLabel,
       metricFilter === "all"
-        ? tt.metricAll
+        ? (caps.tableMetrics.length
+            ? caps.tableMetrics.map((m) => columnLabel[m]).join(", ")
+            : tt.metricAll)
         : metricFilter === "ordered"
           ? tt.metricOrdered
           : metricFilter === "received"
@@ -969,13 +984,13 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3" data-report-skip="">
-            <button type="submit" className="min-h-9 bg-teal px-3 text-sm text-surface-raised disabled:opacity-60">
+            <button type="submit" className="min-h-9 vp-btn-primary px-3 text-sm disabled:opacity-60">
               {tt.saveDashboard}
             </button>
             {windowSaved ? <p className="text-sm text-ink-muted">{windowSaved}</p> : null}
           </div>
         </form>
-        {data?.notes?.includes("consumption_follows_receipts") ? (
+        {caps.consumedIsProxy || data?.notes?.includes("consumption_follows_receipts") ? (
           <p className="text-sm text-ink text-pretty">{tt.consumedFollowsReceipts}</p>
         ) : null}
         {filterItemId ? (
@@ -1058,20 +1073,32 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               ))}
             </select>
           </label>
-          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
-            <span className="block font-medium">{tt.metricLabel}</span>
-            <select
-              className={selectClass}
-              value={metricFilter}
-              onChange={(e) => setMetricFilter(e.target.value as MetricFilter)}
-            >
-              <option value="all">{tt.metricAll}</option>
-              <option value="ordered">{tt.metricOrdered}</option>
-              <option value="received">{tt.metricReceived}</option>
-              <option value="consumed">{tt.metricConsumed}</option>
-              <option value="consumption_purchase_ratio">{tt.metricRatio}</option>
-            </select>
-          </label>
+          {caps.tableMetrics.length > 0 ? (
+            <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
+              <span className="block font-medium">{tt.metricLabel}</span>
+              <select
+                className={selectClass}
+                value={metricFilter}
+                onChange={(e) => setMetricFilter(e.target.value as MetricFilter)}
+              >
+                <option value="all">
+                  {caps.tableMetrics.map((m) => columnLabel[m]).join(", ") || tt.metricAll}
+                </option>
+                {caps.tableMetrics.includes("ordered") ? (
+                  <option value="ordered">{tt.metricOrdered}</option>
+                ) : null}
+                {caps.tableMetrics.includes("received") ? (
+                  <option value="received">{tt.metricReceived}</option>
+                ) : null}
+                {caps.tableMetrics.includes("consumed") ? (
+                  <option value="consumed">{tt.metricConsumed}</option>
+                ) : null}
+                {caps.tableMetrics.includes("consumption_purchase_ratio") ? (
+                  <option value="consumption_purchase_ratio">{tt.metricRatio}</option>
+                ) : null}
+              </select>
+            </label>
+          ) : null}
           <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -1112,7 +1139,11 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         </div>
         {/* Balance history is the refined dedicated chart (magnify/resize/scales); Purchases stays as context below. */}
         <div ref={historyChartRef}>
-          {chartRow && data && balanceMetrics.length > 0 ? (
+          {caps.plotMetrics.length === 0 ? (
+            <p className="text-sm text-ink-muted text-pretty" role="status">
+              {tt.chartBalanceModulesOff}
+            </p>
+          ) : chartRow && data && balanceMetrics.length > 0 ? (
             <BalanceChart
               row={chartRow}
               metrics={balanceMetrics}
@@ -1127,6 +1158,10 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               unitPrice={chartUnitPrice}
               purchaseDays={purchaseDatesByKey.get(`${chartRow.item_id}-${chartRow.site_id}`) ?? []}
               onFocusPeriod={onBalanceFocusPeriod}
+              allowedScales={caps.allowedScales}
+              defaultScale={caps.defaultScale}
+              showSupplyHemi={caps.showSupplyHemi}
+              showBurnHemi={caps.showBurnHemi}
             />
           ) : (
             <p className="text-sm text-ink-muted text-pretty" role="status">
@@ -1157,7 +1192,9 @@ export default function TrackingClient({ embedded = false, framed = false, archi
 
       <BoughtAheadReport
         siteId={siteId}
-        bucket={windowPreset.endsWith("week") ? "week" : "month"}
+        itemId={filterItemId || undefined}
+        bucket={windowPreset === "week" || windowPreset === "day" ? "week" : "month"}
+        range={purchaseChart.range}
         focus={chartRow ? chartFocus : null}
       />
 
@@ -1211,7 +1248,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                           label={col.label}
                           columnId={col.id}
                           sort={tablePrefs.sort}
-                          sortable={col.sortable !== false}
+                          sortable
                           onCycle={tablePrefs.cycleSort}
                         />
                       </th>

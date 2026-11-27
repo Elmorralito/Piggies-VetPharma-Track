@@ -16,12 +16,20 @@ import {
   useTablePrefs,
   type TableColumnDef,
 } from "@/components/table-prefs";
-import { useMessages } from "@/i18n/LocaleProvider";
+import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { optionalIsoDateTime } from "@/lib/optionalIsoDateTime";
 import type { ReceiptStatusTone } from "@/lib/receiptStatusTones";
 import { getInventoryItems } from "@/lib/referenceData";
 import type { InventoryItem } from "@/lib/types";
+
+function formatTransferQty(value: string, locale: string): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  return new Intl.NumberFormat(locale === "es_LATAM" ? "es-CO" : "en-US", {
+    maximumFractionDigits: 6,
+  }).format(n);
+}
 
 type Transfer = {
   transfer_id: string;
@@ -47,6 +55,7 @@ const TRANSFER_STATUS_TONES: Record<string, ReceiptStatusTone> = {
 
 export default function TransfersPage() {
   const t = useMessages();
+  const { locale } = useLocale();
   const c = t.common;
   const tr = t.transfers;
   const { selectedBinId, sites, settings, auth } = useSelectedBin();
@@ -95,12 +104,11 @@ export default function TransfersPage() {
       { id: "status", label: c.status, defaultOrder: 4 },
       { id: "outbound", label: tr.colOutbound, defaultOrder: 5 },
       { id: "inbound", label: tr.colInbound, defaultOrder: 6 },
-      { id: "actions", label: "", pinned: "last", sortable: false },
     ],
     [c.status, tr.colFrom, tr.colInbound, tr.colOutbound, tr.colProduct, tr.colQuantity, tr.colTo],
   );
 
-  const prefs = useTablePrefs("transfers.recent.v2", columns, {
+  const prefs = useTablePrefs("transfers.recent.v3", columns, {
     userId: auth.user_id,
   });
 
@@ -277,13 +285,18 @@ export default function TransfersPage() {
         return (
           <div className="space-y-0.5">
             <span className="tabular-nums whitespace-nowrap block">
-              {qty}
-              {transfer.quantity_uom ? ` ${transfer.quantity_uom}` : ""}
+              <span className="font-medium text-ink">{formatTransferQty(qty, locale)}</span>
+              {transfer.quantity_uom ? (
+                <span className="text-ink-muted font-normal"> {transfer.quantity_uom}</span>
+              ) : null}
             </span>
             {hasEntered ? (
               <span className="text-xs text-ink-muted tabular-nums block">
                 {tr.enteredPreview
-                  .replace("{qty}", transfer.entered_quantity ?? "")
+                  .replace(
+                    "{qty}",
+                    formatTransferQty(transfer.entered_quantity ?? "", locale),
+                  )
                   .replace("{uom}", transfer.entered_uom ?? "")}
               </span>
             ) : null}
@@ -297,55 +310,67 @@ export default function TransfersPage() {
       }
       if (col.id === "status") {
         return (
-          <StatusToneChip
-            label={tr.status[transfer.status] ?? transfer.status}
-            tone={TRANSFER_STATUS_TONES[transfer.status] ?? "neutral"}
-          />
+          <div className="space-y-1.5">
+            <StatusToneChip
+              label={tr.status[transfer.status] ?? transfer.status}
+              tone={TRANSFER_STATUS_TONES[transfer.status] ?? "neutral"}
+            />
+            {transfer.status === "initiated" ? (
+              <span className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  className="underline text-teal text-sm font-medium"
+                  onClick={() => void complete(transfer.transfer_id)}
+                >
+                  {tr.complete}
+                </button>
+                <button
+                  type="button"
+                  className="underline text-block text-sm font-medium"
+                  onClick={() => void cancel(transfer.transfer_id)}
+                >
+                  {c.cancel}
+                </button>
+              </span>
+            ) : null}
+          </div>
         );
       }
       if (col.id === "outbound") {
+        const source = binById.get(transfer.source_bin_id);
+        const place = source?.name ?? transfer.source_bin_id.slice(0, 8);
         return transfer.outbound_transaction_id ? (
           <Link
             href={`/ledger?txn=${encodeURIComponent(transfer.outbound_transaction_id)}`}
             className="underline text-teal text-sm text-pretty"
-            title={transfer.outbound_transaction_id}
+            aria-label={`${tr.legOutboundLink}: ${place}`}
+            title={`${place} · ${transfer.outbound_transaction_id}`}
           >
-            {tr.legOutboundLink}
+            {place}
           </Link>
         ) : (
-          <span className="text-ink-muted text-sm">{tr.legPending}</span>
+          <span className="text-sm text-pretty">
+            <span className="text-ink">{place}</span>
+            <span className="block text-xs text-ink-muted">{tr.legPending}</span>
+          </span>
         );
       }
       if (col.id === "inbound") {
+        const dest = binById.get(transfer.destination_bin_id);
+        const place = dest?.name ?? transfer.destination_bin_id.slice(0, 8);
         return transfer.inbound_transaction_id ? (
           <Link
             href={`/ledger?txn=${encodeURIComponent(transfer.inbound_transaction_id)}`}
             className="underline text-teal text-sm text-pretty"
-            title={transfer.inbound_transaction_id}
+            aria-label={`${tr.legInboundLink}: ${place}`}
+            title={`${place} · ${transfer.inbound_transaction_id}`}
           >
-            {tr.legInboundLink}
+            {place}
           </Link>
         ) : (
-          <span className="text-ink-muted text-sm">{tr.legPending}</span>
-        );
-      }
-      if (col.id === "actions" && transfer.status === "initiated") {
-        return (
-          <span className="flex flex-wrap gap-3 justify-end">
-            <button
-              type="button"
-              className="underline text-teal"
-              onClick={() => void complete(transfer.transfer_id)}
-            >
-              {tr.complete}
-            </button>
-            <button
-              type="button"
-              className="underline text-block"
-              onClick={() => void cancel(transfer.transfer_id)}
-            >
-              {c.cancel}
-            </button>
+          <span className="text-sm text-pretty">
+            <span className="text-ink">{place}</span>
+            <span className="block text-xs text-ink-muted">{tr.legPending}</span>
           </span>
         );
       }
@@ -357,6 +382,7 @@ export default function TransfersPage() {
       cancel,
       complete,
       itemById,
+      locale,
       tr.complete,
       tr.enteredPreview,
       tr.legInboundLink,
@@ -421,7 +447,7 @@ export default function TransfersPage() {
         <FormField label={tr.initiatedAt} description={tr.initiatedAtHelp}>
           <input name="initiated_at" type="datetime-local" className="w-full border border-line px-2.5 py-2" />
         </FormField>
-        <button type="submit" className="sm:col-span-2 bg-teal text-surface-raised py-2">{tr.initiate}</button>
+        <button type="submit" className="vp-btn-primary sm:col-span-2 py-2">{tr.initiate}</button>
       </form>
 
       <PrefsTablePanel
@@ -442,11 +468,13 @@ export default function TransfersPage() {
           getRowKey={(row) => row.transfer_id}
           renderCell={renderCell}
           cellClassName={(col) => {
-            if (col.id === "actions") return "whitespace-nowrap align-top";
             if (col.id === "quantity") return "tabular-nums whitespace-nowrap align-top";
-            if (col.id === "status") return "align-top";
+            if (col.id === "status") return "align-top whitespace-nowrap";
             if (col.id === "outbound" || col.id === "inbound") {
-              return "align-top max-w-[12rem]";
+              return "align-top min-w-[8rem]";
+            }
+            if (col.id === "product" || col.id === "from" || col.id === "to") {
+              return "align-top min-w-[7rem]";
             }
             return "align-top";
           }}

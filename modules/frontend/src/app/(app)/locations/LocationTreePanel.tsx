@@ -122,11 +122,11 @@ type FactRow = {
 /** One fact per row. Labeled fields share a column; sentence facts sit full width. */
 function LocationFacts({ rows }: { rows: FactRow[] }) {
   return (
-    <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-xs leading-5">
+    <dl className="vp-location-tree__facts m-0 grid items-baseline leading-5">
       {rows.map((row) =>
         row.label ? (
           <div key={row.key} className="contents">
-            <dt className="m-0 text-ink-muted">{row.label}</dt>
+            <dt className="m-0">{row.label}</dt>
             <dd
               className={`m-0 min-w-0 break-words text-ink ${row.mono ? "code break-all" : ""}`}
             >
@@ -137,7 +137,7 @@ function LocationFacts({ rows }: { rows: FactRow[] }) {
           <dd
             key={row.key}
             className={`col-span-2 m-0 min-w-0 break-words text-ink-muted ${
-              row.separated ? "mt-1" : ""
+              row.separated ? "mt-1.5 pt-1.5 border-t border-line/50" : ""
             }`}
           >
             {row.value}
@@ -521,31 +521,31 @@ export function LocationTreePanel({
 
   return (
     <>
-      <div className="vp-list p-4 space-y-4 min-w-0">
-        <div className="space-y-1.5">
-          <p className="font-medium">{t.locations.currentTree}</p>
+      <div className="vp-location-tree">
+        <div className="vp-location-tree__head space-y-1.5">
+          <p className="vp-location-tree__title">{t.locations.currentTree}</p>
           <p className="text-sm text-ink-muted leading-relaxed max-w-prose">
             {t.locations.currentTreeHelp}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-end gap-3 justify-between">
+        <div className="vp-location-tree__toolbar">
           <FormField label={t.locations.filterTree}>
             <input
               type="search"
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
               placeholder={t.locations.filterTreePlaceholder}
-              className="w-full max-w-md border border-line px-2.5 py-2 min-w-0"
+              className="vp-input w-full max-w-md min-h-10 px-2.5 py-2 min-w-0 text-base sm:text-sm"
               aria-label={t.locations.filterTree}
               aria-busy={filterPending || undefined}
             />
           </FormField>
           {sites.length > 0 ? (
-            <div className="flex flex-wrap gap-3 pb-0.5">
+            <div className="vp-location-tree__expand" role="group" aria-label={t.locations.currentTree}>
               <button
                 type="button"
-                className="underline text-teal-deep min-h-9 disabled:opacity-40"
+                className="vp-location-tree__expand-btn"
                 disabled={filtering}
                 title={filterHint}
                 onClick={expandAll}
@@ -554,7 +554,7 @@ export function LocationTreePanel({
               </button>
               <button
                 type="button"
-                className="underline text-teal-deep min-h-9 disabled:opacity-40"
+                className="vp-location-tree__expand-btn"
                 disabled={filtering}
                 title={filterHint}
                 onClick={collapseAll}
@@ -571,9 +571,7 @@ export function LocationTreePanel({
           <p className="text-sm text-ink-muted">{t.locations.filterTreeNoMatch}</p>
         ) : (
           <ul
-            className={`space-y-3 text-sm min-w-0 divide-y divide-line/60 ${
-              filterPending ? "opacity-80" : ""
-            }`}
+            className={`vp-location-tree__sites text-sm ${filterPending ? "opacity-80" : ""}`}
           >
             {visibleSites.map((site) => {
               const siteLabel = locationLabel(site);
@@ -646,7 +644,11 @@ export function LocationTreePanel({
                 value: t.locations.barnCount.replace("{count}", String(site.barns.length)),
               });
               return (
-                <li key={site.id} className="space-y-2 min-w-0 pt-3 first:pt-0">
+                <li
+                  key={site.id}
+                  className="vp-location-tree__site"
+                  data-inactive={site.is_active ? undefined : "true"}
+                >
                   <div className="flex flex-wrap gap-3 justify-between items-start">
                     <div className="flex gap-2 min-w-0 items-start">
                       <DisclosureToggle
@@ -659,13 +661,11 @@ export function LocationTreePanel({
                         onToggle={() => toggleExpanded(sKey)}
                       />
                       <div className="min-w-0 space-y-1 pt-1">
-                        <p className="font-medium break-words" title={siteLabel}>
-                          <span className="text-ink-muted font-normal">
-                            {t.locations.siteLabel}{" "}
-                          </span>
+                        <p className="vp-location-tree__site-title break-words" title={siteLabel}>
+                          <span className="vp-location-tree__kind">{t.locations.siteLabel}</span>
                           {siteLabel}
                           {!site.is_active ? (
-                            <span className="text-ink-muted"> · {t.locations.inactive}</span>
+                            <span className="text-ink-muted font-normal"> · {t.locations.inactive}</span>
                           ) : null}
                         </p>
                         {siteOpen ? <LocationFacts rows={siteFacts} /> : null}
@@ -693,7 +693,7 @@ export function LocationTreePanel({
                   {siteOpen ? (
                     <ul
                       id={siteChildren}
-                      className="ml-4 sm:ml-6 space-y-3 border-l border-line pl-3 min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_120px]"
+                      className="vp-location-tree__children [content-visibility:auto] [contain-intrinsic-size:auto_120px]"
                     >
                       {site.barns.length === 0 ? (
                         <li className="text-ink-muted text-xs">{t.locations.noBarns}</li>
@@ -705,7 +705,11 @@ export function LocationTreePanel({
                           const barnChildren = childrenId(bKey);
                           const barnBusy = nodeBusy(busyKey, "barns", barn.id);
                           return (
-                            <li key={barn.id} className="space-y-2 min-w-0">
+                            <li
+                              key={barn.id}
+                              className="vp-location-tree__child"
+                              data-inactive={barn.is_active ? undefined : "true"}
+                            >
                               <div className="flex flex-wrap gap-3 justify-between items-start">
                                 <div className="flex gap-2 min-w-0 items-start">
                                   {advanced ? (
@@ -725,16 +729,17 @@ export function LocationTreePanel({
                                     />
                                   )}
                                   <div className="min-w-0 space-y-1 pt-1">
-                                    <p className="break-words" title={barnLabel}>
-                                      {t.locations.barnLabel} {barnLabel}
+                                    <p className="vp-location-tree__child-title break-words" title={barnLabel}>
+                                      <span className="vp-location-tree__kind">{t.locations.barnLabel}</span>
+                                      {barnLabel}
                                       {!barn.is_active ? (
-                                        <span className="text-ink-muted">
+                                        <span className="text-ink-muted font-normal">
                                           {" "}
                                           · {t.locations.inactive}
                                         </span>
                                       ) : null}
                                     </p>
-                                    <p className="text-xs text-ink-muted flex flex-wrap gap-x-3 gap-y-1">
+                                    <p className="vp-location-tree__meta">
                                       <span className="code break-all">{barn.code}</span>
                                       {barnCodes.codes[barn.id] ? (
                                         <span className="break-all text-ink">{barnCodes.codes[barn.id]}</span>
@@ -790,7 +795,7 @@ export function LocationTreePanel({
                               {advanced && barnOpen ? (
                                 <ul
                                   id={barnChildren}
-                                  className="ml-4 sm:ml-6 space-y-2 border-l border-line pl-3 min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_96px]"
+                                  className="vp-location-tree__children [content-visibility:auto] [contain-intrinsic-size:auto_96px]"
                                 >
                                   {barn.pens.length === 0 ? (
                                     <li className="text-ink-muted text-xs">
@@ -803,7 +808,7 @@ export function LocationTreePanel({
                                       const penChildren = childrenId(pKey);
                                       const penBusy = nodeBusy(busyKey, "pens", pen.id);
                                       return (
-                                        <li key={pen.id} className="space-y-2 min-w-0">
+                                        <li key={pen.id} className="vp-location-tree__child">
                                           <div className="flex flex-wrap gap-3 justify-between items-start">
                                             <div className="flex gap-2 min-w-0 items-start">
                                               <DisclosureToggle
@@ -890,7 +895,7 @@ export function LocationTreePanel({
                                           {penOpen ? (
                                             <ul
                                               id={penChildren}
-                                              className="ml-4 sm:ml-6 space-y-1 border-l border-line pl-3 min-w-0 [content-visibility:auto] [contain-intrinsic-size:auto_64px]"
+                                              className="vp-location-tree__children [content-visibility:auto] [contain-intrinsic-size:auto_64px]"
                                             >
                                               {pen.bins.length === 0 ? (
                                                 <li className="text-ink-muted text-xs">
@@ -1323,7 +1328,7 @@ export function LocationTreePanel({
               </button>
               <button
                 type="submit"
-                className="bg-teal text-surface-raised px-3 py-2 disabled:opacity-40"
+                className="vp-btn-primary px-3 py-2 disabled:opacity-40"
                 disabled={saving}
               >
                 {saving ? t.common.saving : t.common.save}

@@ -12,10 +12,8 @@ import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import {
-  TablePagination,
-  TablePrefsControl,
-  TableRefreshButton,
-  TableSortHeader,
+  PrefsTable,
+  PrefsTablePanel,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -855,63 +853,42 @@ export default function SuppliersPage() {
         ))}
       </datalist>
 
-      <section className="vp-panel space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <p className="font-semibold tracking-tight text-balance">{s.listHeading}</p>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <TableRefreshButton
-              label={c.refresh}
-              busyLabel={c.refreshing}
-              busy={listRefreshing}
-              onClick={() => void reload().catch((err) => setError(formatApiError(err)))}
-            />
-            {suppliers.length > 0 ? (
-              <TablePrefsControl prefs={supplierPrefs} labels={tablePrefsLabels} />
-            ) : null}
-          </div>
-        </div>
-        {suppliers.length === 0 ? (
-          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.empty}</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm vp-list [content-visibility:auto]">
-                <thead className="text-left text-ink-muted">
-                  <tr>
-                    {supplierPrefs.visibleColumns.map((col) => (
-                      <th
-                        key={col.id}
-                        className={`px-3 py-2 ${col.pinned === "last" ? "text-right" : ""}`}
-                      >
-                        {col.pinned === "last" ? null : (
-                          <TableSortHeader
-                            label={col.label}
-                            columnId={col.id}
-                            sort={supplierPrefs.sort}
-                            sortable={col.sortable !== false}
-                            onCycle={supplierPrefs.cycleSort}
-                          />
-                        )}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {supplierPaging.pageRows.map((supplier) => {
+      <PrefsTablePanel
+        title={s.listHeading}
+        prefs={supplierPrefs}
+        prefsLabels={tablePrefsLabels}
+        showPrefs={suppliers.length > 0}
+        refresh={{
+          label: c.refresh,
+          busyLabel: c.refreshing,
+          busy: listRefreshing,
+          onClick: () => void reload().catch((err) => setError(formatApiError(err))),
+        }}
+      >
+        <PrefsTable
+          prefs={supplierPrefs}
+          rows={supplierPaging.pageRows}
+          getRowKey={(supplier) => supplier.id}
+          empty={
+            <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">{s.empty}</p>
+          }
+          renderCell={() => null}
+          renderBody={({ columns, rows }) =>
+            rows.map((supplier) => {
                     const rowBusy = busyId === supplier.id;
                     const editing = editingId === supplier.id;
-                    const colSpan = supplierPrefs.visibleColumns.length;
+                    const colSpan = columns.length;
                     const typeLabel = supplierTypeLabel(supplier, locale);
                     const primaryContact =
                       supplier.contacts.find((contact) => contact.is_primary) ??
                       supplier.contacts[0];
                     return (
                       <Fragment key={supplier.id}>
-                        <tr className="border-t border-line align-top">
-                          {supplierPrefs.visibleColumns.map((col) => {
+                        <tr className="vp-prefs-row align-top">
+                          {columns.map((col) => {
                             if (col.id === "name") {
                               return (
-                                <td key={col.id} className="px-3 py-2">
+                                <td key={col.id} className="vp-prefs-td">
                                   <p className="font-medium text-ink flex flex-wrap items-center gap-2">
                                     <span>{supplier.name}</span>
                                     {!supplier.is_active ? (
@@ -929,7 +906,7 @@ export default function SuppliersPage() {
                             }
                             if (col.id === "code") {
                               return (
-                                <td key={col.id} className="px-3 py-2">
+                                <td key={col.id} className="vp-prefs-td">
                                   <span className="code text-xs text-ink-muted">{supplier.code}</span>
                                   {supplierCustomCodes.codes[supplier.id] ? (
                                     <span className="mt-0.5 block text-xs text-ink break-words">
@@ -943,7 +920,7 @@ export default function SuppliersPage() {
                               const hasId =
                                 typeLabel || supplier.identification_number;
                               return (
-                                <td key={col.id} className="px-3 py-2 text-ink-muted">
+                                <td key={col.id} className="vp-prefs-td text-ink-muted">
                                   {hasId ? (
                                     <span className="text-ink">
                                       {typeLabel ? `${typeLabel} ` : null}
@@ -957,14 +934,14 @@ export default function SuppliersPage() {
                             }
                             if (col.id === "industry") {
                               return (
-                                <td key={col.id} className="px-3 py-2 text-ink-muted">
+                                <td key={col.id} className="vp-prefs-td text-ink-muted">
                                   {supplier.industry || "—"}
                                 </td>
                               );
                             }
                             if (col.id === "contact") {
                               return (
-                                <td key={col.id} className="px-3 py-2">
+                                <td key={col.id} className="vp-prefs-td">
                                   {primaryContact ? (
                                     <ContactChannels contact={primaryContact} />
                                   ) : (
@@ -975,14 +952,14 @@ export default function SuppliersPage() {
                             }
                             if (col.id === "status") {
                               return (
-                                <td key={col.id} className="px-3 py-2 text-xs text-ink-muted">
+                                <td key={col.id} className="vp-prefs-td text-xs text-ink-muted">
                                   {supplier.is_active ? c.active : c.inactive}
                                 </td>
                               );
                             }
                             if (col.id === "actions") {
                               return (
-                                <td key={col.id} className="px-3 py-2">
+                                <td key={col.id} className="vp-prefs-td">
                                   <div className="flex flex-nowrap items-center justify-end gap-2">
                                     <button
                                       type="button"
@@ -1016,12 +993,12 @@ export default function SuppliersPage() {
                                 </td>
                               );
                             }
-                            return <td key={col.id} className="px-3 py-2" />;
+                            return <td key={col.id} className="vp-prefs-td" />;
                           })}
                         </tr>
                         {editing ? (
-                          <tr className="border-t border-line bg-surface-raised/40">
-                            <td colSpan={colSpan} className="px-3 py-3">
+                          <tr className="align-top bg-surface-sunken/55">
+                            <td colSpan={colSpan} className="vp-prefs-td py-3">
                               <div className="rounded border border-line/90 bg-surface-raised/60 p-3.5">
                                 <p className="font-semibold tracking-tight text-sm mb-3">
                                   {s.editDetails}
@@ -1049,21 +1026,18 @@ export default function SuppliersPage() {
                         ) : null}
                       </Fragment>
                     );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <TablePagination
-              labels={tablePaginationLabels}
-              pageIndex={supplierPaging.pageIndex}
-              pageCount={supplierPaging.pageCount}
-              total={supplierPaging.total}
-              pageSize={supplierPaging.pageSize}
-              onPageChange={supplierPaging.setPageIndex}
-            />
-          </>
-        )}
-      </section>
+            })
+          }
+          pagination={{
+            labels: tablePaginationLabels,
+            pageIndex: supplierPaging.pageIndex,
+            pageCount: supplierPaging.pageCount,
+            total: supplierPaging.total,
+            pageSize: supplierPaging.pageSize,
+            onPageChange: supplierPaging.setPageIndex,
+          }}
+        />
+      </PrefsTablePanel>
     </div>
   );
 }

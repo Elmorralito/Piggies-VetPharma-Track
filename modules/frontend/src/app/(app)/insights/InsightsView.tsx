@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import {
+  PrefsTable,
   TablePagination,
   TablePrefsControl,
   TableSortHeader,
@@ -154,23 +155,54 @@ export const GROUP_BY_BY_KIND: Record<InsightsKind | "monthly", readonly string[
 };
 
 const STOCK_ROWS = 40;
-const EXPIRY_ROWS = 30;
 
 function tagOf(locale: string): string {
   return locale === "es_LATAM" ? "es-CO" : "en-US";
 }
 
+function formatMoneyRow(row: Money, locale: string): string {
+  return new Intl.NumberFormat(tagOf(locale), {
+    style: "currency",
+    currency: row.currency,
+    maximumFractionDigits: 0,
+  })
+    .format(Number(row.amount))
+    .replaceAll(" ", "\u00a0");
+}
+
 function money(rows: Money[] | undefined, locale: string): string {
   if (!rows || rows.length === 0) return "—";
-  return rows
-    .map((row) =>
-      new Intl.NumberFormat(tagOf(locale), {
-        style: "currency",
-        currency: row.currency,
-        maximumFractionDigits: 0,
-      }).format(Number(row.amount)).replaceAll(" ", "\u00a0"),
-    )
-    .join("\u00a0· ");
+  return rows.map((row) => formatMoneyRow(row, locale)).join("\u00a0· ");
+}
+
+/** Prefer reporting (or first) currency as the scan figure; park the rest on a detail line. */
+function moneyFocus(
+  rows: Money[] | undefined,
+  locale: string,
+  copy: Copy,
+  preferred?: string | null,
+): { value: string; also?: string } {
+  if (!rows || rows.length === 0) return { value: "—" };
+  const pick =
+    (preferred ? rows.find((row) => row.currency === preferred) : undefined) ?? rows[0];
+  const rest = rows.filter((row) => row !== pick);
+  return {
+    value: formatMoneyRow(pick, locale),
+    also:
+      rest.length > 0
+        ? copy.overviewAlsoMoney.replace("{money}", rest.map((row) => formatMoneyRow(row, locale)).join("\u00a0· "))
+        : undefined,
+  };
+}
+
+function changeDir(rows: Money[] | undefined): InsightKpi["deltaDir"] {
+  const pct = rows?.find((row) => row.change_pct != null && row.change_pct !== "")?.change_pct;
+  if (pct == null || pct === "") return null;
+  const value = Number(pct);
+  if (!Number.isFinite(value)) return null;
+  if (value > 0.05) return "up";
+  if (value < -0.05) return "down";
+  return "flat";
 }
 
 function num(value: string | number | null, locale: string, digits = 0): string {
@@ -363,7 +395,9 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
         {body.meta.cost_visible ? null : <span className="vp-inline-warn"> · {copy.costHidden}</span>}
       </p>
       {body.meta.notes?.includes("consumption_follows_receipts") ? (
-        <p className="text-sm text-ink">{copy.consumedFollowsReceipts}</p>
+        <p className="vp-callout-warn px-3 py-2 text-sm text-pretty" role="note">
+          {copy.consumedFollowsReceipts}
+        </p>
       ) : null}
       {kind === "overview" ? <OverviewBody body={body} locale={locale} copy={copy} complete={complete} /> : null}
       {kind === "purchasing" ? <PurchasingBody body={body} locale={locale} copy={copy} complete={complete} /> : null}
@@ -376,21 +410,28 @@ export function InsightsView({ kind, complete: showAll = false }: { kind: Insigh
 
 type BodyProps<T> = { body: T; locale: string; copy: Copy };
 
-function moneyDelta(rows: Money[] | undefined, locale: string, copy: Copy): string | null {
+function moneyDelta(
+  rows: Money[] | undefined,
+  locale: string,
+  copy: Copy,
+  preferred?: string | null,
+): string | null {
   if (!rows?.length) return null;
-  const withPrior = rows.filter((row) => row.previous != null && row.previous !== "");
+  const ranked =
+    preferred && rows.some((row) => row.currency === preferred)
+      ? [...rows].sort((a, b) => Number(b.currency === preferred) - Number(a.currency === preferred))
+      : rows;
+  const withPrior = ranked.filter((row) => row.previous != null && row.previous !== "");
   if (withPrior.length === 0) return null;
-  const prior = withPrior
-    .map((row) =>
-      new Intl.NumberFormat(tagOf(locale), {
-        style: "currency",
-        currency: row.currency,
-        maximumFractionDigits: 0,
-      })
-        .format(Number(row.previous))
-        .replaceAll(" ", "\u00a0"),
-    )
-    .join("\u00a0· ");
+  // One prior figure for scan; prefer reporting currency when present.
+  const lead = withPrior[0];
+  const prior = new Intl.NumberFormat(tagOf(locale), {
+    style: "currency",
+    currency: lead.currency,
+    maximumFractionDigits: 0,
+  })
+    .format(Number(lead.previous))
+    .replaceAll(" ", "\u00a0");
   const parts = [copy.vsPrevious.replace("{money}", prior)];
   const pct = withPrior.find((row) => row.change_pct != null && row.change_pct !== "")?.change_pct;
   if (pct != null && pct !== "") {
@@ -542,7 +583,7 @@ function PurchaseComparisonTable({
                         label={col.label}
                         columnId={col.id}
                         sort={prefs.sort}
-                        sortable={col.sortable !== false}
+                        sortable
                         onCycle={prefs.cycleSort}
                       />
                     </th>
@@ -701,66 +742,83 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
     };
   }, []);
   const show = (codes: string[]) => codes.some((code) => cards.includes(code));
-  const kpis: InsightKpi[] = [];
-  if (show(["received_spend", "received_qty"])) {
-    kpis.push({
-      id: "received",
-      label: copy.received,
-      value: money(body.received.money, locale),
-      detail: moves(body.received.movements),
-      delta: moneyDelta(body.received.money, locale, copy),
-      spark: sparkValues(body.received.series, body.received.money),
-      tone: "neutral",
-    });
-  }
-  if (show(["consumed_cost", "consumed_qty"])) {
-    kpis.push({
-      id: "consumed",
-      label: copy.consumed,
-      value: money(body.consumed.money, locale),
-      detail: moves(body.consumed.movements),
-      delta: moneyDelta(body.consumed.money, locale, copy),
-      spark: sparkValues(body.consumed.series, body.consumed.money),
-      tone: "ok",
-    });
-  }
+  const preferred = body.reported?.currency ?? null;
+  const proxyConsume = body.meta.notes?.includes("consumption_follows_receipts") ?? false;
+  const pressure: InsightKpi[] = [];
+  const flow: InsightKpi[] = [];
+
   if (show(["excess_value", "excess_cover"])) {
-    kpis.push({
-      id: "excess",
-      label: copy.excess,
-      value: money(body.excess.value, locale),
-      detail: places(body.excess.places),
-      tone: body.excess.places > 0 ? "excess" : "ok",
-    });
-    kpis.push({
-      id: "at-risk",
-      label: copy.atRisk,
-      value: places(body.excess.at_risk_places),
-      tone: body.excess.at_risk_places > 0 ? "warn" : "ok",
-    });
-    kpis.push({
+    const excessFocus = moneyFocus(body.excess.value, locale, copy, preferred);
+    pressure.push({
       id: "stock-out",
       label: copy.stockOut,
       value: places(body.excess.stock_out_places),
       tone: body.excess.stock_out_places > 0 ? "risk" : "ok",
     });
+    pressure.push({
+      id: "at-risk",
+      label: copy.atRisk,
+      value: places(body.excess.at_risk_places),
+      tone: body.excess.at_risk_places > 0 ? "warn" : "ok",
+    });
+    pressure.push({
+      id: "excess",
+      label: copy.excess,
+      value: excessFocus.value,
+      detail: [places(body.excess.places), excessFocus.also].filter(Boolean).join(" · ") || undefined,
+      tone: body.excess.places > 0 ? "excess" : "ok",
+    });
+  }
+
+  if (show(["received_spend", "received_qty"])) {
+    const focus = moneyFocus(body.received.money, locale, copy, preferred);
+    flow.push({
+      id: "received",
+      label: copy.received,
+      value: focus.value,
+      detail: [moves(body.received.movements), focus.also, proxyConsume ? copy.overviewProxyConsumed : null]
+        .filter(Boolean)
+        .join(" · "),
+      delta: moneyDelta(body.received.money, locale, copy, preferred),
+      deltaDir: changeDir(body.received.money),
+      spark: sparkValues(body.received.series, body.received.money),
+      tone: "neutral",
+    });
+  }
+  // When consume is a receipt proxy, a twin Consumed card adds no signal — keep Received only.
+  if (!proxyConsume && show(["consumed_cost", "consumed_qty"])) {
+    const focus = moneyFocus(body.consumed.money, locale, copy, preferred);
+    flow.push({
+      id: "consumed",
+      label: copy.consumed,
+      value: focus.value,
+      detail: [moves(body.consumed.movements), focus.also].filter(Boolean).join(" · "),
+      delta: moneyDelta(body.consumed.money, locale, copy, preferred),
+      deltaDir: changeDir(body.consumed.money),
+      spark: sparkValues(body.consumed.series, body.consumed.money),
+      tone: "ok",
+    });
   }
   if (show(["waste", "waste_qty"])) {
-    kpis.push({
+    const focus = moneyFocus(body.waste.money, locale, copy, preferred);
+    flow.push({
       id: "waste",
       label: copy.waste,
-      value: money(body.waste.money, locale),
-      detail: moves(body.waste.movements),
-      delta: moneyDelta(body.waste.money, locale, copy),
+      value: focus.value,
+      detail: [moves(body.waste.movements), focus.also].filter(Boolean).join(" · "),
+      delta: moneyDelta(body.waste.money, locale, copy, preferred),
+      deltaDir: changeDir(body.waste.money),
       spark: sparkValues(undefined, body.waste.money),
       tone: body.waste.movements > 0 ? "warn" : "ok",
     });
   }
   if (body.turnover?.length) {
-    kpis.push({
+    flow.push({
       id: "turnover",
       label: copy.turnover,
-      value: body.turnover.map((row) => `${row.ratio} ${row.currency}`).join(" · "),
+      value: body.turnover
+        .map((row) => `${num(row.ratio, locale, 2)}\u00a0${row.currency}`)
+        .join(" · "),
       detail: copy.turnoverHelp,
       tone: "neutral",
     });
@@ -781,7 +839,7 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
     ]
       .filter((entry): entry is [string, string] => Boolean(entry[1]))
       .map(([label, amount]) => `${label} ${amount} ${body.reported?.currency}`);
-    kpis.push({
+    flow.push({
       id: "reporting",
       label: copy.reportingCurrency,
       value: reportedParts.join(" · ") || "—",
@@ -789,27 +847,68 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
       tone: unconverted.length ? "warn" : "neutral",
     });
   }
+
+  const needsAttention =
+    body.excess.stock_out_places > 0 || body.excess.at_risk_places > 0 || body.waste.movements > 0;
+
   return (
-    <>
+    <div className="vp-insights-overview space-y-6">
+      {needsAttention ? (
+        <div className="vp-insights-attention flex flex-wrap items-center gap-x-3 gap-y-2 text-sm" role="status">
+          <span className="font-semibold tracking-wide uppercase text-[0.6875rem] text-ink-muted">
+            {copy.panelAlerts}
+          </span>
+          {body.excess.stock_out_places > 0 ? (
+            <span className="vp-insights-attention__chip" data-tone="risk">
+              {copy.stockOut}: {places(body.excess.stock_out_places)}
+            </span>
+          ) : null}
+          {body.excess.at_risk_places > 0 ? (
+            <span className="vp-insights-attention__chip" data-tone="warn">
+              {copy.atRisk}: {places(body.excess.at_risk_places)}
+            </span>
+          ) : null}
+          {body.waste.movements > 0 ? (
+            <span className="vp-insights-attention__chip" data-tone="warn">
+              {copy.waste}: {moneyFocus(body.waste.money, locale, copy, preferred).value}
+            </span>
+          ) : null}
+          <span className="flex flex-wrap gap-x-3 gap-y-1">
+            <Link href="/insights/balance" className="underline underline-offset-2 text-teal hover:text-teal-deep">
+              {copy.overviewOpenBalance}
+            </Link>
+            <Link href="/insights/expiry" className="underline underline-offset-2 text-teal hover:text-teal-deep">
+              {copy.overviewOpenExpiry}
+            </Link>
+          </span>
+        </div>
+      ) : null}
+
+      {pressure.length > 0 ? (
+        <InsightKpiGrid items={pressure} ariaLabel={copy.overviewPressure} />
+      ) : null}
+      {flow.length > 0 ? <InsightKpiGrid items={flow} ariaLabel={copy.kpiStrip} /> : null}
+
+      {show(["excess_value", "excess_cover"]) ? (
+        <div className="vp-insights-cover-grid grid gap-6 lg:grid-cols-2">
+          <CoverList title={copy.excess} rows={body.top_overbought} locale={locale} copy={copy} />
+          <CoverList title={copy.atRisk} rows={body.top_at_risk} locale={locale} copy={copy} />
+        </div>
+      ) : null}
+
       <BoughtAheadReport />
-      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+
       {(body.comparisons?.length ?? 0) > 0 ? (
         <PurchaseComparisonTable
           rows={body.comparisons}
           total={body.comparison_total ?? body.comparisons.length}
           locale={locale}
           copy={copy}
-          consumeRecorded={!body.meta.notes?.includes("consumption_follows_receipts")}
+          consumeRecorded={!proxyConsume}
           complete={complete}
         />
       ) : null}
-      {show(["excess_value", "excess_cover"]) ? (
-        <div className="grid gap-6">
-          <CoverList title={copy.excess} rows={body.top_overbought} locale={locale} copy={copy} />
-          <CoverList title={copy.atRisk} rows={body.top_at_risk} locale={locale} copy={copy} />
-        </div>
-      ) : null}
-    </>
+    </div>
   );
 }
 
@@ -1036,9 +1135,143 @@ function WasteBody({ body, locale, copy }: BodyProps<Waste>) {
   );
 }
 
+type ExpiryLot = Expiry["lots"][number];
+
+function ExpiryLotsTable({
+  lots,
+  locale,
+  copy,
+  complete = false,
+}: {
+  lots: ExpiryLot[];
+  locale: string;
+  copy: Copy;
+  complete?: boolean;
+}) {
+  const messages = useMessages();
+  const { auth } = useSelectedBin();
+  const columns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "lot", label: copy.lot },
+      { id: "product", label: copy.product },
+      { id: "site", label: copy.site },
+      { id: "days", label: copy.daysLeft },
+      { id: "status", label: copy.status },
+    ],
+    [copy],
+  );
+  const prefs = useTablePrefs("insights.expiryLots", columns, { userId: auth?.user_id });
+  const sortRows = prefs.sortRows;
+  const sorted = useMemo(
+    () =>
+      sortRows(lots, (row, columnId) => {
+        switch (columnId) {
+          case "lot":
+            return row.lot_code;
+          case "product":
+            return row.place.item_code;
+          case "site":
+            return row.place.site_code;
+          case "days":
+            return row.days_left;
+          case "status":
+            return row.status;
+          default:
+            return "";
+        }
+      }),
+    [lots, sortRows],
+  );
+  const paging = usePagedList(sorted, prefs.pageSize);
+  const displayRows = complete ? sorted : paging.pageRows;
+
+  const renderCell = useCallback(
+    (column: TableColumnDef, lot: ExpiryLot) => {
+      switch (column.id) {
+        case "lot":
+          return (
+            <>
+              <span className="font-mono text-xs break-all">{lot.lot_code}</span>
+              {lot.status === "expiring" ? (
+                <span className="mt-1 flex flex-wrap gap-x-3 font-sans text-sm">
+                  <LotAction
+                    href={`/transfers?item_id=${lot.place.item_id}&source_site_id=${lot.place.site_id}`}
+                    label={copy.panelOpenTransfers}
+                    denied={copy.panelActionUnavailable}
+                  />
+                  <LotAction
+                    href={`/stock/consume?item_id=${lot.place.item_id}`}
+                    label={copy.panelOpenConsume}
+                    denied={copy.panelActionUnavailable}
+                  />
+                </span>
+              ) : null}
+            </>
+          );
+        case "product":
+          return (
+            <>
+              <Link
+                href={`/catalog/items/${lot.place.item_id}`}
+                className="underline underline-offset-2 text-teal hover:text-teal-deep"
+              >
+                {lot.place.item_code}
+              </Link>
+              <span className="block text-xs text-ink-muted break-words">{lot.place.item_name}</span>
+            </>
+          );
+        case "site":
+          return lot.place.site_code;
+        case "days":
+          return num(lot.days_left, locale);
+        case "status":
+          return <Status status={lot.status} copy={copy} />;
+        default:
+          return null;
+      }
+    },
+    [copy, locale],
+  );
+
+  return (
+    <section className="space-y-2.5 min-w-0" aria-label={copy.soonestLots}>
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h3 className="text-lg font-semibold tracking-tight text-ink m-0">{copy.soonestLots}</h3>
+        {lots.length > 0 ? (
+          <span className="vp-print-hide">
+            <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
+          </span>
+        ) : null}
+      </div>
+      <PrefsTable
+        prefs={prefs}
+        rows={displayRows}
+        getRowKey={(lot) => `${lot.lot_code}-${lot.place.site_id}`}
+        renderCell={renderCell}
+        cellClassName={(column) =>
+          column.id === "days" ? "text-right tabular-nums whitespace-nowrap" : undefined
+        }
+        headerClassName={(column) => (column.id === "days" ? "text-right" : undefined)}
+        empty={<Empty copy={copy} />}
+        pagination={
+          complete || sorted.length === 0
+            ? null
+            : {
+                labels: messages.tablePagination,
+                pageIndex: paging.pageIndex,
+                pageCount: paging.pageCount,
+                total: paging.total,
+                pageSize: paging.pageSize,
+                onPageChange: paging.setPageIndex,
+              }
+        }
+      />
+    </section>
+  );
+}
+
 function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> & { complete?: boolean }) {
   const lots = (n: number) => countOf(copy.lots, n, locale);
-  const shown = complete ? body.lots : body.lots.slice(0, EXPIRY_ROWS);
   const buckets: ExpiryBucket[] = [
     ...body.buckets.map((bucket) => ({
       key: `within-${bucket.up_to_days}`,
@@ -1082,50 +1315,7 @@ function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> 
     <>
       <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
       <ExpiryBucketChart title={copy.expiryExposure} buckets={buckets} empty={<Empty copy={copy} />} />
-      <Section title={copy.soonestLots}>
-        {shown.length === 0 ? (
-          <Empty copy={copy} />
-        ) : (
-          <>
-            <DataTable head={[copy.lot, copy.product, copy.site, copy.daysLeft, copy.status]} numeric={[3]}>
-              {shown.map((lot) => (
-                <tr key={lot.lot_code} className="align-top">
-                  <td className={`${cell} font-mono text-xs break-all`}>
-                    {lot.lot_code}
-                    {lot.status === "expiring" ? (
-                      <span className="mt-1 flex flex-wrap gap-x-3 font-sans">
-                        <LotAction
-                          href={`/transfers?item_id=${lot.place.item_id}&source_site_id=${lot.place.site_id}`}
-                          label={copy.panelOpenTransfers}
-                          denied={copy.panelActionUnavailable}
-                        />
-                        <LotAction
-                          href={`/stock/consume?item_id=${lot.place.item_id}`}
-                          label={copy.panelOpenConsume}
-                          denied={copy.panelActionUnavailable}
-                        />
-                      </span>
-                    ) : null}
-                  </td>
-                  <ProductCell place={lot.place} />
-                  <td className={cell}>{lot.place.site_code}</td>
-                  <td className={numCell}>{num(lot.days_left, locale)}</td>
-                  <td className={cell}>
-                    <Status status={lot.status} copy={copy} />
-                  </td>
-                </tr>
-              ))}
-            </DataTable>
-            {body.lots.length > shown.length ? (
-              <p className="text-sm text-ink-muted">
-                {copy.showingFirst
-                  .replace("{shown}", num(shown.length, locale))
-                  .replace("{total}", num(body.lots.length, locale))}
-              </p>
-            ) : null}
-          </>
-        )}
-      </Section>
+      <ExpiryLotsTable lots={body.lots} locale={locale} copy={copy} complete={complete} />
     </>
   );
 }

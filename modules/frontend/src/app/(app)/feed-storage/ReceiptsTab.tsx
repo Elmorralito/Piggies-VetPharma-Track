@@ -407,7 +407,7 @@ export function ReceiptsTab({
                               type="button"
                               disabled={receivingLineId === ln.line_id || eligibleBins.length === 0}
                               onClick={() => void receiveLine({ ...ln, qty_uom: effectiveUom })}
-                              className="w-full bg-teal text-surface-raised px-3 py-2 text-xs font-medium rounded-sm disabled:opacity-50"
+                              className="w-full vp-btn-primary px-3 py-2 text-xs font-medium rounded-sm disabled:opacity-50"
                             >
                               {receivingLineId === ln.line_id ? t.common.saving : fs.receiptsReceiveSubmit}
                             </button>

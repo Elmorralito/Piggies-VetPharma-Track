@@ -6,7 +6,10 @@ export type TableColumnDef = {
   defaultVisible?: boolean;
   /** Lower first. Defaults to array index when omitted. */
   defaultOrder?: number;
-  /** Defaults to true. Pinned columns are never sortable via prefs. */
+  /**
+   * @deprecated Ignored — every non-pinned column is sortable.
+   * Pinned-last action columns stay outside the sort UI.
+   */
   sortable?: boolean;
   /**
    * Always visible and pinned last (e.g. row actions).
@@ -55,6 +58,12 @@ export type TablePrefsLabels = {
   sortNone: string;
   sortAsc: string;
   sortDesc: string;
+  /** e.g. "Sort by {column}" when the column is unsorted. */
+  sortColumnNone: string;
+  /** e.g. "{column}, sorted ascending. Activate to sort descending" */
+  sortColumnAsc: string;
+  /** e.g. "{column}, sorted descending. Activate to clear sort" */
+  sortColumnDesc: string;
   pageSizeHeading: string;
   pageSizeLabel: string;
   moveUp: string;
