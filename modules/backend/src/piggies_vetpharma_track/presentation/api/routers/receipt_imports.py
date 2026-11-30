@@ -79,6 +79,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ChangeReceiptDestinationRequestBody,
     ChangeReceiptSupplierRequestBody,
     CreateReceiptImportRequestBody,
+    DraftReceiptPurchaseOrderRequestBody,
     EligibleReceiptBinListResponse,
     EligibleReceiptBinResponse,
     ExtractionSummaryResponse,
@@ -207,6 +208,7 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
         purchase_order_id=result.purchase_order_id,
         po_number=result.po_number,
         created=result.created,
+        invoice_date=result.invoice_date,
         lines=[
             ReceiptDraftLineResponse(
                 description=line.description,
@@ -346,15 +348,29 @@ def draft_receipt_purchase_order(
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
     gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    body: DraftReceiptPurchaseOrderRequestBody | None = None,
 ) -> ReceiptDraftOrderResponse | JSONResponse:
     """Open one unconfirmed purchase order from parsed lines. Does not receive stock."""
+    request = body or DraftReceiptPurchaseOrderRequestBody()
 
     def execute() -> tuple[int, ReceiptDraftOrderResponse]:
-        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        result = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            invoice_date=request.invoice_date,
+            supplier_invoice_ref=request.supplier_invoice_ref,
+        )
         status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
         return status_code, _draft_order_response(result)
 
-    return gate.run(payload={"receipt_import_id": str(receipt_import_id)}, execute=execute)
+    return gate.run(
+        payload={
+            "receipt_import_id": str(receipt_import_id),
+            "invoice_date": request.invoice_date.isoformat() if request.invoice_date else None,
+            "supplier_invoice_ref": request.supplier_invoice_ref,
+        },
+        execute=execute,
+    )
 
 
 @router.post(

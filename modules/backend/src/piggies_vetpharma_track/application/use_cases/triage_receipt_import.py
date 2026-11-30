@@ -41,6 +41,43 @@ from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
 )
 
 
+def load_receipt_assist_candidates(
+    imports: ReceiptImportRepository,
+    *,
+    tenant_id: UUID,
+    supplier_id: UUID,
+) -> tuple[ReceiptCandidateInput, ...]:
+    """Supplier SKUs first, then org reference products not yet stocked for that supplier."""
+    supplier_rows = imports.list_supplier_catalog_candidates(
+        tenant_id=tenant_id,
+        supplier_id=supplier_id,
+    )
+    supplier = tuple(
+        ReceiptCandidateInput(
+            item_id=cand.item_id,
+            name=cand.name,
+            base_uom=cand.base_uom,
+            reference_product_id=cand.reference_product_id,
+            item_class=cand.item_class,
+            sack_weight=cand.sack_weight,
+        )
+        for cand in supplier_rows
+    )
+    seen_refs = {cand.reference_product_id for cand in supplier if cand.reference_product_id is not None}
+    org = tuple(
+        ReceiptCandidateInput(
+            item_id=None,
+            name=product.name,
+            base_uom=product.base_uom,
+            reference_product_id=product.reference_product_id,
+            item_class=product.item_class,
+        )
+        for product in imports.list_org_reference_product_candidates(tenant_id=tenant_id)
+        if product.reference_product_id not in seen_refs
+    )
+    return (*supplier, *org)
+
+
 def empty_receipt_ai_assist(*, receipt_import_id: UUID, started: float | None = None) -> ReceiptAiAssistResult:
     """Empty non-degraded result when a receipt has no triageable lines."""
     started_at = time.monotonic() if started is None else started
@@ -179,7 +216,7 @@ def serialize_receipt_ai_assist(result: ReceiptAiAssistResult) -> dict[str, Any]
                 ),
                 "near_matches": [
                     {
-                        "item_id": str(m.item_id),
+                        "item_id": str(m.item_id) if m.item_id else None,
                         "name": m.name,
                         "score": str(m.score),
                         "reference_product_id": (str(m.reference_product_id) if m.reference_product_id else None),
@@ -253,19 +290,10 @@ class TriageReceiptImportHandler:
             ReceiptLineInput(line_index=row.line_index, page_number=row.page_number, raw_text=row.raw_text)
             for row in raw_lines
         )
-        candidates = tuple(
-            ReceiptCandidateInput(
-                item_id=cand.item_id,
-                name=cand.name,
-                base_uom=cand.base_uom,
-                reference_product_id=cand.reference_product_id,
-                item_class=cand.item_class,
-                sack_weight=cand.sack_weight,
-            )
-            for cand in self._imports.list_supplier_catalog_candidates(
-                tenant_id=context.tenant_id,
-                supplier_id=import_row.supplier_id,
-            )
+        candidates = load_receipt_assist_candidates(
+            self._imports,
+            tenant_id=context.tenant_id,
+            supplier_id=import_row.supplier_id,
         )
         result = evaluate_receipt_ai_assist(
             decision_model=self._decision_model,

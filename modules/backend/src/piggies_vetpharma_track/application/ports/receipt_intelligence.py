@@ -152,6 +152,16 @@ class SupplierCatalogCandidateRow:
 
 
 @dataclass(frozen=True, slots=True)
+class OrgReferenceProductCandidateRow:
+    """Active org reference product for receipt AI matching when no supplier SKU exists yet."""
+
+    reference_product_id: UUID
+    name: str
+    base_uom: str
+    item_class: str = "supply"
+
+
+@dataclass(frozen=True, slots=True)
 class EligibleReceiptBin:  # pylint: disable=too-many-instance-attributes
     """Active destination bin under a site/barn allowed by effective feed storage mode."""
 
@@ -201,7 +211,7 @@ class DocumentStore(Protocol):
         """Best-effort remove payload bytes for ``storage_key`` (no-op when bytes lived only in Postgres)."""
 
 
-class ReceiptImportRepository(Protocol):
+class ReceiptImportRepository(Protocol):  # pylint: disable=too-many-public-methods
     """Receipt-import workflow rows. Not a purchase order or a ledger."""
 
     def require_active_destination(
@@ -266,6 +276,13 @@ class ReceiptImportRepository(Protocol):
     ) -> tuple[SupplierCatalogCandidateRow, ...]:
         """Active supplier items enriched with item_class, sack_weight, and bulk_density."""
 
+    def list_org_reference_product_candidates(
+        self,
+        *,
+        tenant_id: UUID,
+    ) -> tuple[OrgReferenceProductCandidateRow, ...]:
+        """Active reference products for AI assist when a supplier SKU is not yet registered."""
+
     def list_eligible_bins(
         self,
         *,
@@ -318,6 +335,19 @@ class ReceiptImportRepository(Protocol):
 
     def set_line_name(self, *, tenant_id: UUID, receipt_import_id: UUID, key: str, name: str) -> None:
         """Keep the reviewed product name for the parsed row ``key`` (``page:line``)."""
+
+    def set_manual_invoice_number(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        invoice_number: str,
+    ) -> ReceiptImportSnapshot:
+        """Store an operator-entered invoice number and clear ``INVOICE_NUMBER_MISSING``.
+
+        No pattern validation — the value is kept as typed (trimmed) so a mis-parsed
+        factura number can unblock draft PO open.
+        """
 
     def update_ai_assist(
         self,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -36,6 +37,10 @@ from piggies_vetpharma_track.domain.catalog import ITEM_CLASS_FEED_INGREDIENT
 from piggies_vetpharma_track.domain.feed_mill import MASS_TO_KG, VOLUME_TO_L
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
+from piggies_vetpharma_track.domain.receipt_intelligence.assembly import (
+    BLOCKING_CODES,
+    INVOICE_NUMBER_MISSING,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptOrderUploaderError
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
@@ -77,6 +82,7 @@ class DraftReceiptPurchaseOrderResult:
     po_number: str | None
     created: bool
     lines: tuple[DraftReceiptLine, ...]
+    invoice_date: date | None = None
 
 
 class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-attributes
@@ -109,13 +115,16 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         context: AuthContext,
         receipt_import_id: UUID,
         commit: bool = True,
+        invoice_date: date | None = None,
+        supplier_invoice_ref: str | None = None,
     ) -> DraftReceiptPurchaseOrderResult:
         """Parse the latest extraction and, when ``commit`` is set, open one draft order.
 
         A preview (``commit`` false) returns the line report and any order already
         opened for this PDF. It does not create or change an order. Opening an
         order is limited to the user who stored the receipt, and the order stays
-        unconfirmed.
+        unconfirmed. Optional ``invoice_date`` / ``supplier_invoice_ref`` override
+        PDF-parsed values (invoice ref is free text — no pattern check).
         """
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
         self._authorizer.assert_ledger_write(
@@ -130,8 +139,24 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
+        parsed_invoice_date = parse_invoice_date(
+            tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
+        )
+        manual_invoice = (supplier_invoice_ref or "").strip() or None
+        if commit and manual_invoice:
+            snapshot = self._imports.set_manual_invoice_number(
+                tenant_id=context.tenant_id,
+                receipt_import_id=receipt_import_id,
+                invoice_number=manual_invoice,
+            )
         if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
-            return DraftReceiptPurchaseOrderResult(None, None, False, _report(parsed, {}))
+            return DraftReceiptPurchaseOrderResult(
+                None,
+                None,
+                False,
+                _report(parsed, {}),
+                invoice_date=invoice_date or parsed_invoice_date,
+            )
         po_number = snapshot.document.sha256
         existing = self._orders.find_purchase_order_by_number(
             tenant_id=context.tenant_id,
@@ -139,7 +164,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         )
         # Document-level assembly blocks still gate opening/confirming a PO, but
         # line reasons stay catalog-accurate so operators can register unmatched items.
-        blocked = bool(snapshot.extraction and snapshot.extraction.submission_blocked)
+        blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice)
         candidates = tuple(
             SupplierItemCandidate(
                 item_id=cand.item_id,
@@ -157,12 +182,19 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         )
         matched = _match(parsed, candidates)
         report = _report(parsed, matched)
-        invoice_date = parse_invoice_date(
-            tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
-        )
+        effective_date = invoice_date if invoice_date is not None else parsed_invoice_date
+        invoice_ref = manual_invoice
+        if invoice_ref is None and snapshot.extraction is not None and snapshot.extraction.invoice_numbers:
+            invoice_ref = snapshot.extraction.invoice_numbers[0]
         if existing is not None:
             if not commit:
-                return DraftReceiptPurchaseOrderResult(existing.id, existing.po_number, False, report)
+                return DraftReceiptPurchaseOrderResult(
+                    existing.id,
+                    existing.po_number,
+                    False,
+                    report,
+                    invoice_date=existing.invoice_date or parsed_invoice_date,
+                )
             if not blocked:
                 self._orders.append_draft_lines(
                     tenant_id=context.tenant_id,
@@ -181,19 +213,49 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 )
             self._attach_source_pdf(context=context, purchase_order_id=existing.id, document=snapshot.document)
             self._imports.note_order_opened(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            update_fields: set[str] = set()
             if invoice_date is not None:
+                update_fields.add("invoice_date")
+            if manual_invoice is not None:
+                update_fields.add("supplier_invoice_ref")
+            if update_fields:
+                self._orders.update_draft_purchase_order(
+                    tenant_id=context.tenant_id,
+                    purchase_order_id=existing.id,
+                    supplier_invoice_ref=manual_invoice,
+                    invoice_date=invoice_date,
+                    fields=frozenset(update_fields),
+                )
+            elif parsed_invoice_date is not None:
                 self._orders.record_invoice_date(
                     tenant_id=context.tenant_id,
                     purchase_order_id=existing.id,
-                    invoice_date=invoice_date,
+                    invoice_date=parsed_invoice_date,
                 )
-            return DraftReceiptPurchaseOrderResult(existing.id, existing.po_number, False, report)
+            refreshed = self._orders.find_purchase_order_by_number(
+                tenant_id=context.tenant_id,
+                po_number=po_number,
+            )
+            return DraftReceiptPurchaseOrderResult(
+                existing.id,
+                existing.po_number,
+                False,
+                report,
+                invoice_date=(
+                    refreshed.invoice_date
+                    if refreshed is not None and refreshed.invoice_date is not None
+                    else effective_date
+                ),
+            )
         order_lines = _order_lines(parsed, matched)
         if not commit or blocked or not order_lines:
-            return DraftReceiptPurchaseOrderResult(None, po_number, False, report)
-        invoice = None
-        if snapshot.extraction is not None and snapshot.extraction.invoice_numbers:
-            invoice = snapshot.extraction.invoice_numbers[0]
+            return DraftReceiptPurchaseOrderResult(
+                None,
+                po_number,
+                False,
+                report,
+                invoice_date=effective_date,
+            )
         created = self._creator.handle(
             context=context,
             command=CreatePurchaseOrderCommand(
@@ -201,13 +263,19 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 destination_site_id=snapshot.destination_site_id,
                 po_number=po_number,
                 lines=order_lines,
-                supplier_invoice_ref=invoice,
-                invoice_date=invoice_date,
+                supplier_invoice_ref=invoice_ref,
+                invoice_date=effective_date,
             ),
         )
         self._attach_source_pdf(context=context, purchase_order_id=created.id, document=snapshot.document)
         self._imports.note_order_opened(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
-        return DraftReceiptPurchaseOrderResult(created.id, created.po_number, True, report)
+        return DraftReceiptPurchaseOrderResult(
+            created.id,
+            created.po_number,
+            True,
+            report,
+            invoice_date=effective_date,
+        )
 
     def _attach_source_pdf(
         self,
@@ -233,6 +301,19 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 content=content,
             ),
         )
+
+
+def _submission_blocked(extraction: object | None, *, manual_invoice: str | None) -> bool:
+    """True when assembly still blocks PO open after an optional operator invoice override."""
+    if extraction is None or not bool(getattr(extraction, "submission_blocked", False)):
+        return False
+    codes = tuple(str(code) for code in (getattr(extraction, "blocking_codes", ()) or ()))
+    remaining = [code for code in codes if code != INVOICE_NUMBER_MISSING and code in BLOCKING_CODES]
+    if remaining:
+        return True
+    if INVOICE_NUMBER_MISSING in codes:
+        return not bool(manual_invoice)
+    return True
 
 
 def _tax_rates(settings: TenantSettingsRepository | None, tenant_id: UUID) -> tuple[Decimal, ...]:

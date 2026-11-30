@@ -396,6 +396,34 @@ def test_phase2_receipt_triage_and_replenishment_prioritizer() -> None:
     assert pending_fb.lines[0].near_matches
     assert all(m.score >= Decimal("0.5000") for m in pending_fb.lines[0].near_matches)
 
+    # Org reference product (no supplier SKU yet) must promote — not pending-new / Create.
+    org_product_id = uuid.uuid4()
+    org_only = (
+        ReceiptCandidateInput(
+            item_id=None,
+            name="VAC. CIRCUMVENT PCVM X 50 DOSIS",
+            base_uom="ea",
+            reference_product_id=org_product_id,
+            item_class="medical_product",
+        ),
+    )
+    org_fb = deterministic_receipt_line_fallback(
+        receipt_import_id=import_id,
+        lines=[
+            ReceiptLineInput(
+                line_index=11,
+                page_number=1,
+                raw_text="VAC. CIRCUMVENT PCVM X 50 DOSIS",
+                parser_miss=False,
+            )
+        ],
+        candidates=org_only,
+    )
+    assert org_fb.lines[0].pending_new_product is False
+    assert org_fb.lines[0].suggested_item_id is None
+    assert org_fb.lines[0].suggested_reference_product_id == org_product_id
+    assert org_fb.lines[0].suggested_item_name == "VAC. CIRCUMVENT PCVM X 50 DOSIS"
+
     weak = enrich_line_suggestion(
         ReceiptLineTriageSuggestion(
             line_index=10,

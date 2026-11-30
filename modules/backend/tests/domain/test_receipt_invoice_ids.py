@@ -48,3 +48,13 @@ def test_assemble_and_refresh_invoice_gates() -> None:
     )
     assert blocked.submission_blocked is True
     assert "TEXT_NOT_EXTRACTED" in blocked.blocking_codes
+
+    # Operator / previously stored number is kept when the detector still finds none.
+    kept = refresh_assembly_gates(
+        pages=((1, "thin product lines only", "embedded_text"),),
+        prior_codes=(INVOICE_NUMBER_MISSING,),
+        prior_invoice_numbers=("FV998877",),
+    )
+    assert kept.invoice_numbers == ("FV998877",)
+    assert "INVOICE_NUMBER_MISSING" not in kept.blocking_codes
+    assert kept.submission_blocked is False

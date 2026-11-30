@@ -236,14 +236,19 @@ def refresh_assembly_gates(
     page_texts = tuple(PageText(page_number=number, text=text) for number, text, _method in pages if text is not None)
     ownership = PAGE_OWNERSHIP_UNRESOLVED in prior_codes
     assembled = assemble(page_texts, page_ownership_unresolved=ownership)
+    prior_code_tuple = tuple(dict.fromkeys(str(code) for code in prior_codes))
+    prior_number_tuple = tuple(
+        dict.fromkeys(str(number).strip() for number in prior_invoice_numbers if str(number).strip())
+    )
+    # Keep a previously stored / operator-entered number when the detector finds none.
+    numbers = assembled.invoice_numbers if assembled.invoice_numbers else prior_number_tuple
     codes = list(assembled.blocking_codes)
+    if numbers:
+        codes = [code for code in codes if code != INVOICE_NUMBER_MISSING]
     if any(method == METHOD_OCR_REQUIRED for _number, _text, method in pages):
         codes.append(TEXT_NOT_EXTRACTED)
     blocking = tuple(dict.fromkeys(codes))
-    submission_blocked = any(code == TEXT_NOT_EXTRACTED for code in blocking) or assembled.submission_blocked
-    numbers = assembled.invoice_numbers
-    prior_code_tuple = tuple(dict.fromkeys(str(code) for code in prior_codes))
-    prior_number_tuple = tuple(dict.fromkeys(str(number) for number in prior_invoice_numbers))
+    submission_blocked = any(code in BLOCKING_CODES for code in blocking)
     changed = blocking != prior_code_tuple or numbers != prior_number_tuple
     return AssemblyGateRefresh(
         blocking_codes=blocking,

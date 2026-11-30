@@ -28,6 +28,7 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     LeasedExtractionRun,
     LeaseResult,
     LineFragmentWrite,
+    OrgReferenceProductCandidateRow,
     PageArtifactWrite,
     ReceiptImportSnapshot,
     StoredDocument,
@@ -42,7 +43,11 @@ from piggies_vetpharma_track.domain.feed_mill import (
     resolve_effective_storage_mode,
 )
 from piggies_vetpharma_track.domain.procurement.errors import SupplierNotFoundError
-from piggies_vetpharma_track.domain.receipt_intelligence.assembly import refresh_assembly_gates
+from piggies_vetpharma_track.domain.receipt_intelligence.assembly import (
+    BLOCKING_CODES,
+    INVOICE_NUMBER_MISSING,
+    refresh_assembly_gates,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     DuplicateReceiptDocumentError,
     ReceiptDestinationMismatchError,
@@ -62,6 +67,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
     InventoryItem,
+    ReferenceProduct,
 )
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
@@ -454,6 +460,43 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         row.line_names = {**(row.line_names or {}), key: name}
         self._session.flush()
 
+    def set_manual_invoice_number(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        invoice_number: str,
+    ) -> ReceiptImportSnapshot:
+        """Persist a free-text invoice number and drop ``INVOICE_NUMBER_MISSING``."""
+        value = invoice_number.strip()
+        if not value:
+            raise ReceiptImportStateConflictError(details={"reason": "invoice_number_required"})
+        row = self._session.scalar(
+            select(ReceiptImport).where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+        )
+        if row is None:
+            raise ReceiptImportNotFoundError()
+        run = self._session.scalar(
+            select(ReceiptExtractionRun)
+            .where(
+                ReceiptExtractionRun.tenant_id == tenant_id,
+                ReceiptExtractionRun.receipt_import_id == receipt_import_id,
+            )
+            .order_by(ReceiptExtractionRun.created_at.desc())
+            .limit(1)
+        )
+        if run is None:
+            raise ReceiptImportNotFoundError()
+        run.invoice_numbers = [value]
+        codes = [str(code) for code in (run.blocking_codes or []) if str(code) != INVOICE_NUMBER_MISSING]
+        run.blocking_codes = codes
+        run.submission_blocked = any(code in BLOCKING_CODES for code in codes)
+        self._session.flush()
+        return self.get(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+
     def note_order_opened(self, *, tenant_id: UUID, receipt_import_id: UUID) -> None:
         """Move ``needs_review`` to ``pending_approval`` after the draft order is opened."""
         row = self._session.scalar(
@@ -588,6 +631,30 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 item_class=row.item_class,
                 sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
                 bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
+            )
+            for row in rows
+        )
+
+    def list_org_reference_product_candidates(
+        self,
+        *,
+        tenant_id: UUID,
+    ) -> tuple[OrgReferenceProductCandidateRow, ...]:
+        """Active reference products for AI assist when a supplier SKU is not yet registered."""
+        rows = self._session.scalars(
+            select(ReferenceProduct)
+            .where(
+                ReferenceProduct.tenant_id == tenant_id,
+                ReferenceProduct.is_active.is_(True),
+            )
+            .order_by(ReferenceProduct.name, ReferenceProduct.id)
+        ).all()
+        return tuple(
+            OrgReferenceProductCandidateRow(
+                reference_product_id=row.id,
+                name=row.name,
+                base_uom=row.base_uom,
+                item_class=row.item_class,
             )
             for row in rows
         )
