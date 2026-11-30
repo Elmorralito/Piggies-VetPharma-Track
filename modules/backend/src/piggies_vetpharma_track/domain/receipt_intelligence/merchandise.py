@@ -60,9 +60,21 @@ _PRINT_STAMP = re.compile(
 )
 _EXPEDITION_ISO = re.compile(r"Expedici[oó]n\s*:?\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
 _EXPEDITION_HEADER = re.compile(r"\bExpedici[oó]n\b", re.IGNORECASE)
+# Agralba / Amerivet / AgroPic issue-date labels (not vencimiento).
+_FECHA_EXPEDICION_LABEL = re.compile(
+    r"Fecha\s+Expedici[oó]n\s*:\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})",
+    re.IGNORECASE,
+)
+_FECHA_EMISION = re.compile(
+    r"Fecha\s+de\s+emisi[oó]n\s*:\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4})",
+    re.IGNORECASE,
+)
+_FECHA_DIAN = re.compile(r"Fecha\s+DIAN\s*:\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
+_FECHA_COLON_YMD = re.compile(r"\bFECHA\s*:\s*(\d{4})[/-](\d{2})[/-](\d{1,2})\b", re.IGNORECASE)
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DMY_DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b")
 _SPACED_YMD = re.compile(r"\b(\d{4})\s+(\d{2})\s+(\d{2})\b")
+_PRICE_ROW_LEAD = re.compile(r"^(?:PI|UM|UND)\b", re.IGNORECASE)
 _ROW_INDEX = re.compile(r"^(?P<index>\d{1,4})\s+(?P<rest>.+)$")
 _NUMBER_TOKEN = re.compile(r"\d[\d.,]*")
 _MAX_QUANTITY = Decimal("100000")
@@ -128,6 +140,7 @@ _INLINE_UOM_MAP: dict[str, str] = {
     "ML": "ml",
 }
 # Column UoM only — not pack-size crumbs inside names (``X 25 KG``, ``100 ML``).
+# Bulk feed columns use TON/TM (and rarely M3); keep KG/ML out so ``X 40 KG`` stays in the name.
 _COLUMN_UOM_TOKENS = frozenset(
     {
         "UN",
@@ -148,6 +161,13 @@ _COLUMN_UOM_TOKENS = frozenset(
         "SACO",
         "SACOS",
         "LT",  # Agralba liquid column (distinct from ``ML`` pack size in the name)
+        "TON",
+        "TONS",
+        "TONELADA",
+        "TONELADAS",
+        "TM",
+        "MT",
+        "M3",
     }
 )
 # IVA % values commonly printed as their own column on Colombian invoices.
@@ -249,9 +269,29 @@ def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disabl
     column = _expedition_column(lines)
     if column is not None:
         return column
+    labeled = _fecha_issue_label_date(text)
+    if labeled is not None:
+        return labeled
     printed = _PRINT_STAMP.search(text)
     if printed is not None:
         return _calendar(int(printed.group(3)), int(printed.group(2)), int(printed.group(1)))
+    return None
+
+
+def _fecha_issue_label_date(text: str) -> date | None:
+    """Agralba / Amerivet / AgroPic issue stamps (not vencimiento)."""
+    labeled = _FECHA_EXPEDICION_LABEL.search(text)
+    if labeled is not None:
+        return _calendar(int(labeled.group(3)), int(labeled.group(2)), int(labeled.group(1)))
+    emision = _FECHA_EMISION.search(text)
+    if emision is not None:
+        return _calendar(int(emision.group(3)), int(emision.group(2)), int(emision.group(1)))
+    dian = _FECHA_DIAN.search(text)
+    if dian is not None:
+        return _calendar(int(dian.group(1)), int(dian.group(2)), int(dian.group(3)))
+    fecha_colon = _FECHA_COLON_YMD.search(text)
+    if fecha_colon is not None:
+        return _calendar(int(fecha_colon.group(1)), int(fecha_colon.group(2)), int(fecha_colon.group(3)))
     return None
 
 
@@ -875,6 +915,50 @@ def _description_on_line(raw_text: str) -> str:
     return name
 
 
+def _looks_like_price_row(text: str) -> bool:
+    """Ivanagro companion row under ``CANT:`` (``PI …`` / money columns), not a code SKU line."""
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if _PRICE_ROW_LEAD.match(stripped):
+        return True
+    return len(_money_amounts(stripped)) >= 2
+
+
+def _cant_price_candidates(
+    rows: tuple[tuple[int, int, str], ...],
+    index: int,
+    raw_text: str,
+) -> list[str]:
+    """Price/code row below, code row above, then the ``CANT`` row itself."""
+    candidates: list[str] = []
+    if index + 1 < len(rows):
+        below = rows[index + 1][2].strip()
+        if _CODE_LINE.match(below) or _looks_like_price_row(below):
+            candidates.append(below)
+    if index and _CODE_LINE.match(rows[index - 1][2].strip()):
+        candidates.append(f"{rows[index - 1][2]} {raw_text}")
+    candidates.append(raw_text)
+    return candidates
+
+
+def _unit_from_line_total(quantity: Decimal, raw_text: str) -> Decimal | None:
+    """Last resort: line total ÷ quantity (promo / negative unit OCR on Ivanagro PI rows)."""
+    amounts = _money_amounts(raw_text)
+    if len(amounts) < 1 or quantity <= 0:
+        return None
+    total = amounts[-1]
+    if total <= 0:
+        return None
+    unit = (total / quantity).quantize(Decimal("0.01"))
+    if unit <= 0:
+        return None
+    for printed in amounts[:-1]:
+        if printed > 0 and _close(printed, unit):
+            return printed
+    return unit
+
+
 def _unit_cost_near(
     rows: tuple[tuple[int, int, str], ...],
     index: int,
@@ -882,13 +966,8 @@ def _unit_cost_near(
     quantity: Decimal,
     extra_rates: tuple[Decimal, ...] = (),
 ) -> Decimal | None:
-    """Try the code row below, the code row above, then the ``CANT`` row itself."""
-    candidates: list[str] = []
-    if index + 1 < len(rows) and _CODE_LINE.match(rows[index + 1][2].strip()):
-        candidates.append(rows[index + 1][2])
-    if index and _CODE_LINE.match(rows[index - 1][2].strip()):
-        candidates.append(f"{rows[index - 1][2]} {raw_text}")
-    candidates.append(raw_text)
+    """Try the price/code row below, the code row above, then the ``CANT`` row itself."""
+    candidates = _cant_price_candidates(rows, index, raw_text)
     for text in candidates:
         cost = _unit_cost(quantity, text, extra_rates)
         if cost is not None:
@@ -897,22 +976,10 @@ def _unit_cost_near(
         cost = _discounted_unit_cost(quantity, text)
         if cost is not None:
             return cost
-    # Last resort: line total ÷ quantity (promo / negative unit OCR on Ivanagro PI rows).
     for text in candidates:
-        amounts = _money_amounts(text)
-        if len(amounts) < 1 or quantity <= 0:
-            continue
-        total = amounts[-1]
-        if total <= 0:
-            continue
-        unit = (total / quantity).quantize(Decimal("0.01"))
-        if unit <= 0:
-            continue
-        # Prefer a printed amount on the row when it matches total÷qty (cleaner decimals).
-        for printed in amounts[:-1]:
-            if printed > 0 and _close(printed, unit):
-                return printed
-        return unit
+        cost = _unit_from_line_total(quantity, text)
+        if cost is not None:
+            return cost
     return None
 
 

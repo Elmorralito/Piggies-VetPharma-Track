@@ -1,6 +1,6 @@
 ---
 description: When (and how) to change receipt merchandise / Kev parsing
-globs: modules/backend/src/piggies_vetpharma_track/domain/receipt_intelligence/**/*.py,modules/backend/tests/domain/test_receipt_merchandise*.py,modules/backend/tests/fixtures/receipts/**
+globs: modules/backend/src/piggies_vetpharma_track/domain/receipt_intelligence/**/*.py,modules/backend/tests/domain/test_receipt_merchandise*.py
 alwaysApply: false
 ---
 
@@ -10,7 +10,7 @@ Receipt Intelligence turns supplier PDFs into reviewable merchandise lines (`par
 
 ## Change the parser when
 
-1. A **real supplier PDF** (or fixture under `tests/fixtures/receipts/`) misses a merchandise row, invents noise as a product, or gets qty / unit price wrong in a way that would create the wrong PO line.
+1. A **real supplier PDF** misses a merchandise row, invents noise as a product, or gets qty / unit price wrong in a way that would create the wrong PO line.
 2. **Productos leídos** (draft from `parse_merchandise`) and **Líneas extraídas** / Kev assist disagree on the product set that should be created or purchased after approval.
 3. A **new layout family** appears (new supplier software / column order / `$` money / alphanumeric SKU) that existing shapes cannot express without lying about amounts.
 
@@ -25,7 +25,7 @@ Receipt Intelligence turns supplier PDFs into reviewable merchandise lines (`par
 ## How to change safely
 
 1. Extract text with the same path as production (`PypdfReceiptPageReader` → line rows → `parse_merchandise`).
-2. Add or extend a **fixture PDF** + assertion in `tests/domain/test_receipt_merchandise_*.py` (count, must-include names, qty/unit when critical).
+2. Add or extend **inline OCR-line fixtures** in `tests/domain/test_receipt_merchandise_*.py` (count, must-include names, qty/unit when critical). Do **not** commit supplier PDFs under `tests/fixtures/receipts/`.
 3. Prefer **general shapes** (tabular + `$`/`%`/UoM columns, alpha SKU, CANT:, dense SKU, tax/discount reconciliation) over supplier-named if/else.
 4. Keep Kev as an **assist**: `select_receipt_lines_for_triage` prefers parser hits; `parser_miss=False` rows stay `merchandise_item` even if the name contains `IVA`.
 5. Re-run the affected domain tests; spot-check that draft lines and triage lines list the same products.

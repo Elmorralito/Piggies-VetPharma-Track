@@ -39,6 +39,11 @@ _NON_INVENTORY_RE = re.compile(
     r"\b(flete|freight|shipping|env[ií]o|transporte|domicilio|acarreo|handling|delivery)\b",
     re.IGNORECASE,
 )
+# Leading freight/shipping labels stay charges even when bulk UoM words (granel/tolva) appear.
+_LEADING_NON_INVENTORY_RE = re.compile(
+    r"^\s*(?:flete|freight|shipping|env[ií]o|transporte|domicilio|acarreo|handling|delivery)\b",
+    re.IGNORECASE,
+)
 _TAX_RE = re.compile(
     r"\b(iva|impuesto|tax|retefuente|reteica|reteiva|retenci[oó]n|withholding|subtotal\s+iva)\b",
     re.IGNORECASE,
@@ -866,8 +871,9 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
         text = line.raw_text.strip()
         productish = _looks_like_product_line(text)
         # Freight / tax / discount labels win only when the row is not a product
-        # (names may embed "(IVA 19%)" without being tax lines).
-        if _NON_INVENTORY_RE.search(text) and not productish:
+        # (names may embed "(IVA 19%)" without being tax lines). Leading ``FLETE …``
+        # stays a charge even when granel/tolva unit tokens make the row productish.
+        if _NON_INVENTORY_RE.search(text) and (_LEADING_NON_INVENTORY_RE.match(text) or not productish):
             kind: LineKind = "non_inventory_charge"
             kind_conf = Decimal("0.8500")
         elif _TAX_RE.search(text) and not productish:

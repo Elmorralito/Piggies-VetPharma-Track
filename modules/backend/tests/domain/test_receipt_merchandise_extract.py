@@ -94,6 +94,18 @@ def test_merchandise_shapes_and_header_noise() -> None:
     assert piggy_parsed[0].quantity == Decimal("2")
     assert piggy_parsed[0].unit_cost == Decimal("151650")
 
+    # Ivanagro CANT with PI money on the next row (not merged into the code line).
+    cant_split = parse_merchandise(
+        [
+            (1, 0, "Piggyfast Oral Bto X 10 Kg"),
+            (1, 1, "10 100000002156 LOTE: 26060068 CANT: 2 VENC: 09/06/2027"),
+            (1, 2, "PI 2 0.00% 5.00% 153.338 306.675"),
+        ]
+    )
+    assert len(cant_split) == 1
+    assert cant_split[0].quantity == Decimal("2")
+    assert cant_split[0].unit_cost == Decimal("153338")
+
 
 def test_normalize_and_visual_line_wraps() -> None:
     assert normalize_extracted_line("  ALCOHOL\u00a0BLLA  ") == "ALCOHOL BLLA"

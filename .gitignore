@@ -248,3 +248,6 @@ modules/frontend/playwright-report/
 # package-lock.json is tracked: Frontend Quality runs `npm ci`.
 node_modules/
 poetry.lock
+
+# Supplier receipt PDFs stay local — use inline OCR fixtures in unit tests.
+modules/backend/tests/fixtures/receipts/*.pdf
