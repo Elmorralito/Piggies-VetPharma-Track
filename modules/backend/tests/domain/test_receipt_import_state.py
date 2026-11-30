@@ -27,6 +27,7 @@ _LEGAL_SAMPLE: tuple[tuple[str, str], ...] = (
     (STATE_PENDING_APPROVAL, STATE_APPROVED_FOR_APPLY),
     (STATE_APPROVED_FOR_APPLY, STATE_FINALIZED),
     (STATE_FAILED, STATE_CANCELLED),
+    (STATE_CANCELLED_BY_APPROVER, STATE_EXTRACTING),
 )
 
 _ILLEGAL_SAMPLE: tuple[tuple[str, str], ...] = (
@@ -52,6 +53,6 @@ def test_illegal_transitions(current: str, target: str) -> None:
 
 
 def test_terminal_states_have_no_exit() -> None:
-    for state in (STATE_FINALIZED, STATE_CANCELLED, STATE_CANCELLED_BY_APPROVER):
+    for state in (STATE_FINALIZED, STATE_CANCELLED):
         with pytest.raises(IllegalImportTransitionError):
             assert_transition(state, STATE_NEEDS_REVIEW)

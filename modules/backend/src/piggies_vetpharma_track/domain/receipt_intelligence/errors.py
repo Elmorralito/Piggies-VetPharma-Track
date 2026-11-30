@@ -58,6 +58,15 @@ class ReceiptImportNotFoundError(ReceiptIntelligenceError):
         super().__init__(message)
 
 
+class ReceiptAiAssistFeedbackNotFoundError(ReceiptIntelligenceError):
+    """No detached (or matching) AI-assist feedback row for this tenant."""
+
+    error_code = "RECEIPT_AI_ASSIST_FEEDBACK_NOT_FOUND"
+
+    def __init__(self, message: str = "Receipt AI assist feedback not found") -> None:
+        super().__init__(message)
+
+
 class ReceiptDestinationMismatchError(ReceiptIntelligenceError):
     """Supplier, site, or barn is missing, inactive, or not in the selected site."""
 

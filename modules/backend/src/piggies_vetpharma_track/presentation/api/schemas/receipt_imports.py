@@ -221,6 +221,26 @@ class ReceiptAiAssistDetachedFeedbackListResponse(BaseModel):
     next_cursor: str | None = None
 
 
+class UpdateDetachedReceiptAiAssistFeedbackBody(BaseModel):
+    """Correct vote/reason on a detached AI-assist feedback row (store-and-review)."""
+
+    vote: Literal["up", "down"]
+    reason: (
+        Literal[
+            "should_be_noise",
+            "should_be_merchandise",
+            "wrong_catalog",
+            "other",
+            "catalog_linked",
+        ]
+        | None
+    ) = None
+    parser_miss: bool | None = Field(
+        default=None,
+        description="When set, updates the parser/OCR miss flag; otherwise leave unchanged.",
+    )
+
+
 class ExtractionSummaryResponse(BaseModel):
     """Latest extraction, including reviewable page and line evidence."""
 

@@ -87,6 +87,9 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
     ReceiptTotalComponent,
 )
 from piggies_vetpharma_track.infrastructure.persistence.repositories.outbox import emit_outbox
+from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement import (
+    _line_qty_received,
+)
 
 
 def _duplicate_details(
@@ -542,6 +545,34 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         row.state = STATE_CANCELLED_BY_APPROVER
         self._session.flush()
 
+    def reopen_after_approver_cancel(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Revive the draft PO and re-queue PDF extraction (not straight to review)."""
+        row = self._session.scalar(
+            select(ReceiptImport)
+            .where(
+                ReceiptImport.tenant_id == tenant_id,
+                ReceiptImport.id == receipt_import_id,
+            )
+            .with_for_update()
+        )
+        if row is None:
+            raise ReceiptImportNotFoundError()
+        if row.state != STATE_CANCELLED_BY_APPROVER:
+            raise ReceiptImportStateConflictError(details={"state": row.state})
+        document = self._bundle(tenant_id, row)
+        if document is None:
+            raise ReceiptImportStateConflictError(
+                details={"state": row.state, "has_document": False},
+            )
+        self._revive_cancelled_order(tenant_id, document.sha256, state=row.state)
+        self.queue_extraction(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
+        return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
+
     def _advance_to_approved(self, row: ReceiptImport) -> bool:
         steps = {
             STATE_NEEDS_REVIEW: STATE_PENDING_APPROVAL,
@@ -977,6 +1008,30 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             )
         ):
             line.cancelled_at = now
+        self._session.flush()
+
+    def _revive_cancelled_order(self, tenant_id: UUID, sha256: str, *, state: str) -> None:
+        """Clear cancel (and confirmation) on the PDF-backed PO so it is an open draft again."""
+        po = self._session.scalar(
+            select(PurchaseOrder)
+            .where(
+                PurchaseOrder.tenant_id == tenant_id,
+                PurchaseOrder.po_number == sha256,
+            )
+            .options(selectinload(PurchaseOrder.lines))
+        )
+        if po is None or po.cancelled_at is None:
+            return
+        if any(_line_qty_received(line) > 0 for line in po.lines):
+            raise ReceiptImportStateConflictError(
+                "Receipt order has received quantity and cannot be reopened",
+                details={"state": state, "purchase_order_id": str(po.id)},
+            )
+        for line in po.lines:
+            if line.cancelled_at is not None:
+                line.cancelled_at = None
+        po.cancelled_at = None
+        po.confirmed_at = None
         self._session.flush()
 
     def _detach_ai_assist_feedback(self, tenant_id: UUID, receipt_import_id: UUID) -> None:

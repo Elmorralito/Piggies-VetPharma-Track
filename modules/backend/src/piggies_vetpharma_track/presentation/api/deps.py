@@ -218,6 +218,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     GetReceiptImportHandler,
     ListEligibleReceiptBinsHandler,
     ListReceiptImportsHandler,
+    ReopenReceiptImportHandler,
     RequestExtractionHandler,
 )
 from piggies_vetpharma_track.application.use_cases.manage_reference_products import (
@@ -276,6 +277,7 @@ from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback im
     ListDetachedReceiptAiAssistFeedbackHandler,
     ListReceiptAiAssistFeedbackHandler,
     SubmitReceiptAiAssistFeedbackHandler,
+    UpdateDetachedReceiptAiAssistFeedbackHandler,
 )
 from piggies_vetpharma_track.application.use_cases.receive_purchase_order_line import (
     ReceivePurchaseOrderLineHandler,
@@ -2298,6 +2300,16 @@ def get_export_detached_receipt_ai_assist_feedback_handler(
     )
 
 
+def get_update_detached_receipt_ai_assist_feedback_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> UpdateDetachedReceiptAiAssistFeedbackHandler:
+    """Compose update of detached AI assist votes (receipts.write on any site)."""
+    return UpdateDetachedReceiptAiAssistFeedbackHandler(
+        session=session,
+        authorizer=_authorizer(session),
+    )
+
+
 def get_prioritize_replenishment_drafts_handler(
     session: Annotated[Session, Depends(get_tenant_db_session)],
     decision_model: Annotated[DecisionModelPort, Depends(get_decision_model_port)],
@@ -2686,6 +2698,19 @@ def get_cancel_receipt_import_handler(
         documents=build_receipt_document_store(session, settings),
         authorizer=_authorizer(session),
         uow=_http_uow(session),
+    )
+
+
+def get_reopen_receipt_import_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    extraction_dispatcher: Annotated[ReceiptExtractionDispatcher, Depends(_receipt_extraction_dispatcher)],
+) -> ReopenReceiptImportHandler:
+    """Compose reopen + re-parse after approver cancel. Does not receive stock."""
+    return ReopenReceiptImportHandler(
+        repo=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+        extraction_dispatcher=extraction_dispatcher,
     )
 
 

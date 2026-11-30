@@ -397,6 +397,24 @@ def test_upload_retains_pdf_and_writes_no_inventory_facts(api_client: TestClient
     assert items[0]["receipt_import_id"] is None
     assert items[0]["source_receipt_import_id"] == import_id
     assert items[0]["vote"] == "up"
+    feedback_id = items[0]["id"]
+
+    patched = api_client.patch(
+        f"/api/v1/procurement/receipt-ai-assist/detached-feedback/{feedback_id}",
+        headers=with_fresh_idempotency(manager),
+        json={"vote": "down", "reason": "should_be_noise", "parser_miss": True},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["vote"] == "down"
+    assert patched.json()["reason"] == "should_be_noise"
+    assert patched.json()["parser_miss"] is True
+
+    viewer_patch = api_client.patch(
+        f"/api/v1/procurement/receipt-ai-assist/detached-feedback/{feedback_id}",
+        headers=with_fresh_idempotency(viewer),
+        json={"vote": "up"},
+    )
+    assert viewer_patch.status_code == 403, viewer_patch.text
 
     viewer_archived = api_client.get(
         "/api/v1/procurement/receipt-ai-assist/detached-feedback",

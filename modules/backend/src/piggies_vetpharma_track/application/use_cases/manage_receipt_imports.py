@@ -304,6 +304,51 @@ class CancelReceiptImportHandler:
         return result
 
 
+class ReopenReceiptImportHandler:
+    """Reopen approver-cancelled evidence by re-parsing the PDF. Does not post stock."""
+
+    def __init__(
+        self,
+        *,
+        repo: ReceiptImportRepository,
+        authorizer: AuthorizeSiteScopedActionHandler,
+        uow: UnitOfWork,
+        extraction_dispatcher: ReceiptExtractionDispatcher | None = None,
+    ) -> None:
+        self._repo = repo
+        self._authorizer = authorizer
+        self._uow = uow
+        self._extraction_dispatcher = extraction_dispatcher or NoOpReceiptExtractionDispatcher()
+
+    def handle(self, *, context: AuthContext, receipt_import_id: UUID) -> ReceiptImportSnapshot:
+        """Revive the draft order and re-queue extraction from ``cancelled_by_approver``."""
+        try:
+            current = self._repo.get_for_update(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
+            self._authorizer.assert_ledger_write(
+                context,
+                AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=current.destination_site_id)),
+                RECEIPTS_WRITE,
+            )
+            if current.created_by_user_id != context.user_id and not has_tenant_admin(context.site_role_grants):
+                raise ReceiptImportCancelForbiddenError()
+            try:
+                result = self._repo.reopen_after_approver_cancel(
+                    tenant_id=context.tenant_id,
+                    receipt_import_id=receipt_import_id,
+                )
+            except IllegalImportTransitionError as exc:
+                raise ReceiptImportStateConflictError(details={"state": current.state}) from exc
+            self._uow.commit()
+        except Exception:
+            self._uow.rollback()
+            raise
+        self._extraction_dispatcher.enqueue_receipt_extraction(
+            tenant_id=context.tenant_id,
+            receipt_import_id=receipt_import_id,
+        )
+        return result
+
+
 class ChangeReceiptSupplierHandler:
     """Correct the supplier on a receipt that is still in review or waiting for approval."""
 
