@@ -3,6 +3,10 @@
 imagePullSecrets:
   - name: ghcr-pull
 
+# App pods never call the Kubernetes API. Default automount has hung ContainerCreating
+# on k8s-ha ("failed to sync secret cache" / token fetch) during slow rollouts.
+automountServiceAccountToken: false
+
 redis:
   enabled: true
 
@@ -16,7 +20,8 @@ workerOutbox:
 backend:
   replicas: 1
   image:
-    pullPolicy: Always
+    # Pinned hub tags: IfNotPresent avoids GHCR re-verify waits on every rollout.
+    pullPolicy: IfNotPresent
   env:
     SESSION_REQUIRE_REDIS: "true"
     # REDIS_URL is injected by the chart when redis.enabled=true.
@@ -27,7 +32,7 @@ backend:
 frontend:
   replicas: 1
   image:
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   # Browser origin behind the lab Ingress; OAuth redirect URIs are built from it.
   # Social buttons stay hidden until oauthStateSecretName points at a Secret.
   publicOrigin: http://piggies.lab.papita

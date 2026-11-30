@@ -75,18 +75,25 @@ spec:
           {{- if $containerSecurity }}
           {{- $containerSecurity | trim | nindent 10 }}
           {{- end }}
+          # startupProbe covers migrate lag + cold image start; liveness only
+          # after the process is up (avoids restart storms during slow GHCR pulls).
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /health/ready
               port: http
-            initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /health/live
               port: http
-            initialDelaySeconds: 10
             periodSeconds: 20
+            failureThreshold: 3
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
       {{- $barelyVol := include "piggies.barelyAiVolume" . }}
