@@ -64,8 +64,10 @@ _MEDICAL_COMPLIANCE_RE = re.compile(
 _SKU_CODE_RE = re.compile(r"(?<!\d)\d{1,3}(?:-\d{1,3}){2,}-\d+\b")
 _PRODUCT_UNIT_RE = re.compile(
     r"\b(unidad|und\.?|u\.?m\.?|fco|frasco|blla|bolsa|caja|tablet(?:as?)?|tab|"
-    r"dosis|amp|sobre|gal[oó]n|par|kit|blister|jarabe|iny|"
+    r"dosis|amp|gal[oó]n|par|kit|blister|jarabe|iny|"
     r"bto|btos|bulto(?:s)?|saco(?:s)?|ton(?:elada(?:s)?)?|tm|mt|granel|tolva)\b|"
+    # ``sobre`` alone matches legal Spanish ("sobre protección…"); require pack size.
+    r"\bsobre(?:s)?\s*x?\s*\d|"
     r"(?<![A-Za-z])(?:kg|kgs|g|gr|mg|lb|lbs|lts?|lt|m3|ml)(?![A-Za-z])",
     re.IGNORECASE,
 )
@@ -169,7 +171,8 @@ _PRODUCT_NAME_HINT_RE = re.compile(
     r"salvado|afrecho|mogolla|pienso|preiniciador|iniciador|precebo|lech[oó]n|"
     r"levante|crecimiento|engorde|ceba|finalizador|gestaci[oó]n|lactancia|maternidad|"
     r"ma[ií]z|sorgo|soya|torta|harina|melaza|n[uú]cleo|iny|fco|frasco|blla|dosis|jarabe|"
-    r"antiparas|desparasit|bulto|saco)\b",
+    r"antiparas|desparasit|bulto|saco|cat[eé]ter|chapeta|jeringa|polimeve|piggyfast|"
+    r"liptosa|zuprevo|circumvent|dipirina|guante|manga)\b",
     re.IGNORECASE,
 )
 
@@ -223,7 +226,10 @@ def _is_charge_or_tax_line(text: str) -> bool:
 def _looks_like_name_only_product(text: str) -> bool:
     """Multi-word product name without qty/SKU (still worth triage / catalog rescue)."""
     stripped = text.strip()
-    if len(stripped) < 8 or _is_structural_noise(stripped) or _is_charge_or_tax_line(stripped):
+    if len(stripped) < 8 or _is_structural_noise(stripped):
+        return False
+    # Do not reject names that merely mention IVA; reject pure tax/freight labels only.
+    if _is_charge_or_tax_line(stripped) and len(_PRODUCT_ALPHA_RE.findall(stripped)) < 2:
         return False
     words = _PRODUCT_ALPHA_RE.findall(stripped)
     if len(words) < 2:
@@ -239,17 +245,15 @@ def _looks_like_product_line(text: str) -> bool:
     Requires a product-ish shape (SKU, pack/unit wording, qty/price run, or a
     multi-word name with product hints). Header phones, invoice numbers, and
     legal-name+NIT rows must not pass just because they contain letters and digits.
+    Embedded ``(IVA 19%)`` on a product name must not force a non-product result.
     """
     stripped = text.strip()
     if len(stripped) < 8:
         return False
     if _is_structural_noise(stripped):
         return False
-    if _is_charge_or_tax_line(stripped):
-        return False
-    if _has_strong_product_shape(stripped):
-        return True
-    return _looks_like_name_only_product(stripped)
+    # Pure freight / tax / discount labels (no product body) stay non-merchandise.
+    return _has_strong_product_shape(stripped) or _looks_like_name_only_product(stripped)
 
 
 def _should_rescue_ocr_line(
@@ -288,6 +292,7 @@ def select_receipt_lines_for_triage(
         return ()
     merchandise = parse_merchandise(tuple((row.page_number, row.line_index, row.raw_text) for row in lines))
     parsed_indexes = {row.line_index for row in merchandise}
+    parsed_names = {_normalize_feedback_text(row.description) for row in merchandise if row.description}
     selected: list[ReceiptLineInput] = [
         ReceiptLineInput(
             line_index=row.line_index,
@@ -305,6 +310,13 @@ def select_receipt_lines_for_triage(
         if not _should_rescue_ocr_line(row.raw_text, candidates=candidates):
             continue
         cleaned = strip_column_header_prefix(row.raw_text.strip())
+        cleaned_key = _normalize_feedback_text(cleaned)
+        # Ivanagro puts the name on the row above ``CANT:`` — do not rescue that
+        # name again once parse_merchandise already emitted it.
+        if cleaned_key and any(
+            cleaned_key == name or cleaned_key in name or name in cleaned_key for name in parsed_names
+        ):
+            continue
         selected.append(
             ReceiptLineInput(
                 line_index=row.line_index,
@@ -852,13 +864,16 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
 
     for line in lines:
         text = line.raw_text.strip()
-        if _TAX_RE.search(text):
-            kind: LineKind = "tax_or_retention"
+        productish = _looks_like_product_line(text)
+        # Freight / tax / discount labels win only when the row is not a product
+        # (names may embed "(IVA 19%)" without being tax lines).
+        if _NON_INVENTORY_RE.search(text) and not productish:
+            kind: LineKind = "non_inventory_charge"
             kind_conf = Decimal("0.8500")
-        elif _NON_INVENTORY_RE.search(text):
-            kind = "non_inventory_charge"
+        elif _TAX_RE.search(text) and not productish:
+            kind = "tax_or_retention"
             kind_conf = Decimal("0.8500")
-        elif _DISCOUNT_RE.search(text):
+        elif _DISCOUNT_RE.search(text) and not productish:
             kind = "discount"
             kind_conf = Decimal("0.8000")
         elif _is_structural_noise(text):
@@ -866,7 +881,7 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
             kind_conf = Decimal("0.8000")
         else:
             kind = "merchandise_item"
-            kind_conf = Decimal("0.7000")
+            kind_conf = Decimal("0.9200") if not line.parser_miss else Decimal("0.7000")
         line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
         kind, override_conf = _apply_feedback_to_kind(kind, line_hint)
         if override_conf is not None:

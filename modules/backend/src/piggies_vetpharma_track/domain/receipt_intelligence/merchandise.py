@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines
 """Flexible merchandise lines from extracted invoice text.
 
 A product is one of these shapes:
@@ -6,12 +7,15 @@ A product is one of these shapes:
   above it, including a short wrap such as ``Dos``. The unit and line amounts
   sit on that row, on the code row below it, or on the code row above it.
 - Bioaditivos: one row that starts with an item index, a name, a quantity, and
-  a unit amount.
-- Tabular (for example Colanta): one row with an item index, optional numeric
-  codes, a name, then a run of numeric columns. Quantity and unit price are the
-  one pair whose product reconciles with the last amount, with or without a tax
-  rate. A row with no pair, or with two different pairs, is not merchandise.
-  This shape is only read when the document has no ``CANT:`` rows.
+  a unit amount — or a split shape where name/unit/total sit on one row and
+  ``2.00 …`` quantity leads the next row.
+- Tabular (for example Colanta, Agralba, Amerivet): one row with an item index,
+  optional codes, a name, then numeric columns (``$`` money, mid-row UoM, and
+  ``%`` tokens allowed). Quantity and unit price are the one pair whose product
+  reconciles with a trailing amount, with tax, line discount, or percent
+  discount. Ambiguous multi-pair rows are skipped. This shape is only read when
+  the document has no ``CANT:`` rows.
+- Alpha SKU-first (for example AgroPic): ``IAA38 NAME UND 50 … $1,646 … $82,300``.
 - Dense SKU-first OCR (common on Colombian electronic invoices): a hyphenated
   supplier code, then numeric columns, then the product name/unit. Same
   quantity×unit reconciliation as tabular rows.
@@ -66,6 +70,14 @@ _BIO_LINE = re.compile(
     r"^\d+\s+(?P<name>[A-Za-zÁÉÍÓÚÜÑáéíóúüñ].{2,}?)\s+"
     r"(?P<qty>\d+[.,]\d{2})\s+(?P<unit>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\b"
 )
+# Bioaditivos v2: name + unit + total on one row; quantity leads the next row.
+_BIO_NAME_PRICE = re.compile(
+    r"^(?P<name>[A-Za-zÁÉÍÓÚÜÑáéíóúüñ].+?)\s+"
+    r"(?P<unit>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s+"
+    r"(?:[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,16}\s+)?"
+    r"(?P<total>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\s*$"
+)
+_BIO_QTY_NEXT = re.compile(r"^(?P<qty>\d+[.,]\d{2})\b")
 _FRAGMENT = re.compile(r"^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,12}$")
 _RATE = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
 _PERCENT = re.compile(r"\d+(?:[.,]\d+)?\s*%")
@@ -75,7 +87,12 @@ _AMOUNT = re.compile(r"\d[\d.,]*")
 _DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _CODE_LINE = re.compile(r"^\d+\s+\d{6,}\b")
 _DENSE_SKU_LEAD = re.compile(r"^(?P<sku>\d{1,3}(?:-\d{1,3}){2,}-\d+)\s+(?P<rest>.+)$")
+# AgroPic / SIESA: alphanumeric supplier code then description + qty/money columns.
+_ALPHA_SKU_LEAD = re.compile(
+    r"^(?P<sku>[A-Za-z]{1,8}\d{1,8}[A-Za-z0-9]*)\s+(?P<rest>.+)$",
+)
 _LETTERS = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]")
+_CURRENCY_AMOUNT = re.compile(r"^\$?\s*(?P<amount>\d[\d.,]*)$")
 _INLINE_UOM_MAP: dict[str, str] = {
     "BTO": "sack",
     "BTOS": "sack",
@@ -105,10 +122,36 @@ _INLINE_UOM_MAP: dict[str, str] = {
     "LT": "L",
     "LTS": "L",
     "M3": "m3",
+    "SOB": "ea",
+    "SOBRE": "ea",
+    "SOBRES": "ea",
+    "ML": "ml",
 }
-_COLUMN_UOM_TOKENS = frozenset(_INLINE_UOM_MAP) | frozenset(
-    {"UN", "UND", "UNID", "UNIDAD", "EA", "FCO", "BLLA", "CAJA"}
+# Column UoM only — not pack-size crumbs inside names (``X 25 KG``, ``100 ML``).
+_COLUMN_UOM_TOKENS = frozenset(
+    {
+        "UN",
+        "UND",
+        "UNID",
+        "UNIDAD",
+        "EA",
+        "FCO",
+        "BLLA",
+        "CAJA",
+        "SOB",
+        "SOBRE",
+        "SOBRES",
+        "BTO",
+        "BTOS",
+        "BULTO",
+        "BULTOS",
+        "SACO",
+        "SACOS",
+        "LT",  # Agralba liquid column (distinct from ``ML`` pack size in the name)
+    }
 )
+# IVA % values commonly printed as their own column on Colombian invoices.
+_COMMON_TAX_RATES = frozenset({Decimal("5"), Decimal("19")})
 _HEADER_WORDS = frozenset(
     {
         "BRUTO",
@@ -410,6 +453,35 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                             unit_cost=unit_cost,
                         )
                     )
+                    continue
+                alpha_row = _alpha_sku_row(raw_text, tax_rates)
+                if alpha_row is not None:
+                    description, quantity, unit_cost, inline_uom = alpha_row
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                            inline_uom=inline_uom,
+                        )
+                    )
+                    continue
+                bio_split = _bio_split_row(rows, index, tax_rates)
+                if bio_split is not None:
+                    description, quantity, unit_cost = bio_split
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                        )
+                    )
             continue
         quantity = _parse_amount(cant.group(1))
         description = _description(rows, index, raw_text)
@@ -552,6 +624,32 @@ def _match_similar(
     return hits[0] if len(hits) == 1 else None
 
 
+def _bio_split_row(
+    rows: tuple[tuple[int, int, str], ...],
+    index: int,
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal] | None:
+    """Bioaditivos split OCR: ``NAME unit PRINCI total`` then ``2.00 seller …``."""
+    match = _BIO_NAME_PRICE.match(rows[index][2].strip())
+    if match is None or index + 1 >= len(rows):
+        return None
+    qty_match = _BIO_QTY_NEXT.match(rows[index + 1][2].strip())
+    if qty_match is None:
+        return None
+    quantity = _parse_amount(qty_match.group("qty"))
+    unit_cost = _parse_amount(match.group("unit"))
+    total = _parse_amount(match.group("total"))
+    description = _clean_name(match.group("name"))
+    if quantity is None or quantity <= 0 or unit_cost is None or unit_cost <= 0:
+        return None
+    if total is None or not _is_name(description):
+        return None
+    rates = _rates_for_columns([quantity, unit_cost, total], extra_rates)
+    if not _reconciles(quantity * unit_cost, total, rates):
+        return None
+    return description, quantity, unit_cost
+
+
 def _tabular_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
@@ -560,28 +658,26 @@ def _tabular_row(
     match = _ROW_INDEX.match(raw_text.strip())
     if match is None or int(match.group("index")) == 0:
         return None
-    tokens = match.group("rest").split()
-    cut = len(tokens)
-    numeric_tokens: list[str] = []
-    inline_uom: str | None = None
-    while cut:
-        tok = tokens[cut - 1]
-        if _NUMBER_TOKEN.fullmatch(tok):
-            numeric_tokens.append(tok)
-            cut -= 1
-            continue
-        folded = _fold(tok)
-        if (
-            len(numeric_tokens) in {1, 2}
-            and folded in _COLUMN_UOM_TOKENS
-            and cut >= 2
-            and _NUMBER_TOKEN.fullmatch(tokens[cut - 2])
-        ):
-            inline_uom = _INLINE_UOM_MAP.get(folded, inline_uom)
-            cut -= 1
-            continue
-        break
-    numeric_tokens.reverse()
+    return _name_qty_unit_from_tokens(match.group("rest").split(), extra_rates)
+
+
+def _alpha_sku_row(
+    raw_text: str,
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal, str | None] | None:
+    """Alphanumeric SKU lead: ``IAA38 CATETER … UND 50 … $1,646 … $82,300``."""
+    match = _ALPHA_SKU_LEAD.match(raw_text.strip())
+    if match is None:
+        return None
+    return _name_qty_unit_from_tokens(match.group("rest").split(), extra_rates)
+
+
+def _name_qty_unit_from_tokens(
+    tokens: list[str],
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal, str | None] | None:
+    """Split trailing money/qty columns from a product name; require one reconciling pair."""
+    cut, numeric_tokens, inline_uom = _split_trailing_amount_tokens(tokens)
     name_tokens = tokens[:cut]
     while name_tokens and not _LETTERS.search(name_tokens[0]):
         name_tokens.pop(0)
@@ -595,6 +691,43 @@ def _tabular_row(
     return description, pair[0], pair[1], inline_uom
 
 
+def _split_trailing_amount_tokens(
+    tokens: list[str],
+) -> tuple[int, list[str], str | None]:
+    """Walk right→left over qty/price columns; allow one UoM and skip ``$`` / ``%`` crumbs."""
+    cut = len(tokens)
+    numeric_tokens: list[str] = []
+    inline_uom: str | None = None
+    uom_skips = 0
+    while cut:
+        tok = tokens[cut - 1]
+        if tok in {"$", "%"}:
+            cut -= 1
+            continue
+        amount_tok = _currency_amount_token(tok)
+        if amount_tok is not None:
+            numeric_tokens.append(amount_tok)
+            cut -= 1
+            continue
+        folded = _fold(tok)
+        if folded in _COLUMN_UOM_TOKENS and uom_skips < 1:
+            inline_uom = _INLINE_UOM_MAP.get(folded, inline_uom)
+            uom_skips += 1
+            cut -= 1
+            continue
+        break
+    numeric_tokens.reverse()
+    return cut, numeric_tokens, inline_uom
+
+
+def _currency_amount_token(token: str) -> str | None:
+    """Return the numeric payload of ``61,390.00`` / ``$49.162``; else None."""
+    match = _CURRENCY_AMOUNT.fullmatch(token)
+    if match is None:
+        return None
+    return match.group("amount")
+
+
 def _dense_sku_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
@@ -605,7 +738,7 @@ def _dense_sku_row(
         return None
     tokens = match.group("rest").split()
     cut = 0
-    while cut < len(tokens) and _NUMBER_TOKEN.fullmatch(tokens[cut]):
+    while cut < len(tokens) and _currency_amount_token(tokens[cut]) is not None:
         cut += 1
     if cut < 2:
         return None
@@ -614,41 +747,102 @@ def _dense_sku_row(
         return None
     amounts = [_column_amount(token) for token in tokens[:cut]]
     pair = _reconciled_pair(amounts, extra_rates)
-    if pair is not None:
-        return description, pair[0], pair[1]
-    # Unit == line total implies quantity 1 (common when qty column is buried).
+    if pair is None:
+        pair = _dense_total_before_unit(amounts, extra_rates)
+    if pair is None:
+        positive = [value for value in amounts if value is not None and value > 0]
+        # Unit == line total implies quantity 1 (common when qty column is buried).
+        if len(positive) >= 2 and _close(positive[-2], positive[-1]):
+            pair = (Decimal("1"), positive[-1])
+    if pair is None:
+        return None
+    return description, pair[0], pair[1]
+
+
+def _dense_total_before_unit(
+    amounts: list[Decimal | None],
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[Decimal, Decimal] | None:
+    """Ivanagro promo rows print ``total unit`` (qty × last = penultimate)."""
     positive = [value for value in amounts if value is not None and value > 0]
-    if len(positive) >= 2 and _close(positive[-2], positive[-1]):
-        return description, Decimal("1"), positive[-1]
-    return None
+    if len(positive) < 3:
+        return None
+    total, unit = positive[-2], positive[-1]
+    rates = _rates_for_columns(positive, extra_rates)
+    found: set[tuple[Decimal, Decimal]] = set()
+    for quantity in positive[:-2]:
+        if quantity > _MAX_QUANTITY:
+            continue
+        if _reconciles(quantity * unit, total, rates):
+            found.add((quantity, unit))
+    if len(found) != 1:
+        return None
+    return found.pop()
 
 
 def _column_amount(token: str) -> Decimal | None:
-    digits = re.sub(r"\D", "", token)
-    if len(digits) >= 8 and token.isdigit():
+    amount_tok = _currency_amount_token(token) or token
+    digits = re.sub(r"\D", "", amount_tok)
+    if len(digits) >= 8 and amount_tok.isdigit():
         return None
-    return _parse_amount(token)
+    return _parse_amount(amount_tok)
 
 
 def _reconciled_pair(
     amounts: list[Decimal | None],
     extra_rates: tuple[Decimal, ...],
 ) -> tuple[Decimal, Decimal] | None:
-    """The single (quantity, unit) pair before the last amount whose product reconciles with it."""
+    """Unique (quantity, unit) that reconciles with a trailing line total.
+
+    Accepts bare product, IVA uplift, peso line-discount, or percent discount
+    against the last amount and, when needed, earlier gross/neto totals.
+    """
     positive = [value for value in amounts if value is not None and value > 0]
-    if len(positive) < 3:
+    if len(positive) < 2:
         return None
-    *columns, total = positive
+    rates = _rates_for_columns(positive, extra_rates)
     found: set[tuple[Decimal, Decimal]] = set()
-    for qty_at, quantity in enumerate(columns):
-        if quantity > _MAX_QUANTITY:
+    # Prefer the printed line total (last), then earlier gross/neto columns.
+    earliest = max(len(positive) - 4, 1)
+    for total_at in range(len(positive) - 1, earliest - 1, -1):
+        total = positive[total_at]
+        columns = positive[:total_at]
+        if len(columns) < 2:
             continue
-        for unit in columns[qty_at + 1 :]:
-            if _reconciles(quantity * unit, total, extra_rates):
-                found.add((quantity, unit))
-    if len(found) != 1:
-        return None
-    return found.pop()
+        for qty_at, quantity in enumerate(columns):
+            if quantity > _MAX_QUANTITY:
+                continue
+            for unit_at in range(qty_at + 1, len(columns)):
+                unit = columns[unit_at]
+                expected = quantity * unit
+                if _reconciles(expected, total, rates):
+                    found.add((quantity, unit))
+                    continue
+                for disc in columns[unit_at + 1 :]:
+                    if disc >= expected:
+                        continue
+                    if (
+                        _close(expected - disc, total)
+                        or 0 < disc <= 50
+                        and _close(
+                            expected * (1 - disc / Decimal("100")),
+                            total,
+                        )
+                    ):
+                        found.add((quantity, unit))
+        if len(found) == 1:
+            return found.pop()
+        found.clear()
+    return None
+
+
+def _rates_for_columns(
+    positive: list[Decimal],
+    extra_rates: tuple[Decimal, ...],
+) -> tuple[Decimal, ...]:
+    """Merge configured rates with IVA % columns printed on the row (5 / 19)."""
+    inferred = tuple(value for value in positive if value in _COMMON_TAX_RATES)
+    return tuple(dict.fromkeys((*extra_rates, *inferred)))
 
 
 def _reconciles(expected: Decimal, total: Decimal, rates: tuple[Decimal, ...]) -> bool:
@@ -703,6 +897,22 @@ def _unit_cost_near(
         cost = _discounted_unit_cost(quantity, text)
         if cost is not None:
             return cost
+    # Last resort: line total ÷ quantity (promo / negative unit OCR on Ivanagro PI rows).
+    for text in candidates:
+        amounts = _money_amounts(text)
+        if len(amounts) < 1 or quantity <= 0:
+            continue
+        total = amounts[-1]
+        if total <= 0:
+            continue
+        unit = (total / quantity).quantize(Decimal("0.01"))
+        if unit <= 0:
+            continue
+        # Prefer a printed amount on the row when it matches total÷qty (cleaner decimals).
+        for printed in amounts[:-1]:
+            if printed > 0 and _close(printed, unit):
+                return printed
+        return unit
     return None
 
 
@@ -754,6 +964,7 @@ def _money_amounts(raw_text: str) -> list[Decimal]:
     cleaned = _LOTE.sub(" ", cleaned)
     cleaned = _VENC.sub(" ", cleaned)
     cleaned = _CANT.sub(" ", cleaned)
+    cleaned = cleaned.replace("$", " ")
     amounts: list[Decimal] = []
     for token in _AMOUNT.findall(cleaned):
         digits = re.sub(r"\D", "", token)
@@ -767,7 +978,7 @@ def _money_amounts(raw_text: str) -> list[Decimal]:
 
 def _parse_amount(token: str) -> Decimal | None:  # pylint: disable=too-many-return-statements
     """Accept thousand-dot, thousand-comma, and two-decimal amounts."""
-    text = token.strip()
+    text = token.strip().lstrip("$").strip()
     if not re.fullmatch(r"\d[\d.,]*", text):
         return None
     if "," in text and "." in text:

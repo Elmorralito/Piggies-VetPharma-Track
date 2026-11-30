@@ -32,6 +32,17 @@ def test_expedition_still_preferred() -> None:
     assert parse_invoice_date(("Expedición 12/06/2026, 10:53", "Generación 12/06/2026, 10:53")) == date(2026, 6, 12)
 
 
+def test_bioaditivos_expedition_with_time() -> None:
+    assert parse_invoice_date(
+        (
+            "Expedición 23/10/2026, 09:40",
+            "Generación 23/10/2026, 09:40",
+            "Fecha y hora Factura",
+            "Vencimiento 24/10/2026",
+        )
+    ) == date(2026, 10, 23)
+
+
 def test_print_stamp_is_last_resort() -> None:
     assert parse_invoice_date(
         ("Fecha - Hora de Impresión: 23/06/2026 -  5:08:05p. m. ORIGINAL Página 1 de 1",)

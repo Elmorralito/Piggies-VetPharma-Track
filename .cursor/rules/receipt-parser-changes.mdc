@@ -1,0 +1,38 @@
+---
+description: When (and how) to change receipt merchandise / Kev parsing
+globs: modules/backend/src/piggies_vetpharma_track/domain/receipt_intelligence/**/*.py,modules/backend/tests/domain/test_receipt_merchandise*.py,modules/backend/tests/fixtures/receipts/**
+alwaysApply: false
+---
+
+# Receipt parser — change only when necessary
+
+Receipt Intelligence turns supplier PDFs into reviewable merchandise lines (`parse_merchandise`) plus advisory Kev / rule triage. Extraction must never invent stock or finalize imports.
+
+## Change the parser when
+
+1. A **real supplier PDF** (or fixture under `tests/fixtures/receipts/`) misses a merchandise row, invents noise as a product, or gets qty / unit price wrong in a way that would create the wrong PO line.
+2. **Productos leídos** (draft from `parse_merchandise`) and **Líneas extraídas** / Kev assist disagree on the product set that should be created or purchased after approval.
+3. A **new layout family** appears (new supplier software / column order / `$` money / alphanumeric SKU) that existing shapes cannot express without lying about amounts.
+
+## Do **not** change the parser when
+
+- The miss is OCR garbage, a cropped scan, or a one-off typo — fix intake / OCR / human edit instead.
+- You only want prettier truncated names when the PDF text itself is truncated.
+- Catalog match / alias / UoM mapping is wrong but qty×price extraction is correct — fix matching or catalog, not `merchandise.py`.
+- Kev is down (`kev_unavailable`) — deterministic fallback must classify parser hits; do not hardcode supplier names into Kev prompts as a substitute for patterns.
+- A UI copy or layout tweak is enough (labels, empty states) without changing extraction semantics.
+
+## How to change safely
+
+1. Extract text with the same path as production (`PypdfReceiptPageReader` → line rows → `parse_merchandise`).
+2. Add or extend a **fixture PDF** + assertion in `tests/domain/test_receipt_merchandise_*.py` (count, must-include names, qty/unit when critical).
+3. Prefer **general shapes** (tabular + `$`/`%`/UoM columns, alpha SKU, CANT:, dense SKU, tax/discount reconciliation) over supplier-named if/else.
+4. Keep Kev as an **assist**: `select_receipt_lines_for_triage` prefers parser hits; `parser_miss=False` rows stay `merchandise_item` even if the name contains `IVA`.
+5. Re-run the affected domain tests; spot-check that draft lines and triage lines list the same products.
+
+## Primary modules
+
+- `domain/receipt_intelligence/merchandise.py` — rule-based product lines
+- `domain/receipt_intelligence/kev_triage.py` — line selection + deterministic fallback
+- `domain/receipt_intelligence/boilerplate.py` — noise vs product signal
+- `infrastructure/pdf/receipt_pages.py` — PDF text extraction only
