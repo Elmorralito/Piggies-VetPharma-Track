@@ -47,7 +47,8 @@ _TRANSITIONS: dict[str, frozenset[str]] = {
     STATE_FINALIZED: frozenset(),
     STATE_FAILED: frozenset({STATE_EXTRACTING, STATE_CANCELLED}),
     STATE_CANCELLED: frozenset(),
-    STATE_CANCELLED_BY_APPROVER: frozenset(),
+    # Operator may reopen evidence: re-parse PDF, then review / Load-PO again.
+    STATE_CANCELLED_BY_APPROVER: frozenset({STATE_EXTRACTING}),
 }
 
 

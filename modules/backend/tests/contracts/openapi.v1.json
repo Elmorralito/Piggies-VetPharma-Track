@@ -16819,6 +16819,54 @@
         "title": "UpdateBinRequest",
         "type": "object"
       },
+      "UpdateDetachedReceiptAiAssistFeedbackBody": {
+        "description": "Correct vote/reason on a detached AI-assist feedback row (store-and-review).",
+        "properties": {
+          "parser_miss": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When set, updates the parser/OCR miss flag; otherwise leave unchanged.",
+            "title": "Parser Miss"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "should_be_noise",
+                  "should_be_merchandise",
+                  "wrong_catalog",
+                  "other",
+                  "catalog_linked"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "vote": {
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Vote",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vote"
+        ],
+        "title": "UpdateDetachedReceiptAiAssistFeedbackBody",
+        "type": "object"
+      },
       "UpdateInventoryItemRequestBody": {
         "additionalProperties": false,
         "description": "PATCH /api/v1/items/{id} \u2014 mutable attributes on an inventory item.",
@@ -30811,6 +30859,65 @@
         ]
       }
     },
+    "/api/v1/procurement/receipt-ai-assist/detached-feedback/{feedback_id}": {
+      "patch": {
+        "description": "Correct vote/reason on a detached AI-assist feedback row (receipts.write).",
+        "operationId": "update_detached_receipt_ai_assist_feedback_api_v1_procurement_receipt_ai_assist_detached_feedback__feedback_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feedback_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Feedback Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDetachedReceiptAiAssistFeedbackBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptAiAssistFeedbackResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Detached Receipt Ai Assist Feedback",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
     "/api/v1/procurement/receipt-imports": {
       "get": {
         "description": "List stored receipt PDFs the caller may open. Lines load on the detail route.",
@@ -31616,6 +31723,55 @@
           }
         ],
         "summary": "Draft Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/reopen": {
+      "post": {
+        "description": "Reopen approver-cancelled evidence for another Load-PO cycle (Idempotency-Key required).",
+        "operationId": "reopen_receipt_import_api_v1_procurement_receipt_imports__receipt_import_id__reopen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptImportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reopen Receipt Import",
         "tags": [
           "procurement"
         ]

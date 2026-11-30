@@ -367,6 +367,19 @@ class ReceiptImportRepository(Protocol):  # pylint: disable=too-many-public-meth
     def note_linked_order_cancelled(self, *, tenant_id: UUID, sha256: str) -> None:
         """Keep the import and its PDF, marked cancelled by the approver."""
 
+    def reopen_after_approver_cancel(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+    ) -> ReceiptImportSnapshot:
+        """Revive the draft PO and re-queue PDF extraction from ``cancelled_by_approver``.
+
+        Clears cancel (and confirmation) on the SHA-linked order when no line has
+        received qty, then moves to ``extracting`` so the PDF is re-parsed before
+        review. The stored PDF is kept.
+        """
+
     def find_import_id_by_document_sha256(
         self,
         *,

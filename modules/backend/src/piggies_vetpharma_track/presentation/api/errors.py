@@ -120,6 +120,7 @@ from piggies_vetpharma_track.domain.purchase_request.errors import (
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
     DuplicateReceiptDocumentError,
+    ReceiptAiAssistFeedbackNotFoundError,
     ReceiptImportNotFoundError,
     ReceiptImportStateConflictError,
     ReceiptIntelligenceError,
@@ -1019,6 +1020,19 @@ def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-ma
     async def handle_receipt_import_not_found(
         _request: Request,
         exc: ReceiptImportNotFoundError,
+    ) -> JSONResponse:
+        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
+        return _error_response(
+            status_code=404,
+            error_code=exc.error_code,
+            message=exc.message,
+            details=exc.details,
+        )
+
+    @app.exception_handler(ReceiptAiAssistFeedbackNotFoundError)
+    async def handle_receipt_ai_assist_feedback_not_found(
+        _request: Request,
+        exc: ReceiptAiAssistFeedbackNotFoundError,
     ) -> JSONResponse:
         _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
         return _error_response(

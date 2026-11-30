@@ -1464,11 +1464,12 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeHistoryEmpty: "Aún no hay comprobantes guardados en los sitios que puedes ingresar.",
     receiptAiDetachedFeedbackTitle: "Comentarios IA de comprobantes eliminados",
     receiptAiDetachedFeedbackHelp:
-      "Los votos en líneas de asistencia se conservan tras eliminar un comprobante para revisar etiquetas de afinado.",
+      "Los votos en líneas de asistencia se conservan tras eliminar un comprobante para revisar y corregir etiquetas de afinado. Quien tenga permiso de escritura en comprobantes puede actualizar un voto en esta tabla.",
     receiptAiDetachedFeedbackWhen: "Guardado",
     receiptAiDetachedFeedbackImport: "Comprobante anterior",
     receiptAiDetachedFeedbackLoadMore: "Cargar más",
     receiptAiDetachedFeedbackExport: "Exportar CSV",
+    receiptAiDetachedFeedbackEmpty: "Aún no hay comentarios conservados de comprobantes eliminados.",
     receiptIntakeFile: "Archivo",
     receiptIntakeReceiptDate: "Fecha del comprobante",
     receiptIntakeUploadedAt: "Cargado",
@@ -1521,6 +1522,11 @@ export const es_LATAM: MessageCatalog = {
     receiptIntakeDeleting: "Eliminando…",
     receiptIntakeDeleted: "Ingreso eliminado",
     receiptIntakeCancelling: "Cancelando…",
+    receiptIntakeReopen: "Volver a leer",
+    receiptIntakeReopening: "Encolando lectura…",
+    receiptIntakeReopened: "Comprobante reabierto. Leyendo el PDF de nuevo; revisa cuando termine la extracción.",
+    receiptIntakeReopenHelp:
+      "Reactiva la orden en borrador y vuelve a parsear este PDF cancelado por el aprobador. Revisa y carga la OC cuando termine la extracción.",
     receiptIntakeReading: "Leyendo el PDF. El inventario no cambia.",
     receiptProvisionCatalog: "Registrar productos en catálogo",
     receiptProvisionCatalogHelp:
@@ -1539,6 +1545,9 @@ export const es_LATAM: MessageCatalog = {
       "Edita el nombre del producto en cada línea sin coincidencia, elige un producto existente o crea uno, o usa las sugerencias de IA abajo (enlazar / similar).",
     receiptAiAssistButton: "Sugerir clasificación de líneas (Kev IA)",
     receiptAiAssistWorking: "Clasificando líneas…",
+    receiptAiAssistRetry: "Reintentar IA",
+    receiptAiAssistRetryHelp:
+      "Vuelve a clasificar las líneas con Kev y reemplaza el respaldo por reglas guardado en este comprobante.",
     receiptAiAssistTitle: "Sugerencias de clasificación con IA",
     receiptAiFallbackBadge: "Respaldo por reglas (IA no disponible)",
     receiptAiMedicalWarning: "DEC-RI-5: Una o más líneas pueden involucrar productos veterinarios/VFD regulados — verifica manualmente el cumplimiento.",

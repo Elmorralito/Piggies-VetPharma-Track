@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Mapping, Sequence
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -27,7 +28,10 @@ from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback im
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
-from piggies_vetpharma_track.domain.receipt_intelligence.import_state import STATE_NEEDS_REVIEW
+from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
+    STATE_NEEDS_REVIEW,
+    STATE_PENDING_APPROVAL,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
     PriorFeedbackHint,
     ReceiptAiAssistResult,
@@ -92,6 +96,32 @@ def empty_receipt_ai_assist(*, receipt_import_id: UUID, started: float | None = 
     )
 
 
+# Lab Kev on a few CPU threads is ~2–2.5s/question. One mega-request of 25 lines × 3
+# questions (~75) times out at KEV_TIMEOUT_SECONDS (45) and trips the circuit → every
+# multi-line receipt degrades to kev_unavailable. Batch by line so each call stays under
+# the timeout (~12 questions ≈ 25–30s on lab hardware).
+_KEV_LINE_BATCH_SIZE = 4
+
+
+def _line_indices_from_question_key(key: str) -> int | None:
+    """Parse ``line_{n}_…`` question keys; return None when the key is not line-scoped."""
+    if not key.startswith("line_"):
+        return None
+    parts = key.split("_", 2)
+    if len(parts) < 3:
+        return None
+    try:
+        return int(parts[1])
+    except ValueError:
+        return None
+
+
+def _batched_line_indices(lines: Sequence[ReceiptLineInput], *, batch_size: int) -> list[tuple[int, ...]]:
+    """Group triage line indexes into fixed-size batches (preserves input order)."""
+    indexes = [line.line_index for line in lines]
+    return [tuple(indexes[i : i + batch_size]) for i in range(0, len(indexes), batch_size)]
+
+
 def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-locals
     *,
     decision_model: DecisionModelPort,
@@ -105,6 +135,9 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
 
     Used by the extraction worker (inline during read) and the on-demand AI assist endpoint.
     Optional ``feedback_hints`` are advisory only (store-and-review → next assist run).
+
+    Kev System One is called in line batches (not one giant question map) so lab CPU
+    latency stays inside ``KEV_TIMEOUT_SECONDS`` and does not trip the circuit breaker.
     """
     started = time.monotonic()
     lines = select_receipt_lines_for_triage(extracted_lines, candidates=candidates)
@@ -125,8 +158,35 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
         )
         for key, spec in raw_questions.items()
     }
-    response = decision_model.evaluate(state=state, questions=port_questions)
-    if response is None:
+
+    choice_answers: dict[str, tuple[str, Decimal]] = {}
+    noul_answers: dict[str, Decimal] = {}
+    answered_line_indexes: set[int] = set()
+    any_kev = False
+
+    for batch_indexes in _batched_line_indices(lines, batch_size=_KEV_LINE_BATCH_SIZE):
+        batch_set = set(batch_indexes)
+        batch_questions = {
+            key: question
+            for key, question in port_questions.items()
+            if (idx := _line_indices_from_question_key(key)) is not None and idx in batch_set
+        }
+        if not batch_questions:
+            continue
+        response = decision_model.evaluate(state=state, questions=batch_questions)
+        if response is None:
+            continue
+        any_kev = True
+        for key, ans in response.answers.items():
+            idx = _line_indices_from_question_key(key)
+            if idx is not None:
+                answered_line_indexes.add(idx)
+            if isinstance(ans, ChoiceAnswer):
+                choice_answers[key] = (ans.choice, ans.confidence)
+            elif isinstance(ans, NoulAnswer):
+                noul_answers[key] = ans.noul
+
+    if not any_kev:
         fallback = deterministic_receipt_line_fallback(
             receipt_import_id=receipt_import_id,
             lines=lines,
@@ -145,38 +205,40 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
             latency_ms=int((time.monotonic() - started) * 1000),
         )
 
+    kev_lines = tuple(line for line in lines if line.line_index in answered_line_indexes)
+    missed_lines = tuple(line for line in lines if line.line_index not in answered_line_indexes)
     synthesized = synthesize_receipt_kev_triage(
         receipt_import_id=receipt_import_id,
-        lines=lines,
+        lines=kev_lines,
         candidates=candidates,
         candidate_ordinals_by_line=ordinals,
-        choice_answers={
-            k: (ans.choice, ans.confidence) for k, ans in response.answers.items() if isinstance(ans, ChoiceAnswer)
-        },
-        noul_answers={k: ans.noul for k, ans in response.answers.items() if isinstance(ans, NoulAnswer)},
+        choice_answers=choice_answers,
+        noul_answers=noul_answers,
         intake_context=intake_context,
         feedback_hints=feedback_hints,
     )
-    all_suggestions = synthesized.lines
-    if len(lines) > len(all_suggestions):
-        all_suggestions = (
-            *all_suggestions,
-            *deterministic_receipt_line_fallback(
-                receipt_import_id=receipt_import_id,
-                lines=lines[len(all_suggestions) :],
-                candidates=candidates,
-                degraded_reason="batch_overflow_rule_fallback",
-                feedback_hints=feedback_hints,
-                intake_context=intake_context,
-            ).lines,
-        )
-    # Re-dedupe after optional overflow merge so catalog claims stay unique across batches.
-    all_suggestions = dedupe_assist_catalog_claims(all_suggestions)
+    suggestion_by_index = {row.line_index: row for row in synthesized.lines}
+    if missed_lines:
+        for row in deterministic_receipt_line_fallback(
+            receipt_import_id=receipt_import_id,
+            lines=missed_lines,
+            candidates=candidates,
+            degraded_reason="kev_batch_timeout",
+            feedback_hints=feedback_hints,
+            intake_context=intake_context,
+        ).lines:
+            suggestion_by_index[row.line_index] = row
+    # Preserve triage line order; re-dedupe so catalog claims stay unique across batches.
+    all_suggestions = dedupe_assist_catalog_claims(
+        tuple(suggestion_by_index[line.line_index] for line in lines if line.line_index in suggestion_by_index)
+    )
+    degraded = synthesized.degraded or bool(missed_lines)
+    degraded_reason = "kev_batch_timeout" if missed_lines else synthesized.degraded_reason
     return ReceiptAiAssistResult(
         receipt_import_id=synthesized.receipt_import_id,
-        source=synthesized.source,
-        degraded=synthesized.degraded,
-        degraded_reason=synthesized.degraded_reason,
+        source=synthesized.source if not missed_lines else "kev-0.8b+deterministic",
+        degraded=degraded,
+        degraded_reason=degraded_reason,
         lines_evaluated=len(all_suggestions),
         lines=all_suggestions,
         latency_ms=int((time.monotonic() - started) * 1000),
@@ -282,7 +344,7 @@ class TriageReceiptImportHandler:
             AuthorizeSiteActionCommand(location=LocationScopeRef(site_id=import_row.destination_site_id)),
             RECEIPTS_WRITE,
         )
-        if import_row.state != STATE_NEEDS_REVIEW:
+        if import_row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             raise ReceiptImportStateConflictError(details={"state": import_row.state})
 
         raw_lines = import_row.extraction.lines if import_row.extraction is not None else ()

@@ -1424,11 +1424,12 @@ export const en_US = {
     receiptIntakeHistoryEmpty: "No stored receipts yet for the sites you can intake.",
     receiptAiDetachedFeedbackTitle: "AI feedback from deleted receipts",
     receiptAiDetachedFeedbackHelp:
-      "Thumbs on assist lines are kept after a receipt is deleted so you can review tuning labels later.",
+      "Thumbs on assist lines are kept after a receipt is deleted so you can review and correct tuning labels later. Anyone with receipt write access can update a vote in this table.",
     receiptAiDetachedFeedbackWhen: "Saved",
     receiptAiDetachedFeedbackImport: "Former receipt",
     receiptAiDetachedFeedbackLoadMore: "Load more",
     receiptAiDetachedFeedbackExport: "Export CSV",
+    receiptAiDetachedFeedbackEmpty: "No feedback kept from deleted receipts yet.",
     receiptIntakeFile: "File",
     receiptIntakeReceiptDate: "Receipt date",
     receiptIntakeUploadedAt: "Uploaded",
@@ -1481,6 +1482,11 @@ export const en_US = {
     receiptIntakeDeleting: "Deleting…",
     receiptIntakeDeleted: "Receipt import deleted",
     receiptIntakeCancelling: "Cancelling…",
+    receiptIntakeReopen: "Reload and re-read",
+    receiptIntakeReopening: "Queuing re-read…",
+    receiptIntakeReopened: "Receipt reopened. Reading the PDF again; review when extraction finishes.",
+    receiptIntakeReopenHelp:
+      "Revive the draft order and re-parse this approver-cancelled PDF. Review and load the purchase order after extraction finishes.",
     receiptIntakeReading: "Reading the PDF. Stock is not updated.",
     receiptProvisionCatalog: "Register products in catalog",
     receiptProvisionCatalogHelp:
@@ -1499,6 +1505,9 @@ export const en_US = {
       "Edit the product name on each unmatched line, pick an existing product or create one, or use AI suggestions below (link / near-match).",
     receiptAiAssistButton: "Suggest Line Classifications (Kev AI)",
     receiptAiAssistWorking: "Classifying lines…",
+    receiptAiAssistRetry: "Retry AI",
+    receiptAiAssistRetryHelp:
+      "Run Kev line classification again and replace the rule-based fallback stored on this receipt.",
     receiptAiAssistTitle: "AI line classification suggestions",
     receiptAiFallbackBadge: "Rule-based fallback (AI unavailable)",
     receiptAiMedicalWarning: "DEC-RI-5: One or more lines may involve regulated veterinary/VFD items — verify medical compliance manually.",

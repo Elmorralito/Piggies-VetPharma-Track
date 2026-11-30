@@ -25,7 +25,10 @@ from piggies_vetpharma_track.domain.identity.authorization import assert_is_tena
 from piggies_vetpharma_track.domain.identity.permissions import RECEIPTS_WRITE
 from piggies_vetpharma_track.domain.platform.cursor import CursorDecodeError, decode_cursor, encode_cursor
 from piggies_vetpharma_track.domain.platform.errors import InvalidCursorError
-from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptImportStateConflictError
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
+    ReceiptAiAssistFeedbackNotFoundError,
+    ReceiptImportStateConflictError,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
     STATE_PENDING_APPROVAL,
@@ -102,6 +105,42 @@ class SubmitReceiptAiAssistFeedbackCommand:  # pylint: disable=too-many-instance
     chosen_catalog_name: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class UpdateDetachedReceiptAiAssistFeedbackCommand:
+    """Correct vote/reason on a detached (import-deleted) feedback row."""
+
+    feedback_id: UUID
+    vote: Vote
+    reason: FeedbackReason | None = None
+    parser_miss: bool | None = None
+
+
+def _normalize_vote_fields(
+    *,
+    vote: Vote,
+    reason: FeedbackReason | None,
+    chosen_catalog_name: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Return ``(reason, chosen_catalog_name)`` after vote/reason vocabulary checks."""
+    if vote not in _VALID_VOTES:
+        msg = f"invalid vote: {vote}"
+        raise ValueError(msg)
+    if reason is not None and reason not in _VALID_REASONS:
+        msg = f"invalid reason: {reason}"
+        raise ValueError(msg)
+
+    chosen_name = (chosen_catalog_name or "").strip() or None
+    if reason == "catalog_linked":
+        if vote != "up":
+            raise ValueError("catalog_linked requires vote=up")
+        if not chosen_name:
+            raise ValueError("chosen_catalog_name is required for catalog_linked")
+        return "catalog_linked", chosen_name
+    if vote == "up":
+        return None, None
+    return reason, None
+
+
 class SubmitReceiptAiAssistFeedbackHandler:
     """Persist thumbs feedback for later heuristic review (never auto-tunes live)."""
 
@@ -122,26 +161,11 @@ class SubmitReceiptAiAssistFeedbackHandler:
         context: AuthContext,
         command: SubmitReceiptAiAssistFeedbackCommand,
     ) -> ReceiptAiAssistFeedbackItem:
-        if command.vote not in _VALID_VOTES:
-            msg = f"invalid vote: {command.vote}"
-            raise ValueError(msg)
-        if command.reason is not None and command.reason not in _VALID_REASONS:
-            msg = f"invalid reason: {command.reason}"
-            raise ValueError(msg)
-
-        chosen_name = (command.chosen_catalog_name or "").strip() or None
-        if command.reason == "catalog_linked":
-            if command.vote != "up":
-                raise ValueError("catalog_linked requires vote=up")
-            if not chosen_name:
-                raise ValueError("chosen_catalog_name is required for catalog_linked")
-            reason: str | None = "catalog_linked"
-        elif command.vote == "up":
-            reason = None
-            chosen_name = None
-        else:
-            reason = command.reason
-            chosen_name = None
+        reason, chosen_name = _normalize_vote_fields(
+            vote=command.vote,
+            reason=command.reason,
+            chosen_catalog_name=command.chosen_catalog_name,
+        )
 
         import_row = self._imports.get(
             tenant_id=context.tenant_id,
@@ -200,6 +224,48 @@ class SubmitReceiptAiAssistFeedbackHandler:
             existing.parser_miss = command.parser_miss
             existing.updated_at = now
             row = existing
+        self._session.flush()
+        return _to_item(row)
+
+
+class UpdateDetachedReceiptAiAssistFeedbackHandler:
+    """Update vote/reason on a detached feedback row (receipts.write on any site)."""
+
+    def __init__(
+        self,
+        *,
+        session: Session,
+        authorizer: AuthorizeSiteScopedActionHandler,
+    ) -> None:
+        self._session = session
+        self._authorizer = authorizer
+
+    def handle(
+        self,
+        *,
+        context: AuthContext,
+        command: UpdateDetachedReceiptAiAssistFeedbackCommand,
+    ) -> ReceiptAiAssistFeedbackItem:
+        self._authorizer.assert_any_site_ledger_write(context, RECEIPTS_WRITE)
+        reason, chosen_name = _normalize_vote_fields(vote=command.vote, reason=command.reason)
+
+        row = self._session.scalar(
+            select(ReceiptAiAssistFeedback).where(
+                ReceiptAiAssistFeedback.tenant_id == context.tenant_id,
+                ReceiptAiAssistFeedback.id == command.feedback_id,
+                ReceiptAiAssistFeedback.receipt_import_id.is_(None),
+            )
+        )
+        if row is None:
+            raise ReceiptAiAssistFeedbackNotFoundError()
+
+        now = datetime.now(tz=UTC)
+        row.vote = command.vote
+        row.reason = reason
+        row.chosen_catalog_name = chosen_name[:256] if chosen_name else None
+        if command.parser_miss is not None:
+            row.parser_miss = command.parser_miss
+        row.updated_at = now
         self._session.flush()
         return _to_item(row)
 

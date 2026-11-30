@@ -27,7 +27,6 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   PrefsTable,
   PrefsTablePanel,
-  TableRefreshButton,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -350,6 +349,11 @@ export function ReceiptIntakeClient() {
   const [detachedFeedbackBusy, setDetachedFeedbackBusy] = useState(false);
   const [detachedFeedbackExportBusy, setDetachedFeedbackExportBusy] = useState(false);
   const [detachedNextCursor, setDetachedNextCursor] = useState<string | null>(null);
+  const [detachedFeedbackBusyId, setDetachedFeedbackBusyId] = useState<string | null>(null);
+  const [detachedFeedbackDraft, setDetachedFeedbackDraft] = useState<{
+    id: string;
+    reason: FeedbackReason;
+  } | null>(null);
   const [notice, setNotice] = useState<StatusNoticeModel | null>(null);
 
   function existingOrderNotice(purchaseOrderId: string): StatusNoticeModel {
@@ -369,6 +373,8 @@ export function ReceiptIntakeClient() {
   const autoProvisionedForId = useRef<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [aiAssisting, setAiAssisting] = useState(false);
   const [historyCancellingId, setHistoryCancellingId] = useState<string | null>(null);
   const [changingSupplier, setChangingSupplier] = useState(false);
   const [changingDestination, setChangingDestination] = useState(false);
@@ -532,6 +538,83 @@ export function ReceiptIntakeClient() {
       hasTenantAdmin(auth) ||
       activeSites.some((site) => hasPermission(auth, "receipts.write", site.id)),
     [auth, activeSites],
+  );
+  const detachedFeedbackColumns = useMemo<TableColumnDef[]>(
+    () => [
+      {
+        id: "import",
+        label: p.receiptAiDetachedFeedbackImport,
+        defaultOrder: 0,
+        dataType: "text",
+      },
+      {
+        id: "lines",
+        label: p.receiptIntakeLines,
+        defaultOrder: 1,
+        dataType: "text",
+      },
+      {
+        id: "vote",
+        label: p.receiptAiFeedbackGroup,
+        defaultOrder: 2,
+        dataType: "select",
+        filterOptions: [
+          { value: "up", label: p.receiptAiFeedbackUp },
+          { value: "down", label: p.receiptAiFeedbackDown },
+        ],
+      },
+      {
+        id: "when",
+        label: p.receiptAiDetachedFeedbackWhen,
+        defaultOrder: 3,
+        dataType: "date",
+      },
+    ],
+    [p],
+  );
+  const detachedFeedbackPrefs = useTablePrefs(
+    "procurement.receipt-intake.detached-feedback",
+    detachedFeedbackColumns,
+    { userId: auth.user_id },
+  );
+  const sortedDetachedFeedback = useMemo(
+    () =>
+      detachedFeedbackPrefs.filterAndSortRows(
+        detachedFeedback,
+        (row, columnId) => {
+          switch (columnId) {
+            case "import":
+              return row.source_receipt_import_id ?? row.receipt_import_id ?? "";
+            case "lines":
+              return row.raw_text;
+            case "vote":
+              return row.vote === "up" ? p.receiptAiFeedbackUp : p.receiptAiFeedbackDown;
+            case "when":
+              return row.updated_at ?? "";
+            default:
+              return "";
+          }
+        },
+        (row, columnId) => {
+          switch (columnId) {
+            case "import":
+              return row.source_receipt_import_id ?? row.receipt_import_id ?? "";
+            case "lines":
+              return row.raw_text;
+            case "vote":
+              return row.vote;
+            case "when":
+              return row.updated_at ?? null;
+            default:
+              return "";
+          }
+        },
+      ),
+    [detachedFeedback, detachedFeedbackPrefs, p],
+  );
+  const detachedFeedbackPaging = usePagedList(
+    sortedDetachedFeedback,
+    detachedFeedbackPrefs.pageSize,
   );
   const barns = useMemo(() => {
     const site = activeSites.find((item) => item.id === siteId);
@@ -1269,6 +1352,65 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  function inferDetachedParserMiss(
+    row: ReceiptAiAssistFeedbackRow,
+    reason: FeedbackReason | null | undefined,
+  ): boolean {
+    if (!reason) return false;
+    if (reason === "should_be_merchandise" && row.kind_shown === "noise") return true;
+    if (reason === "should_be_noise" && row.kind_shown === "merchandise_item") return true;
+    return Boolean(row.parser_miss);
+  }
+
+  async function updateDetachedFeedback(
+    row: ReceiptAiAssistFeedbackRow,
+    vote: "up" | "down",
+    reason?: FeedbackReason | null,
+  ) {
+    if (!canReviewDetachedFeedback) return;
+    if (vote === "down" && !reason) {
+      const defaultReason: FeedbackReason =
+        row.kind_shown === "merchandise_item" ? "should_be_noise" : "should_be_merchandise";
+      setDetachedFeedbackDraft({
+        id: row.id,
+        reason: (row.reason as FeedbackReason | null) ?? defaultReason,
+      });
+      return;
+    }
+    setDetachedFeedbackBusyId(row.id);
+    setError(null);
+    try {
+      const downReason = vote === "down" ? reason ?? null : null;
+      const saved = await apiFetch<ReceiptAiAssistFeedbackRow>(
+        `procurement/receipt-ai-assist/detached-feedback/${row.id}`,
+        {
+          method: "PATCH",
+          idempotencyKey: newIdempotencyKey(),
+          body: {
+            vote,
+            reason: downReason,
+            parser_miss: vote === "down" ? inferDetachedParserMiss(row, downReason) : false,
+          },
+        },
+      );
+      setDetachedFeedback((prev) => prev.map((item) => (item.id === saved.id ? saved : item)));
+      setDetachedFeedbackDraft(null);
+      const voteLabel = vote === "up" ? p.receiptAiFeedbackUp : p.receiptAiFeedbackDown;
+      setNotice(
+        statusNotice(
+          p.receiptAiFeedbackSavedLine
+            .replace("{line}", String(row.line_index))
+            .replace("{vote}", voteLabel),
+          { tone: "ok" },
+        ),
+      );
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setDetachedFeedbackBusyId(null);
+    }
+  }
+
   function loadHistory() {
     setHistoryRefreshing(true);
     apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", { searchParams: { limit: "50" } })
@@ -1583,6 +1725,70 @@ export function ReceiptIntakeClient() {
     // ``receipts.write`` (or expanded ``receipts.intake``) — read-only cannot delete.
     if (!hasPermission(auth, "receipts.write", item.destination_site_id)) return false;
     return item.created_by_user_id === auth.user_id || hasTenantAdmin(auth);
+  }
+
+  function canReopenReceipt(
+    item: Pick<ReceiptImport, "state" | "destination_site_id" | "created_by_user_id">,
+  ): boolean {
+    if (item.state !== "cancelled_by_approver") return false;
+    if (!hasPermission(auth, "receipts.write", item.destination_site_id)) return false;
+    return item.created_by_user_id === auth.user_id || hasTenantAdmin(auth);
+  }
+
+  async function onReopen() {
+    if (!result || !canReopenReceipt(result)) return;
+    setReopening(true);
+    setError(null);
+    try {
+      const body = await apiFetch<ReceiptImport>(`procurement/receipt-imports/${result.id}/reopen`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+      });
+      setResult(body);
+      setDraftOrder(null);
+      setNotice(statusNotice(p.receiptIntakeReopened, { tone: "info" }));
+      loadHistory();
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setReopening(false);
+    }
+  }
+
+  async function onRetryAiAssist() {
+    if (
+      !result ||
+      (result.state !== "needs_review" && result.state !== "pending_approval") ||
+      aiAssisting
+    ) {
+      return;
+    }
+    setAiAssisting(true);
+    setError(null);
+    try {
+      const assist = await apiFetch<ReceiptAiAssistPayload>(
+        `procurement/receipt-imports/${result.id}/ai-assist`,
+        {
+          method: "POST",
+          idempotencyKey: newIdempotencyKey(),
+        },
+      );
+      setResult((prev) => {
+        if (!prev?.extraction) return prev;
+        return {
+          ...prev,
+          extraction: {
+            ...prev.extraction,
+            ai_assist: assist,
+          },
+        };
+      });
+      void loadAiFeedback(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setAiAssisting(false);
+    }
   }
 
   async function onCancel() {
@@ -2134,6 +2340,18 @@ export function ReceiptIntakeClient() {
                             : ""}
                         </span>
                       ) : null}
+                      {result.extraction.ai_assist.degraded &&
+                      (result.state === "needs_review" || result.state === "pending_approval") ? (
+                        <button
+                          type="button"
+                          disabled={aiAssisting || busy || provisioning || cancelling || reopening}
+                          title={p.receiptAiAssistRetryHelp}
+                          className="min-h-8 border border-line px-2.5 py-1 text-xs disabled:opacity-40"
+                          onClick={() => void onRetryAiAssist()}
+                        >
+                          {aiAssisting ? p.receiptAiAssistWorking : p.receiptAiAssistRetry}
+                        </button>
+                      ) : null}
                       {feedbackNotice ? (
                         <span className="vp-ai-assist-notice" role="status">
                           {feedbackNotice}
@@ -2441,16 +2659,27 @@ export function ReceiptIntakeClient() {
                 <button
                   type="button"
                   onClick={() => void onCancel()}
-                  disabled={cancelling || loadingOrder}
+                  disabled={cancelling || loadingOrder || reopening}
                   className="w-fit border border-line px-4 py-2 disabled:opacity-40"
                 >
                   {cancelling ? p.receiptIntakeCancelling : p.receiptIntakeCancel}
                 </button>
               ) : null}
+              {canReopenReceipt(result) ? (
+                <button
+                  type="button"
+                  disabled={reopening || cancelling || loadingOrder}
+                  title={p.receiptIntakeReopenHelp}
+                  className="w-fit vp-btn-primary px-4 py-2 text-sm font-medium disabled:opacity-40"
+                  onClick={() => void onReopen()}
+                >
+                  {reopening ? p.receiptIntakeReopening : p.receiptIntakeReopen}
+                </button>
+              ) : null}
               {canLoadOrder ? (
                 <button
                   type="button"
-                  disabled={loadingOrder || busy || provisioning || cancelling}
+                  disabled={loadingOrder || busy || provisioning || cancelling || reopening}
                   title={p.receiptLoadOrderHelp}
                   className="w-fit vp-btn-primary px-4 py-2 text-sm font-medium disabled:opacity-40"
                   onClick={() => void loadOrder()}
@@ -2461,7 +2690,7 @@ export function ReceiptIntakeClient() {
               <button
                 type="button"
                 onClick={cleanView}
-                disabled={loadingOrder || cancelling}
+                disabled={loadingOrder || cancelling || reopening}
                 className="w-fit border border-line px-4 py-2 text-sm disabled:opacity-40"
               >
                 {p.receiptIntakeClose}
@@ -2663,81 +2892,201 @@ export function ReceiptIntakeClient() {
         />
       </PrefsTablePanel>
 
-      {canReviewDetachedFeedback && detachedFeedback.length > 0 ? (
-        <section className="vp-panel space-y-3 w-full min-w-0">
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <p className="font-semibold tracking-tight text-balance">{p.receiptAiDetachedFeedbackTitle}</p>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+      {canReviewDetachedFeedback ? (
+        <PrefsTablePanel
+          title={p.receiptAiDetachedFeedbackTitle}
+          description={p.receiptAiDetachedFeedbackHelp}
+          prefs={detachedFeedbackPrefs}
+          prefsLabels={t.tablePrefs}
+          showPrefs={detachedFeedback.length > 0}
+          showFilters={detachedFeedback.length > 0}
+          className="w-full min-w-0"
+          aria-busy={detachedFeedbackBusy || undefined}
+          toolbarStart={
+            <>
               {hasTenantAdmin(auth) ? (
                 <button
                   type="button"
-                  className="min-h-10 border border-line px-3 text-sm disabled:opacity-50"
+                  className="vp-btn-ghost border border-line min-h-9 px-3 text-sm disabled:opacity-50"
                   disabled={detachedFeedbackExportBusy}
                   onClick={() => void exportDetachedFeedbackCsv()}
                 >
                   {detachedFeedbackExportBusy ? t.common.refreshing : p.receiptAiDetachedFeedbackExport}
                 </button>
               ) : null}
-              <TableRefreshButton
-                label={t.common.refresh}
-                busyLabel={t.common.refreshing}
-                busy={detachedFeedbackBusy}
-                onClick={() => loadDetachedFeedback()}
-              />
-            </div>
-          </div>
-          <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
-            {p.receiptAiDetachedFeedbackHelp}
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] text-sm vp-list">
-              <thead className="text-left text-ink-muted">
-                <tr>
-                  <th className="px-3 py-2">{p.receiptAiDetachedFeedbackImport}</th>
-                  <th className="px-3 py-2">{p.receiptIntakeLines}</th>
-                  <th className="px-3 py-2">{p.receiptAiFeedbackGroup}</th>
-                  <th className="px-3 py-2">{p.receiptAiDetachedFeedbackWhen}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detachedFeedback.map((row) => (
-                  <tr key={row.id} className="border-t border-line/80 align-top">
-                    <td className="px-3 py-2 font-mono text-xs text-ink-muted whitespace-nowrap">
-                      {(row.source_receipt_import_id ?? row.receipt_import_id ?? "—").slice(0, 8)}
-                    </td>
-                    <td className="px-3 py-2 max-w-md">
-                      <p className="font-mono text-xs text-ink break-words">{row.raw_text}</p>
-                      <span className="text-xs text-ink-muted">
-                        P{row.page_number} · L{row.line_index} · {aiKindLabel(row.kind_shown, p)}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2 text-ink whitespace-nowrap">
-                      {row.vote === "up" ? p.receiptAiFeedbackUp : p.receiptAiFeedbackDown}
-                      {row.reason ? (
-                        <span className="block text-xs text-ink-muted">{row.reason}</span>
-                      ) : null}
-                    </td>
-                    <td className={`${stampCellClass(false)} text-xs`}>
-                      {formatDateTime(row.updated_at, locale)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {detachedNextCursor ? (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="min-h-10 border border-line px-3 text-sm disabled:opacity-50"
-                disabled={detachedFeedbackBusy}
-                onClick={() => loadDetachedFeedback({ append: true, cursor: detachedNextCursor })}
-              >
-                {detachedFeedbackBusy ? t.common.refreshing : p.receiptAiDetachedFeedbackLoadMore}
-              </button>
-            </div>
-          ) : null}
-        </section>
+              {detachedNextCursor ? (
+                <button
+                  type="button"
+                  className="vp-btn-ghost border border-line min-h-9 px-3 text-sm disabled:opacity-50"
+                  disabled={detachedFeedbackBusy}
+                  onClick={() =>
+                    loadDetachedFeedback({ append: true, cursor: detachedNextCursor })
+                  }
+                >
+                  {detachedFeedbackBusy ? t.common.refreshing : p.receiptAiDetachedFeedbackLoadMore}
+                </button>
+              ) : null}
+            </>
+          }
+          refresh={{
+            label: t.common.refresh,
+            busyLabel: t.common.refreshing,
+            busy: detachedFeedbackBusy,
+            onClick: () => loadDetachedFeedback(),
+          }}
+        >
+          <PrefsTable
+            prefs={detachedFeedbackPrefs}
+            rows={detachedFeedbackPaging.pageRows}
+            getRowKey={(row) => row.id}
+            tableClassName="min-w-[40rem]"
+            loading={detachedFeedbackBusy && detachedFeedback.length === 0}
+            loadingLabel={
+              <p className="text-sm text-ink-muted text-pretty leading-relaxed">
+                {t.common.refreshing}
+              </p>
+            }
+            empty={
+              <p className="text-sm text-ink-muted text-pretty leading-relaxed max-w-prose">
+                {p.receiptAiDetachedFeedbackEmpty}
+              </p>
+            }
+            headerClassName={() => "whitespace-nowrap"}
+            cellClassName={(col) => {
+              if (col.id === "import") return "whitespace-nowrap";
+              if (col.id === "lines") return "max-w-md";
+              if (col.id === "vote") return "min-w-[14rem] text-ink";
+              if (col.id === "when") return `${stampCellClass(false)} text-xs`;
+              return undefined;
+            }}
+            renderCell={(col, row) => {
+              if (col.id === "import") {
+                const id = row.source_receipt_import_id ?? row.receipt_import_id;
+                return (
+                  <span className="code text-xs text-ink-muted">
+                    {id ? id.slice(0, 8) : "—"}
+                  </span>
+                );
+              }
+              if (col.id === "lines") {
+                return (
+                  <>
+                    <p className="code text-xs text-ink break-words">{row.raw_text}</p>
+                    <span className="text-xs text-ink-muted">
+                      P{row.page_number} · L{row.line_index} · {aiKindLabel(row.kind_shown, p)}
+                    </span>
+                  </>
+                );
+              }
+              if (col.id === "vote") {
+                const rowBusy = detachedFeedbackBusyId === row.id;
+                const drafting = detachedFeedbackDraft?.id === row.id;
+                const upLabel =
+                  row.vote === "up" ? p.receiptAiFeedbackUpSaved : p.receiptAiFeedbackUp;
+                const downLabel =
+                  row.vote === "down" ? p.receiptAiFeedbackDownSaved : p.receiptAiFeedbackDown;
+                return (
+                  <div className="space-y-1.5">
+                    <span
+                      className="vp-ai-vote-group"
+                      role="group"
+                      aria-label={p.receiptAiFeedbackGroup}
+                      data-voted={row.vote}
+                    >
+                      <button
+                        type="button"
+                        disabled={rowBusy}
+                        aria-label={upLabel}
+                        aria-pressed={row.vote === "up"}
+                        aria-busy={rowBusy || undefined}
+                        title={upLabel}
+                        className="vp-ai-vote-btn vp-ai-vote-btn--up"
+                        onClick={() => void updateDetachedFeedback(row, "up")}
+                      >
+                        <ThumbUpIcon />
+                        <span className="vp-ai-vote-label">{upLabel}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rowBusy}
+                        aria-label={downLabel}
+                        aria-pressed={row.vote === "down"}
+                        aria-busy={rowBusy || undefined}
+                        title={downLabel}
+                        className="vp-ai-vote-btn vp-ai-vote-btn--down"
+                        onClick={() => void updateDetachedFeedback(row, "down")}
+                      >
+                        <ThumbDownIcon />
+                        <span className="vp-ai-vote-label">{downLabel}</span>
+                      </button>
+                    </span>
+                    {row.vote === "down" && row.reason && !drafting ? (
+                      <span className="block text-xs text-ink-muted">{reasonLabel(row.reason)}</span>
+                    ) : null}
+                    {drafting && detachedFeedbackDraft ? (
+                      <div className="vp-ai-feedback-draft">
+                        <label className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="shrink-0 text-ink-muted">{p.receiptAiFeedbackReasonLabel}</span>
+                          <select
+                            className="min-h-8 min-w-0 flex-1 border border-line bg-surface px-2 py-1"
+                            value={detachedFeedbackDraft.reason}
+                            disabled={rowBusy}
+                            onChange={(ev) =>
+                              setDetachedFeedbackDraft({
+                                id: row.id,
+                                reason: ev.target.value as FeedbackReason,
+                              })
+                            }
+                          >
+                            <option value="should_be_noise">{p.receiptAiFeedbackReasonNoise}</option>
+                            <option value="should_be_merchandise">
+                              {p.receiptAiFeedbackReasonMerchandise}
+                            </option>
+                            <option value="wrong_catalog">{p.receiptAiFeedbackReasonCatalog}</option>
+                            <option value="other">{p.receiptAiFeedbackReasonOther}</option>
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          disabled={rowBusy}
+                          className="min-h-8 border border-teal/60 bg-teal-soft/40 px-2.5 py-1 text-teal-deep disabled:opacity-40"
+                          onClick={() =>
+                            void updateDetachedFeedback(row, "down", detachedFeedbackDraft.reason)
+                          }
+                        >
+                          {p.receiptAiFeedbackDown}
+                        </button>
+                        <button
+                          type="button"
+                          className="min-h-8 border border-line px-2.5 py-1 text-ink-muted"
+                          onClick={() => setDetachedFeedbackDraft(null)}
+                        >
+                          {p.receiptIntakeClose}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              }
+              if (col.id === "when") {
+                return formatDateTime(row.updated_at, locale);
+              }
+              return null;
+            }}
+            pagination={
+              detachedFeedbackPaging.total > 0
+                ? {
+                    labels: t.tablePagination,
+                    pageIndex: detachedFeedbackPaging.pageIndex,
+                    pageCount: detachedFeedbackPaging.pageCount,
+                    total: detachedFeedbackPaging.total,
+                    pageSize: detachedFeedbackPaging.pageSize,
+                    onPageChange: detachedFeedbackPaging.setPageIndex,
+                  }
+                : null
+            }
+          />
+        </PrefsTablePanel>
       ) : null}
 
       <DetailDialog

@@ -33,6 +33,7 @@ from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import
     GetReceiptImportHandler,
     ListEligibleReceiptBinsHandler,
     ListReceiptImportsHandler,
+    ReopenReceiptImportHandler,
     RequestExtractionHandler,
 )
 from piggies_vetpharma_track.application.use_cases.provision_receipt_catalog import (
@@ -44,6 +45,8 @@ from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback im
     ListReceiptAiAssistFeedbackHandler,
     SubmitReceiptAiAssistFeedbackCommand,
     SubmitReceiptAiAssistFeedbackHandler,
+    UpdateDetachedReceiptAiAssistFeedbackCommand,
+    UpdateDetachedReceiptAiAssistFeedbackHandler,
 )
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     TriageReceiptImportHandler,
@@ -68,10 +71,12 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_list_receipt_ai_assist_feedback_handler,
     get_list_receipt_imports_handler,
     get_provision_receipt_catalog_handler,
+    get_reopen_receipt_import_handler,
     get_request_receipt_extraction_handler,
     get_submit_receipt_ai_assist_feedback_handler,
     get_tenant_db_session,
     get_triage_receipt_import_handler,
+    get_update_detached_receipt_ai_assist_feedback_handler,
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
@@ -104,6 +109,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     TableSegmentResponse,
     TextTokenResponse,
     TotalComponentResponse,
+    UpdateDetachedReceiptAiAssistFeedbackBody,
 )
 
 router = APIRouter(prefix="/v1/procurement", tags=["procurement"])
@@ -314,6 +320,48 @@ def export_detached_receipt_ai_assist_feedback(
     )
 
 
+@router.patch(
+    "/receipt-ai-assist/detached-feedback/{feedback_id}",
+    response_model=ReceiptAiAssistFeedbackResponse,
+    status_code=status.HTTP_200_OK,
+)
+def update_detached_receipt_ai_assist_feedback(  # pylint: disable=too-many-positional-arguments
+    feedback_id: UUID,
+    body: UpdateDetachedReceiptAiAssistFeedbackBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        UpdateDetachedReceiptAiAssistFeedbackHandler,
+        Depends(get_update_detached_receipt_ai_assist_feedback_handler),
+    ],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptAiAssistFeedbackResponse | JSONResponse:
+    """Correct vote/reason on a detached AI-assist feedback row (receipts.write)."""
+
+    def execute() -> tuple[int, ReceiptAiAssistFeedbackResponse]:
+        item = handler.handle(
+            context=context,
+            command=UpdateDetachedReceiptAiAssistFeedbackCommand(
+                feedback_id=feedback_id,
+                vote=body.vote,
+                reason=body.reason,
+                parser_miss=body.parser_miss,
+            ),
+        )
+        if session.in_transaction():
+            session.commit()
+        return status.HTTP_200_OK, _feedback_response(item)
+
+    return gate.run(
+        payload={
+            "feedback_id": str(feedback_id),
+            "action": "detached_ai_assist_feedback_update",
+            **body.model_dump(mode="json"),
+        },
+        execute=execute,
+    )
+
+
 @router.get("/receipt-imports", response_model=ReceiptImportListResponse)
 def list_receipt_imports(
     context: Annotated[AuthContext, Depends(get_auth_context)],
@@ -505,6 +553,23 @@ def cancel_receipt_import(
 ) -> ReceiptImportResponse | JSONResponse:
     """Cancel an import that has not been finalized (Idempotency-Key required)."""
     payload = {"receipt_import_id": str(receipt_import_id), "action": "cancel"}
+
+    def execute() -> tuple[int, ReceiptImportResponse]:
+        result = handler.handle(context=context, receipt_import_id=receipt_import_id)
+        return status.HTTP_200_OK, _import_response(result)
+
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.post("/receipt-imports/{receipt_import_id}/reopen", response_model=ReceiptImportResponse)
+def reopen_receipt_import(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[ReopenReceiptImportHandler, Depends(get_reopen_receipt_import_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> ReceiptImportResponse | JSONResponse:
+    """Reopen approver-cancelled evidence for another Load-PO cycle (Idempotency-Key required)."""
+    payload = {"receipt_import_id": str(receipt_import_id), "action": "reopen"}
 
     def execute() -> tuple[int, ReceiptImportResponse]:
         result = handler.handle(context=context, receipt_import_id=receipt_import_id)
