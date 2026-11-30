@@ -58,15 +58,21 @@ spec:
           {{- if $containerSecurity }}
           {{- $containerSecurity | trim | nindent 10 }}
           {{- end }}
+          # startupProbe owns cold start / GHCR pull lag so liveness cannot kill
+          # the container before :3000 listens (rev 78 deadline pattern).
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             tcpSocket:
               port: http
-            initialDelaySeconds: 10
             periodSeconds: 20
+            failureThreshold: 3
           resources:
             {{- toYaml .Values.frontend.resources | nindent 12 }}
