@@ -25,8 +25,8 @@ pre-commit = [
     "pre-commit>=4.7.0",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "types-python-dateutil>=2.9.0.20261116",
-    "types-pyyaml>=6.0.12.20261113",
+    "types-python-dateutil>=2.9.0.20261122",
+    "types-pyyaml>=6.0.12.20261122",
     "pylint>=4.1.4",
     "interrogate>=1.7.0",
 ]
@@ -34,8 +34,8 @@ dev = [
     "pre-commit>=4.7.0",
     "ruff>=0.17.6",
     "mypy>=2.4.1",
-    "types-python-dateutil>=2.9.0.20261116",
-    "types-pyyaml>=6.0.12.20261113",
+    "types-python-dateutil>=2.9.0.20261122",
+    "types-pyyaml>=6.0.12.20261122",
     "pylint>=4.1.4",
     "interrogate>=1.7.0",
     "piggies-vetpharma-track-backend",
@@ -53,7 +53,7 @@ dev = [
     "sqlalchemy[asyncio]>=2.1.9",
     "asyncpg>=0.32.0",
     "alembic>=1.20.1",
-    "httpx>=0.28.1",
+    "httpx>=0.29.0",
 ]
 
 [tool.pytest.ini_options]
