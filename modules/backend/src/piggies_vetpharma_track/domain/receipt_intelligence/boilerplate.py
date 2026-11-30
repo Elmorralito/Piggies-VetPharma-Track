@@ -37,6 +37,11 @@ _STRONG_BOILERPLATE_RE = re.compile(
     r"sap\s+colombia|facture\s+sas)\b|"
     r"\b(?:intereses?\s+de\s+mora|cheque\s+devuelto|c[oó]digo\s+de\s+comercio|"
     r"t[ií]tulo\s+valor|no\s+se\s+aceptan\s+devoluciones|nombre\s+c\.?c\.?\s+y\s+sello)\b|"
+    r"\b(?:protecci[oó]n\s+de\s+datos|ley\s+1581|ley\s+1266|ley\s+2300|"
+    r"autorizo\s+al\s+emisor|entidades\s+de\s+riesgo|firma\s+digital)\b|"
+    # DIAN / SIESA signature and bare base64 / hex blobs (no product words).
+    r"^[A-Za-z0-9+/]{48,}={0,2}$|"
+    r"^[a-f0-9]{40,}$|"
     # Cold-chain *banner* without pack/SKU signals is handled below; bare banner phrase:
     r"^\s*\d[\d.,\s]*productos?\s+con\s+cadena\s+fr|"
     r"^\d{7,15}\s+[A-ZÁÉÍÓÚÑ]|"
