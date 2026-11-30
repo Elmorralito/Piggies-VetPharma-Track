@@ -5127,6 +5127,37 @@
         "title": "DoseLimitApproachingResponse",
         "type": "object"
       },
+      "DraftReceiptPurchaseOrderRequestBody": {
+        "description": "Optional overrides when opening a draft PO from a receipt.",
+        "properties": {
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
+          },
+          "supplier_invoice_ref": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Invoice Ref"
+          }
+        },
+        "title": "DraftReceiptPurchaseOrderRequestBody",
+        "type": "object"
+      },
       "DraftRequestEventResponse": {
         "additionalProperties": false,
         "description": "One newly created draft from a reorder evaluation.",
@@ -12241,12 +12272,19 @@
         "type": "object"
       },
       "ReceiptAiCatalogNearMatchResponse": {
-        "description": "Fuzzy neighbor from the active supplier catalog (advisory).",
+        "description": "Fuzzy neighbor from supplier SKU or org reference product (advisory).",
         "properties": {
           "item_id": {
-            "format": "uuid",
-            "title": "Item Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
           },
           "name": {
             "title": "Name",
@@ -12270,7 +12308,6 @@
           }
         },
         "required": [
-          "item_id",
           "name",
           "score"
         ],
@@ -12442,6 +12479,18 @@
           "created": {
             "title": "Created",
             "type": "boolean"
+          },
+          "invoice_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Date"
           },
           "lines": {
             "items": {
@@ -31522,6 +31571,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DraftReceiptPurchaseOrderRequestBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

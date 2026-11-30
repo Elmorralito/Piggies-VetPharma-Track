@@ -108,11 +108,11 @@ class PriorFeedbackHint:
 
 @dataclass(frozen=True, slots=True)
 class ReceiptCandidateInput:
-    """Active supplier catalog candidate for line matching."""
+    """Catalog candidate for line matching (supplier SKU and/or org reference product)."""
 
-    item_id: UUID
     name: str
     base_uom: str
+    item_id: UUID | None = None
     reference_product_id: UUID | None = None
     item_class: str = "supply"
     sack_weight: Decimal | None = None
@@ -122,9 +122,9 @@ class ReceiptCandidateInput:
 class CatalogNearMatch:
     """Fuzzy catalog neighbor for an OCR/merchandise line (advisory only)."""
 
-    item_id: UUID
     name: str
     score: Decimal
+    item_id: UUID | None = None
     reference_product_id: UUID | None = None
 
 
@@ -351,7 +351,7 @@ def _feed_hints_for_suggestion(
     return item_class, parsed.uom_code, parsed.unit_weight
 
 
-def enrich_line_suggestion(
+def enrich_line_suggestion(  # pylint: disable=too-many-locals
     suggestion: ReceiptLineTriageSuggestion,
     *,
     candidates: Sequence[ReceiptCandidateInput],
@@ -382,12 +382,13 @@ def enrich_line_suggestion(
         top_k=8,
         intake_context=intake_context,
     )
-    pending = suggestion.kind == "merchandise_item" and suggestion.suggested_item_id is None
-    # If rules/Kev left unmatched but a strong catalog neighbor exists, surface it as suggestion.
+    # Pending-new only when merchandise has neither a supplier SKU nor an org product hint.
     suggested_id = suggestion.suggested_item_id
     suggested_name = suggestion.suggested_item_name
     match_conf = suggestion.match_confidence
     suggested_ref = suggestion.suggested_reference_product_id
+    pending = suggestion.kind == "merchandise_item" and suggested_id is None and suggested_ref is None
+    # If rules/Kev left unmatched but a strong catalog neighbor exists, surface it as suggestion.
     if pending and top and top[0][1] >= _NEAR_MATCH_PROMOTE_MIN:
         suggested_id = top[0][0].item_id
         suggested_name = top[0][0].name
@@ -396,13 +397,23 @@ def enrich_line_suggestion(
         pending = False
     elif suggested_id is not None and suggested_ref is None:
         for cand in candidates:
-            if cand.item_id == suggested_id:
+            if cand.item_id is not None and cand.item_id == suggested_id:
                 suggested_ref = cand.reference_product_id
+                break
+    elif suggested_ref is None and suggested_name is not None and suggested_name.strip():
+        target = suggested_name.strip().casefold()
+        for cand in candidates:
+            if cand.name.strip().casefold() == target and cand.reference_product_id is not None:
+                suggested_ref = cand.reference_product_id
+                if suggested_id is None:
+                    suggested_id = cand.item_id
+                pending = False
                 break
     near = _advisory_near_matches(
         top,
         min_score=_NEAR_MATCH_MIN,
         exclude_item_id=suggested_id,
+        exclude_reference_product_id=suggested_ref,
         limit=3,
     )
     suggested_class, suggested_uom, suggested_sack_wt = _feed_hints_for_suggestion(
@@ -436,6 +447,7 @@ def _advisory_near_matches(
     *,
     min_score: Decimal,
     exclude_item_id: UUID | None,
+    exclude_reference_product_id: UUID | None = None,
     limit: int = 3,
 ) -> tuple[CatalogNearMatch, ...]:
     """Keep meaningful Similar chips: score floor, no primary-suggestion echo, product dedupe."""
@@ -444,7 +456,13 @@ def _advisory_near_matches(
     for cand, score in ranked:
         if score < min_score:
             continue
-        if exclude_item_id is not None and cand.item_id == exclude_item_id:
+        if exclude_item_id is not None and cand.item_id is not None and cand.item_id == exclude_item_id:
+            continue
+        if (
+            exclude_reference_product_id is not None
+            and cand.reference_product_id is not None
+            and cand.reference_product_id == exclude_reference_product_id
+        ):
             continue
         key = _catalog_identity_key(
             item_id=cand.item_id,
@@ -510,7 +528,14 @@ def apply_catalog_choice_hints(
         if matched is None:
             out.append(suggestion)
             continue
-        near = tuple(m for m in suggestion.near_matches if m.item_id != matched.item_id)
+        near = tuple(
+            m
+            for m in suggestion.near_matches
+            if not (
+                (matched.item_id is not None and m.item_id == matched.item_id)
+                or (matched.reference_product_id is not None and m.reference_product_id == matched.reference_product_id)
+            )
+        )
         out.append(
             replace(
                 suggestion,
@@ -675,15 +700,31 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
     questions: dict[str, dict[str, Any]] = {}
     candidate_ordinals_by_line: dict[int, dict[str, ReceiptCandidateInput]] = {}
     # Strong exclusive tops claimed earlier → later lines omit them so Kev can choose unmatched.
-    reserved_item_ids: set[UUID] = set()
+    reserved_keys: set[str] = set()
 
     for line in capped_lines:
-        available = tuple(c for c in candidates if c.item_id not in reserved_item_ids)
+        available = tuple(
+            c
+            for c in candidates
+            if _catalog_identity_key(
+                item_id=c.item_id,
+                reference_product_id=c.reference_product_id,
+                name=c.name,
+            )
+            not in reserved_keys
+        )
         top = rank_top_candidates(line.raw_text, available, top_k=5, intake_context=intake_context)
         ordinal_map = {f"C{idx + 1}": cand for idx, (cand, _score) in enumerate(top)}
         candidate_ordinals_by_line[line.line_index] = ordinal_map
         if top and top[0][1] >= _NEAR_MATCH_PROMOTE_MIN:
-            reserved_item_ids.add(top[0][0].item_id)
+            top_cand = top[0][0]
+            reserved_keys.add(
+                _catalog_identity_key(
+                    item_id=top_cand.item_id,
+                    reference_product_id=top_cand.reference_product_id,
+                    name=top_cand.name,
+                )
+            )
         line_hint = _hint_for_line(line, hints_by_index, hints_by_text)
 
         cand_summary = (
@@ -726,9 +767,13 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
             },
         }
         match_criteria = {
-            ord_key: f"Matches supplier item {cand.name} ({cand.base_uom})" for ord_key, cand in ordinal_map.items()
+            ord_key: (
+                f"Matches {'supplier item' if cand.item_id is not None else 'org product'} "
+                f"{cand.name} ({cand.base_uom})"
+            )
+            for ord_key, cand in ordinal_map.items()
         }
-        match_criteria["unmatched"] = "No listed supplier catalog candidate matches this line"
+        match_criteria["unmatched"] = "No listed catalog candidate matches this line"
         catalog_hint = ""
         if line_hint is not None and line_hint.chosen_catalog_name:
             catalog_hint = (
@@ -803,6 +848,7 @@ def _suggestion_from_kev_line(
         kind_confidence=kind_conf.quantize(Decimal("0.0001")),
         suggested_item_id=matched_cand.item_id if matched_cand is not None else None,
         suggested_item_name=matched_cand.name if matched_cand is not None else None,
+        suggested_reference_product_id=(matched_cand.reference_product_id if matched_cand is not None else None),
         match_confidence=match_conf.quantize(Decimal("0.0001")),
         requires_medical_compliance_review=med_score >= Decimal("0.50"),
         medical_compliance_score=med_score,
@@ -895,12 +941,14 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
 
         suggested_id: UUID | None = None
         suggested_name: str | None = None
+        suggested_ref: UUID | None = None
         match_conf = Decimal("0.0000")
         if kind == "merchandise_item":
             top = rank_top_candidates(text, candidates, top_k=1, intake_context=intake_context)
             if top and top[0][1] >= Decimal("0.7200"):
                 suggested_id = top[0][0].item_id
                 suggested_name = top[0][0].name
+                suggested_ref = top[0][0].reference_product_id
                 match_conf = top[0][1]
 
         med_match = bool(_MEDICAL_COMPLIANCE_RE.search(text))
@@ -916,6 +964,7 @@ def deterministic_receipt_line_fallback(  # pylint: disable=too-many-locals
                     kind_confidence=kind_conf,
                     suggested_item_id=suggested_id,
                     suggested_item_name=suggested_name,
+                    suggested_reference_product_id=suggested_ref,
                     match_confidence=match_conf,
                     requires_medical_compliance_review=med_match,
                     medical_compliance_score=med_score,

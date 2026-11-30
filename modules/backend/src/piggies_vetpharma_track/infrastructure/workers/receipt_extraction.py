@@ -23,12 +23,10 @@ from piggies_vetpharma_track.application.use_cases.extract_receipt_document impo
 )
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     evaluate_receipt_ai_assist,
+    load_receipt_assist_candidates,
     serialize_receipt_ai_assist,
 )
-from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import (
-    ReceiptCandidateInput,
-    ReceiptLineInput,
-)
+from piggies_vetpharma_track.domain.receipt_intelligence.kev_triage import ReceiptLineInput
 from piggies_vetpharma_track.infrastructure.ai.kev_systemone_client import build_decision_model_port
 from piggies_vetpharma_track.infrastructure.config.settings import Settings, get_settings
 from piggies_vetpharma_track.infrastructure.pdf.receipt_pages import PypdfReceiptPageReader
@@ -66,19 +64,10 @@ def _with_inline_ai_assist(
         timeout_seconds=resolved_settings.kev_timeout_seconds,
     )
     repo = SqlAlchemyReceiptImportRepository(session)
-    candidates = tuple(
-        ReceiptCandidateInput(
-            item_id=cand.item_id,
-            name=cand.name,
-            base_uom=cand.base_uom,
-            reference_product_id=cand.reference_product_id,
-            item_class=cand.item_class,
-            sack_weight=cand.sack_weight,
-        )
-        for cand in repo.list_supplier_catalog_candidates(
-            tenant_id=tenant_id,
-            supplier_id=receipt_import.supplier_id,
-        )
+    candidates = load_receipt_assist_candidates(
+        repo,
+        tenant_id=tenant_id,
+        supplier_id=receipt_import.supplier_id,
     )
     extracted = tuple(
         ReceiptLineInput(line_index=line.line_index, page_number=line.page_number, raw_text=line.raw_text)

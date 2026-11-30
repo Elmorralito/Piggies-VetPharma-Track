@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-26T18:25:03Z",
+  "generatedAt": "2026-11-30T19:52:22Z",
   "title": "Design System: VetPharma Track",
   "extensions": {
     "colorMeta": {
@@ -483,6 +483,16 @@
         "name": "bh-alert-in",
         "value": "220ms cubic-bezier(0.16, 1, 0.3, 1)",
         "purpose": "Balance tooltip alert strip entrance."
+      },
+      {
+        "name": "field-attention",
+        "value": "140ms ease",
+        "purpose": "Receipt evidence missing/pending field wash (.vp-receipt-field)."
+      },
+      {
+        "name": "catalog-resolve",
+        "value": "280ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "AI catalog-linked resolve entrance (.vp-ai-catalog-linked)."
       }
     ],
     "breakpoints": [
@@ -510,9 +520,9 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Bark-ink workbench commit (.vp-btn-primary). Teal stays off the fill.",
+      "description": "Workbench commit (.vp-btn-primary). Implemented as gunmetal (#2c3539); teal stays off the fill.",
       "html": "<button class=\"ds-btn-primary\" type=\"submit\">Save</button>",
-      "css": ".ds-btn-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--ink,#121c18) 86%,var(--teal-deep,#124640) 14%),var(--ink,#121c18));color:var(--surface-raised,#f4f7f3);border:1px solid color-mix(in srgb,var(--ink,#121c18) 88%,black 12%);border-radius:var(--radius-sm,2px);font:600 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.01em;padding:0.5rem 1rem;box-shadow:inset 0 1px 0 rgba(255,255,255,0.08);cursor:pointer;transition:filter 140ms ease,transform 140ms ease,box-shadow 140ms ease}.ds-btn-primary:hover{filter:brightness(1.05)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-btn-primary:disabled{opacity:0.4;cursor:not-allowed}"
+      "css": ".ds-btn-primary{background:linear-gradient(180deg,color-mix(in srgb,var(--vp-gunmetal,#2c3539) 82%,white 18%),var(--vp-gunmetal,#2c3539));color:var(--control-fg,#f4f7f3);border:1px solid color-mix(in srgb,var(--vp-gunmetal,#2c3539) 72%,black 28%);border-radius:var(--radius-sm,2px);font:600 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.01em;padding:0.5rem 1rem;box-shadow:inset 0 1px 0 rgba(255,255,255,0.1);cursor:pointer;transition:filter 140ms ease,transform 140ms ease,box-shadow 140ms ease}.ds-btn-primary:hover{filter:brightness(1.08)}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-btn-primary:disabled{opacity:0.4;cursor:not-allowed}"
     },
     {
       "name": "Auth Primary Button",
@@ -584,7 +594,7 @@
       "refersTo": "panel",
       "description": "Modal edit surface: panel fill, sticky title, bordered close control.",
       "html": "<div class=\"ds-dialog\" role=\"dialog\" aria-labelledby=\"ds-dialog-title\"><div class=\"ds-dialog-head\"><h2 id=\"ds-dialog-title\" class=\"ds-dialog-title\">Edit site</h2><button type=\"button\" class=\"ds-dialog-close\">Close</button></div><div class=\"ds-dialog-body\"><p>Correct the name, country, and timezone.</p></div></div>",
-      "css": ".ds-dialog{max-width:32rem;width:100%;border:1px solid color-mix(in srgb,var(--line,#a8b5a6) 88%,var(--ink,#121c18) 12%);background:linear-gradient(180deg,color-mix(in srgb,var(--surface-raised,#f4f7f3) 88%,white 12%),var(--surface,#e8eee7));box-shadow:var(--shadow-lift,0 1px 0 rgba(18,28,24,0.05),0 12px 28px -10px rgba(18,28,24,0.22));border-radius:var(--radius,4px);color:var(--ink,#121c18);font:400 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;overflow:hidden}.ds-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;padding:0.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--line,#a8b5a6) 80%,transparent);background:var(--surface-raised,#f4f7f3);position:sticky;top:0}.ds-dialog-title{margin:0;font-size:1rem;font-weight:500;letter-spacing:-0.01em;line-height:1.375;color:var(--ink,#121c18)}.ds-dialog-close{background:transparent;border:1px solid color-mix(in srgb,var(--line,#a8b5a6) 80%,transparent);border-radius:var(--radius-sm,2px);color:var(--ink-muted,#3a4a43);padding:0.25rem 0.625rem;cursor:pointer;font:400 0.875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif}.ds-dialog-close:hover{background:color-mix(in srgb,var(--teal-soft,#cfe3df) 70%,transparent);color:var(--ink,#121c18)}.ds-dialog-close:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-dialog-body{padding:1rem;color:var(--ink-muted,#3a4a43)}"
+      "css": ".ds-dialog{max-width:32rem;width:100%;border:1px solid color-mix(in srgb,var(--line,#a8b5a6) 88%,var(--ink,#121c18) 12%);background:linear-gradient(180deg,color-mix(in srgb,var(--surface-raised,#f4f7f3) 88%,white 12%),var(--surface,#e8eee7));box-shadow:var(--shadow-lift,0 1px 0 rgba(18,28,24,0.05),0 12px 28px -10px rgba(18,28,24,0.22));border-radius:var(--radius-lg,8px);color:var(--ink,#121c18);font:400 1rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;overflow:hidden}.ds-dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:0.75rem;padding:0.75rem 1rem;border-bottom:1px solid color-mix(in srgb,var(--line,#a8b5a6) 80%,transparent);background:var(--surface-raised,#f4f7f3);position:sticky;top:0}.ds-dialog-title{margin:0;font-size:1rem;font-weight:500;letter-spacing:-0.01em;line-height:1.375;color:var(--ink,#121c18)}.ds-dialog-close{background:transparent;border:1px solid color-mix(in srgb,var(--line,#a8b5a6) 80%,transparent);border-radius:var(--radius-sm,2px);color:var(--ink-muted,#3a4a43);padding:0.25rem 0.625rem;cursor:pointer;font:400 0.875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif}.ds-dialog-close:hover{background:color-mix(in srgb,var(--teal-soft,#cfe3df) 70%,transparent);color:var(--ink,#121c18)}.ds-dialog-close:focus-visible{outline:2px solid var(--focus,#1a5f58);outline-offset:2px}.ds-dialog-body{padding:1rem;color:var(--ink-muted,#3a4a43)}"
     },
     {
       "name": "AI Assist Vote Group",
@@ -613,7 +623,7 @@
     {
       "name": "Decision Badge",
       "kind": "chip",
-      "refersTo": "badge-warn",
+      "refersTo": "badge-decision",
       "description": "Compliance decision code chip (.vp-badge-decision) — mono DEC-RI-*; distinct from warn caution chips.",
       "html": "<span class=\"ds-badge-decision\">DEC-RI-5</span>",
       "css": ".ds-badge-decision{display:inline-flex;align-items:center;max-width:100%;border:1px solid color-mix(in srgb,var(--ink,#121c18) 28%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--surface-raised,#f4f7f3) 80%,var(--warn-soft,#f3e8c8));color:color-mix(in srgb,var(--ink,#121c18) 78%,var(--warn,#805c0e));border-radius:var(--radius-sm,2px);padding:0.125rem 0.4rem;font:600 0.6875rem/1.3 IBM Plex Mono,ui-monospace,monospace;letter-spacing:0;white-space:nowrap}"
@@ -621,18 +631,42 @@
     {
       "name": "Segment Control",
       "kind": "chip",
-      "refersTo": "nav-active",
+      "refersTo": "segment-active",
       "description": "Inset teal-soft tray with solid-teal selected state — Balance Y-scale / zoom and Insights filter chips.",
       "html": "<div class=\"ds-seg\" role=\"radiogroup\" aria-label=\"Y scale\"><button type=\"button\" class=\"ds-seg-btn\" role=\"radio\" aria-checked=\"false\">Totals</button><button type=\"button\" class=\"ds-seg-btn ds-seg-btn-active\" role=\"radio\" aria-checked=\"true\">% baseline</button><button type=\"button\" class=\"ds-seg-btn\" role=\"radio\" aria-checked=\"false\">PoP %</button></div>",
       "css": ".ds-seg{display:inline-flex;flex-wrap:wrap;gap:0.2rem;padding:0.18rem;border:1px solid color-mix(in srgb,var(--teal,#1a5f58) 22%,var(--line,#a8b5a6));border-radius:var(--radius-sm,2px);background:linear-gradient(180deg,color-mix(in srgb,var(--teal-soft,#cfe3df) 42%,var(--surface-raised,#f4f7f3)),color-mix(in srgb,var(--surface-sunken,#dfe6dd) 55%,var(--surface-raised,#f4f7f3)));box-shadow:inset 0 1px 0 color-mix(in srgb,var(--surface-raised,#f4f7f3) 70%,transparent)}.ds-seg-btn{appearance:none;border:0;min-height:1.75rem;padding:0.28rem 0.62rem;border-radius:1px;background:transparent;color:var(--ink-muted,#3a4a43);font:600 0.75rem/1.2 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.01em;cursor:pointer;transition:color 140ms ease-out,background-color 140ms ease-out,transform 120ms ease-out}.ds-seg-btn:hover{color:var(--teal-deep,#124640);background:color-mix(in srgb,var(--teal-soft,#cfe3df) 55%,var(--surface-raised,#f4f7f3))}.ds-seg-btn:active{transform:translateY(1px)}.ds-seg-btn:focus-visible{outline:2px solid var(--teal,#1a5f58);outline-offset:2px}.ds-seg-btn-active,.ds-seg-btn-active:hover{color:var(--surface-raised,#f4f7f3);background:var(--teal,#1a5f58);box-shadow:0 1px 0 color-mix(in srgb,var(--teal-deep,#124640) 35%,transparent)}"
+    },
+    {
+      "name": "Info Badge",
+      "kind": "chip",
+      "refersTo": "badge-warn",
+      "description": "Pending/unsaved meta chip (.vp-badge-info) — teal-soft fill, Teal Deep ink; pairs with receipt pending fields.",
+      "html": "<span class=\"ds-badge-info\">Unsaved</span>",
+      "css": ".ds-badge-info{display:inline-flex;align-items:center;max-width:100%;border:1px solid color-mix(in srgb,var(--teal,#1a5f58) 40%,var(--line,#a8b5a6));background:var(--teal-soft,#cfe3df);color:var(--teal-deep,#124640);border-radius:var(--radius-sm,2px);padding:0.125rem 0.4rem;font:600 0.6875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.03em;white-space:normal}"
+    },
+    {
+      "name": "Receipt Evidence Field",
+      "kind": "custom",
+      "refersTo": "input",
+      "description": "Receipt intake missing/pending field wash (.vp-receipt-field)-- warn for empty required, teal for unsaved edits; never color-only (badge + aria-invalid).",
+      "html": "<div class=\"ds-receipt-fields\"><div class=\"ds-receipt-field ds-receipt-field--missing\"><div class=\"ds-receipt-head\"><span class=\"ds-receipt-label\">Supplier invoice</span><span class=\"ds-badge-warn\">Missing</span></div><input class=\"ds-input ds-input--attention\" type=\"text\" aria-invalid=\"true\" placeholder=\"As printed on the PDF\"/></div><div class=\"ds-receipt-field ds-receipt-field--pending\"><div class=\"ds-receipt-head\"><span class=\"ds-receipt-label\">Supplier</span><span class=\"ds-badge-info\">Unsaved</span></div><select class=\"ds-input\"><option>COOPERATIVA COLANTA</option></select></div></div>",
+      "css": ".ds-receipt-fields{display:grid;gap:0.5rem;font:400 0.875rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif;color:var(--ink,#121c18)}.ds-receipt-field{border:1px solid transparent;border-radius:var(--radius-sm,2px);padding:0.45rem 0.55rem;transition:background-color 140ms ease,border-color 140ms ease}.ds-receipt-field--missing{border-color:color-mix(in srgb,var(--warn,#805c0e) 45%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--warn-soft,#f3e8c8) 70%,var(--surface,#e8eee7))}.ds-receipt-field--pending{border-color:color-mix(in srgb,var(--teal,#1a5f58) 40%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--teal-soft,#cfe3df) 55%,var(--surface,#e8eee7))}.ds-receipt-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:0.35rem 0.5rem;margin-bottom:0.2rem}.ds-receipt-label{font-weight:500}.ds-badge-warn{display:inline-flex;border:1px solid color-mix(in srgb,var(--warn,#805c0e) 50%,var(--line,#a8b5a6));background:var(--warn-soft,#f3e8c8);color:var(--warn,#805c0e);border-radius:var(--radius-sm,2px);padding:0.125rem 0.4rem;font:600 0.6875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.03em}.ds-badge-info{display:inline-flex;border:1px solid color-mix(in srgb,var(--teal,#1a5f58) 40%,var(--line,#a8b5a6));background:var(--teal-soft,#cfe3df);color:var(--teal-deep,#124640);border-radius:var(--radius-sm,2px);padding:0.125rem 0.4rem;font:600 0.6875rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;letter-spacing:0.03em}.ds-input{display:block;width:100%;border:1px solid var(--line,#a8b5a6);background:var(--surface-raised,#f4f7f3);border-radius:var(--radius-sm,2px);color:var(--ink,#121c18);padding:0.5rem 0.625rem;font:400 0.875rem/1.45 Atkinson Hyperlegible,Segoe UI,sans-serif}.ds-input--attention,.ds-receipt-field--missing .ds-input{border-color:color-mix(in srgb,var(--warn,#805c0e) 55%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--warn-soft,#f3e8c8) 35%,var(--surface-raised,#f4f7f3))}.ds-receipt-field--pending .ds-input{border-color:color-mix(in srgb,var(--teal,#1a5f58) 50%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--teal-soft,#cfe3df) 30%,var(--surface-raised,#f4f7f3))}.ds-input:focus-visible{outline:none;border-color:var(--teal,#1a5f58);box-shadow:0 0 0 3px color-mix(in srgb,var(--teal,#1a5f58) 18%,transparent)}.ds-input--attention:focus-visible{border-color:var(--warn,#805c0e);box-shadow:0 0 0 3px color-mix(in srgb,var(--warn,#805c0e) 28%,transparent)}"
+    },
+    {
+      "name": "AI Near-Match Chip",
+      "kind": "chip",
+      "refersTo": "ai-assist-panel",
+      "description": "Operator picks a similar catalog product for an AI line (.vp-ai-near). Pressed = Teal Soft + check; siblings dim when a choice exists.",
+      "html": "<div class=\"ds-ai-near-group\" data-has-selection=\"true\" role=\"group\" aria-label=\"Similar products\"><button type=\"button\" class=\"ds-ai-near\" aria-pressed=\"true\"><svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12.5 9.5 17 19 7.5\"/></svg>Amoxicillin 15% inj</button><button type=\"button\" class=\"ds-ai-near\" aria-pressed=\"false\">Oxytetracycline LA</button></div>",
+      "css": ".ds-ai-near-group{display:flex;flex-wrap:wrap;gap:0.35rem}.ds-ai-near{display:inline-flex;align-items:center;gap:0.3rem;min-height:1.85rem;padding:0.25rem 0.55rem;border:1px solid var(--line,#a8b5a6);border-radius:var(--radius-sm,2px);background:color-mix(in srgb,var(--surface-raised,#f4f7f3) 80%,transparent);color:var(--ink-muted,#3a4a43);font:500 0.75rem/1.3 Atkinson Hyperlegible,Segoe UI,sans-serif;cursor:pointer;transition:border-color 150ms ease,background-color 150ms ease,color 150ms ease,opacity 180ms ease,filter 180ms ease,transform 120ms cubic-bezier(0.16,1,0.3,1)}.ds-ai-near:hover{color:var(--ink,#121c18);border-color:color-mix(in srgb,var(--teal,#1a5f58) 35%,var(--line,#a8b5a6))}.ds-ai-near:active{transform:translateY(1px)}.ds-ai-near:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--teal,#1a5f58) 18%,transparent)}.ds-ai-near[aria-pressed=true]{border-color:color-mix(in srgb,var(--teal,#1a5f58) 55%,var(--line,#a8b5a6));background:color-mix(in srgb,var(--teal-soft,#cfe3df) 78%,var(--surface-raised,#f4f7f3));color:var(--teal-deep,#124640)}.ds-ai-near-group[data-has-selection=true] .ds-ai-near[aria-pressed=false]{opacity:0.55;filter:grayscale(0.35)}"
     }
   ],
   "narrative": {
     "northStar": "The Calm Workshop",
-    "overview": "VetPharma Track should feel like a compliance desk in a barn workshop: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth — codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta \"editorial farm\" kits outright.\n\nPersonality is accountable first, then practical, quick, and flexible. Controls answer in ~140–160ms with a light teal wash and a 1px press; authored continuity (page fade, AI settle, Balance pan) shares cubic-bezier(0.16, 1, 0.3, 1) and never blocks the next click. Honor prefers-reduced-motion — keep state color, drop travel. Teach with press and focus, never theatre: the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the Wink mark (Working Teal squircle + off-white dissolving cross), the AgroRB parent eyebrow, and the VetPharma Track wordmark — assets under modules/frontend/public/brand/ and docs/brand/.",
+    "overview": "VetPharma Track should feel like a **compliance desk in a barn workshop**: cool moss wash underfoot, bark-ink tools on the bench, and a ledger that never lies. Every screen prioritizes accountable stock truth — codes, lots, warnings, and commits read as evidence, not decoration. Chrome stays quiet so FEFO/VFD gates, site scope, and status chips stay unmistakable. Working Teal marks place, focus, and sign-in only; workbench commits stay bark ink so teal never competes with a regulated action. Reject purple SaaS glow and cream-and-terracotta “editorial farm” kits outright.\n\nPersonality is **accountable first, then practical, quick, and flexible**. Controls answer in ~140–160ms with a light teal wash and a 1px press; authored continuity (page fade, AI settle, Balance pan) shares `cubic-bezier(0.16, 1, 0.3, 1)` and never blocks the next click. Honor `prefers-reduced-motion` — keep state color, drop travel. Teach with press and focus, never theatre: the UI should feel auditable under pressure. Type is hyperlegible for mixed skill levels (Atkinson Hyperlegible); codes, lots, and SKUs stay IBM Plex Mono so identifiers remain scannable. Brand presence is the **Wink** mark (Working Teal squircle + off-white dissolving cross), the **AgroRB** parent eyebrow, and the **VetPharma Track** wordmark — assets under `modules/frontend/public/brand/` and `docs/brand/`.",
     "keyCharacteristics": [
       "Wink mark + AgroRB eyebrow + VetPharma Track wordmark",
-      "Moss paper ground + bark ink tools + one Working Teal accent (#1a5f58 — matches the mark fill)",
+      "Moss paper ground + bark ink tools + one Working Teal accent (`#1a5f58` — matches the mark fill)",
       "Evidence-first hierarchy: codes, status, and commits outrank ornament",
       "Soft-layered depth (tonal panels + soft/lift shadows), not heavy Material elevation",
       "Tight radii (2–4px typical; 8px only for large overlays; mark squircle ~22% corner)",
@@ -648,12 +682,12 @@
       },
       {
         "name": "The No Purple / No Cream Kit Rule",
-        "body": "Do not introduce purple-indigo SaaS gradients or warm cream + terracotta \"editorial farm\" kits. Stay in moss, bark, and teal.",
+        "body": "Do not introduce purple-indigo SaaS gradients or warm cream + terracotta “editorial farm” kits. Stay in moss, bark, and teal.",
         "section": "colors"
       },
       {
         "name": "The Code is Mono Rule",
-        "body": "Product codes, lot codes, and SKUs use IBM Plex Mono (.code). Do not style prose in mono.",
+        "body": "Product codes, lot codes, and SKUs use IBM Plex Mono (`.code`). Do not style prose in mono.",
         "section": "typography"
       },
       {
@@ -668,32 +702,32 @@
       },
       {
         "name": "The Tight Corner Rule",
-        "body": "Default to 2–4px. Do not default to rounded-full pills for primary actions.",
+        "body": "Default to 2–4px. Do not default to `rounded-full` pills for primary actions.",
         "section": "shapes"
       }
     ],
     "dos": [
       "Do keep Working Teal as the sole brand accent for wayfinding, focus, and sign-in, and use bark ink for workbench primary submits.",
       "Do use Atkinson Hyperlegible for UI copy and IBM Plex Mono for codes.",
-      "Do give hover/focus/active feedback within ~140–160ms; honor prefers-reduced-motion.",
+      "Do give hover/focus/active feedback within ~140–160ms; honor `prefers-reduced-motion`.",
       "Do use soft/lift shadows as intent feedback, not as default decoration on every box.",
       "Do keep radii tight (2–4px) for controls and panels.",
-      "Do brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from public/brand/ / favicon assets.",
+      "Do brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.",
       "Do keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).",
-      "Do use .vp-badge-warn / .vp-callout-warn for caution status — semantic warn tokens only. Use .vp-badge-decision for decision codes (DEC-RI-*), not the warn chip.",
-      "Do use stroke thumb icons for AI assist votes (.vp-ai-vote-btn); teal = helpful, warn = not helpful.",
-      "Do let .vp-main-channel grow on wide screens (96rem / 112rem) while keeping titles at max-w-3xl.",
-      "Do keep Balance history series on --bh-ordered / --bh-received / --bh-consumed (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe."
+      "Do use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.",
+      "Do use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.",
+      "Do let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.",
+      "Do keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe."
     ],
     "donts": [
-      "Don't introduce purple-indigo or cream+terracotta \"AI farm\" aesthetics.",
-      "Don't use large pill (rounded-full) primary buttons or multi-layer neon glows.",
+      "Don't introduce purple-indigo or cream+terracotta “AI farm” aesthetics.",
+      "Don't use large pill (`rounded-full`) primary buttons or multi-layer neon glows.",
       "Don't invent alternate logo glyphs or invent external customers / testimonials.",
       "Don't recolor, stroke, or shadow the Wink mark; don't use the horizontal lockup where live bilingual type is required.",
       "Don't make status colors (block/warn/ok) or chart series colors into decorative theme accents.",
       "Don't use raw Tailwind amber/yellow for caution UI when warn tokens exist; don't swap Chart Amber into warn chips.",
       "Don't use emoji as vote (or other) icons when stroke SVGs exist in the icon set.",
-      "Don't skip visible :focus-visible — WCAG 2.2 AA is a product commitment."
+      "Don't skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment."
     ]
   }
 }

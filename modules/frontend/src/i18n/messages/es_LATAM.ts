@@ -1096,6 +1096,8 @@ export const es_LATAM: MessageCatalog = {
     baseUomManageLink: "Abrir catálogo de UdM",
     itemClassHelp:
       "Insumo, ingrediente, insumo supervisado o producto médico. El supervisado agrega principio activo y VFD opcional; el médico agrega retiro y almacenamiento.",
+    itemClassImmutableHelp:
+      "La clase no se puede cambiar después de crear el producto. Para reclasificar: crea un producto nuevo con la clase correcta, registra un artículo bajo él y desactiva el producto anterior.",
     supervisedSupplyHelp:
       "Insumo con principio activo que puede requerir VFD — no es un producto médico completo (sin retiro/almacenamiento/programa).",
     requiresVfdHelp:
@@ -1450,6 +1452,13 @@ export const es_LATAM: MessageCatalog = {
       "Aún puedes registrar en catálogo los productos sin coincidencia. Carga la OC cuando se limpien los códigos de bloqueo.",
     receiptIntakeCodes: "Códigos de bloqueo",
     receiptIntakeInvoices: "Números de factura",
+    receiptIntakeInvoiceNumberHelp:
+      "Si el PDF no trajo el número de factura, escríbelo aquí tal como aparece. No se valida el formato. Se usa al cargar la OC.",
+    receiptFieldMissing: "Falta",
+    receiptFieldPending: "Sin guardar",
+    receiptFieldReady: "Listo",
+    receiptEvidenceAttention:
+      "Completa o confirma los campos marcados antes de cargar la orden de compra.",
     receiptIntakeLines: "Líneas extraídas",
     receiptIntakeHistory: "Comprobantes guardados",
     receiptIntakeHistoryEmpty: "Aún no hay comprobantes guardados en los sitios que puedes ingresar.",

@@ -47,13 +47,30 @@ import {
   RECEIPT_IMPORT_STATES,
   type ReceiptImportState,
 } from "@/lib/receiptStatusTones";
-import { getReferenceProducts, getSuppliers } from "@/lib/referenceData";
+import { clearReferenceDataCache, getReferenceProducts, getSuppliers } from "@/lib/referenceData";
 import { downloadBlob } from "@/lib/tabularDownload";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 function stampCellClass(empty: boolean): string {
   return `px-3 py-2 whitespace-nowrap tabular-nums ${empty ? "text-ink-muted" : "text-ink"}`;
+}
+
+function receiptFieldClass(tone: "ok" | "missing" | "pending"): string {
+  if (tone === "missing") return "vp-receipt-field vp-receipt-field--missing";
+  if (tone === "pending") return "vp-receipt-field vp-receipt-field--pending";
+  return "vp-receipt-field";
+}
+
+function receiptStateBadgeClass(state: string): string {
+  if (state === "needs_review" || state === "pending_approval" || state === "extracting") {
+    return "vp-badge-warn";
+  }
+  if (state === "failed" || state === "cancelled" || state === "cancelled_by_approver") {
+    return "vp-badge-warn";
+  }
+  if (state === "approved_for_apply" || state === "finalized") return "vp-badge-ok";
+  return "vp-badge-info";
 }
 
 type Supplier = { id: string; code: string; name: string; is_active?: boolean };
@@ -72,9 +89,9 @@ type ExtractionTotal = { label: string; amount_text: string; scope: string };
 type DocumentContent = { content_base64: string; mime_type: string };
 
 type ReceiptAiNearMatch = {
-  item_id: string;
   name: string;
   score: string;
+  item_id?: string | null;
   reference_product_id?: string | null;
 };
 
@@ -236,6 +253,7 @@ type DraftOrder = {
   po_number: string | null;
   created: boolean;
   lines: DraftLine[];
+  invoice_date?: string | null;
 };
 
 type ProvisionCatalogResult = {
@@ -342,6 +360,10 @@ export function ReceiptIntakeClient() {
     });
   }
   const [draftOrder, setDraftOrder] = useState<DraftOrder | null>(null);
+  /** Purchase / invoice date for the OC opened from this receipt (parsed or operator override). */
+  const [purchaseDate, setPurchaseDate] = useState("");
+  /** Free-text factura number when PDF parse missed it (no pattern validation). */
+  const [invoiceNumber, setInvoiceNumber] = useState("");
   const draftSeq = useRef(0);
   /** One auto-catalog pass per opened import (avoids re-provision loops on draft refresh). */
   const autoProvisionedForId = useRef<string | null>(null);
@@ -535,11 +557,14 @@ export function ReceiptIntakeClient() {
     setSupplierId(item.supplier_id);
     setSiteId(item.destination_site_id);
     setBarnId(item.destination_barn_id);
+    setPurchaseDate(item.receipt_date ?? "");
+    setInvoiceNumber(item.extraction?.invoice_numbers?.[0] ?? "");
   }
 
   function applyDraft(seq: number, body: DraftOrder, announce: "preview" | "commit") {
     if (draftSeq.current !== seq) return;
     setDraftOrder(body);
+    if (body.invoice_date) setPurchaseDate(body.invoice_date);
     if (announce === "preview") {
       if (body.purchase_order_id) setNotice(existingOrderNotice(body.purchase_order_id));
       return;
@@ -601,6 +626,8 @@ export function ReceiptIntakeClient() {
     autoProvisionedForId.current = null;
     setResult(null);
     setDraftOrder(null);
+    setPurchaseDate("");
+    setInvoiceNumber("");
     setLineProduct({});
     setLineName({});
     setFile(null);
@@ -625,7 +652,10 @@ export function ReceiptIntakeClient() {
       const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${result.id}/purchase-order`, {
         method: "POST",
         idempotencyKey: newIdempotencyKey(),
-        body: {},
+        body: {
+          invoice_date: purchaseDate.trim() || null,
+          supplier_invoice_ref: invoiceNumber.trim() || null,
+        },
       });
       applyDraft(seq, body, "commit");
       if (body.purchase_order_id || body.created) {
@@ -992,35 +1022,71 @@ export function ReceiptIntakeClient() {
         setNotice(statusNotice(p.receiptSupplierChanged, { tone: "info" }));
       }
 
-      const body: Record<string, unknown> = {
-        name,
-        item_class: pendingItemClass,
-        base_uom: pendingBaseUom,
-      };
-      if (pendingItemClass === "feed_ingredient" && pendingBulkDensity.trim()) {
-        body.bulk_density = pendingBulkDensity.trim();
+      // Prefer an existing org product (exact name) — Create must not fail as a duplicate.
+      let catalog = products;
+      if (!catalog.length) {
+        catalog = (await getReferenceProducts()).map((prod) => ({
+          id: prod.id,
+          code: prod.code,
+          name: prod.name,
+        }));
+        setProducts(catalog);
       }
-      const ingredient = pendingActiveIngredient.trim();
-      if (pendingItemClass === "medical_product") {
-        body.medical = {
-          requires_vfd: pendingRequiresVfd,
-          withdrawal_days: Number(pendingWithdrawalDays || 0),
-          storage_condition: pendingStorageCondition || "ambient",
-          controlled_schedule: null,
-          ...(ingredient ? { active_ingredient: ingredient } : {}),
-        };
-      } else if (pendingItemClass === "supervised_supply") {
-        body.medical = {
-          requires_vfd: pendingRequiresVfd,
-          ...(ingredient ? { active_ingredient: ingredient } : {}),
-        };
-      }
+      const existing = catalog.find((prod) => prod.name.trim().toLowerCase() === name.toLowerCase());
+      let productId = existing?.id ?? "";
+      let productName = existing?.name ?? name;
+      let productCode = existing?.code ?? "";
 
-      const created = await apiFetch<{ id: string; code: string; name: string }>("products", {
-        method: "POST",
-        idempotencyKey: newIdempotencyKey(),
-        body,
-      });
+      if (!existing) {
+        const body: Record<string, unknown> = {
+          name,
+          item_class: pendingItemClass,
+          base_uom: pendingBaseUom,
+        };
+        if (pendingItemClass === "feed_ingredient" && pendingBulkDensity.trim()) {
+          body.bulk_density = pendingBulkDensity.trim();
+        }
+        const ingredient = pendingActiveIngredient.trim();
+        if (pendingItemClass === "medical_product") {
+          body.medical = {
+            requires_vfd: pendingRequiresVfd,
+            withdrawal_days: Number(pendingWithdrawalDays || 0),
+            storage_condition: pendingStorageCondition || "ambient",
+            controlled_schedule: null,
+            ...(ingredient ? { active_ingredient: ingredient } : {}),
+          };
+        } else if (pendingItemClass === "supervised_supply") {
+          body.medical = {
+            requires_vfd: pendingRequiresVfd,
+            ...(ingredient ? { active_ingredient: ingredient } : {}),
+          };
+        }
+
+        try {
+          const created = await apiFetch<{ id: string; code: string; name: string }>("products", {
+            method: "POST",
+            idempotencyKey: newIdempotencyKey(),
+            body,
+          });
+          productId = created.id;
+          productName = created.name;
+          productCode = created.code;
+        } catch (err) {
+          // Race / stale cache: product already exists — look up again and reuse.
+          clearReferenceDataCache();
+          const refreshed = (await getReferenceProducts()).map((prod) => ({
+            id: prod.id,
+            code: prod.code,
+            name: prod.name,
+          }));
+          setProducts(refreshed);
+          const reused = refreshed.find((prod) => prod.name.trim().toLowerCase() === name.toLowerCase());
+          if (!reused) throw err;
+          productId = reused.id;
+          productName = reused.name;
+          productCode = reused.code;
+        }
+      }
 
       const provisioned = await apiFetch<ProvisionCatalogResult>(
         `procurement/receipt-imports/${importId}/catalog-lines`,
@@ -1029,7 +1095,7 @@ export function ReceiptIntakeClient() {
           idempotencyKey: newIdempotencyKey(),
           body: {
             line_index: idx,
-            reference_product_id: created.id,
+            reference_product_id: productId,
             item_name: name,
             ...(pendingItemClass === "feed_ingredient" && pendingSackWeight.trim()
               ? { sack_weight: pendingSackWeight.trim() }
@@ -1039,21 +1105,21 @@ export function ReceiptIntakeClient() {
       );
 
       setProducts((cur) =>
-        cur.some((item) => item.id === created.id)
+        cur.some((item) => item.id === productId)
           ? cur
-          : [{ id: created.id, code: created.code, name: created.name }, ...cur],
+          : [{ id: productId, code: productCode, name: productName }, ...cur],
       );
       setAiCatalogChoiceByLine((cur) => ({
         ...cur,
         [row.line_index]: {
           itemId: null,
-          name: created.name,
-          referenceProductId: created.id,
+          name: productName,
+          referenceProductId: productId,
           draftLinked: true,
         },
       }));
-      void persistCatalogChoiceFeedback(row, created.name);
-      setFeedbackNotice(p.receiptAiCatalogLinked.replace("{name}", created.name));
+      void persistCatalogChoiceFeedback(row, productName);
+      setFeedbackNotice(p.receiptAiCatalogLinked.replace("{name}", productName));
       setLineName({});
       setLineProduct({});
       setNotice(statusNotice(formatProvisionSummary(provisioned, p)));
@@ -1121,10 +1187,37 @@ export function ReceiptIntakeClient() {
     return () => window.cancelAnimationFrame(id);
   }, [pendingProductRow, pendingProductEditOpen, pendingUnitsStatus]);
   const isReceiptUploader = !result?.created_by_user_id || result.created_by_user_id === auth.user_id;
+  const blockingCodes = result?.extraction?.blocking_codes ?? [];
+  const visibleBlockingCodes = invoiceNumber.trim()
+    ? blockingCodes.filter((code) => code !== "INVOICE_NUMBER_MISSING")
+    : blockingCodes;
+  const submissionStillBlocked = (() => {
+    if (!result?.extraction?.submission_blocked) return false;
+    const remaining = blockingCodes.filter((code) => code !== "INVOICE_NUMBER_MISSING");
+    if (remaining.length > 0) return true;
+    if (blockingCodes.includes("INVOICE_NUMBER_MISSING")) return !invoiceNumber.trim();
+    return true;
+  })();
   const canLoadOrder =
-    result?.state === "needs_review" &&
-    isReceiptUploader &&
-    !result.extraction?.submission_blocked;
+    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked;
+  const evidenceReviewable = Boolean(result && canProvision);
+  const evidenceSupplierPending =
+    evidenceReviewable && Boolean(result && supplierId !== result.supplier_id);
+  const evidenceDestinationPending =
+    evidenceReviewable &&
+    Boolean(
+      result &&
+        (siteId !== result.destination_site_id || barnId !== result.destination_barn_id),
+    );
+  const evidenceDateMissing = evidenceReviewable && !purchaseDate.trim();
+  const evidenceInvoiceMissing = evidenceReviewable && !invoiceNumber.trim();
+  const evidenceNeedsAttention =
+    evidenceDateMissing ||
+    evidenceInvoiceMissing ||
+    evidenceSupplierPending ||
+    evidenceDestinationPending ||
+    submissionStillBlocked ||
+    hasUnmatchedLines;
 
   function loadDetachedFeedback(options?: { append?: boolean; cursor?: string | null }) {
     if (!canReviewDetachedFeedback) {
@@ -1272,6 +1365,7 @@ export function ReceiptIntakeClient() {
         let body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`);
         if (cancelled || draftSeq.current !== seq) return;
         setDraftOrder(body);
+        if (body.invoice_date) setPurchaseDate(body.invoice_date);
 
         const hasUnmatched = body.lines.some((line) => line.reason === "unmatched");
         if (
@@ -1307,6 +1401,7 @@ export function ReceiptIntakeClient() {
             }
             body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${previewId}/purchase-order`);
             if (cancelled || draftSeq.current !== seq) return;
+            if (body.invoice_date) setPurchaseDate(body.invoice_date);
             if (body.lines.some((line) => line.reason === "unmatched")) {
               lastProvision = await apiFetch<ProvisionCatalogResult>(
                 `procurement/receipt-imports/${previewId}/catalog-lines`,
@@ -1320,6 +1415,7 @@ export function ReceiptIntakeClient() {
               if (cancelled || draftSeq.current !== seq) return;
             }
             setDraftOrder(body);
+            if (body.invoice_date) setPurchaseDate(body.invoice_date);
             const summary = lastProvision
               ? formatProvisionSummary(lastProvision, p)
               : linkedNames.length
@@ -1393,7 +1489,11 @@ export function ReceiptIntakeClient() {
     const timer = window.setInterval(() => {
       apiFetch<ReceiptImport>(`procurement/receipt-imports/${importId}`)
         .then((body) => {
-          if (!cancelled) setResult(body);
+          if (cancelled) return;
+          setResult(body);
+          const parsedInvoice = body.extraction?.invoice_numbers?.[0];
+          if (parsedInvoice) setInvoiceNumber((cur) => cur || parsedInvoice);
+          if (body.receipt_date) setPurchaseDate((cur) => cur || body.receipt_date || "");
         })
         .catch((err: unknown) => {
           if (!cancelled) setError(formatApiError(err));
@@ -1684,15 +1784,30 @@ export function ReceiptIntakeClient() {
 
       {result?.document ? (
         <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
-          <section className="vp-panel min-w-0 space-y-2 text-sm">
-            <h3 className="font-medium">{p.receiptIntakeResult}</h3>
-            <p>
-              {p.receiptIntakeState}: {receiptStateLabel(result.state, p)}
-            </p>
-            <p className="text-ink-muted">{p.receiptIntakeOpenSync}</p>
-            <div>
-              <p>{p.receiptIntakeSupplier}</p>
-              {result.state === "needs_review" || result.state === "pending_approval" ? (
+          <section className="vp-panel min-w-0 space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-medium tracking-tight">{p.receiptIntakeResult}</h3>
+              <span className={receiptStateBadgeClass(result.state)}>
+                {receiptStateLabel(result.state, p)}
+              </span>
+            </div>
+            <p className="text-xs text-ink-muted text-pretty">{p.receiptIntakeOpenSync}</p>
+            {evidenceNeedsAttention ? (
+              <FocusAlert
+                focusKey={`receipt-evidence:${result.id}`}
+                className="vp-callout-warn vp-inline-warn px-2.5 py-1.5 text-[0.8125rem] leading-snug text-pretty"
+              >
+                {p.receiptEvidenceAttention}
+              </FocusAlert>
+            ) : null}
+            <div className={receiptFieldClass(evidenceSupplierPending ? "pending" : "ok")}>
+              <div className="vp-receipt-field__head">
+                <span className="vp-receipt-field__label">{p.receiptIntakeSupplier}</span>
+                {evidenceSupplierPending ? (
+                  <span className="vp-badge-info">{p.receiptFieldPending}</span>
+                ) : null}
+              </div>
+              {evidenceReviewable ? (
                 <span className="mt-1 flex flex-wrap items-center gap-2">
                   <select
                     value={supplierId}
@@ -1719,10 +1834,17 @@ export function ReceiptIntakeClient() {
                 <span className="text-ink">{supplierById[result.supplier_id]?.name ?? "—"}</span>
               )}
             </div>
-            <div>
-              <p>{p.receiptIntakeSite}</p>
-              {result.state === "needs_review" || result.state === "pending_approval" ? (
-                <span className="mt-1 flex flex-wrap items-center gap-2">
+            <div className={receiptFieldClass(evidenceDestinationPending ? "pending" : "ok")}>
+              <div className="vp-receipt-field__head">
+                <span className="vp-receipt-field__label">
+                  {p.receiptIntakeSite} / {p.receiptIntakeBarn}
+                </span>
+                {evidenceDestinationPending ? (
+                  <span className="vp-badge-info">{p.receiptFieldPending}</span>
+                ) : null}
+              </div>
+              {evidenceReviewable ? (
+                <span className="mt-1 flex flex-col gap-2">
                   <select
                     value={siteId}
                     disabled={changingDestination || changingSupplier || cancelling}
@@ -1730,7 +1852,8 @@ export function ReceiptIntakeClient() {
                       setSiteId(event.target.value);
                       setBarnId("");
                     }}
-                    className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
+                    className="vp-input min-h-9 w-full px-2 py-1 text-sm"
+                    aria-label={p.receiptIntakeSite}
                   >
                     {activeSites.map((site) => (
                       <option key={site.id} value={site.id}>
@@ -1738,76 +1861,142 @@ export function ReceiptIntakeClient() {
                       </option>
                     ))}
                   </select>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={barnId}
+                      disabled={changingDestination || changingSupplier || cancelling || !siteId}
+                      onChange={(event) => setBarnId(event.target.value)}
+                      className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
+                      aria-label={p.receiptIntakeBarn}
+                    >
+                      {barns.map((barn) => (
+                        <option key={barn.id} value={barn.id}>
+                          {locationLabel(barn)}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={
+                        changingDestination ||
+                        changingSupplier ||
+                        cancelling ||
+                        !siteId ||
+                        !barnId ||
+                        (siteId === result.destination_site_id && barnId === result.destination_barn_id)
+                      }
+                      className="min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                      onClick={() => void onChangeDestination()}
+                    >
+                      {changingDestination ? p.receiptChangeDestinationWorking : p.receiptChangeDestination}
+                    </button>
+                  </span>
                 </span>
               ) : (
-                <span className="text-ink">{siteById[result.destination_site_id] ?? "—"}</span>
-              )}
-            </div>
-            <div>
-              <p>{p.receiptIntakeBarn}</p>
-              {result.state === "needs_review" || result.state === "pending_approval" ? (
-                <span className="mt-1 flex flex-wrap items-center gap-2">
-                  <select
-                    value={barnId}
-                    disabled={changingDestination || changingSupplier || cancelling || !siteId}
-                    onChange={(event) => setBarnId(event.target.value)}
-                    className="vp-input min-h-9 min-w-0 flex-1 px-2 py-1 text-sm"
-                  >
-                    {barns.map((barn) => (
-                      <option key={barn.id} value={barn.id}>
-                        {locationLabel(barn)}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    disabled={
-                      changingDestination ||
-                      changingSupplier ||
-                      cancelling ||
-                      !siteId ||
-                      !barnId ||
-                      (siteId === result.destination_site_id && barnId === result.destination_barn_id)
-                    }
-                    className="min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
-                    onClick={() => void onChangeDestination()}
-                  >
-                    {changingDestination ? p.receiptChangeDestinationWorking : p.receiptChangeDestination}
-                  </button>
+                <span className="text-ink">
+                  {siteById[result.destination_site_id] ?? "—"} ·{" "}
+                  {barnById[result.destination_barn_id]?.label ?? "—"}
                 </span>
-              ) : (
-                <span className="text-ink">{barnById[result.destination_barn_id]?.label ?? "—"}</span>
               )}
             </div>
-            <p>{result.document.original_filename}</p>
-            <p>
-              {p.receiptIntakePages}: {result.document.page_count}
-            </p>
-            <p>
-              {p.receiptIntakeChecksumShort}:{" "}
-              <span className="font-mono text-ink" title={result.document.sha256}>
-                {result.document.sha256.slice(0, 12)}…
-              </span>
-            </p>
-            {result.state === "extracting" ? <p>{p.receiptIntakeReading}</p> : null}
-            {result.extraction?.invoice_numbers?.length ? (
-              <p>
-                {p.receiptIntakeInvoices}:{" "}
-                <span className="font-mono">{result.extraction.invoice_numbers.join(", ")}</span>
-              </p>
-            ) : null}
-            {result.extraction?.submission_blocked ? (
-              <div className="space-y-1">
-                <p>{p.receiptIntakeBlocked}</p>
-                {hasUnmatchedLines && canProvision ? (
-                  <p className="text-xs text-ink-muted">{p.receiptIntakeBlockedCatalogOk}</p>
+            <div className={receiptFieldClass(evidenceDateMissing ? "missing" : "ok")}>
+              <div className="vp-receipt-field__head">
+                <span className="vp-receipt-field__label">{p.purchaseDate}</span>
+                {evidenceDateMissing ? (
+                  <span className="vp-badge-warn">{p.receiptFieldMissing}</span>
                 ) : null}
               </div>
-            ) : null}
-            {result.extraction && result.extraction.blocking_codes.length > 0 ? (
+              {evidenceReviewable ? (
+                <span className="mt-1 block space-y-1">
+                  <input
+                    type="date"
+                    value={purchaseDate}
+                    disabled={loadingOrder || busy || provisioning || cancelling}
+                    aria-label={p.purchaseDate}
+                    aria-invalid={evidenceDateMissing || undefined}
+                    title={p.purchaseDateHelp}
+                    className={`vp-input min-h-9 w-full max-w-xs px-2 py-1 text-sm tabular-nums${
+                      evidenceDateMissing ? " vp-input--attention" : ""
+                    }`}
+                    onChange={(event) => setPurchaseDate(event.target.value)}
+                  />
+                  <span className="block text-xs text-ink-muted text-pretty">{p.purchaseDateHelp}</span>
+                </span>
+              ) : (
+                <span className="text-ink tabular-nums">
+                  {purchaseDate || result.receipt_date
+                    ? formatDate(purchaseDate || result.receipt_date, locale)
+                    : "—"}
+                </span>
+              )}
+            </div>
+            <div className={receiptFieldClass(evidenceInvoiceMissing ? "missing" : "ok")}>
+              <div className="vp-receipt-field__head">
+                <span className="vp-receipt-field__label">{p.supplierInvoiceRef}</span>
+                {evidenceInvoiceMissing ? (
+                  <span className="vp-badge-warn">{p.receiptFieldMissing}</span>
+                ) : null}
+              </div>
+              {evidenceReviewable ? (
+                <span className="mt-1 block space-y-1">
+                  <input
+                    type="text"
+                    value={invoiceNumber}
+                    maxLength={128}
+                    disabled={loadingOrder || busy || provisioning || cancelling}
+                    aria-label={p.supplierInvoiceRef}
+                    aria-invalid={evidenceInvoiceMissing || undefined}
+                    title={p.receiptIntakeInvoiceNumberHelp}
+                    placeholder={p.supplierInvoiceRefPlaceholder}
+                    className={`vp-input min-h-9 w-full max-w-md px-2 py-1 font-mono text-sm${
+                      evidenceInvoiceMissing ? " vp-input--attention" : ""
+                    }`}
+                    onChange={(event) => setInvoiceNumber(event.target.value)}
+                  />
+                  <span className="block text-xs text-ink-muted text-pretty">
+                    {p.receiptIntakeInvoiceNumberHelp}
+                  </span>
+                </span>
+              ) : (
+                <span className="font-mono text-ink">{invoiceNumber || "—"}</span>
+              )}
+            </div>
+            <div className="space-y-1 border-t border-line/70 pt-2 text-xs text-ink-muted">
+              <p className="truncate text-ink" title={result.document.original_filename}>
+                {result.document.original_filename}
+              </p>
               <p>
+                {p.receiptIntakePages}: {result.document.page_count}
+                {" · "}
+                {p.receiptIntakeChecksumShort}:{" "}
+                <span className="font-mono text-ink" title={result.document.sha256}>
+                  {result.document.sha256.slice(0, 12)}…
+                </span>
+              </p>
+            </div>
+            {result.state === "extracting" ? (
+              <p className="vp-badge-info w-fit">{p.receiptIntakeReading}</p>
+            ) : null}
+            {submissionStillBlocked ? (
+              <FocusAlert
+                focusKey={`receipt-blocked:${result.id}`}
+                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+              >
+                <p className="font-medium text-[color:var(--warn)]">{p.receiptIntakeBlocked}</p>
+                {visibleBlockingCodes.length > 0 ? (
+                  <p>
+                    {p.receiptIntakeCodes}:{" "}
+                    <span className="font-mono">{visibleBlockingCodes.join(", ")}</span>
+                  </p>
+                ) : null}
+                {hasUnmatchedLines && canProvision ? (
+                  <p className="text-ink-muted">{p.receiptIntakeBlockedCatalogOk}</p>
+                ) : null}
+              </FocusAlert>
+            ) : visibleBlockingCodes.length > 0 ? (
+              <p className="text-xs">
                 {p.receiptIntakeCodes}:{" "}
-                <span className="font-mono">{result.extraction.blocking_codes.join(", ")}</span>
+                <span className="font-mono text-ink">{visibleBlockingCodes.join(", ")}</span>
               </p>
             ) : null}
             {draftOrder?.lines.length ? (
@@ -1828,12 +2017,13 @@ export function ReceiptIntakeClient() {
                     </button>
                   </div>
                 ) : null}
-                <ul className="mt-3 flex max-h-[18rem] flex-col gap-3 overflow-y-auto border border-line p-2 lg:max-h-[22rem]">
+                <ul className="vp-receipt-draft-list mt-3 flex max-h-[18rem] flex-col gap-2 overflow-y-auto border border-line p-2 lg:max-h-[22rem]">
                   {draftOrder.lines.map((line, index) => {
                     const unmatched = line.reason === "unmatched" && canProvision;
                     // Unmatched draft lines stay editable even when AI assist is shown so
                     // operators can fix header-glued OCR names and pick/create catalog items.
                     const editableInline = unmatched;
+                    const lineNeedsWork = line.reason === "unmatched" || line.reason === "no_price";
                     const status =
                       line.reason === "included"
                         ? p.receiptDraftIncluded
@@ -1843,15 +2033,27 @@ export function ReceiptIntakeClient() {
                     return (
                       <li
                         key={`${index}-${line.description}-${line.quantity}`}
-                        className="space-y-2 border-b border-line pb-3 text-xs last:border-b-0 last:pb-0"
+                        className={
+                          lineNeedsWork
+                            ? "vp-receipt-draft-line--unmatched space-y-2 text-xs"
+                            : "vp-receipt-draft-line--ok space-y-2 text-xs"
+                        }
                       >
+                        <div className="flex items-start gap-2">
+                          <span
+                            className="mt-0.5 shrink-0 font-mono text-ink-muted tabular-nums"
+                            aria-hidden="true"
+                          >
+                            {index + 1}.
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-2">
                         {editableInline ? (
                           <input
                             type="text"
                             maxLength={255}
-                            aria-label={p.receiptLineName}
+                            aria-label={`${index + 1}. ${p.receiptLineName}`}
                             placeholder={p.receiptLineName}
-                            className="vp-input min-h-9 w-full px-2 py-1 text-sm font-medium"
+                            className="vp-input vp-input--attention min-h-9 w-full px-2 py-1 text-sm font-medium"
                             value={lineName[index] ?? line.description}
                             disabled={provisioning || busy}
                             onChange={(event) =>
@@ -1859,9 +2061,12 @@ export function ReceiptIntakeClient() {
                             }
                           />
                         ) : (
-                          <p className="text-sm font-medium">{line.description}</p>
+                          <p className="text-sm font-medium">
+                            <span className="sr-only">{index + 1}. </span>
+                            {line.description}
+                          </p>
                         )}
-                        <p className="flex flex-wrap items-baseline gap-x-3 text-ink-muted">
+                        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ink-muted">
                           <span>
                             <span className="font-mono text-ink">{line.quantity}</span> {p.receiptLineQuantityUnit}
                           </span>
@@ -1871,7 +2076,7 @@ export function ReceiptIntakeClient() {
                               {p.receiptLineUnitPrice}
                             </span>
                           ) : null}
-                          <span>{status}</span>
+                          <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>{status}</span>
                         </p>
                         {editableInline ? (
                           <>
@@ -1903,6 +2108,8 @@ export function ReceiptIntakeClient() {
                             </button>
                           </>
                         ) : null}
+                          </div>
+                        </div>
                       </li>
                     );
                   })}
@@ -1950,9 +2157,16 @@ export function ReceiptIntakeClient() {
                         const catalogChoice = aiCatalogChoiceByLine[row.line_index];
                         const draftLinked = Boolean(catalogChoice?.draftLinked);
                         const hasNearMatches = (row.near_matches?.length ?? 0) > 0;
-                        // Offer Create until a draft line is actually linked (failed Similar keeps Create).
+                        const hasCatalogSuggestion = Boolean(
+                          row.suggested_item_id ||
+                            row.suggested_reference_product_id ||
+                            row.suggested_item_name,
+                        );
+                        // Offer Create until a draft line is linked. Hide when AI already
+                        // points at an org product / SKU (operator can still use Similar).
                         const canCreateProduct =
                           !draftLinked &&
+                          !hasCatalogSuggestion &&
                           (Boolean(row.pending_new_product) ||
                             (row.kind === "merchandise_item" && !row.suggested_item_id) ||
                             hasNearMatches ||
@@ -2141,15 +2355,18 @@ export function ReceiptIntakeClient() {
                                   ? p.receiptAiNearMatchScore.replace("{pct}", String(pct))
                                   : near.score;
                                 const selected =
-                                  catalogChoice?.itemId === near.item_id ||
+                                  (near.item_id != null && catalogChoice?.itemId === near.item_id) ||
                                   (catalogChoice?.referenceProductId != null &&
-                                    catalogChoice.referenceProductId === near.reference_product_id);
+                                    catalogChoice.referenceProductId === near.reference_product_id) ||
+                                  catalogChoice?.name === near.name;
                                 const chipLabel = selected
                                   ? p.receiptAiNearMatchSelected.replace("{name}", near.name)
                                   : p.receiptAiNearMatch.replace("{name}", near.name);
+                                const nearKey =
+                                  near.item_id ?? near.reference_product_id ?? near.name;
                                 return (
                                   <button
-                                    key={near.item_id}
+                                    key={nearKey}
                                     type="button"
                                     disabled={provisioning || busy}
                                     aria-pressed={selected}
@@ -2160,7 +2377,7 @@ export function ReceiptIntakeClient() {
                                         row,
                                         near.name,
                                         near.reference_product_id ?? null,
-                                        near.item_id,
+                                        near.item_id ?? null,
                                       )
                                     }
                                   >
@@ -2739,15 +2956,17 @@ export function ReceiptIntakeClient() {
                     : near.score;
                   const choice = aiCatalogChoiceByLine[pendingProductRow.line_index];
                   const selected =
-                    choice?.itemId === near.item_id ||
+                    (near.item_id != null && choice?.itemId === near.item_id) ||
                     (choice?.referenceProductId != null &&
-                      choice.referenceProductId === near.reference_product_id);
+                      choice.referenceProductId === near.reference_product_id) ||
+                    choice?.name === near.name;
                   const chipLabel = (
                     selected ? p.receiptAiNearMatchSelected : p.receiptAiNearMatch
                   ).replace("{name}", near.name);
+                  const nearKey = near.item_id ?? near.reference_product_id ?? near.name;
                   return (
                     <button
-                      key={near.item_id}
+                      key={nearKey}
                       type="button"
                       disabled={provisioning || busy}
                       aria-pressed={selected}
@@ -2758,7 +2977,7 @@ export function ReceiptIntakeClient() {
                           pendingProductRow,
                           near.name,
                           near.reference_product_id ?? null,
-                          near.item_id,
+                          near.item_id ?? null,
                         ).then((linked) => {
                           if (linked) {
                             setPendingProductRow(null);

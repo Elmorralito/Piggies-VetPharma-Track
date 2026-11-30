@@ -108,11 +108,11 @@ class TotalComponentResponse(BaseModel):
 
 
 class ReceiptAiCatalogNearMatchResponse(BaseModel):
-    """Fuzzy neighbor from the active supplier catalog (advisory)."""
+    """Fuzzy neighbor from supplier SKU or org reference product (advisory)."""
 
-    item_id: UUID
     name: str
     score: Decimal
+    item_id: UUID | None = None
     reference_product_id: UUID | None = None
 
 
@@ -271,6 +271,13 @@ class ReceiptDraftLineResponse(BaseModel):
     suggested_sack_weight: Decimal | None = None
 
 
+class DraftReceiptPurchaseOrderRequestBody(BaseModel):
+    """Optional overrides when opening a draft PO from a receipt."""
+
+    invoice_date: date | None = None
+    supplier_invoice_ref: str | None = Field(default=None, max_length=128)
+
+
 class ReceiptDraftOrderResponse(BaseModel):
     """Draft purchase order opened from a receipt, plus the parse report."""
 
@@ -278,6 +285,7 @@ class ReceiptDraftOrderResponse(BaseModel):
     po_number: str | None
     created: bool
     lines: list[ReceiptDraftLineResponse]
+    invoice_date: date | None = None
 
 
 class ReceiptTotalResponse(BaseModel):

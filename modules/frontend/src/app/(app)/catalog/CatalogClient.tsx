@@ -2270,6 +2270,18 @@ export default function CatalogClient() {
                                 />
                               </FormField>
                               <FormField
+                                label={cat.classColumn}
+                                description={cat.itemClassImmutableHelp}
+                              >
+                                <input
+                                  value={itemClassLabel(product.item_class, cat)}
+                                  readOnly
+                                  disabled
+                                  className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm disabled:opacity-60"
+                                  aria-readonly="true"
+                                />
+                              </FormField>
+                              <FormField
                                 label={cat.stageApplicability}
                                 description={cat.stageApplicabilityHelp}
                               >

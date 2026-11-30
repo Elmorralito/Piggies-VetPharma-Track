@@ -1069,6 +1069,8 @@ export const en_US = {
     baseUomManageLink: "Open UoM catalog",
     itemClassHelp:
       "Supply, feed ingredient, supervised supply, or medical product. Supervised supply adds active ingredient and optional VFD; medical adds full withdrawal and storage fields.",
+    itemClassImmutableHelp:
+      "Class cannot be changed after create. To reclassify: create a new product with the correct class, register an item under it, and deactivate the old product.",
     supervisedSupplyHelp:
       "Supply with an active ingredient that may require VFD — not a full medical product (no withdrawal/storage/schedule).",
     requiresVfdHelp:
@@ -1411,6 +1413,12 @@ export const en_US = {
       "You can still register unmatched products in the catalog. Load the purchase order after the blocking codes clear.",
     receiptIntakeCodes: "Blocking codes",
     receiptIntakeInvoices: "Invoice numbers",
+    receiptIntakeInvoiceNumberHelp:
+      "If the PDF did not yield an invoice number, type it here as printed. No format check. Used when you load the purchase order.",
+    receiptFieldMissing: "Missing",
+    receiptFieldPending: "Unsaved",
+    receiptFieldReady: "Ready",
+    receiptEvidenceAttention: "Complete or confirm the highlighted fields before loading the purchase order.",
     receiptIntakeLines: "Extracted lines",
     receiptIntakeHistory: "Stored receipts",
     receiptIntakeHistoryEmpty: "No stored receipts yet for the sites you can intake.",
