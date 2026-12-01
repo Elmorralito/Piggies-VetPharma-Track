@@ -96,6 +96,18 @@ test("typed column filters match text, select, boolean, date ranges, and number 
 
   assert.equal(matchesColumnFilter("needs_review", { type: "select", value: "needs_review" }), true);
   assert.equal(matchesColumnFilter("finalized", { type: "select", value: "needs_review" }), false);
+  assert.equal(
+    matchesColumnFilter("needs_review", { type: "select", values: ["finalized", "needs_review"] }),
+    true,
+  );
+  assert.equal(
+    matchesColumnFilter(["alpha", "beta"], { type: "select", values: ["beta", "gamma"] }),
+    true,
+  );
+  assert.equal(
+    matchesColumnFilter(["alpha"], { type: "select", values: ["beta"] }),
+    false,
+  );
 
   assert.equal(matchesColumnFilter(true, { type: "boolean", value: "true" }), true);
   assert.equal(matchesColumnFilter(false, { type: "boolean", value: "true" }), false);

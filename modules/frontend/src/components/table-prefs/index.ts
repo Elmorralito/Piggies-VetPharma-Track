@@ -55,6 +55,7 @@ export {
   resolveFilterableColumns,
   resolveFlexibleColumns,
   resolveVisibleColumns,
+  selectFilterValues,
   sortRowsByPrefs,
 } from "./applyPrefs";
 export type { FilterComparable, SortComparable } from "./applyPrefs";
@@ -68,3 +69,4 @@ export { TableRefreshButton } from "./TableRefreshButton";
 export { TablePagination } from "./TablePagination";
 export { PrefsTable, PrefsTablePanel } from "./PrefsTable";
 export type { PrefsTablePagination, PrefsTablePanelProps, PrefsTableProps } from "./PrefsTable";
+export { productTagsFilterColumn, uniqueSortedTags } from "./productTagsColumn";

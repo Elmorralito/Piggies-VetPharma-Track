@@ -16,6 +16,8 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   PrefsTable,
   PrefsTablePanel,
+  productTagsFilterColumn,
+  uniqueSortedTags,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -621,6 +623,13 @@ function isShaPoNumber(value: string | null | undefined): boolean {
   return typeof value === "string" && value.length === 64 && /^[a-f0-9]+$/i.test(value);
 }
 
+function tagsForOrder(
+  po: Pick<PurchaseOrderDetail, "lines">,
+  itemById: Record<string, InventoryItem>,
+): string[] {
+  return uniqueSortedTags((po.lines ?? []).map((line) => itemById[line.item_id]?.tags));
+}
+
 export default function ProcurementClient() {
   const t = useMessages();
   const { locale } = useLocale();
@@ -697,6 +706,10 @@ export default function ProcurementClient() {
     ? (sites.find((item) => item.id === openOrder.destination_site_id) ?? null)
     : null;
 
+  const catalogTagOptions = useMemo(
+    () => uniqueSortedTags(items.map((item) => item.tags)),
+    [items],
+  );
   const orderColumns = useMemo<TableColumnDef[]>(
     () => [
       { id: "number", label: p.poNumberColumn, defaultOrder: 0, dataType: "text" },
@@ -714,9 +727,20 @@ export default function ProcurementClient() {
       { id: "invoice", label: p.supplierInvoiceRef, defaultOrder: 3, dataType: "text" },
       { id: "date", label: p.purchaseDate, defaultOrder: 4, dataType: "date" },
       { id: "lines", label: p.linesColumn, defaultOrder: 5, dataType: "number" },
+      productTagsFilterColumn(t.catalog.tags, catalogTagOptions, { defaultOrder: 6 }),
       { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.status, p.linesColumn, p.poNumberColumn, p.poReceiptFile, p.poStatus, p.purchaseDate, p.supplierInvoiceRef],
+    [
+      c.status,
+      catalogTagOptions,
+      p.linesColumn,
+      p.poNumberColumn,
+      p.poReceiptFile,
+      p.poStatus,
+      p.purchaseDate,
+      p.supplierInvoiceRef,
+      t.catalog.tags,
+    ],
   );
   const orderPrefs = useTablePrefs("procurement.orders", orderColumns, {
     userId: auth.user_id,
@@ -748,6 +772,8 @@ export default function ProcurementClient() {
               return po.invoice_date ?? "";
             case "lines":
               return po.lines.length;
+            case "tags":
+              return tagsForOrder(po, itemById).join(", ");
             default:
               return "";
           }
@@ -766,12 +792,14 @@ export default function ProcurementClient() {
               return po.invoice_date ?? null;
             case "lines":
               return po.lines.length;
+            case "tags":
+              return tagsForOrder(po, itemById);
             default:
               return "";
           }
         },
       ),
-    [orderPrefs, orders, p.poStatus],
+    [itemById, orderPrefs, orders, p.poStatus],
   );
   const visibleOrders = useMemo(
     () =>
@@ -1984,6 +2012,22 @@ export default function ProcurementClient() {
                   return count === null
                     ? "—"
                     : p.linesCount.replace("{count}", String(count));
+                }
+                if (col.id === "tags") {
+                  const tags = tagsForOrder(po, itemById);
+                  if (tags.length === 0) return <span className="text-ink-muted">—</span>;
+                  return (
+                    <div className="flex flex-wrap gap-1">
+                      {tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  );
                 }
                 if (col.id === "actions") {
                   const ledgerEnabled = canOpenLedgerCorrection(po);

@@ -27,6 +27,8 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   PrefsTable,
   PrefsTablePanel,
+  productTagsFilterColumn,
+  uniqueSortedTags,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -46,7 +48,13 @@ import {
   RECEIPT_IMPORT_STATES,
   type ReceiptImportState,
 } from "@/lib/receiptStatusTones";
-import { clearReferenceDataCache, getReferenceProducts, getSuppliers } from "@/lib/referenceData";
+import {
+  clearReferenceDataCache,
+  getInventoryItems,
+  getReferenceProducts,
+  getSuppliers,
+} from "@/lib/referenceData";
+import type { InventoryItem } from "@/lib/types";
 import { downloadBlob } from "@/lib/tabularDownload";
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
@@ -345,6 +353,9 @@ export function ReceiptIntakeClient() {
   const [result, setResult] = useState<ReceiptImport | null>(null);
   const [history, setHistory] = useState<ReceiptImport[]>([]);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
+  /** Product tags resolved from the SHA-linked PO lines (client join). */
+  const [receiptTagsById, setReceiptTagsById] = useState<Record<string, string[]>>({});
+  const [catalogTagOptions, setCatalogTagOptions] = useState<string[]>([]);
   const [detachedFeedback, setDetachedFeedback] = useState<ReceiptAiAssistFeedbackRow[]>([]);
   const [detachedFeedbackBusy, setDetachedFeedbackBusy] = useState(false);
   const [detachedFeedbackExportBusy, setDetachedFeedbackExportBusy] = useState(false);
@@ -461,6 +472,7 @@ export function ReceiptIntakeClient() {
       { id: "approved_at", label: p.receiptIntakeApprovedAt, defaultOrder: 6, dataType: "date" },
       { id: "cancelled_at", label: p.receiptIntakeCancelledAt, defaultOrder: 7, dataType: "date" },
       { id: "pages", label: p.receiptIntakePages, defaultOrder: 8, dataType: "number" },
+      productTagsFilterColumn(cat.tags, catalogTagOptions, { defaultOrder: 9 }),
       {
         id: "actions",
         label: p.receiptIntakeOpen,
@@ -469,7 +481,7 @@ export function ReceiptIntakeClient() {
         filterable: false,
       },
     ],
-    [p],
+    [cat.tags, catalogTagOptions, p],
   );
   // v2: merged location column + Estado before dates (reset saved column order).
   const historyPrefs = useTablePrefs("procurement.receipt-intake.v2", historyColumns, {
@@ -499,6 +511,8 @@ export function ReceiptIntakeClient() {
               return item.cancelled_at ?? "";
             case "pages":
               return item.document?.page_count ?? 0;
+            case "tags":
+              return (receiptTagsById[item.id] ?? []).join(", ");
             default:
               return "";
           }
@@ -523,12 +537,14 @@ export function ReceiptIntakeClient() {
               return item.cancelled_at ?? null;
             case "pages":
               return item.document?.page_count ?? null;
+            case "tags":
+              return receiptTagsById[item.id] ?? [];
             default:
               return "";
           }
         },
       ),
-    [history, historyPrefs, p, supplierById, siteById, barnById],
+    [barnById, history, historyPrefs, p, receiptTagsById, siteById, supplierById],
   );
   const historyPaging = usePagedList(sortedHistory, historyPrefs.pageSize);
 
@@ -1413,8 +1429,43 @@ export function ReceiptIntakeClient() {
 
   function loadHistory() {
     setHistoryRefreshing(true);
-    apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", { searchParams: { limit: "50" } })
-      .then((body) => setHistory(body.items))
+    Promise.all([
+      apiFetch<{ items: ReceiptImport[] }>("procurement/receipt-imports", {
+        searchParams: { limit: "50" },
+      }),
+      getInventoryItems(),
+      apiFetch<{
+        items: { po_number: string; lines?: { item_id: string }[] | null }[];
+      }>("procurement/purchase-orders", {
+        searchParams: { limit: "50", include_lines: "true" },
+      }),
+      apiFetch<{ tags: string[] }>("products/tags").catch(() => ({ tags: [] as string[] })),
+    ])
+      .then(([historyBody, inventory, poList, tagsBody]) => {
+        setHistory(historyBody.items);
+        const itemById: Record<string, InventoryItem> = {};
+        for (const item of inventory) itemById[item.id] = item;
+        const tagsByPo = new Map<string, string[]>();
+        for (const po of poList.items ?? []) {
+          tagsByPo.set(
+            po.po_number,
+            uniqueSortedTags((po.lines ?? []).map((line) => itemById[line.item_id]?.tags)),
+          );
+        }
+        const byId: Record<string, string[]> = {};
+        for (const item of historyBody.items) {
+          const sha = item.document?.sha256;
+          byId[item.id] = sha ? (tagsByPo.get(sha) ?? []) : [];
+        }
+        setReceiptTagsById(byId);
+        setCatalogTagOptions(
+          uniqueSortedTags([
+            tagsBody.tags,
+            ...inventory.map((item) => item.tags),
+            ...Object.values(byId),
+          ]),
+        );
+      })
       .catch((err: unknown) => setError(formatApiError(err)))
       .finally(() => {
         setHistoryRefreshing(false);
@@ -2840,6 +2891,22 @@ export function ReceiptIntakeClient() {
             }
             if (col.id === "pages") {
               return item.document ? item.document.page_count : "—";
+            }
+            if (col.id === "tags") {
+              const tags = receiptTagsById[item.id] ?? [];
+              if (tags.length === 0) return <span className="text-ink-muted">—</span>;
+              return (
+                <div className="flex flex-wrap gap-1">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              );
             }
             if (col.id === "actions") {
               const rowDeleting = historyCancellingId === item.id;

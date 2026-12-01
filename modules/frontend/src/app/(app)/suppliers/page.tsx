@@ -544,6 +544,7 @@ function SupplierDetailsEditor({
   types: IdentifierType[];
   busy: boolean;
   onSave: (body: {
+    name: string;
     identification_number: string;
     identifier_type_id: string | null;
     industry: string;
@@ -553,18 +554,21 @@ function SupplierDetailsEditor({
   const t = useMessages();
   const s = t.suppliers;
   const c = t.common;
+  const [name, setName] = useState(supplier.name);
   const [identification, setIdentification] = useState(supplier.identification_number ?? "");
   const [identifierTypeId, setIdentifierTypeId] = useState(supplier.identifier_type_id ?? "");
   const [numberError, setNumberError] = useState<string | null>(null);
   const [industry, setIndustry] = useState(supplier.industry ?? "");
   const [contacts, setContacts] = useState<ContactDraft[]>(() => draftsFromSupplier(supplier));
   const selectedType = types.find((type) => type.id === identifierTypeId)?.data_type;
+  const nameTrimmed = name.trim();
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!nameTrimmed) return;
         const issue = identificationNumberIssue(identification, selectedType);
         if (issue) {
           setNumberError(numberRule(issue, s) ?? s.identificationNumberHelp);
@@ -572,6 +576,7 @@ function SupplierDetailsEditor({
         }
         setNumberError(null);
         onSave({
+          name: nameTrimmed,
           identification_number: identification.trim(),
           identifier_type_id: identifierTypeId || null,
           industry: industry.trim(),
@@ -579,6 +584,19 @@ function SupplierDetailsEditor({
         });
       }}
     >
+      <FormField label={c.name} description={c.nameHelp}>
+        <input
+          type="text"
+          name="name"
+          required
+          maxLength={255}
+          className="vp-input w-full px-2 py-1.5 text-sm"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={s.namePlaceholder}
+          disabled={busy}
+        />
+      </FormField>
       <IdentifierTypeField
         value={identifierTypeId}
         types={types}
@@ -600,7 +618,7 @@ function SupplierDetailsEditor({
       <ContactEditor rows={contacts} radioName={`edit-main-contact-${supplier.id}`} onChange={setContacts} />
       <button
         type="submit"
-        disabled={busy}
+        disabled={busy || !nameTrimmed}
         className="vp-btn-primary px-4 py-2 text-sm disabled:opacity-50"
       >
         {c.save}
@@ -773,6 +791,7 @@ export default function SuppliersPage() {
   async function saveDetails(
     supplier: Supplier,
     body: {
+      name: string;
       identification_number: string;
       identifier_type_id: string | null;
       industry: string;
@@ -786,7 +805,13 @@ export default function SuppliersPage() {
       await apiFetch(`procurement/suppliers/${supplier.id}`, {
         method: "PATCH",
         idempotencyKey: newIdempotencyKey(),
-        body,
+        body: {
+          name: body.name,
+          identification_number: body.identification_number,
+          identifier_type_id: body.identifier_type_id,
+          industry: body.industry,
+          contacts: body.contacts,
+        },
       });
       setEditingId(null);
       setFeedback({ tone: "ok", text: s.updated });

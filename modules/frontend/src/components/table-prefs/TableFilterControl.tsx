@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { selectFilterValues } from "./filterRows";
 import type { TableColumnDef, TableColumnFilter, TablePrefsLabels } from "./types";
 import type { UseTablePrefsResult } from "./useTablePrefs";
 
@@ -43,24 +44,36 @@ function TypedFilterInput({
   const dataType = column.dataType ?? "text";
 
   if (dataType === "select" && column.filterOptions && column.filterOptions.length > 0) {
-    const val = filter?.type === "select" ? filter.value : "";
+    const selected = filter?.type === "select" ? selectFilterValues(filter) : [];
+    const selectedSet = new Set(selected);
     return (
-      <select
-        aria-label={column.label}
-        className="w-full border border-line bg-surface-raised px-2 py-1.5 text-sm text-ink"
-        value={val}
-        onChange={(event) => {
-          const nextVal = event.target.value;
-          onChange(nextVal ? { type: "select", value: nextVal } : null);
-        }}
-      >
-        <option value="">{labels.filterAll}</option>
-        {column.filterOptions.map((opt) => (
-          <option key={opt.value} value={opt.value}>
-            {opt.label}
-          </option>
-        ))}
-      </select>
+      <fieldset className="space-y-1.5" aria-label={column.label}>
+        <legend className="sr-only">{column.label}</legend>
+        <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5">
+          {column.filterOptions.map((opt) => {
+            const checked = selectedSet.has(opt.value);
+            return (
+              <label
+                key={opt.value}
+                className="flex cursor-pointer items-center gap-2 text-sm text-ink"
+              >
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 shrink-0 accent-teal"
+                  checked={checked}
+                  onChange={() => {
+                    const next = checked
+                      ? selected.filter((value) => value !== opt.value)
+                      : [...selected, opt.value];
+                    onChange(next.length > 0 ? { type: "select", values: next } : null);
+                  }}
+                />
+                <span className="min-w-0 truncate">{opt.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
     );
   }
 
@@ -90,36 +103,35 @@ function TypedFilterInput({
   if (dataType === "date") {
     const from = filter?.type === "date" ? (filter.from ?? "") : "";
     const to = filter?.type === "date" ? (filter.to ?? "") : "";
+    const commitRange = (nextFrom: string, nextTo: string) => {
+      if (!nextFrom && !nextTo) onChange(null);
+      else onChange({ type: "date", from: nextFrom || undefined, to: nextTo || undefined });
+    };
     return (
-      <div className="grid grid-cols-2 gap-1.5">
-        <label className="space-y-0.5 text-xs text-ink-muted">
-          <span>{labels.filterFrom}</span>
-          <input
-            type="date"
-            aria-label={`${column.label} — ${labels.filterFrom}`}
-            className="w-full border border-line bg-surface-raised px-1.5 py-1 text-xs text-ink"
-            value={from}
-            onChange={(event) => {
-              const nextFrom = event.target.value;
-              if (!nextFrom && !to) onChange(null);
-              else onChange({ type: "date", from: nextFrom || undefined, to: to || undefined });
-            }}
-          />
-        </label>
-        <label className="space-y-0.5 text-xs text-ink-muted">
-          <span>{labels.filterTo}</span>
-          <input
-            type="date"
-            aria-label={`${column.label} — ${labels.filterTo}`}
-            className="w-full border border-line bg-surface-raised px-1.5 py-1 text-xs text-ink"
-            value={to}
-            onChange={(event) => {
-              const nextTo = event.target.value;
-              if (!from && !nextTo) onChange(null);
-              else onChange({ type: "date", from: from || undefined, to: nextTo || undefined });
-            }}
-          />
-        </label>
+      <div
+        role="group"
+        aria-label={`${column.label} — ${labels.filterFrom}–${labels.filterTo}`}
+        className="vp-prefs-date-range"
+      >
+        <input
+          type="date"
+          aria-label={`${column.label} — ${labels.filterFrom}`}
+          title={labels.filterFrom}
+          max={to || undefined}
+          value={from}
+          onChange={(event) => commitRange(event.target.value, to)}
+        />
+        <span className="vp-prefs-date-range__sep" aria-hidden>
+          –
+        </span>
+        <input
+          type="date"
+          aria-label={`${column.label} — ${labels.filterTo}`}
+          title={labels.filterTo}
+          min={from || undefined}
+          value={to}
+          onChange={(event) => commitRange(from, event.target.value)}
+        />
       </div>
     );
   }

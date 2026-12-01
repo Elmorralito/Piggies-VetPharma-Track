@@ -28,6 +28,7 @@ import { ModuleTitle } from "@/components/ModuleTitle";
 import {
   PrefsTable,
   PrefsTablePanel,
+  productTagsFilterColumn,
   TablePagination,
   useTablePrefs,
   type TableColumnDef,
@@ -272,6 +273,7 @@ export default function CatalogClient() {
   const tagFilter = (searchParams.get("tag") ?? "").trim().toLowerCase();
   const deferredQuery = useDeferredValue(query);
   const queryNorm = deferredQuery.trim().toLowerCase();
+  const [tenantTags, setTenantTags] = useState<string[]>([]);
 
   const productColumns = useMemo<TableColumnDef[]>(
     () => [
@@ -297,11 +299,15 @@ export default function CatalogClient() {
         defaultVisible: false,
         dataType: "text",
       },
-      { id: "status", label: c.status, defaultOrder: 5, dataType: "boolean" },
-      { id: "updated", label: cat.updatedColumn, defaultOrder: 6, dataType: "date" },
+      productTagsFilterColumn(cat.tags, tenantTags, {
+        defaultOrder: 5,
+        defaultVisible: true,
+      }),
+      { id: "status", label: c.status, defaultOrder: 6, dataType: "boolean" },
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 7, dataType: "date" },
       { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.code, c.name, c.status, c.uom, cat],
+    [c.code, c.name, c.status, c.uom, cat, tenantTags],
   );
 
   const itemColumns = useMemo<TableColumnDef[]>(
@@ -316,10 +322,14 @@ export default function CatalogClient() {
         dataType: "text",
       },
       { id: "supplier", label: cat.supplier, defaultOrder: 3, dataType: "text" },
-      { id: "updated", label: cat.updatedColumn, defaultOrder: 4, dataType: "date" },
+      productTagsFilterColumn(cat.tags, tenantTags, {
+        defaultOrder: 4,
+        defaultVisible: true,
+      }),
+      { id: "updated", label: cat.updatedColumn, defaultOrder: 5, dataType: "date" },
       { id: "actions", label: "", pinned: "last", sortable: false, filterable: false },
     ],
-    [c.code, cat.presentation, cat.referenceProduct, cat.supplier, cat.updatedColumn],
+    [c.code, cat.presentation, cat.referenceProduct, cat.supplier, cat.tags, cat.updatedColumn, tenantTags],
   );
 
   const productCustomCodes = useCustomCodes("reference_product");
@@ -339,7 +349,6 @@ export default function CatalogClient() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [units, setUnits] = useState<{ code: string; name: string; type_code: string }[]>([]);
   const [stages, setStages] = useState<ProductionStage[]>([]);
-  const [tenantTags, setTenantTags] = useState<string[]>([]);
   const [createFormResetKey, setCreateFormResetKey] = useState(0);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -491,6 +500,8 @@ export default function CatalogClient() {
               return product.base_uom;
             case "stage":
               return product.stage_applicability ?? "";
+            case "tags":
+              return (product.tags ?? []).join(", ");
             case "status":
               return product.is_active ? 0 : 1;
             case "updated":
@@ -511,6 +522,8 @@ export default function CatalogClient() {
               return product.base_uom;
             case "stage":
               return product.stage_applicability ?? "";
+            case "tags":
+              return product.tags ?? [];
             case "status":
               return product.is_active;
             case "updated":
@@ -532,6 +545,7 @@ export default function CatalogClient() {
             ? productById[item.reference_product_id]
             : undefined;
           const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
+          const itemTags = item.tags?.length ? item.tags : (product?.tags ?? []);
           switch (columnId) {
             case "code":
               return item.code;
@@ -541,6 +555,8 @@ export default function CatalogClient() {
               return item.presentation ?? "";
             case "supplier":
               return supplier?.code ?? "";
+            case "tags":
+              return itemTags.join(", ");
             case "updated":
               return lastUpdatedAt(item);
             default:
@@ -552,6 +568,7 @@ export default function CatalogClient() {
             ? productById[item.reference_product_id]
             : undefined;
           const supplier = item.supplier_id ? supplierById[item.supplier_id] : undefined;
+          const itemTags = item.tags?.length ? item.tags : (product?.tags ?? []);
           switch (columnId) {
             case "code":
               return item.code;
@@ -561,6 +578,8 @@ export default function CatalogClient() {
               return item.presentation ?? "";
             case "supplier":
               return supplier ? `${supplier.code} ${supplier.name ?? ""}`.trim() : "";
+            case "tags":
+              return itemTags;
             case "updated":
               return lastUpdatedAt(item);
             default:
@@ -2199,6 +2218,27 @@ export default function CatalogClient() {
                             </td>
                           );
                         }
+                        if (col.id === "tags") {
+                          const tags = product.tags ?? [];
+                          return (
+                            <td key={col.id} className="vp-prefs-td">
+                              {tags.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {tags.map((tag) => (
+                                    <span
+                                      key={tag}
+                                      className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted"
+                                    >
+                                      {tag}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-ink-muted">—</span>
+                              )}
+                            </td>
+                          );
+                        }
                         if (col.id === "status") {
                           return (
                             <td key={col.id} className="vp-prefs-td text-xs text-ink-muted">
@@ -2592,6 +2632,27 @@ export default function CatalogClient() {
                               author={item.author_display_name || item.author_email}
                               createdAt={item.created_at}
                             />
+                          </td>
+                        );
+                      }
+                      if (col.id === "tags") {
+                        const itemTags = item.tags?.length ? item.tags : (product?.tags ?? []);
+                        return (
+                          <td key={col.id} className="vp-prefs-td">
+                            {itemTags.length > 0 ? (
+                              <div className="flex flex-wrap gap-1">
+                                {itemTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="rounded-sm border border-line bg-surface-raised/70 px-1.5 py-0.5 text-[11px] text-ink-muted"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-ink-muted">—</span>
+                            )}
                           </td>
                         );
                       }

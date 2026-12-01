@@ -283,7 +283,8 @@ function chartSearchParams(
     lookback,
     monthCount,
   );
-  if (preset === "") return {};
+  // Alert mode still needs a chart span: without chart_from/to the API leaves
+  // row.chart empty and Balance history falls back to lookback history with no bands.
   if (preset === "range" && (!rangeFrom || !rangeTo || rangeFrom > rangeTo)) return {};
   return {
     chart_from: view.range.from,
@@ -1194,6 +1195,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               if (!earliest || mark.day < earliest) return mark.day;
               return earliest;
             }, "")}
+            summaryFrom={
+              purchaseChart.range.from <= purchaseChart.range.to ? purchaseChart.range.from : ""
+            }
+            summaryTo={
+              purchaseChart.range.from <= purchaseChart.range.to ? purchaseChart.range.to : ""
+            }
             onPreset={setWindowPreset}
             onBucket={setChartBucket}
             onMonthCount={setMonthCount}
@@ -1254,13 +1261,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             toleranceValue: Number(trackingValue) || 0,
           }}
           bucket={data?.chart_unit ?? purchaseChart.bucket}
-          range={{
-            from:
-              data?.chart_from && windowPreset !== "range"
-                ? data.chart_from
-                : purchaseChart.range.from,
-            to: purchaseChart.range.to,
-          }}
+          range={purchaseChart.range}
           scope={chartRow && rows.length > 1 ? purchaseScope : undefined}
           selectedLabel={
             chartRow ? `${chartRow.item_code} · ${chartRow.site_code}` : undefined

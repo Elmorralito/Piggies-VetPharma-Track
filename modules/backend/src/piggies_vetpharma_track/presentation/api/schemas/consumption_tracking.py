@@ -73,7 +73,7 @@ class BandRulesResponse(BaseModel):
 class TrackingRowResponse(BaseModel):
     """Ordered, received, and consumed evaluation for one item at one site, or one barn at barn grain.
 
-    ``ordered`` = lines on confirmed, non-cancelled POs bucketed by confirmation date at the destination
+    ``ordered`` = lines on confirmed, non-cancelled POs bucketed by purchase (invoice) date at the destination
     site; null at barn grain because a purchase order has no barn.
     ``received`` = supplier receipts + transfers in from another site (another barn at barn grain);
     the breakdown covers the selected period.
