@@ -13,6 +13,7 @@ export {
   isFilterActive,
   matchesColumnFilter,
   resolveFilterableColumns,
+  selectFilterValues,
   sortRowsByPrefs,
   type FilterComparable,
   type SortComparable,

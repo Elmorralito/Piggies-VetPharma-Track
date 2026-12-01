@@ -28,6 +28,14 @@ const MONTH_COUNT_LABEL: Record<SpanCount, keyof MessageCatalog["tracking"]> = {
   "12": "window12Months",
 };
 
+const MODE_HINT: Record<WindowMode, keyof MessageCatalog["tracking"]> = {
+  alert: "windowHintAlert",
+  day: "windowHintDay",
+  week: "windowHintWeek",
+  month: "windowHintMonth",
+  range: "windowHintRange",
+};
+
 function modeOf(preset: WindowPreset): WindowMode {
   if (preset === "" || preset === "range") return preset === "" ? "alert" : "range";
   if (preset === "day" || preset === "week" || preset === "month") return preset;
@@ -57,6 +65,9 @@ type Props = {
   copy: MessageCatalog["tracking"];
   /** Inclusive history start, so bucket choices stay inside the chart limit. */
   spanFrom?: string;
+  /** Resolved chart horizon for the live summary (optional). */
+  summaryFrom?: string;
+  summaryTo?: string;
   onPreset: (preset: WindowPreset) => void;
   onBucket: (bucket: ChartUnit | "") => void;
   onMonthCount: (count: MonthSpan) => void;
@@ -66,7 +77,7 @@ type Props = {
   nameSuffix?: string;
 };
 
-/** Chart span: alert window, 1/3/6 unit, or date range — plus an optional finer bucket. */
+/** Chart span: alert window, day/week/month history, or date range — plus optional finer buckets. */
 export function ChartWindow({
   preset,
   rangeFrom,
@@ -75,6 +86,8 @@ export function ChartWindow({
   monthCount,
   copy,
   spanFrom = "",
+  summaryFrom = "",
+  summaryTo = "",
   onPreset,
   onBucket,
   onMonthCount,
@@ -143,124 +156,185 @@ export function ChartWindow({
     onBucket(bucket && nextBuckets.includes(bucket) ? bucket : preferred);
   }
 
-  return (
-    <div className="basis-full border-t border-line pt-3 space-y-2">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-        <fieldset className="space-y-1">
-          <legend className="block font-medium">{copy.windowLabel}</legend>
-          <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
-            <WindowChoice
-              name={`chart-window-mode${nameSuffix}`}
-              value="alert"
-              checked={mode === "alert"}
-              label={copy.windowAlert}
-              description={copy.windowTenant}
-              onChoose={() => chooseMode("alert")}
-            />
-            {UNITS.map((unit) => (
-              <WindowChoice
-                key={unit}
-                name={`chart-window-mode${nameSuffix}`}
-                value={unit}
-                checked={mode === unit}
-                label={copy[UNIT_LABEL[unit]]}
-                onChoose={() => chooseMode(unit)}
-              />
-            ))}
-            <WindowChoice
-              name={`chart-window-mode${nameSuffix}`}
-              value="range"
-              checked={mode === "range"}
-              label={copy.windowDates}
-              description={copy.windowRange}
-              onChoose={() => chooseMode("range")}
-            />
-          </div>
-        </fieldset>
+  const summaryReady =
+    Boolean(summaryFrom && summaryTo && summaryFrom <= summaryTo) &&
+    (mode === "alert" || charting);
+  const bucketLabel =
+    effectiveBucket && effectiveBucket in UNIT_LABEL
+      ? copy[UNIT_LABEL[effectiveBucket]]
+      : copy.windowBucket;
 
-        {mode === "month" ? (
-          <fieldset className="space-y-1">
-            <legend className="block font-medium">{copy.windowLast}</legend>
+  return (
+    <div className="vp-panel space-y-3 border border-line/80 bg-surface-raised/40 px-3 py-3 sm:px-4">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold tracking-tight text-ink">{copy.windowSetupTitle}</h3>
+        <p className="text-xs text-ink-muted text-pretty leading-relaxed max-w-prose">
+          {copy.windowSetupHelp}
+        </p>
+      </div>
+
+      <ol className="space-y-3">
+        <li className="space-y-1.5">
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+            <span className="tabular-nums text-teal-deep">1 · </span>
+            {copy.windowStepMode}
+          </p>
+          <fieldset>
+            <legend className="sr-only">{copy.windowLabel}</legend>
             <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
               <WindowChoice
-                name={`chart-month-count${nameSuffix}`}
-                value="all"
-                checked={monthCount === ""}
-                label={copy.windowAll}
-                description={copy.windowAllMonths}
-                onChoose={() => {
-                  onMonthCount("");
-                  // Prefer weekly buckets across full history (Balance + Purchases share this window).
-                  const allBuckets = allowedBuckets({
-                    windowUnit: "month",
-                    spanDays: historyDays ?? APPROX_DAYS.month * 24,
-                  });
-                  if (allBuckets.includes("week")) onBucket("week");
-                  else if (bucket && !allBuckets.includes(bucket)) onBucket(allBuckets[0] ?? "month");
-                }}
+                name={`chart-window-mode${nameSuffix}`}
+                value="alert"
+                checked={mode === "alert"}
+                label={copy.windowAlert}
+                description={copy.windowTenant}
+                onChoose={() => chooseMode("alert")}
               />
-              {(["1", "3", "6", "12"] as const).map((count) => (
+              {UNITS.map((unit) => (
                 <WindowChoice
-                  key={count}
-                  name={`chart-month-count${nameSuffix}`}
-                  value={count}
-                  numeric
-                  checked={monthCount === count}
-                  label={count}
-                  description={copy[MONTH_COUNT_LABEL[count]]}
-                  onChoose={() => onMonthCount(count)}
+                  key={unit}
+                  name={`chart-window-mode${nameSuffix}`}
+                  value={unit}
+                  checked={mode === unit}
+                  label={copy[UNIT_LABEL[unit]]}
+                  onChoose={() => chooseMode(unit)}
                 />
               ))}
+              <WindowChoice
+                name={`chart-window-mode${nameSuffix}`}
+                value="range"
+                checked={mode === "range"}
+                label={copy.windowDates}
+                description={copy.windowRange}
+                onChoose={() => chooseMode("range")}
+              />
             </div>
           </fieldset>
+          <p className="text-xs text-ink-muted text-pretty">{copy[MODE_HINT[mode]]}</p>
+        </li>
+
+        {mode === "month" ? (
+          <li className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <span className="tabular-nums text-teal-deep">2 · </span>
+              {copy.windowStepLength}
+            </p>
+            <fieldset>
+              <legend className="sr-only">{copy.windowLast}</legend>
+              <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
+                <WindowChoice
+                  name={`chart-month-count${nameSuffix}`}
+                  value="all"
+                  checked={monthCount === ""}
+                  label={copy.windowAll}
+                  description={copy.windowAllMonths}
+                  onChoose={() => {
+                    onMonthCount("");
+                    const allBuckets = allowedBuckets({
+                      windowUnit: "month",
+                      spanDays: historyDays ?? APPROX_DAYS.month * 24,
+                    });
+                    if (allBuckets.includes("week")) onBucket("week");
+                    else if (bucket && !allBuckets.includes(bucket)) onBucket(allBuckets[0] ?? "month");
+                  }}
+                />
+                {(["1", "3", "6", "12"] as const).map((count) => (
+                  <WindowChoice
+                    key={count}
+                    name={`chart-month-count${nameSuffix}`}
+                    value={count}
+                    checked={monthCount === count}
+                    label={copy[MONTH_COUNT_LABEL[count]]}
+                    description={copy[MONTH_COUNT_LABEL[count]]}
+                    onChoose={() => onMonthCount(count)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </li>
         ) : null}
 
         {mode === "range" ? (
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="space-y-1">
-              <span className="block font-medium">{copy.windowFrom}</span>
-              <input
-                type="date"
-                className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
-                data-report-from=""
-                value={rangeFrom}
-                max={rangeTo || undefined}
-                onChange={(event) => onRangeFrom(event.target.value)}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="block font-medium">{copy.windowTo}</span>
-              <input
-                type="date"
-                className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
-                data-report-to=""
-                value={rangeTo}
-                min={rangeFrom || undefined}
-                onChange={(event) => onRangeTo(event.target.value)}
-              />
-            </label>
-          </div>
+          <li className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <span className="tabular-nums text-teal-deep">2 · </span>
+              {copy.windowStepLength}
+            </p>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="space-y-1">
+                <span className="block text-sm font-medium">{copy.windowFrom}</span>
+                <input
+                  type="date"
+                  className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                  data-report-from=""
+                  value={rangeFrom}
+                  max={rangeTo || undefined}
+                  onChange={(event) => onRangeFrom(event.target.value)}
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="block text-sm font-medium">{copy.windowTo}</span>
+                <input
+                  type="date"
+                  className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                  data-report-to=""
+                  value={rangeTo}
+                  min={rangeFrom || undefined}
+                  onChange={(event) => onRangeTo(event.target.value)}
+                />
+              </label>
+            </div>
+            {rangeFrom && rangeTo && rangeFrom > rangeTo ? (
+              <p className="text-xs text-danger text-pretty" role="status">
+                {copy.windowRangeInvalid}
+              </p>
+            ) : null}
+          </li>
         ) : null}
 
         {bucketOptions.length > 1 ? (
-          <fieldset className="space-y-1">
-            <legend className="block font-medium text-ink-muted">{copy.windowBucket}</legend>
-            <div className="flex gap-px rounded-[2px] bg-line p-px">
-              {bucketOptions.map((unit) => (
-                <WindowChoice
-                  key={unit}
-                  name={`chart-window-bucket${nameSuffix}`}
-                  value={unit}
-                  checked={effectiveBucket === unit}
-                  label={copy[UNIT_LABEL[unit]]}
-                  onChoose={() => onBucket(unit)}
-                />
-              ))}
-            </div>
-          </fieldset>
+          <li className="space-y-1.5">
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+              <span className="tabular-nums text-teal-deep">
+                {mode === "month" || mode === "range" ? "3" : "2"} ·{" "}
+              </span>
+              {copy.windowStepBucket}
+            </p>
+            <fieldset>
+              <legend className="sr-only">{copy.windowBucket}</legend>
+              <div className="flex flex-wrap gap-px rounded-[2px] bg-line p-px">
+                {bucketOptions.map((unit) => (
+                  <WindowChoice
+                    key={unit}
+                    name={`chart-window-bucket${nameSuffix}`}
+                    value={unit}
+                    checked={effectiveBucket === unit}
+                    label={copy[UNIT_LABEL[unit]]}
+                    onChoose={() => onBucket(unit)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-xs text-ink-muted text-pretty">{copy.windowHintBucket}</p>
+          </li>
         ) : null}
-      </div>
-      {charting ? <p className="text-ink-muted">{copy.windowHelp}</p> : null}
+      </ol>
+
+      {summaryReady ? (
+        <p
+          className="rounded-sm border border-teal/40 bg-teal-soft/35 px-2.5 py-2 text-xs text-teal-deep text-pretty"
+          role="status"
+        >
+          {copy.windowActiveSummary
+            .replace("{from}", summaryFrom)
+            .replace("{to}", summaryTo)
+            .replace("{bucket}", bucketLabel)}
+        </p>
+      ) : mode === "range" ? (
+        <p className="text-xs text-ink-muted text-pretty" role="status">
+          {copy.windowRangeNeeded}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -270,7 +344,6 @@ function WindowChoice({
   checked,
   label,
   description,
-  numeric = false,
   value,
   onChoose,
 }: {
@@ -278,15 +351,12 @@ function WindowChoice({
   checked: boolean;
   label: string;
   description?: string;
-  numeric?: boolean;
   value?: string;
   onChoose: () => void;
 }) {
   return (
     <label
       className={`inline-flex items-center justify-center min-h-10 px-3 py-1.5 cursor-pointer select-none transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal ${
-        numeric ? "min-w-9 text-center tabular-nums" : ""
-      } ${
         checked
           ? "bg-[var(--teal)] text-[var(--surface-raised)] font-medium"
           : "bg-[var(--surface-raised)] text-ink hover:bg-[var(--surface-sunken)] active:bg-[var(--surface-sunken)]"

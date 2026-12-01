@@ -7,7 +7,8 @@ export type TableFilterOption = {
 
 export type TableColumnFilter =
   | { type: "text"; value: string }
-  | { type: "select"; value: string }
+  /** Multi-select via ``values``. Legacy single ``value`` is still accepted when reading. */
+  | { type: "select"; values?: string[]; value?: string }
   | { type: "date"; from?: string; to?: string }
   | { type: "number"; min?: string; max?: string }
   | { type: "boolean"; value: "true" | "false" };

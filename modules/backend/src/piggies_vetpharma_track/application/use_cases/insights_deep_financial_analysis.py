@@ -61,7 +61,11 @@ from piggies_vetpharma_track.domain.insights.triage_verbalizer import TriageMone
 
 _MAX_DEEP_SITES = 3
 _SITE_DISTRESS_THRESHOLD = Decimal("0.60")
-_WALL_BUDGET_SECONDS = 25.0
+# Lab Kev (~2–2.5s/question) + FinSent (up to 60s) need headroom past a single HTTP timeout.
+_WALL_BUDGET_SECONDS = 90.0
+# One mega-request of triage + N site noul gates times out at KEV_TIMEOUT_SECONDS and trips
+# the circuit → deep analysis always degrades. Batch distress sites so each call stays under.
+_KEV_DISTRESS_BATCH_SIZE = 4
 logger = logging.getLogger(__name__)
 
 
@@ -301,6 +305,44 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
         self._cache = cache
         self._cache_ttl = cache_ttl_seconds
 
+    def _evaluate_kev_batched(
+        self,
+        *,
+        state: str,
+        questions: Mapping[str, Any],
+    ) -> SystemOneResponse | None:
+        """Run core triage questions, then distress-site noul gates in small batches."""
+        if not questions:
+            return None
+        core = {key: question for key, question in questions.items() if not str(key).startswith("distress_site_")}
+        distress_items = [
+            (key, question) for key, question in questions.items() if str(key).startswith("distress_site_")
+        ]
+        merged: dict[str, Any] = {}
+        model_name: str | None = None
+
+        batches: list[Mapping[str, Any]] = []
+        if core:
+            batches.append(core)
+        for index in range(0, len(distress_items), _KEV_DISTRESS_BATCH_SIZE):
+            chunk = dict(distress_items[index : index + _KEV_DISTRESS_BATCH_SIZE])
+            if chunk:
+                batches.append(chunk)
+
+        for batch in batches:
+            try:
+                response = self._decision_model.evaluate(state=state, questions=batch)
+            except Exception:  # pylint: disable=broad-exception-caught
+                response = None
+            if response is None:
+                continue
+            merged.update(response.answers)
+            model_name = response.model
+
+        if not merged:
+            return None
+        return SystemOneResponse(model=model_name or "kev-0.8b", answers=merged)
+
     def _coexecute_models(
         self,
         compiled: Any,
@@ -313,7 +355,7 @@ class RunDeepFinancialAnalysisHandler:  # pylint: disable=too-many-instance-attr
                 passage_text=compiled.tenant_passage,
             )
             fut_kev = pool.submit(
-                self._decision_model.evaluate,
+                self._evaluate_kev_batched,
                 state=compiled.combined_kev_state,
                 questions=kev_questions,
             )

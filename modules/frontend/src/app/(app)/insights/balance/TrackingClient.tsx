@@ -1194,6 +1194,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               if (!earliest || mark.day < earliest) return mark.day;
               return earliest;
             }, "")}
+            summaryFrom={
+              purchaseChart.range.from <= purchaseChart.range.to ? purchaseChart.range.from : ""
+            }
+            summaryTo={
+              purchaseChart.range.from <= purchaseChart.range.to ? purchaseChart.range.to : ""
+            }
             onPreset={setWindowPreset}
             onBucket={setChartBucket}
             onMonthCount={setMonthCount}

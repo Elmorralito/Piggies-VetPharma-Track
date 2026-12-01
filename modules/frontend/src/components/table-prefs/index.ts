@@ -55,6 +55,7 @@ export {
   resolveFilterableColumns,
   resolveFlexibleColumns,
   resolveVisibleColumns,
+  selectFilterValues,
   sortRowsByPrefs,
 } from "./applyPrefs";
 export type { FilterComparable, SortComparable } from "./applyPrefs";

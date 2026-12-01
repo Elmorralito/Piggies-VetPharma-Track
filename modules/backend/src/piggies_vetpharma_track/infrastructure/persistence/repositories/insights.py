@@ -26,6 +26,7 @@ from sqlalchemy import (
     CTE,
     ColumnElement,
     Date,
+    DateTime,
     String,
     and_,
     case,
@@ -109,11 +110,26 @@ def _local_date(timestamp: Any) -> ColumnElement[Any]:
     return cast(_local(timestamp), Date)
 
 
+def _purchase_day() -> ColumnElement[Any]:
+    """Supplier invoice day; confirmation day only when the order has no invoice date."""
+    return func.coalesce(PurchaseOrder.invoice_date, _local_date(PurchaseOrder.confirmed_at))
+
+
 def _bucket(bucket: str, timestamp: Any) -> ColumnElement[Any]:
     if bucket not in BUCKETS:
         raise ValueError(f"unknown bucket: {bucket}")
     # Validated literal: a bound parameter would render differently in SELECT and GROUP BY.
     return cast(func.date_trunc(literal_column(f"'{bucket}'"), _local(timestamp)), Date)
+
+
+def _day_bucket(bucket: str, day: ColumnElement[Any]) -> ColumnElement[Any]:
+    """Truncate a calendar day (invoice/purchase date) into a Insights bucket."""
+    if bucket not in BUCKETS:
+        raise ValueError(f"unknown bucket: {bucket}")
+    return cast(
+        func.date_trunc(literal_column(f"'{bucket}'"), cast(day, DateTime(timezone=False))),
+        Date,
+    )
 
 
 def _stage(*, with_nodes: bool) -> ColumnElement[Any]:
@@ -1246,10 +1262,10 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         group_by: str,
         bucket: str | None = None,
     ) -> SpendResult:
-        """Confirmed, non-cancelled purchase-order lines by confirmation date. Site grain only."""
+        """Confirmed, non-cancelled purchase-order lines by purchase (invoice) date. Site grain only."""
         columns = _group_columns(group_by, legs=False)
-        low, high = _utc_bounds(start, end)
         amount = func.coalesce(func.sum(PurchaseOrderLine.qty_ordered * PurchaseOrderLine.unit_cost), 0)
+        purchase_day = _purchase_day()
 
         def build(group: tuple[ColumnElement[Any], ...]) -> Any:
             stmt = self._join_orders(
@@ -1262,10 +1278,10 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
                 PurchaseOrder.confirmed_at.is_not(None),
                 PurchaseOrder.cancelled_at.is_(None),
                 PurchaseOrderLine.cancelled_at.is_(None),
-                PurchaseOrder.confirmed_at >= low,
-                PurchaseOrder.confirmed_at < high,
-                _local_date(PurchaseOrder.confirmed_at) >= start,
-                _local_date(PurchaseOrder.confirmed_at) <= end,
+                # Invoice day (fallback: confirmation day) — do not gate on load/confirm UTC,
+                # or backdated invoices fall out of the selected horizon.
+                purchase_day >= start,
+                purchase_day <= end,
             )
 
         quantity = func.sum(PurchaseOrderLine.qty_ordered) if group_by == "item" else literal_column("NULL::numeric")
@@ -1286,7 +1302,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         )
         series: tuple[SeriesRow, ...] = ()
         if bucket is not None:
-            bucket_column = _bucket(bucket, PurchaseOrder.confirmed_at)
+            bucket_column = _day_bucket(bucket, purchase_day)
             series_stmt = (
                 build(())
                 .add_columns(bucket_column.label("bucket_start"))
@@ -1313,7 +1329,7 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
     ) -> tuple[MonthlyPurchaseRow, ...]:
         """Confirmed, non-cancelled purchase-order lines per product, calendar month, and currency."""
         # The purchase date is the supplier invoice day; the approval day stands in only when none was recorded.
-        day = func.coalesce(PurchaseOrder.invoice_date, _local_date(PurchaseOrder.confirmed_at))
+        day = _purchase_day()
         month = cast(func.date_trunc(literal_column("'month'"), day), Date)
         stmt = (
             self._join_orders(
@@ -1526,8 +1542,13 @@ class SqlAlchemyInsightsQuery:  # pylint: disable=too-many-public-methods
         def in_window(stamp: Any) -> ColumnElement[bool]:
             return and_(stamp >= low, stamp < high, _local_date(stamp) >= start, _local_date(stamp) <= end)
 
+        purchase_day = _purchase_day()
         touched = or_(
-            and_(PurchaseOrder.confirmed_at.is_not(None), in_window(PurchaseOrder.confirmed_at)),
+            and_(
+                PurchaseOrder.confirmed_at.is_not(None),
+                purchase_day >= start,
+                purchase_day <= end,
+            ),
             exists(
                 select(PurchaseOrderLineReceipt.id).where(
                     PurchaseOrderLineReceipt.tenant_id == PurchaseOrderLine.tenant_id,

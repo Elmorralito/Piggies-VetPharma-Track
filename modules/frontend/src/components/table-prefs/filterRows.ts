@@ -7,7 +7,17 @@ import type {
 } from "./types";
 
 export type SortComparable = string | number | boolean | null | undefined;
-export type FilterComparable = SortComparable | Date;
+export type FilterComparable = SortComparable | Date | readonly string[];
+
+/** Normalize select filters to a unique values list (supports legacy ``value``). */
+export function selectFilterValues(
+  filter: Extract<TableColumnFilter, { type: "select" }>,
+): string[] {
+  const fromValues = Array.isArray(filter.values) ? filter.values : [];
+  const legacy = typeof filter.value === "string" && filter.value ? [filter.value] : [];
+  const merged = [...fromValues, ...legacy].map((v) => String(v)).filter((v) => v.length > 0);
+  return [...new Set(merged)];
+}
 
 function isPinned(col: TableColumnDef): boolean {
   return col.pinned === "last";
@@ -42,7 +52,7 @@ export function isFilterActive(filter: TableColumnFilter | undefined): boolean {
     case "text":
       return filter.value.trim().length > 0;
     case "select":
-      return filter.value.length > 0;
+      return selectFilterValues(filter).length > 0;
     case "boolean":
       return filter.value === "true" || filter.value === "false";
     case "date":
@@ -100,9 +110,13 @@ export function matchesColumnFilter(
       return haystack.includes(needle);
     }
     case "select": {
-      if (!filter.value) return true;
+      const selected = selectFilterValues(filter);
+      if (selected.length === 0) return true;
       if (raw == null) return false;
-      return String(raw) === filter.value;
+      if (Array.isArray(raw)) {
+        return raw.some((entry) => selected.includes(String(entry)));
+      }
+      return selected.includes(String(raw));
     }
     case "boolean": {
       if (raw == null) return false;
