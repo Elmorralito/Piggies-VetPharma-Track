@@ -103,36 +103,35 @@ function TypedFilterInput({
   if (dataType === "date") {
     const from = filter?.type === "date" ? (filter.from ?? "") : "";
     const to = filter?.type === "date" ? (filter.to ?? "") : "";
+    const commitRange = (nextFrom: string, nextTo: string) => {
+      if (!nextFrom && !nextTo) onChange(null);
+      else onChange({ type: "date", from: nextFrom || undefined, to: nextTo || undefined });
+    };
     return (
-      <div className="grid grid-cols-2 gap-1.5">
-        <label className="space-y-0.5 text-xs text-ink-muted">
-          <span>{labels.filterFrom}</span>
-          <input
-            type="date"
-            aria-label={`${column.label} — ${labels.filterFrom}`}
-            className="w-full border border-line bg-surface-raised px-1.5 py-1 text-xs text-ink"
-            value={from}
-            onChange={(event) => {
-              const nextFrom = event.target.value;
-              if (!nextFrom && !to) onChange(null);
-              else onChange({ type: "date", from: nextFrom || undefined, to: to || undefined });
-            }}
-          />
-        </label>
-        <label className="space-y-0.5 text-xs text-ink-muted">
-          <span>{labels.filterTo}</span>
-          <input
-            type="date"
-            aria-label={`${column.label} — ${labels.filterTo}`}
-            className="w-full border border-line bg-surface-raised px-1.5 py-1 text-xs text-ink"
-            value={to}
-            onChange={(event) => {
-              const nextTo = event.target.value;
-              if (!from && !nextTo) onChange(null);
-              else onChange({ type: "date", from: from || undefined, to: nextTo || undefined });
-            }}
-          />
-        </label>
+      <div
+        role="group"
+        aria-label={`${column.label} — ${labels.filterFrom}–${labels.filterTo}`}
+        className="vp-prefs-date-range"
+      >
+        <input
+          type="date"
+          aria-label={`${column.label} — ${labels.filterFrom}`}
+          title={labels.filterFrom}
+          max={to || undefined}
+          value={from}
+          onChange={(event) => commitRange(event.target.value, to)}
+        />
+        <span className="vp-prefs-date-range__sep" aria-hidden>
+          –
+        </span>
+        <input
+          type="date"
+          aria-label={`${column.label} — ${labels.filterTo}`}
+          title={labels.filterTo}
+          min={from || undefined}
+          value={to}
+          onChange={(event) => commitRange(from, event.target.value)}
+        />
       </div>
     );
   }

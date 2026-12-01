@@ -77,6 +77,28 @@ function formatQty(value: number, locale: string): string {
   return new Intl.NumberFormat(tagOf(locale), { maximumFractionDigits: 2 }).format(value);
 }
 
+/** Match Balance table band chips: over → block, within → ok, under → warn. */
+type SignedDeltaTone = "pos" | "zero" | "neg";
+
+const SIGNED_DELTA_BADGE: Record<SignedDeltaTone, string> = {
+  pos: "bg-block-soft text-block border-block",
+  zero: "bg-ok-soft text-ok border-ok",
+  neg: "bg-warn-soft text-warn border-warn",
+};
+
+function signedDeltaTone(value: number): SignedDeltaTone {
+  if (value > 1e-9) return "pos";
+  if (value < -1e-9) return "neg";
+  return "zero";
+}
+
+function formatSignedQty(value: number, locale: string): string {
+  const abs = formatQty(Math.abs(value), locale);
+  if (value > 1e-9) return `+${abs}`;
+  if (value < -1e-9) return `−${abs}`;
+  return abs;
+}
+
 function formatMoney(rows: Money[], locale: string): string {
   if (rows.length === 0) return "—";
   return rows
@@ -333,12 +355,17 @@ export function BoughtAheadReport({
               </span>
             </>
           );
-        case "increase":
+        case "increase": {
+          const tone = signedDeltaTone(row.units);
           return (
-            <>
-              +{formatQty(row.units, locale)} <span className="text-ink-muted">{row.uom}</span>
-            </>
+            <span
+              className={`inline-flex items-baseline gap-1 border rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${SIGNED_DELTA_BADGE[tone]}`}
+            >
+              {formatSignedQty(row.units, locale)}
+              <span className="font-normal opacity-80">{row.uom}</span>
+            </span>
           );
+        }
         case "money":
           return formatMoney(row.money, locale);
         default:

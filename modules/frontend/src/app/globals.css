@@ -1040,6 +1040,68 @@ table.vp-prefs-table {
   font-weight: 650;
 }
 
+/* Prefs filter: single combined from–to date range control */
+.vp-prefs-date-range {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  padding: 0.15rem 0.3rem;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.vp-prefs-date-range:hover {
+  border-color: var(--line-strong);
+}
+
+.vp-prefs-date-range:focus-within {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 3px var(--teal-glow);
+  outline: none;
+}
+
+main .vp-prefs-date-range input[type="date"],
+.vp-prefs-date-range input[type="date"] {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0.2rem 0.1rem;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+main .vp-prefs-date-range input[type="date"]:hover,
+main .vp-prefs-date-range input[type="date"]:focus,
+main .vp-prefs-date-range input[type="date"]:focus-visible,
+.vp-prefs-date-range input[type="date"]:hover,
+.vp-prefs-date-range input[type="date"]:focus,
+.vp-prefs-date-range input[type="date"]:focus-visible {
+  border: 0;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+}
+
+.vp-prefs-date-range__sep {
+  flex: 0 0 auto;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1;
+  user-select: none;
+  padding-inline: 0.05rem;
+}
+
 .vp-prefs-pager {
   border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   color: var(--ink-muted);
