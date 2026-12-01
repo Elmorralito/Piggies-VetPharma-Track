@@ -46,7 +46,7 @@ import {
   type MonthSpan,
   type WindowPreset,
 } from "./ChartWindow";
-import { periodStartIso, PurchaseChart, type PurchaseScope, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
+import { periodStartIso, PurchaseChart, shiftPeriodIso, type PurchaseLine } from "./PurchaseChart";
 
 type Period = "current" | "previous";
 type MetricKey = BalanceTableMetric;
@@ -356,7 +356,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const [purchaseScope, setPurchaseScope] = useState<PurchaseScope>("selected");
+  const [fitToken, setFitToken] = useState(0);
+  const [balanceZoom, setBalanceZoom] = useState(1);
   const [confirmedOrders, setConfirmedOrders] = useState<PoListItem[]>([]);
   const [windowSaved, setWindowSaved] = useState<string | null>(null);
   const [trackingGranularity, setTrackingGranularity] = useState<TrackingGranularity>(
@@ -431,6 +432,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         period,
         limit: "1000",
         ...(siteId ? { site_id: siteId } : {}),
+        ...(filterItemId ? { item_id: filterItemId } : {}),
         ...chartParams,
       },
     })
@@ -732,10 +734,33 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     return { currency: lines[0]?.currency ?? "COP", perUnit: amount / qty };
   }, [chartRow, purchaseDays]);
 
+  /** Purchases for the focused Balance row (or current site/item filters). */
+  const purchaseChartLines = useMemo(() => {
+    if (chartRow) {
+      return purchaseDays.filter(
+        (line) => line.itemId === chartRow.item_id && line.siteId === chartRow.site_id,
+      );
+    }
+    return purchaseDays.filter(
+      (line) =>
+        (!siteId || line.siteId === siteId) && (!filterItemId || line.itemId === filterItemId),
+    );
+  }, [chartRow, filterItemId, purchaseDays, siteId]);
+
+  const purchaseChartNames = useMemo(
+    () => new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }])),
+    [catalog],
+  );
+
   const historyChartRef = useRef<HTMLDivElement | null>(null);
   const tableSectionRef = useRef<HTMLElement | null>(null);
   const focusedRowRef = useRef<HTMLTableRowElement | null>(null);
   const [chartFocus, setChartFocus] = useState<BoughtAheadFocus | null>(null);
+
+  useEffect(() => {
+    if (chartRow && balanceMetrics.length > 0 && caps.plotMetrics.length > 0) return;
+    setBalanceZoom(1);
+  }, [balanceMetrics.length, caps.plotMetrics.length, chartRow]);
 
   const onBalanceFocusPeriod = useMemo(() => {
     return (focus: BalanceFocusPeriod | null) => {
@@ -1206,6 +1231,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             onMonthCount={setMonthCount}
             onRangeFrom={setRangeFrom}
             onRangeTo={setRangeTo}
+            onFitView={() => setFitToken((token) => token + 1)}
+            viewFitted={balanceZoom <= 1}
           />
         </div>
         {/* Balance history is the refined dedicated chart (magnify/resize/scales); Purchases stays as context below. */}
@@ -1233,6 +1260,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               defaultScale={caps.defaultScale}
               showSupplyHemi={caps.showSupplyHemi}
               showBurnHemi={caps.showBurnHemi}
+              fitToken={fitToken}
+              onZoomChange={setBalanceZoom}
             />
           ) : (
             <p className="text-sm text-ink-muted text-pretty" role="status">
@@ -1244,29 +1273,24 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           ) : null}
         </div>
         <PurchaseChart
-          lines={purchaseDays.filter((line) => {
-            if (chartRow && purchaseScope === "selected") {
-              return line.itemId === chartRow.item_id && line.siteId === chartRow.site_id;
-            }
-            return (
-              (!siteId || line.siteId === siteId) &&
-              (!filterItemId || line.itemId === filterItemId)
-            );
-          })}
-          names={new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }]))}
+          lines={purchaseChartLines}
+          names={purchaseChartNames}
           copy={tt}
           window={{
-            lookback: Math.min(24, Math.max(1, Math.trunc(Number(trackingLookback) || 3))),
-            toleranceMode: trackingMode,
-            toleranceValue: Number(trackingValue) || 0,
+            lookback: Math.min(
+              24,
+              Math.max(1, Math.trunc(Number(data?.lookback_periods ?? trackingLookback) || 3)),
+            ),
+            toleranceMode: data?.tolerance_mode ?? trackingMode,
+            toleranceValue: Number(data?.tolerance_value ?? trackingValue) || 0,
           }}
           bucket={data?.chart_unit ?? purchaseChart.bucket}
           range={purchaseChart.range}
-          scope={chartRow && rows.length > 1 ? purchaseScope : undefined}
-          selectedLabel={
-            chartRow ? `${chartRow.item_code} · ${chartRow.site_code}` : undefined
+          caption={
+            chartRow
+              ? `${chartRow.item_code} · ${chartRow.item_name} · ${chartRow.site_code}`
+              : undefined
           }
-          onScopeChange={chartRow && rows.length > 1 ? setPurchaseScope : undefined}
         />
       </section>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useLocale } from "@/i18n/LocaleProvider";
 import type { MessageCatalog } from "@/i18n/messages/en_US";
@@ -182,6 +182,22 @@ function shiftBucketIso(iso: string, unit: ChartUnit, offset: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Cap matches ChartWindow ``MAX_BUCKETS`` so densify cannot runaway on a bad range. */
+const MAX_PERIOD_KEYS = 120;
+
+/** Every bucket start from ``from`` through ``to`` (inclusive), aligned to ``bucket``. */
+function enumeratePeriodKeys(from: string, to: string, bucket: ChartUnit): string[] {
+  if (!from || !to || from > to) return [];
+  const keys: string[] = [];
+  let cursor = periodStartIso(from, bucket);
+  const end = periodStartIso(to, bucket);
+  for (let guard = 0; guard < MAX_PERIOD_KEYS && cursor <= end; guard += 1) {
+    keys.push(cursor);
+    cursor = shiftBucketIso(cursor, bucket, 1);
+  }
+  return keys;
+}
+
 function niceCeiling(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1;
   const padded = value * 1.08;
@@ -232,8 +248,6 @@ function dayLabel(iso: string, bucket: ChartUnit, locale: string): string {
   return date.toLocaleDateString(tag, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
-export type PurchaseScope = "selected" | "all";
-
 /** Purchase columns for the window and bucket the user picked. */
 export function PurchaseChart({
   lines,
@@ -242,22 +256,19 @@ export function PurchaseChart({
   window = null,
   range = null,
   bucket = "day",
-  scope,
-  selectedLabel,
-  onScopeChange,
+  caption,
 }: {
   lines: readonly PurchaseLine[];
   names: ReadonlyMap<string, { code: string; name: string }>;
   copy: MessageCatalog["tracking"];
-  /** Balance window (the user's own, when saved), drawn against the columns in view. */
+  /** Moving-average band (same lookback/tolerance as Balance / alerts when available). */
   window?: PurchaseWindow | null;
   /** Inclusive invoice dates kept on the chart. A reversed range shows nothing. */
   range?: PurchaseRange | null;
   /** Groups invoice lines into day, week, or month columns. */
   bucket?: ChartUnit;
-  scope?: PurchaseScope;
-  selectedLabel?: string;
-  onScopeChange?: (next: PurchaseScope) => void;
+  /** Optional product · site label shown next to the title (matches Balance focus). */
+  caption?: string;
 }) {
   const { locale } = useLocale();
   const [metric, setMetric] = useState<"qty" | "amount">("qty");
@@ -298,13 +309,14 @@ export function PurchaseChart({
     }));
   }, [named]);
   const visible = useMemo(() => {
+    type Column = (typeof days)[number];
     const inRange =
       !range?.from || !range.to
         ? days
         : range.from > range.to
           ? []
           : days.filter((day) => day.day >= range.from && day.day <= range.to);
-    const grouped = new Map<string, (typeof inRange)[number]>();
+    const grouped = new Map<string, Column>();
     for (const column of inRange) {
       const key = periodStartIso(column.day, bucket);
       const existing = grouped.get(key);
@@ -316,8 +328,25 @@ export function PurchaseChart({
       existing.qty += column.qty;
       existing.amount += column.amount;
     }
+    // Fill every bucket in the ChartWindow so Compras shares Balance’s domain
+    // (zero-purchase periods count as zero, same as the table / rolling band).
+    if (range?.from && range.to && range.from <= range.to) {
+      const currency = inRange[0]?.currency ?? named[0]?.currency ?? "COP";
+      return enumeratePeriodKeys(range.from, range.to, bucket).map((key) => {
+        const existing = grouped.get(key);
+        return (
+          existing ?? {
+            day: key,
+            items: [],
+            qty: 0,
+            amount: 0,
+            currency,
+          }
+        );
+      });
+    }
     return [...grouped.values()].sort((left, right) => left.day.localeCompare(right.day));
-  }, [bucket, days, range]);
+  }, [bucket, days, named, range]);
   const valueOf = (column: { qty: number; amount: number }) =>
     activeMetric === "qty" ? column.qty : column.amount;
   const history = useMemo(() => {
@@ -346,70 +375,53 @@ export function PurchaseChart({
     };
   }, [activeMetric, bucket, history, visible, window]);
   const [hover, setHover] = useState<number | null>(null);
-  const active = Math.min(
-    hover == null ? Math.max(visible.length - 1, 0) : hover,
-    Math.max(visible.length - 1, 0),
-  );
+  // Prefer the latest purchase column so densified trailing zeros do not hide the readout.
+  const defaultActive = useMemo(() => {
+    for (let index = visible.length - 1; index >= 0; index -= 1) {
+      if (valueOf(visible[index]!) > 0) return index;
+    }
+    return Math.max(visible.length - 1, 0);
+  }, [activeMetric, visible]);
+  useEffect(() => {
+    setHover(null);
+  }, [bucket, visible.length, visible[0]?.day, visible[visible.length - 1]?.day]);
+  const active = Math.min(hover == null ? defaultActive : hover, Math.max(visible.length - 1, 0));
   const focus = visible[active];
   const focusBand = reference.bands[active] ?? null;
   const focusTrend = reference.trend[active] ?? null;
 
-  const controls =
-    (onScopeChange && selectedLabel && scope) || singleUom ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {onScopeChange && selectedLabel && scope ? (
-          <div className="vp-balance-history__scales" role="group" aria-label={copy.chartScopeAria}>
-            <button
-              type="button"
-              className="vp-balance-history__scale"
-              data-active={scope === "selected"}
-              aria-pressed={scope === "selected"}
-              onClick={() => onScopeChange("selected")}
-            >
-              {selectedLabel}
-            </button>
-            <button
-              type="button"
-              className="vp-balance-history__scale"
-              data-active={scope === "all"}
-              aria-pressed={scope === "all"}
-              onClick={() => onScopeChange("all")}
-            >
-              {copy.chartScopeAll}
-            </button>
-          </div>
-        ) : null}
-        {singleUom ? (
-          <div className="vp-balance-history__scales" role="group" aria-label={copy.chartMetricAria}>
-            <button
-              type="button"
-              className="vp-balance-history__scale"
-              data-active={activeMetric === "qty"}
-              aria-pressed={activeMetric === "qty"}
-              onClick={() => setMetric("qty")}
-            >
-              {copy.chartMetricQty.replace("{uom}", singleUom)}
-            </button>
-            <button
-              type="button"
-              className="vp-balance-history__scale"
-              data-active={activeMetric === "amount"}
-              aria-pressed={activeMetric === "amount"}
-              onClick={() => setMetric("amount")}
-            >
-              {copy.chartMetricAmount}
-            </button>
-          </div>
-        ) : null}
-      </div>
-    ) : null;
+  const controls = singleUom ? (
+    <div className="vp-balance-history__scales" role="group" aria-label={copy.chartMetricAria}>
+      <button
+        type="button"
+        className="vp-balance-history__scale"
+        data-active={activeMetric === "qty"}
+        aria-pressed={activeMetric === "qty"}
+        onClick={() => setMetric("qty")}
+      >
+        {copy.chartMetricQty.replace("{uom}", singleUom)}
+      </button>
+      <button
+        type="button"
+        className="vp-balance-history__scale"
+        data-active={activeMetric === "amount"}
+        aria-pressed={activeMetric === "amount"}
+        onClick={() => setMetric("amount")}
+      >
+        {copy.chartMetricAmount}
+      </button>
+    </div>
+  ) : null;
 
   if (visible.length === 0) {
     return (
       <figure className="vp-panel space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <figcaption className="text-lg font-semibold tracking-tight text-balance text-ink">
-            {copy.chartTitle}
+          <figcaption className="space-y-1">
+            <span className="block text-lg font-semibold tracking-tight text-balance text-ink">
+              {copy.chartTitle}
+            </span>
+            {caption ? <span className="block text-sm text-ink-muted">{caption}</span> : null}
           </figcaption>
           {controls}
         </div>
@@ -477,7 +489,12 @@ export function PurchaseChart({
     <figure className="vp-panel space-y-3">
       <figcaption className="space-y-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="block text-lg font-semibold tracking-tight text-balance text-ink">{copy.chartTitle}</span>
+          <div className="min-w-0 space-y-0.5">
+            <span className="block text-lg font-semibold tracking-tight text-balance text-ink">{copy.chartTitle}</span>
+            {caption ? (
+              <span className="block text-sm text-ink-muted tabular-nums">{caption}</span>
+            ) : null}
+          </div>
           {controls}
         </div>
         <span className="block max-w-[65ch] text-sm leading-relaxed text-pretty text-ink-muted">
@@ -617,17 +634,29 @@ export function PurchaseChart({
               }}
             >
               <rect x={plotX + slot * index} y={PAD.t} width={slot} height={innerH} fill="transparent" />
-              <rect
-                x={x - barW / 2}
-                y={y}
-                width={barW}
-                height={Math.max(height, 2)}
-                rx="1"
-                fill={fill}
-                stroke={selected ? "var(--focus)" : "transparent"}
-                strokeWidth="2"
-              />
-              {slot >= 72 ? (
+              {dayVal > 0 ? (
+                <rect
+                  x={x - barW / 2}
+                  y={y}
+                  width={barW}
+                  height={Math.max(height, 2)}
+                  rx="1"
+                  fill={fill}
+                  stroke={selected ? "var(--focus)" : "transparent"}
+                  strokeWidth="2"
+                />
+              ) : selected ? (
+                <line
+                  x1={x - barW / 2}
+                  x2={x + barW / 2}
+                  y1={PAD.t + innerH}
+                  y2={PAD.t + innerH}
+                  stroke="var(--focus)"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              ) : null}
+              {dayVal > 0 && slot >= 72 ? (
                 <text
                   x={x}
                   y={Math.max(y - 8, PAD.t + 12)}
@@ -749,7 +778,7 @@ export function PurchaseChart({
           </span>
         ) : null}
       </div>
-      {focus ? (
+      {focus && products.length > 0 ? (
         <div className="space-y-3 border-t border-line/70 pt-3">
           <div className="hidden text-xs font-medium tracking-wide text-ink-muted sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_8.5rem]">
             <span>{copy.chartColProduct}</span>

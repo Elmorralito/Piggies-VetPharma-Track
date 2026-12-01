@@ -2470,6 +2470,11 @@ main button.border.border-line:not(.vp-field-help):not(.vp-help-link):active:not
   outline-offset: 2px;
 }
 
+.vp-balance-history__scale:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .vp-balance-history__zoom {
   display: inline-flex;
   flex-wrap: wrap;

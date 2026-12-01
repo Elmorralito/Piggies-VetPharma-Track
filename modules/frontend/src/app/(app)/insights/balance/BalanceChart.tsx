@@ -371,6 +371,10 @@ type Props = {
   defaultScale?: ScaleMode;
   showSupplyHemi?: boolean;
   showBurnHemi?: boolean;
+  /** Parent increments this (“Todo en vista”) to reset zoom/pan to the full window. */
+  fitToken?: number;
+  /** Reports zoom level so a shared “all in view” control can stay in sync. */
+  onZoomChange?: (zoom: number) => void;
 };
 
 /**
@@ -391,6 +395,8 @@ export function BalanceChart({
   defaultScale = "baseline_pct",
   showSupplyHemi = true,
   showBurnHemi = true,
+  fitToken = 0,
+  onZoomChange,
 }: Props) {
   const { locale } = useLocale();
   const hatchId = useId();
@@ -539,6 +545,18 @@ export function BalanceChart({
     setPinIndex(null);
     setZoom(1);
   }, [row.item_id, row.site_id, granularity, axis.length, scaleMode]);
+
+  useEffect(() => {
+    if (fitToken <= 0) return;
+    setZoom(1);
+    setPanShiftPct(0);
+    setPanSettling(false);
+    setPanDir(null);
+  }, [fitToken]);
+
+  useEffect(() => {
+    onZoomChange?.(zoom);
+  }, [onZoomChange, zoom]);
 
   function releasePin(keepHoverAt: number | null = null) {
     setPinned(false);

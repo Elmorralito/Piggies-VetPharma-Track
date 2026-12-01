@@ -75,6 +75,10 @@ type Props = {
   onRangeTo: (value: string) => void;
   /** Keeps a second copy of these radios from sharing the live group. */
   nameSuffix?: string;
+  /** Shared “all in view” control: resets Balance zoom and keeps Compras on the full window. */
+  onFitView?: () => void;
+  /** True when Balance is already showing the full window (zoom fitted). */
+  viewFitted?: boolean;
 };
 
 /** Chart span: alert window, day/week/month history, or date range — plus optional finer buckets. */
@@ -94,6 +98,8 @@ export function ChartWindow({
   onRangeFrom,
   onRangeTo,
   nameSuffix = "",
+  onFitView,
+  viewFitted = true,
 }: Props) {
   const mode = modeOf(preset);
   const charting =
@@ -321,15 +327,26 @@ export function ChartWindow({
       </ol>
 
       {summaryReady ? (
-        <p
-          className="rounded-sm border border-teal/40 bg-teal-soft/35 px-2.5 py-2 text-xs text-teal-deep text-pretty"
-          role="status"
-        >
-          {copy.windowActiveSummary
-            .replace("{from}", summaryFrom)
-            .replace("{to}", summaryTo)
-            .replace("{bucket}", bucketLabel)}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-teal/40 bg-teal-soft/35 px-2.5 py-2">
+          <p className="text-xs text-teal-deep text-pretty m-0" role="status">
+            {copy.windowActiveSummary
+              .replace("{from}", summaryFrom)
+              .replace("{to}", summaryTo)
+              .replace("{bucket}", bucketLabel)}
+          </p>
+          {onFitView ? (
+            <button
+              type="button"
+              className="vp-balance-history__scale shrink-0"
+              data-active={viewFitted ? "true" : undefined}
+              aria-label={copy.chartViewAllAria}
+              title={copy.chartViewAllHelp}
+              onClick={onFitView}
+            >
+              {copy.chartScopeAll}
+            </button>
+          ) : null}
+        </div>
       ) : mode === "range" ? (
         <p className="text-xs text-ink-muted text-pretty" role="status">
           {copy.windowRangeNeeded}
