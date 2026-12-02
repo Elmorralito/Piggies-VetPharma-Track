@@ -33,6 +33,17 @@ runs:
         path: .venv
         key: poetry-venv-${{ runner.os }}-${{ hashFiles('poetry.lock', 'poetry.toml', 'pyproject.toml', 'modules/backend/pyproject.toml') }}
 
+    # Lock drift makes `poetry install` re-resolve against open ranges (for example
+    # hatchet-sdk>=1.46 floating to 2.x) and breaks CI that expected locked pins.
+    - name: Verify poetry.lock matches pyproject.toml
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! poetry check --lock; then
+          echo "::error::poetry.lock is out of sync with pyproject.toml; run 'poetry lock' and commit the result."
+          exit 1
+        fi
+
     - name: Install dependencies
       shell: bash
       run: |

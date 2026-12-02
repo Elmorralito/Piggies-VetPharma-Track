@@ -45,9 +45,34 @@ PRS_JSON="$(
 
 PR_COUNT="$(jq 'length' <<<"${PRS_JSON}")"
 if [[ "${PR_COUNT}" -eq 0 ]]; then
-  echo "::error::No pull request associated with ${SHA}."
-  echo "Direct pushes to main cannot publish a release tag; merge via a green PR."
-  exit 1
+  # GitHub occasionally returns an empty association list for merge commits
+  # even when the tip is a merged PR (seen on #238). Fall back to parsing the
+  # merge/squash subject before refusing to release.
+  echo "commits/${SHA}/pulls returned no associations; trying commit-subject fallback…"
+  SUBJECT="$(
+    gh api \
+      -H "Accept: application/vnd.github+json" \
+      "repos/${REPO}/commits/${SHA}" \
+      --jq '.commit.message' | head -n 1
+  )"
+  PR_NUMBER_FALLBACK=""
+  if [[ "${SUBJECT}" =~ Merge\ pull\ request\ #([0-9]+) ]]; then
+    PR_NUMBER_FALLBACK="${BASH_REMATCH[1]}"
+  elif [[ "${SUBJECT}" =~ \(#([0-9]+)\)$ ]]; then
+    PR_NUMBER_FALLBACK="${BASH_REMATCH[1]}"
+  fi
+  if [[ -z "${PR_NUMBER_FALLBACK}" ]]; then
+    echo "::error::No pull request associated with ${SHA}."
+    echo "Direct pushes to main cannot publish a release tag; merge via a green PR."
+    exit 1
+  fi
+  echo "Resolved PR #${PR_NUMBER_FALLBACK} from commit subject: ${SUBJECT}"
+  PRS_JSON="$(
+    gh api \
+      -H "Accept: application/vnd.github+json" \
+      "repos/${REPO}/pulls/${PR_NUMBER_FALLBACK}" \
+      --jq '[.]'
+  )"
 fi
 
 PR_JSON="$(
