@@ -80,7 +80,7 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 
 **Main push gate:** Unittests Python, Code Quality Control, and Frontend Quality do **not** re-run on `push` to `main`. Before tagging, `release.yml` runs [`.github/scripts/assert_merged_pr_checks_green.sh`](scripts/assert_merged_pr_checks_green.sh):
 
-1. Resolve the squash/merge commit’s associated PR (must be merged).
+1. Resolve the squash/merge commit’s associated PR (must be merged). If `GET …/commits/{sha}/pulls` is empty, fall back to parsing `Merge pull request #N` / `(#N)` from the commit subject.
 2. Require GraphQL `statusCheckRollup.state == SUCCESS`.
 3. Require **every** GraphQL rollup context on the PR head to be green (`CheckRun` completed+success, `StatusContext` success). Uses GraphQL only (`checks:read`); Checks REST `check-runs` 403s for `GITHUB_TOKEN` even with `checks:write`.
 4. Require these jobs to be present and green: Unittests Python, Code Quality Control, Frontend Quality, Branch sync (`Not behind main`).

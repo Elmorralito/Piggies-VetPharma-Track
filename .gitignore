@@ -246,8 +246,9 @@ modules/frontend/playwright-report/
 
 # Dev env lock files
 # package-lock.json is tracked: Frontend Quality runs `npm ci`.
+# poetry.lock is tracked: setup-poetry / Unittests / QC resolve from the lock so
+# open ranges (e.g. hatchet-sdk>=1.46) cannot float to breaking majors in CI.
 node_modules/
-poetry.lock
 
 # Supplier receipt PDFs stay local — use inline OCR fixtures in unit tests.
 modules/backend/tests/fixtures/receipts/*.pdf

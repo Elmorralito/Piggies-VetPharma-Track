@@ -20,11 +20,11 @@ dependencies = [
     "pyjwt>=2.10",
     "cryptography>=44",
     "pwdlib[argon2]>=0.2",
-    "pypdf>=5.1",
+    "pypdf>=6.21.4,<7",
     "redis>=5.2",
     "boto3>=1.35",
     "rapidfuzz>=3.9",
-    "hatchet-sdk>=1.46",
+    "hatchet-sdk>=1.46,<2",
 ]
 
 [project.urls]
