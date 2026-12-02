@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session, selectinload
 
 from piggies_vetpharma_track.application.ports.outbox import OutboxAppendRequest
@@ -28,6 +29,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.ledger import Inp
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen
 from piggies_vetpharma_track.infrastructure.persistence.models.lots import InventoryLot
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import (
+    PurchaseOrder,
     PurchaseOrderLine,
     PurchaseOrderLineReceipt,
 )
@@ -50,6 +52,29 @@ class SqlAlchemyPurchaseOrderLineReceiver:
                 PurchaseOrderLine.id == purchase_order_line_id,
             )
         ).scalar_one_or_none()
+
+    def get_line_order_dating(
+        self,
+        *,
+        tenant_id: UUID,
+        purchase_order_line_id: UUID,
+    ) -> tuple[str, date | None] | None:
+        """Return ``(po_number, invoice_date)`` of the line's order, or None when absent."""
+        row = self._session.execute(
+            select(PurchaseOrder.po_number, PurchaseOrder.invoice_date)
+            .join(
+                PurchaseOrderLine,
+                and_(
+                    PurchaseOrderLine.tenant_id == PurchaseOrder.tenant_id,
+                    PurchaseOrderLine.purchase_order_id == PurchaseOrder.id,
+                ),
+            )
+            .where(
+                PurchaseOrderLine.tenant_id == tenant_id,
+                PurchaseOrderLine.id == purchase_order_line_id,
+            )
+        ).one_or_none()
+        return None if row is None else (row[0], row[1])
 
     def receive(
         self,

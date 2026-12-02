@@ -7,9 +7,10 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEv
 import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import {
-  TablePagination,
-  TablePrefsControl,
-  TableSortHeader,
+  PrefsTable,
+  PrefsTablePanel,
+  productTagsFilterColumn,
+  uniqueSortedTags,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -39,7 +40,14 @@ import {
   subscribePrintingDashboard,
   type DashboardConfig,
 } from "../dashboardConfig";
-import { BalanceChart, type BalanceFocusPeriod } from "./BalanceChart";
+import { aggregateRowsByCost } from "@/lib/balanceAggregate";
+import { BalanceChart, type BalanceFocusPeriod, type ScaleMode } from "./BalanceChart";
+import {
+  FilterCalendarIcon,
+  FilterFunnelIcon,
+  FilterSlidersIcon,
+} from "@/components/icons/FilterIcons";
+import { FilterSummaryLine } from "../FilterSummaryLine";
 import {
   allowedBuckets,
   ChartWindow,
@@ -338,6 +346,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const landingParams = useRef(searchParams);
   const hydratedUser = useRef<string | null>(null);
   const filterItemId = archive ? archive.itemId : (searchParams.get("item_id") ?? "");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [data, setData] = useState<ConsumptionTracking | null>(null);
   const [catalog, setCatalog] = useState<InventoryItem[]>([]);
   const [period, setPeriod] = useState<Period>(
@@ -350,12 +359,18 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   const [monthCount, setMonthCount] = useState<MonthSpan>(archive?.monthCount ?? "");
   /** Months → All defaults to weekly series for Balance history. */
   const [chartBucket, setChartBucket] = useState<ChartUnit | "">(archive?.chartBucket ?? "week");
+  const [balanceScale, setBalanceScale] = useState<ScaleMode | undefined>(undefined);
+  /** View to restore once the viewer leaves the month-over-month (PoP) scales. */
+  const viewBeforeMonthly = useRef<{ preset: WindowPreset; monthCount: MonthSpan; bucket: ChartUnit | "" } | null>(
+    null,
+  );
   const [rangeFrom, setRangeFrom] = useState(archive?.rangeFrom ?? "");
   const [rangeTo, setRangeTo] = useState(archive?.rangeTo ?? "");
   const [purchasesReady, setPurchasesReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ title: string; guidance: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [tagFilter, setTagFilter] = useState("");
   const [fitToken, setFitToken] = useState(0);
   const [balanceZoom, setBalanceZoom] = useState(1);
   const [confirmedOrders, setConfirmedOrders] = useState<PoListItem[]>([]);
@@ -640,7 +655,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   };
 
   const rows = useMemo(() => {
-    const all = (data?.items ?? []).filter((row) => !filterItemId || row.item_id === filterItemId);
+    const all = (data?.items ?? []).filter((row) => {
+      if (filterItemId && row.item_id !== filterItemId) return false;
+      if (!tagFilter) return true;
+      const tags = catalog.find((item) => item.id === row.item_id)?.tags ?? [];
+      return tags.includes(tagFilter);
+    });
     if (!alertsOnly) return all;
     return all.filter((row) =>
       metrics.some((key) => {
@@ -648,7 +668,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         return m ? isAlert(m.status) : false;
       }),
     );
-  }, [data, alertsOnly, filterItemId, metrics]);
+  }, [catalog, data, alertsOnly, filterItemId, metrics, tagFilter]);
 
   const purchaseDatesByKey = useMemo(() => {
     const grouped = new Map<string, string[]>();
@@ -662,25 +682,50 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     return grouped;
   }, [purchaseDays]);
 
+  const catalogTagOptions = useMemo(
+    () => uniqueSortedTags(catalog.map((item) => item.tags)),
+    [catalog],
+  );
+  const tagsByItemId = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const item of catalog) map.set(item.id, item.tags ?? []);
+    return map;
+  }, [catalog]);
+
   const tableColumns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "product", label: tt.colProduct, defaultOrder: 0 },
-      { id: "site", label: tt.colSite, defaultOrder: 1 },
-      { id: "periodStart", label: tt.colPeriodStart, defaultOrder: 2 },
-      { id: "periodEnd", label: tt.colPeriodEnd, defaultOrder: 3 },
-      { id: "purchaseDates", label: tt.colPurchaseDates, defaultOrder: 4 },
+      { id: "product", label: tt.colProduct, defaultOrder: 0, dataType: "text" },
+      { id: "site", label: tt.colSite, defaultOrder: 1, dataType: "text" },
+      { id: "periodStart", label: tt.colPeriodStart, defaultOrder: 2, dataType: "date" },
+      { id: "periodEnd", label: tt.colPeriodEnd, defaultOrder: 3, dataType: "date" },
+      { id: "purchaseDates", label: tt.colPurchaseDates, defaultOrder: 4, dataType: "text" },
       ...metrics.map((key, index) => ({
         id: key,
         label: columnLabel[key],
         defaultOrder: 5 + index,
+        dataType: "number" as const,
       })),
+      ...(catalogTagOptions.length > 0
+        ? [productTagsFilterColumn(t.catalog.tags, catalogTagOptions, { defaultOrder: 20 })]
+        : [
+            {
+              id: "tags",
+              label: t.catalog.tags,
+              defaultOrder: 20,
+              defaultVisible: false,
+              dataType: "text" as const,
+              filterable: true,
+            },
+          ]),
     ],
-    [columnLabel, metrics, tt.colPeriodEnd, tt.colPeriodStart, tt.colProduct, tt.colPurchaseDates, tt.colSite],
+    [catalogTagOptions, columnLabel, metrics, t.catalog.tags, tt.colPeriodEnd, tt.colPeriodStart, tt.colProduct, tt.colPurchaseDates, tt.colSite],
   );
   const tablePrefs = useTablePrefs("insights.balance", tableColumns, { userId: auth.user_id });
   const sortedRows = useMemo(
     () =>
-      tablePrefs.sortRows(rows, (row, columnId) => {
+      tablePrefs.filterAndSortRows(
+        rows,
+        (row, columnId) => {
         if (columnId === "product") return row.item_code;
         if (columnId === "site") return row.site_code;
         if (columnId === "periodStart") return row.period_start;
@@ -688,6 +733,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         if (columnId === "purchaseDates") {
           return purchaseDatesByKey.get(`${row.item_id}-${row.site_id}`)?.[0] ?? null;
         }
+        if (columnId === "tags") return (tagsByItemId.get(row.item_id) ?? []).join(", ");
         if (
           columnId === "ordered" ||
           columnId === "received" ||
@@ -700,16 +746,76 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           return Number.isFinite(value) ? value : null;
         }
         return "";
-      }),
-    [purchaseDatesByKey, rows, tablePrefs.sort, tablePrefs.sortRows],
+        },
+        (row, columnId) => {
+          if (columnId === "tags") return tagsByItemId.get(row.item_id) ?? [];
+          if (columnId === "product") return `${row.item_code} ${row.item_name}`;
+          if (columnId === "site") return `${row.site_code} ${row.site_name}`;
+          if (columnId === "purchaseDates") {
+            return (purchaseDatesByKey.get(`${row.item_id}-${row.site_id}`) ?? []).join(", ");
+          }
+          if (
+            columnId === "ordered" ||
+            columnId === "received" ||
+            columnId === "consumed" ||
+            columnId === "consumption_purchase_ratio"
+          ) {
+            const metric = row[columnId];
+            return metric ? Number(metric.current) : null;
+          }
+          if (columnId === "periodStart") return row.period_start;
+          if (columnId === "periodEnd") return row.period_end;
+          return "";
+        },
+      ),
+    [purchaseDatesByKey, rows, tablePrefs, tagsByItemId],
   );
   const tablePaging = usePagedList(sortedRows, tablePrefs.pageSize);
   const visibleRows = unpaged ? sortedRows : tablePaging.pageRows;
 
+  function onBalanceScaleChange(mode: ScaleMode) {
+    setBalanceScale(mode);
+    const wantsMonthly = mode === "delta" || mode === "delta_pct";
+    if (wantsMonthly) {
+      // PoP compares one month with the previous one; the alert window keeps its own grain.
+      if (windowPreset === "" || viewBeforeMonthly.current) return;
+      viewBeforeMonthly.current = { preset: windowPreset, monthCount, bucket: chartBucket };
+      if (windowPreset === "day" || windowPreset === "week") {
+        setWindowPreset("month");
+        setMonthCount("");
+      }
+      setChartBucket("month");
+      return;
+    }
+    const before = viewBeforeMonthly.current;
+    if (!before) return;
+    viewBeforeMonthly.current = null;
+    setWindowPreset(before.preset);
+    setMonthCount(before.monthCount);
+    setChartBucket(before.bucket);
+  }
+
+  /** "All products" with nothing focused: every product priced and summed into one cost chart. */
+  const allProducts = useMemo(() => {
+    if (selectedKey || filterItemId) return null;
+    const site = siteId ? sites.find((candidate) => candidate.id === siteId) : undefined;
+    return aggregateRowsByCost(rows, purchaseDays, {
+      itemCode: "ALL",
+      itemName: tt.allItems,
+      siteCode: site?.code ?? tt.allSites,
+      siteName: site?.name ?? tt.allSites,
+    });
+  }, [rows, purchaseDays, selectedKey, filterItemId, siteId, sites, tt.allItems, tt.allSites]);
+
   const chartRow = useMemo(() => {
     if (rows.length === 0) return null;
-    return rows.find((row) => `${row.item_id}-${row.site_id}` === selectedKey) ?? rows[0];
-  }, [rows, selectedKey]);
+    return (
+      rows.find((row) => `${row.item_id}-${row.site_id}` === selectedKey) ??
+      allProducts?.row ??
+      rows[0]
+    );
+  }, [rows, selectedKey, allProducts]);
+  const chartIsAllProducts = allProducts !== null && chartRow === allProducts.row;
 
   const balanceMetrics = useMemo(
     () =>
@@ -736,16 +842,18 @@ export default function TrackingClient({ embedded = false, framed = false, archi
 
   /** Purchases for the focused Balance row (or current site/item filters). */
   const purchaseChartLines = useMemo(() => {
-    if (chartRow) {
+    if (chartRow && !chartIsAllProducts) {
       return purchaseDays.filter(
         (line) => line.itemId === chartRow.item_id && line.siteId === chartRow.site_id,
       );
     }
     return purchaseDays.filter(
       (line) =>
-        (!siteId || line.siteId === siteId) && (!filterItemId || line.itemId === filterItemId),
+        (!siteId || line.siteId === siteId) &&
+        (!filterItemId || line.itemId === filterItemId) &&
+        (!tagFilter || (catalog.find((item) => item.id === line.itemId)?.tags ?? []).includes(tagFilter)),
     );
-  }, [chartRow, filterItemId, purchaseDays, siteId]);
+  }, [catalog, chartRow, chartIsAllProducts, filterItemId, purchaseDays, siteId, tagFilter]);
 
   const purchaseChartNames = useMemo(
     () => new Map(catalog.map((item) => [item.id, { code: item.code, name: item.name }])),
@@ -855,6 +963,28 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         )
     : "";
   const sharedWindow = alertSummary === windowSummary;
+  const scopeFilterSummary = useMemo(() => {
+    const segments = [
+      period === "current" ? tt.periodCurrent : tt.periodPrevious,
+      siteId ? (sites.find((site) => site.id === siteId)?.code ?? tt.allSites) : tt.allSites,
+      filterItemId
+        ? (catalog.find((item) => item.id === filterItemId)?.code ?? tt.allItems)
+        : tt.allItems,
+    ];
+    if (tagFilter) segments.push(tagFilter);
+    return segments.join(" · ");
+  }, [
+    catalog,
+    filterItemId,
+    period,
+    siteId,
+    sites,
+    tagFilter,
+    tt.allItems,
+    tt.allSites,
+    tt.periodCurrent,
+    tt.periodPrevious,
+  ]);
   const firstRow = data?.items[0];
   const purchaseChart = useMemo(() => {
     const earliest = purchaseDays.reduce<string | null>((soonest, mark) => {
@@ -883,6 +1013,30 @@ export default function TrackingClient({ embedded = false, framed = false, archi
     trackingGranularity,
     trackingLookback,
     windowPreset,
+  ]);
+
+  const chartWindowFilterSummary = useMemo(() => {
+    if (purchaseChart.range.from > purchaseChart.range.to) return tt.windowRangeNeeded;
+    const bucketLabel =
+      purchaseChart.bucket === "day"
+        ? tt.windowDays
+        : purchaseChart.bucket === "week"
+          ? tt.windowWeeks
+          : purchaseChart.bucket === "month"
+            ? tt.windowMonths
+            : purchaseChart.bucket;
+    const range = `${purchaseChart.range.from} → ${purchaseChart.range.to}`;
+    const grouped = tt.windowSummaryChipGrouped.replace("{bucket}", bucketLabel);
+    return `${range} · ${grouped}`;
+  }, [
+    purchaseChart.bucket,
+    purchaseChart.range.from,
+    purchaseChart.range.to,
+    tt.windowDays,
+    tt.windowMonths,
+    tt.windowRangeNeeded,
+    tt.windowSummaryChipGrouped,
+    tt.windowWeeks,
   ]);
 
   function renderMetric(metric: TrackedMetric, uom: string) {
@@ -954,7 +1108,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
   ];
 
   const TitleTag = embedded || framed ? "h3" : "h2";
-  const selectClass = "vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm";
+  const selectClass = "vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm";
   const alertChips = (
     <div className="flex flex-wrap gap-2" aria-live="polite">
       <span
@@ -1003,82 +1157,19 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           </div>
           <div className="shrink-0">{alertChips}</div>
         </div>
-        <form onSubmit={saveDashboard} className="space-y-3">
-          <div className="space-y-1 text-sm text-ink-muted">
-            {firstRow && alertSummary ? (
-              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-medium text-ink">
-                  {sharedWindow ? tt.sharedWindowLabel : tt.alertWindowLabel}
-                </span>
-                <span className="text-pretty">{alertSummary}</span>
-                <span className="code text-ink">
-                  {tt.periodRange
-                    .replace("{start}", firstRow.period_start)
-                    .replace("{end}", firstRow.period_end)}
-                </span>
-              </p>
-            ) : null}
-            {sharedWindow ? null : (
-              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-medium text-ink">{tt.chartBandLabel}</span>
-                <span className="text-pretty">{windowSummary}</span>
-              </p>
-            )}
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-report-skip="">
-            <label className="space-y-1">
-              <span className="block text-sm font-medium">{t.admin.trackingGranularityLabel}</span>
-              <select
-                className={selectClass}
-                value={trackingGranularity}
-                onChange={(event) => setTrackingGranularity(event.target.value as TrackingGranularity)}
-              >
-                <option value="month">{t.admin.trackingMonth}</option>
-                <option value="week">{t.admin.trackingWeek}</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="block text-sm font-medium">{t.admin.trackingLookbackLabel}</span>
-              <input
-                type="number"
-                min="1"
-                max="24"
-                step="1"
-                className={selectClass}
-                value={trackingLookback}
-                onChange={(event) => setTrackingLookback(event.target.value)}
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="block text-sm font-medium">{t.admin.trackingToleranceModeLabel}</span>
-              <select
-                className={selectClass}
-                value={trackingMode}
-                onChange={(event) => setTrackingMode(event.target.value as TrackingToleranceMode)}
-              >
-                <option value="percent">{t.admin.trackingModePercent}</option>
-                <option value="stddev">{t.admin.trackingModeStddev}</option>
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="block text-sm font-medium">{t.admin.trackingToleranceValueLabel}</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className={selectClass}
-                value={trackingValue}
-                onChange={(event) => setTrackingValue(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-3" data-report-skip="">
-            <button type="submit" className="min-h-9 vp-btn-primary px-3 text-sm disabled:opacity-60">
-              {tt.saveDashboard}
-            </button>
-            {windowSaved ? <p className="text-sm text-ink-muted">{windowSaved}</p> : null}
-          </div>
-        </form>
+        {firstRow && alertSummary ? (
+          <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-ink-muted">
+            <span className="font-medium text-ink">
+              {sharedWindow ? tt.sharedWindowLabel : tt.alertWindowLabel}
+            </span>
+            <span className="text-pretty">{alertSummary}</span>
+            <span className="code text-ink">
+              {tt.periodRange
+                .replace("{start}", firstRow.period_start)
+                .replace("{end}", firstRow.period_end)}
+            </span>
+          </p>
+        ) : null}
         {caps.consumedIsProxy || data?.notes?.includes("consumption_follows_receipts") ? (
           <p className="text-sm text-ink text-pretty">{tt.consumedFollowsReceipts}</p>
         ) : null}
@@ -1115,14 +1206,39 @@ export default function TrackingClient({ embedded = false, framed = false, archi
         ))}
       </dl>
 
-      <section
-        className="text-sm space-y-3 border-b border-line/70 pb-4"
+      <div className="vp-insights-scope__bar vp-print-hide" data-report-skip="">
+        <button
+          type="button"
+          className="vp-insights-scope__toggle"
+          aria-expanded={filtersOpen}
+          aria-controls="balance-filters-panel"
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <FilterFunnelIcon className="vp-insights-scope__toggle-icon" />
+          <span>{filtersOpen ? t.insights.filtersHide : t.insights.filtersShow}</span>
+        </button>
+        {filtersOpen ? null : <FilterSummaryLine text={scopeFilterSummary} />}
+      </div>
+
+      <form
+        id="balance-filters-panel"
+        className="vp-insights-filters"
         aria-label={tt.filtersAria}
         data-report-skip=""
+        hidden={!filtersOpen}
+        onSubmit={saveDashboard}
       >
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
-            <span className="block font-medium">{tt.periodLabel}</span>
+        <details className="vp-insights-filters__group" data-section="scope" open>
+          <summary className="vp-insights-filters__summary">
+            <span className="vp-insights-filters__legend">
+              <FilterFunnelIcon className="vp-insights-filters__icon" />
+              <span>{tt.filtersAria}</span>
+            </span>
+            <FilterSummaryLine text={scopeFilterSummary} />
+          </summary>
+          <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
+          <label className="vp-insights-filters__field">
+            <span>{tt.periodLabel}</span>
             <select
               className={selectClass}
               value={period}
@@ -1132,8 +1248,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               <option value="previous">{tt.periodPrevious}</option>
             </select>
           </label>
-          <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
-            <span className="block font-medium">{tt.siteLabel}</span>
+          <label className="vp-insights-filters__field">
+            <span>{tt.siteLabel}</span>
             <select
               className={selectClass}
               value={siteId}
@@ -1147,15 +1263,42 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               ))}
             </select>
           </label>
-          <label className="space-y-1 min-w-[12rem] flex-1 sm:flex-none sm:max-w-[16rem]">
-            <span className="block font-medium">{tt.itemLabel}</span>
+          <label className="vp-insights-filters__field">
+            <span>{t.catalog.tags}</span>
+            <select
+              className={selectClass}
+              value={tagFilter}
+              onChange={(event) => {
+                const next = event.target.value;
+                setTagFilter(next);
+                if (
+                  next &&
+                  filterItemId &&
+                  !(catalog.find((item) => item.id === filterItemId)?.tags ?? []).includes(next)
+                ) {
+                  setItemFilter("");
+                }
+              }}
+            >
+              <option value="">{t.catalog.allTags}</option>
+              {catalogTagOptions.map((tag) => (
+                <option key={tag} value={tag}>
+                  {tag}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="vp-insights-filters__field">
+            <span>{tt.itemLabel}</span>
             <select
               className={selectClass}
               value={filterItemId}
               onChange={(e) => setItemFilter(e.target.value)}
             >
               <option value="">{tt.allItems}</option>
-              {catalog.map((item) => (
+              {catalog
+                .filter((item) => !tagFilter || (item.tags ?? []).includes(tagFilter))
+                .map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.code} · {item.name}
                 </option>
@@ -1163,8 +1306,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             </select>
           </label>
           {caps.tableMetrics.length > 0 ? (
-            <label className="space-y-1 min-w-[9.5rem] flex-1 sm:flex-none">
-              <span className="block font-medium">{tt.metricLabel}</span>
+            <label className="vp-insights-filters__field">
+              <span>{tt.metricLabel}</span>
               <select
                 className={selectClass}
                 value={metricFilter}
@@ -1188,25 +1331,33 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               </select>
             </label>
           ) : null}
-          <label className="inline-flex items-center gap-2 min-h-11 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={alertsOnly}
-              onChange={(e) => setAlertsOnly(e.target.checked)}
-              className="h-5 w-5 accent-[var(--teal)]"
-            />
-            <span className="font-medium">{tt.alertsOnly}</span>
-          </label>
-        </div>
-      </section>
+          </div>
+          <div className="vp-insights-filters__extras">
+            <label className="inline-flex min-h-11 items-center gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={alertsOnly}
+                onChange={(e) => setAlertsOnly(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-[var(--teal)]"
+              />
+              <span className="text-sm font-medium text-ink">{tt.alertsOnly}</span>
+            </label>
+            {period === "current" ? (
+              <p className="vp-inline-warn text-sm leading-relaxed text-pretty m-0">{tt.inProgressHint}</p>
+            ) : null}
+          </div>
+        </details>
 
-      {period === "current" ? (
-        <p className="vp-inline-warn text-sm leading-relaxed text-pretty py-1">{tt.inProgressHint}</p>
-      ) : null}
-
-      <section className="space-y-4" aria-label={tt.chartSectionAria}>
-        <div data-report-skip="">
+        <details className="vp-insights-filters__group" data-section="window">
+          <summary className="vp-insights-filters__summary">
+            <span className="vp-insights-filters__legend">
+              <FilterCalendarIcon className="vp-insights-filters__icon" />
+              <span>{tt.windowSetupTitle}</span>
+            </span>
+            <FilterSummaryLine text={chartWindowFilterSummary} />
+          </summary>
           <ChartWindow
+            inline
             nameSuffix={archive ? "-pdf" : ""}
             preset={windowPreset}
             rangeFrom={rangeFrom}
@@ -1234,7 +1385,79 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             onFitView={() => setFitToken((token) => token + 1)}
             viewFitted={balanceZoom <= 1}
           />
-        </div>
+        </details>
+
+        <details className="vp-insights-filters__group" data-section="bands">
+          <summary className="vp-insights-filters__summary">
+            <span className="vp-insights-filters__legend">
+              <FilterSlidersIcon className="vp-insights-filters__icon" />
+              <span>{tt.sharedWindowLabel}</span>
+            </span>
+            <FilterSummaryLine text={windowSummary} />
+          </summary>
+          <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
+            <label className="vp-insights-filters__field">
+              <span>{t.admin.trackingGranularityLabel}</span>
+              <select
+                className={selectClass}
+                value={trackingGranularity}
+                onChange={(event) => setTrackingGranularity(event.target.value as TrackingGranularity)}
+              >
+                <option value="month">{t.admin.trackingMonth}</option>
+                <option value="week">{t.admin.trackingWeek}</option>
+              </select>
+            </label>
+            <label className="vp-insights-filters__field">
+              <span>{t.admin.trackingLookbackLabel}</span>
+              <input
+                type="number"
+                min="1"
+                max="24"
+                step="1"
+                className={selectClass}
+                value={trackingLookback}
+                onChange={(event) => setTrackingLookback(event.target.value)}
+              />
+            </label>
+            <label className="vp-insights-filters__field">
+              <span>{t.admin.trackingToleranceModeLabel}</span>
+              <select
+                className={selectClass}
+                value={trackingMode}
+                onChange={(event) => setTrackingMode(event.target.value as TrackingToleranceMode)}
+              >
+                <option value="percent">{t.admin.trackingModePercent}</option>
+                <option value="stddev">{t.admin.trackingModeStddev}</option>
+              </select>
+            </label>
+            <label className="vp-insights-filters__field">
+              <span>{t.admin.trackingToleranceValueLabel}</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className={selectClass}
+                value={trackingValue}
+                onChange={(event) => setTrackingValue(event.target.value)}
+              />
+            </label>
+          </div>
+          <div className="vp-insights-filters__actions">
+            <button
+              type="submit"
+              className="min-h-11 vp-btn-primary px-3.5 text-sm disabled:opacity-60"
+            >
+              {tt.saveDashboard}
+            </button>
+            {windowSaved ? <p className="text-sm text-ink-muted m-0">{windowSaved}</p> : null}
+            {sharedWindow ? null : (
+              <p className="text-sm text-ink-muted text-pretty m-0 max-w-prose">{windowSummary}</p>
+            )}
+          </div>
+        </details>
+      </form>
+
+      <section className="space-y-4" aria-label={tt.chartSectionAria}>
         {/* Balance history is the refined dedicated chart (magnify/resize/scales); Purchases stays as context below. */}
         <div ref={historyChartRef}>
           {caps.plotMetrics.length === 0 ? (
@@ -1257,6 +1480,8 @@ export default function TrackingClient({ embedded = false, framed = false, archi
               purchaseDays={purchaseDatesByKey.get(`${chartRow.item_id}-${chartRow.site_id}`) ?? []}
               onFocusPeriod={onBalanceFocusPeriod}
               allowedScales={caps.allowedScales}
+              scale={balanceScale && caps.allowedScales.includes(balanceScale) ? balanceScale : undefined}
+              onScaleChange={onBalanceScaleChange}
               defaultScale={caps.defaultScale}
               showSupplyHemi={caps.showSupplyHemi}
               showBurnHemi={caps.showBurnHemi}
@@ -1287,7 +1512,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           bucket={data?.chart_unit ?? purchaseChart.bucket}
           range={purchaseChart.range}
           caption={
-            chartRow
+            chartRow && !chartIsAllProducts
               ? `${chartRow.item_code} · ${chartRow.item_name} · ${chartRow.site_code}`
               : undefined
           }
@@ -1304,8 +1529,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
 
       <section
         ref={tableSectionRef}
-        className={`vp-balance-table space-y-2${tableLinked ? " vp-balance-table--linked" : ""}`}
-        aria-label={tt.tableSectionAria}
+        className={tableLinked ? "vp-balance-table--linked" : undefined}
         data-linked={tableLinked ? "true" : undefined}
         data-pinned={chartFocus?.pinned ? "true" : undefined}
       >
@@ -1318,219 +1542,133 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             {(data?.items.length ?? 0) === 0 ? tt.empty : tt.emptyFiltered}
           </p>
         ) : (
-          <>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h4 className="text-sm font-semibold tracking-tight text-ink m-0">{tt.tableSectionTitle}</h4>
-              <div className="flex flex-wrap items-center gap-2">
-                {tableLinked && chartFocus?.periodStart ? (
-                  <p
-                    className="vp-balance-table__focus m-0 text-xs font-medium text-teal-deep"
-                    role="status"
-                    aria-live="polite"
-                  >
-                    {tt.tableFocus
-                      .replace("{period}", chartFocus.periodStart)
-                      .replace("{product}", chartRow?.item_code ?? "")}
-                    {chartFocus.pinned ? ` · ${tt.tableFocusPinned}` : ""}
-                  </p>
-                ) : null}
-                <div data-report-skip="">
-                  <TablePrefsControl prefs={tablePrefs} labels={t.tablePrefs} />
-                </div>
-              </div>
-            </div>
-            {tableLinked ? (
-              <p className="text-xs text-ink-muted text-pretty m-0 max-w-[72ch]">{tt.tableFocusNote}</p>
-            ) : null}
-            <div className="overflow-x-auto border border-line/70 rounded-sm">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-sunken text-left">
-                  <tr>
-                    {tablePrefs.visibleColumns.map((col) => (
-                      <th key={col.id} className="px-3 py-2.5 font-medium">
-                        <TableSortHeader
-                          label={col.label}
-                          columnId={col.id}
-                          sort={tablePrefs.sort}
-                          sortable
-                          onCycle={tablePrefs.cycleSort}
-                        />
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {visibleRows.map((row) => {
-                    const selected =
-                      chartRow != null &&
-                      chartRow.item_id === row.item_id &&
-                      chartRow.site_id === row.site_id;
-                    const focusMatch =
-                      tableLinked &&
-                      chartFocus != null &&
-                      row.item_id === chartFocus.itemId &&
-                      row.site_code === chartFocus.siteCode;
-                    const focusPeriod = focusMatch ? chartFocus!.periodStart : null;
-                    const chartAxis = focusPeriod
-                      ? [...row.chart.map((p) => p.period_start)].sort()
-                      : [];
-                    const focusAxisIndex = focusPeriod ? chartAxis.indexOf(focusPeriod) : -1;
-                    const nextPeriodStart =
-                      focusAxisIndex >= 0 ? (chartAxis[focusAxisIndex + 1] ?? null) : null;
-                    const allPurchaseDates = purchaseDatesByKey.get(`${row.item_id}-${row.site_id}`) ?? [];
-                    const purchaseDates =
-                      focusPeriod != null
-                        ? allPurchaseDates.filter((day) =>
-                            periodContainsDay(focusPeriod, day, nextPeriodStart),
-                          )
-                        : allPurchaseDates;
-                    return (
-                      <tr
-                        key={`${row.item_id}-${row.site_id}`}
-                        ref={focusMatch ? focusedRowRef : undefined}
-                        tabIndex={0}
-                        aria-selected={selected}
-                        data-chart-focus={focusMatch ? "true" : undefined}
-                        data-muted={tableLinked && !focusMatch ? "true" : undefined}
-                        onClick={() => setSelectedKey(`${row.item_id}-${row.site_id}`)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            setSelectedKey(`${row.item_id}-${row.site_id}`);
-                          }
-                        }}
-                        className={`vp-balance-table__row align-top cursor-pointer transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal ${
-                          focusMatch
-                            ? "bg-teal-soft/80"
-                            : selected
-                              ? "bg-teal-soft/70"
-                              : "hover:bg-teal-soft/40 active:bg-teal-soft/55"
-                        }`}
-                      >
-                        {tablePrefs.visibleColumns.map((col) => {
-                          if (col.id === "product") {
-                            const provenance = row.has_alert ? bandProvenance(row, tt) : null;
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                <Link
-                                  href={`/catalog/items/${row.item_id}`}
-                                  className="underline underline-offset-2 text-teal hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                                  onClick={(event) => event.stopPropagation()}
-                                >
-                                  {row.item_code}
-                                </Link>
-                                <span className="block text-xs text-ink-muted break-words">
-                                  {row.item_name}
-                                </span>
-                                {provenance ? (
-                                  <span
-                                    className="block text-xs text-ink mt-1"
-                                    data-testid="band-provenance"
-                                  >
-                                    {provenance}
-                                  </span>
-                                ) : null}
-                              </td>
-                            );
-                          }
-                          if (col.id === "site") {
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                {row.site_code}
-                                <span className="block text-xs text-ink-muted break-words">
-                                  {row.site_name}
-                                </span>
-                              </td>
-                            );
-                          }
-                          if (col.id === "periodStart" || col.id === "periodEnd") {
-                            const day =
-                              focusPeriod && col.id === "periodStart"
-                                ? focusPeriod
-                                : focusPeriod && col.id === "periodEnd"
-                                  ? (nextPeriodStart ?? row.period_end)
-                                  : col.id === "periodStart"
-                                    ? row.period_start
-                                    : row.period_end;
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                <span className="code text-ink">{day}</span>
-                                {focusPeriod && col.id === "periodStart" ? (
-                                  <span className="block text-xs text-teal-deep mt-0.5">
-                                    {tt.tableFocusPeriod}
-                                  </span>
-                                ) : null}
-                              </td>
-                            );
-                          }
-                          if (col.id === "purchaseDates") {
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                {purchaseDates.length === 0 ? (
-                                  <span className="text-ink-muted">—</span>
-                                ) : (
-                                  <span className="code text-ink">{purchaseDates.join(", ")}</span>
-                                )}
-                              </td>
-                            );
-                          }
-                          if (col.id === "ordered" || col.id === "received" || col.id === "consumed") {
-                            const focusedMetric =
-                              focusPeriod != null ? metricAtPeriod(row, col.id, focusPeriod) : null;
-                            const metric = focusedMetric ?? row[col.id];
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                {focusedMetric == null && focusPeriod != null ? (
-                                  <span className="text-ink-muted text-xs">{tt.tableFocusNoSample}</span>
-                                ) : (
-                                  renderMetric(metric, row.quantity_uom)
-                                )}
-                                {col.id === "received" && focusPeriod == null ? (
-                                  <p className="text-xs text-ink-muted tabular-nums mt-1">
-                                    {tt.fromSuppliers} {formatQty(row.received_from_suppliers)} ·{" "}
-                                    {tt.fromTransfers} {formatQty(row.received_from_transfers)}
-                                  </p>
-                                ) : null}
-                              </td>
-                            );
-                          }
-                          if (col.id === "consumption_purchase_ratio") {
-                            const focusedMetric =
-                              focusPeriod != null
-                                ? metricAtPeriod(row, "consumption_purchase_ratio", focusPeriod)
-                                : null;
-                            const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio;
-                            return (
-                              <td key={col.id} className="px-3 py-2.5">
-                                {ratioMetric ? (
-                                  renderMetric(ratioMetric, t.feedStorage.ratioUnitless)
-                                ) : (
-                                  <span className="text-ink-muted">
-                                    {focusPeriod ? tt.tableFocusNoSample : "—"}
-                                  </span>
-                                )}
-                              </td>
-                            );
-                          }
-                          return <td key={col.id} className="px-3 py-2.5" />;
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              <div className="px-3 pb-3 pt-1" data-report-skip="">
-                <TablePagination
-                  labels={tablePaginationLabels}
-                  pageIndex={tablePaging.pageIndex}
-                  pageCount={tablePaging.pageCount}
-                  total={tablePaging.total}
-                  pageSize={tablePaging.pageSize}
-                  onPageChange={tablePaging.setPageIndex}
-                />
-              </div>
-            </div>
-          </>
+          <PrefsTablePanel
+            title={tt.tableSectionTitle}
+            description={tableLinked ? tt.tableFocusNote : undefined}
+            className={`vp-balance-table${tableLinked ? " vp-balance-table--linked" : ""}`}
+            aria-label={tt.tableSectionAria}
+            prefs={tablePrefs}
+            prefsLabels={t.tablePrefs}
+            showPrefs={rows.length > 0}
+            toolbarStart={
+              tableLinked && chartFocus?.periodStart ? (
+                <p className="vp-balance-table__focus m-0 text-xs font-medium text-teal-deep" role="status" aria-live="polite">
+                  {tt.tableFocus
+                    .replace("{period}", chartFocus.periodStart)
+                    .replace("{product}", chartRow?.item_code ?? "")}
+                  {chartFocus.pinned ? ` · ${tt.tableFocusPinned}` : ""}
+                </p>
+              ) : null
+            }
+          >
+            <PrefsTable
+              prefs={tablePrefs}
+              rows={visibleRows}
+              getRowKey={(row) => `${row.item_id}-${row.site_id}`}
+              empty={<p className="text-sm text-ink-muted text-pretty">{tt.emptyFiltered}</p>}
+              tableClassName="vp-balance-table__grid"
+              pagination={
+                unpaged
+                  ? null
+                  : {
+                      labels: tablePaginationLabels,
+                      pageIndex: tablePaging.pageIndex,
+                      pageCount: tablePaging.pageCount,
+                      total: tablePaging.total,
+                      pageSize: tablePaging.pageSize,
+                      onPageChange: tablePaging.setPageIndex,
+                    }
+              }
+              getRowClassName={(row) => {
+                const selected = chartRow != null && chartRow.item_id === row.item_id && chartRow.site_id === row.site_id;
+                const focusMatch = tableLinked && chartFocus != null && row.item_id === chartFocus.itemId && row.site_code === chartFocus.siteCode;
+                return `vp-balance-table__row cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal ${
+                  focusMatch ? "bg-teal-soft/80" : selected ? "bg-teal-soft/70" : "hover:bg-teal-soft/40 active:bg-teal-soft/55"
+                }`;
+              }}
+              bindRow={(row) => {
+                const focusMatch = tableLinked && chartFocus != null && row.item_id === chartFocus.itemId && row.site_code === chartFocus.siteCode;
+                const selected = chartRow != null && chartRow.item_id === row.item_id && chartRow.site_id === row.site_id;
+                return {
+                  ref: focusMatch ? focusedRowRef : undefined,
+                  tabIndex: 0,
+                  "aria-selected": selected,
+                  "data-chart-focus": focusMatch ? "true" : undefined,
+                  "data-muted": tableLinked && !focusMatch ? "true" : undefined,
+                  onClick: () => setSelectedKey(`${row.item_id}-${row.site_id}`),
+                  onKeyDown: (event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setSelectedKey(`${row.item_id}-${row.site_id}`);
+                    }
+                  },
+                };
+              }}
+              renderCell={(col, row) => {
+                const focusMatch = tableLinked && chartFocus != null && row.item_id === chartFocus.itemId && row.site_code === chartFocus.siteCode;
+                const focusPeriod = focusMatch ? chartFocus!.periodStart : null;
+                const chartAxis = focusPeriod ? [...row.chart.map((point) => point.period_start)].sort() : [];
+                const focusAxisIndex = focusPeriod ? chartAxis.indexOf(focusPeriod) : -1;
+                const nextPeriodStart = focusAxisIndex >= 0 ? (chartAxis[focusAxisIndex + 1] ?? null) : null;
+                const allPurchaseDates = purchaseDatesByKey.get(`${row.item_id}-${row.site_id}`) ?? [];
+                const purchaseDates = focusPeriod != null ? allPurchaseDates.filter((day) => periodContainsDay(focusPeriod, day, nextPeriodStart)) : allPurchaseDates;
+                if (col.id === "product") {
+                  const provenance = row.has_alert ? bandProvenance(row, tt) : null;
+                  return (
+                    <>
+                      <Link href={`/catalog/items/${row.item_id}`} className="underline underline-offset-2 text-teal hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal" onClick={(event) => event.stopPropagation()}>
+                        {row.item_code}
+                      </Link>
+                      <span className="block text-xs text-ink-muted break-words">{row.item_name}</span>
+                      {provenance ? <span className="block text-xs text-ink mt-1" data-testid="band-provenance">{provenance}</span> : null}
+                    </>
+                  );
+                }
+                if (col.id === "site") {
+                  return (
+                    <>
+                      {row.site_code}
+                      <span className="block text-xs text-ink-muted break-words">{row.site_name}</span>
+                    </>
+                  );
+                }
+                if (col.id === "periodStart" || col.id === "periodEnd") {
+                  const day = focusPeriod && col.id === "periodStart" ? focusPeriod : focusPeriod && col.id === "periodEnd" ? (nextPeriodStart ?? row.period_end) : col.id === "periodStart" ? row.period_start : row.period_end;
+                  return (
+                    <>
+                      <span className="code text-ink">{day}</span>
+                      {focusPeriod && col.id === "periodStart" ? <span className="block text-xs text-teal-deep mt-0.5">{tt.tableFocusPeriod}</span> : null}
+                    </>
+                  );
+                }
+                if (col.id === "purchaseDates") {
+                  return purchaseDates.length === 0 ? <span className="text-ink-muted">—</span> : <span className="code text-ink">{purchaseDates.join(", ")}</span>;
+                }
+                if (col.id === "tags") {
+                  const tags = tagsByItemId.get(row.item_id) ?? [];
+                  return tags.length === 0 ? <span className="text-ink-muted">—</span> : <span className="text-ink">{tags.join(", ")}</span>;
+                }
+                if (col.id === "ordered" || col.id === "received" || col.id === "consumed") {
+                  const focusedMetric = focusPeriod != null ? metricAtPeriod(row, col.id, focusPeriod) : null;
+                  const metric = focusedMetric ?? row[col.id];
+                  return (
+                    <>
+                      {focusedMetric == null && focusPeriod != null ? <span className="text-ink-muted text-xs">{tt.tableFocusNoSample}</span> : renderMetric(metric, row.quantity_uom)}
+                      {col.id === "received" && focusPeriod == null ? (
+                        <p className="text-xs text-ink-muted tabular-nums mt-1">{tt.fromSuppliers} {formatQty(row.received_from_suppliers)} · {tt.fromTransfers} {formatQty(row.received_from_transfers)}</p>
+                      ) : null}
+                    </>
+                  );
+                }
+                if (col.id === "consumption_purchase_ratio") {
+                  const focusedMetric = focusPeriod != null ? metricAtPeriod(row, "consumption_purchase_ratio", focusPeriod) : null;
+                  const ratioMetric = focusedMetric ?? row.consumption_purchase_ratio;
+                  return ratioMetric ? renderMetric(ratioMetric, t.feedStorage.ratioUnitless) : <span className="text-ink-muted">{focusPeriod ? tt.tableFocusNoSample : "—"}</span>;
+                }
+                return null;
+              }}
+            />
+          </PrefsTablePanel>
         )}
       </section>
     </div>

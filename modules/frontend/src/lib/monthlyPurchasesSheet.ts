@@ -1,14 +1,18 @@
 import type { TabularRow, TabularSheet } from "./tabularDownload";
 
-export type MonthlyMetric = "money" | "quantity" | "lines";
+export type MonthlyMetric = "money" | "quantity" | "lines" | "combined";
 
 export type MonthlyFigure = ReadonlyMap<string, number>;
+
+export type MonthlyCombinedCell = { lines: number; quantity: number; money: number };
 
 export type MonthlyProductRow = {
   item_code: string;
   item_name: string;
   quantity_uom: string;
   figures: readonly MonthlyFigure[];
+  /** Per-month slices when ``metric === "combined"``. */
+  combined?: readonly MonthlyCombinedCell[];
 };
 
 export type MonthlySheetCopy = {
@@ -18,6 +22,9 @@ export type MonthlySheetCopy = {
   total: string;
   allProducts: string;
   title: string;
+  purchases?: string;
+  quantity?: string;
+  money?: string;
 };
 
 const NO_CURRENCY = "";
@@ -67,6 +74,79 @@ export function buildMonthlyPurchasesSheet(input: {
   copy: MonthlySheetCopy;
 }): TabularSheet {
   const { metric, months, monthLabels, rows, copy } = input;
+  if (metric === "combined") {
+    const purchaseLabel = copy.purchases ?? "Purchases";
+    const quantityLabel = copy.quantity ?? "Quantity";
+    const moneyLabel = copy.money ?? "Money";
+    const monthHeaders = months.flatMap((_, index) => [
+      `${monthLabels[index] ?? months[index]} (${purchaseLabel})`,
+      `${monthLabels[index] ?? months[index]} (${quantityLabel})`,
+      `${monthLabels[index] ?? months[index]} (${moneyLabel})`,
+    ]);
+    const totalHeaders = [
+      `${copy.total} (${purchaseLabel})`,
+      `${copy.total} (${quantityLabel})`,
+      `${copy.total} (${moneyLabel})`,
+    ];
+    const header: TabularRow = [copy.code, copy.product, ...monthHeaders, ...totalHeaders];
+    const dataRows: TabularRow[] = rows.map((product) => {
+      const slices = product.combined ?? [];
+      const totals = slices.reduce(
+        (acc, slice) => ({
+          lines: acc.lines + slice.lines,
+          quantity: acc.quantity + slice.quantity,
+          money: acc.money + slice.money,
+        }),
+        { lines: 0, quantity: 0, money: 0 },
+      );
+      return [
+        product.item_code,
+        product.item_name,
+        ...months.flatMap((_, index) => {
+          const slice = slices[index];
+          if (!slice || (slice.lines === 0 && slice.quantity === 0 && slice.money === 0)) return ["", "", ""];
+          return [String(slice.lines), String(slice.quantity), String(slice.money)];
+        }),
+        totals.lines ? String(totals.lines) : "",
+        totals.quantity ? String(totals.quantity) : "",
+        totals.money ? String(totals.money) : "",
+      ];
+    });
+    const monthTotals = months.map((_, index) =>
+      rows.reduce(
+        (acc, row) => {
+          const slice = row.combined?.[index];
+          if (!slice) return acc;
+          acc.lines += slice.lines;
+          acc.quantity += slice.quantity;
+          acc.money += slice.money;
+          return acc;
+        },
+        { lines: 0, quantity: 0, money: 0 },
+      ),
+    );
+    const grand = monthTotals.reduce(
+      (acc, slice) => ({
+        lines: acc.lines + slice.lines,
+        quantity: acc.quantity + slice.quantity,
+        money: acc.money + slice.money,
+      }),
+      { lines: 0, quantity: 0, money: 0 },
+    );
+    const totalRow: TabularRow = [
+      copy.allProducts,
+      "",
+      ...monthTotals.flatMap((slice) => [
+        slice.lines ? String(slice.lines) : "",
+        slice.quantity ? String(slice.quantity) : "",
+        slice.money ? String(slice.money) : "",
+      ]),
+      grand.lines ? String(grand.lines) : "",
+      grand.quantity ? String(grand.quantity) : "",
+      grand.money ? String(grand.money) : "",
+    ];
+    return { name: copy.title.slice(0, 31), rows: [header, ...dataRows, totalRow] };
+  }
   const moneyKeys = measureKeys(metric, rows);
   const quantitySplit = metric === "quantity" && moneyKeys[0] !== NO_CURRENCY;
   const monthHeaders = months.flatMap((_, index) =>

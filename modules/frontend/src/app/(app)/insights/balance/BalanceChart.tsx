@@ -369,6 +369,10 @@ type Props = {
   /** Scales offered for this tenant’s module set (defaults to all). */
   allowedScales?: readonly ScaleMode[];
   defaultScale?: ScaleMode;
+  /** Controlled scale. The parent keeps it across refetches, which remount this chart. */
+  scale?: ScaleMode;
+  /** Called when the viewer picks a scale (PoP changes the bucket to months upstream). */
+  onScaleChange?: (mode: ScaleMode) => void;
   showSupplyHemi?: boolean;
   showBurnHemi?: boolean;
   /** Parent increments this (“Todo en vista”) to reset zoom/pan to the full window. */
@@ -393,6 +397,8 @@ export function BalanceChart({
   onFocusPeriod,
   allowedScales = SCALE_MODES,
   defaultScale = "baseline_pct",
+  scale: scaleProp,
+  onScaleChange,
   showSupplyHemi = true,
   showBurnHemi = true,
   fitToken = 0,
@@ -407,14 +413,20 @@ export function BalanceChart({
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [pinIndex, setPinIndex] = useState<number | null>(null);
-  const [scaleMode, setScaleMode] = useState<ScaleMode>(() =>
+  const [ownScale, setOwnScale] = useState<ScaleMode>(() =>
     allowedScales.includes(defaultScale) ? defaultScale : (allowedScales[0] ?? "absolute"),
   );
+  const scaleMode = scaleProp ?? ownScale;
+  const setScaleMode = (mode: ScaleMode) => {
+    setOwnScale(mode);
+    onScaleChange?.(mode);
+  };
   const [plotH, setPlotH] = useState(H_DEFAULT);
 
   useEffect(() => {
     if (allowedScales.includes(scaleMode)) return;
-    setScaleMode(allowedScales.includes(defaultScale) ? defaultScale : (allowedScales[0] ?? "absolute"));
+    setOwnScale(allowedScales.includes(defaultScale) ? defaultScale : (allowedScales[0] ?? "absolute"));
+    // A controlled scale this tenant cannot show falls back; the parent hears about it on the next pick.
   }, [allowedScales, defaultScale, scaleMode]);
   const [zoom, setZoom] = useState(1);
   /** CSS % of viewBox width — FLIP residual while the window slides under scrub. */
@@ -1548,7 +1560,7 @@ export function BalanceChart({
                           .replace("{delta}", formatQty(item.delta))
                           .replace("{uom}", row.quantity_uom)}`
                       : ""}
-                    {item.wow != null ? ` · ${copy.chartWow.replace("{wow}", formatPct(item.wow, 0))}` : ""}
+                    {item.wow != null ? ` · ${(granularity === "month" ? copy.chartMom : copy.chartWow).replace("{wow}", formatPct(item.wow, 0))}` : ""}
                   </span>
                 </li>
               ))}

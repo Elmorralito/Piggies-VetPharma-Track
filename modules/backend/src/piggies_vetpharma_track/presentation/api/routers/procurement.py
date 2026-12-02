@@ -520,7 +520,7 @@ def confirm_purchase_order(
             context=context,
             command=ConfirmPurchaseOrderCommand(
                 purchase_order_id=purchase_order_id,
-                confirmed_at=resolve_event_time(body.confirmed_at),
+                confirmed_at=body.confirmed_at,
             ),
         )
         return status.HTTP_200_OK, _po_detail_response(result)
@@ -621,7 +621,7 @@ def receive_purchase_order_line(
                     currency=body.currency,
                 ),
                 lot_code=body.lot_code,
-                received_at=resolve_event_time(body.received_at),
+                received_at=body.received_at,
                 expiry_date=body.expiry_date,
                 actor_user_id=context.user_id,
             ),

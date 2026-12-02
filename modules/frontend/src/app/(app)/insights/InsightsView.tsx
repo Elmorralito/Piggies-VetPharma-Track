@@ -8,10 +8,11 @@ import { useSelectedBin } from "@/components/AppProviders";
 import { ErrorPanel } from "@/components/ErrorPanel";
 import {
   PrefsTable,
+  PrefsTablePanel,
+  productTagsFilterColumn,
   TableFilterControl,
-  TablePagination,
   TablePrefsControl,
-  TableSortHeader,
+  uniqueSortedTags,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -21,6 +22,7 @@ import type { MessageCatalog } from "@/i18n/messages/en_US";
 import { apiFetch } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { getInsightsDisplayConfig } from "@/lib/insightsAdmin";
+import { getInventoryItems, getSuppliers } from "@/lib/referenceData";
 import { insightLinkAllowed } from "@/lib/modules";
 
 import { BoughtAheadReport } from "./BoughtAheadReport";
@@ -66,6 +68,7 @@ type PurchaseLine = {
   item_name: string;
   quantity_uom: string;
   site_code: string;
+  supplier_id?: string;
   supplier_code: string;
   supplier_name: string;
   ordered_qty: string;
@@ -474,6 +477,39 @@ function reasonsOf(row: PurchaseLine, copy: Copy): string[] {
   ].filter((label): label is string => Boolean(label));
 }
 
+function purchaseLineSortValue(row: PurchaseLine, columnId: string, copy: Copy): string | number {
+  switch (columnId) {
+    case "po":
+      return `${row.po_number} ${String(row.line_number).padStart(4, "0")}`;
+    case "product":
+      return row.item_code;
+    case "supplier":
+      return row.supplier_name || row.supplier_code;
+    case "site":
+      return row.site_code;
+    case "ordered":
+      return Number(row.ordered_qty);
+    case "received":
+      return Number(row.received_qty);
+    case "consumed":
+      return Number(row.consumed_qty);
+    case "use":
+      return row.use_status ? (USE_RANK[row.use_status] ?? -1) : -1;
+    case "waste":
+      return Number(row.wasted_qty);
+    case "remaining":
+      return Number(row.on_hand_qty);
+    case "movements":
+      return row.movements ?? 0;
+    case "opportunity":
+      return reasonsOf(row, copy).join(" ");
+    case "tags":
+      return "";
+    default:
+      return "";
+  }
+}
+
 function PurchaseComparisonTable({
   rows,
   total,
@@ -490,230 +526,240 @@ function PurchaseComparisonTable({
   complete?: boolean;
 }) {
   const messages = useMessages();
+  const catalogCopy = messages.catalog;
   const { auth, settings } = useSelectedBin();
   const canOpenPo = insightLinkAllowed("/procurement", auth, settings);
+  const canOpenSuppliers = insightLinkAllowed("/suppliers", auth, settings);
+  const [tagsByItemId, setTagsByItemId] = useState<Map<string, string[]>>(new Map());
+  const [supplierIdByCode, setSupplierIdByCode] = useState<Map<string, string>>(new Map());
+  const catalogTagOptions = useMemo(
+    () => uniqueSortedTags([...tagsByItemId.values()]),
+    [tagsByItemId],
+  );
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([getInventoryItems(), getSuppliers()])
+      .then(([items, suppliers]) => {
+        if (!live) return;
+        const map = new Map<string, string[]>();
+        for (const item of items) map.set(item.id, item.tags ?? []);
+        setTagsByItemId(map);
+        const byCode = new Map<string, string>();
+        for (const supplier of suppliers) byCode.set(supplier.code, supplier.id);
+        setSupplierIdByCode(byCode);
+      })
+      .catch(() => {
+        if (!live) return;
+        setTagsByItemId(new Map());
+        setSupplierIdByCode(new Map());
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const supplierIdForRow = useCallback(
+    (row: PurchaseLine) => row.supplier_id ?? supplierIdByCode.get(row.supplier_code) ?? null,
+    [supplierIdByCode],
+  );
+
+  const useStatusOptions = useMemo(
+    () =>
+      (["consumed", "partial", "none", "pending"] as const).map((status) => ({
+        value: status,
+        label: copy[USE_STATUS[status].key] as string,
+      })),
+    [copy],
+  );
+
   const columns = useMemo<TableColumnDef[]>(
     () => [
-      { id: "po", label: copy.purchaseOrder },
-      { id: "product", label: copy.product },
-      { id: "supplier", label: copy.supplier },
-      { id: "site", label: copy.site },
-      { id: "ordered", label: copy.ordered },
-      { id: "received", label: copy.received },
+      { id: "po", label: copy.purchaseOrder, dataType: "text" },
+      { id: "product", label: copy.product, dataType: "text" },
+      { id: "supplier", label: copy.supplier, dataType: "text" },
+      { id: "site", label: copy.site, dataType: "text" },
+      { id: "ordered", label: copy.ordered, dataType: "number" },
+      { id: "received", label: copy.received, dataType: "number" },
       ...(consumeRecorded
         ? [
-            { id: "consumed", label: copy.consumed },
-            { id: "use", label: copy.useStatus },
+            { id: "consumed", label: copy.consumed, dataType: "number" as const },
+            {
+              id: "use",
+              label: copy.useStatus,
+              dataType: "select" as const,
+              filterOptions: useStatusOptions,
+            },
           ]
         : []),
-      { id: "waste", label: copy.waste },
-      { id: "remaining", label: copy.remaining },
-      { id: "movements", label: copy.purchaseMovements },
-      { id: "opportunity", label: copy.opportunity },
+      { id: "waste", label: copy.waste, dataType: "number" },
+      { id: "remaining", label: copy.remaining, dataType: "number" },
+      { id: "movements", label: copy.purchaseMovements, dataType: "number" },
+      { id: "opportunity", label: copy.opportunity, dataType: "text" },
+      ...(catalogTagOptions.length > 0
+        ? [productTagsFilterColumn(catalogCopy.tags, catalogTagOptions, { defaultOrder: 20 })]
+        : [
+            {
+              id: "tags",
+              label: catalogCopy.tags,
+              defaultOrder: 20,
+              defaultVisible: false,
+              dataType: "text" as const,
+              filterable: true,
+            },
+          ]),
     ],
-    [consumeRecorded, copy],
+    [catalogCopy.tags, catalogTagOptions, consumeRecorded, copy, useStatusOptions],
   );
   const prefs = useTablePrefs("insights.purchaseLines", columns, { userId: auth?.user_id });
-  const sortRows = prefs.sortRows;
   const sorted = useMemo(
     () =>
-      sortRows(rows, (row, columnId) => {
-        switch (columnId) {
-          case "po":
-            return `${row.po_number} ${String(row.line_number).padStart(4, "0")}`;
-          case "product":
-            return row.item_code;
-          case "supplier":
-            return row.supplier_name || row.supplier_code;
-          case "site":
-            return row.site_code;
-          case "ordered":
-            return Number(row.ordered_qty);
-          case "received":
-            return Number(row.received_qty);
-          case "consumed":
-            return Number(row.consumed_qty);
-          case "use":
-            return row.use_status ? (USE_RANK[row.use_status] ?? -1) : -1;
-          case "waste":
-            return Number(row.wasted_qty);
-          case "remaining":
-            return Number(row.on_hand_qty);
-          case "movements":
-            return row.movements ?? 0;
-          case "opportunity":
-            return reasonsOf(row, copy).length;
-          default:
-            return "";
-        }
-      }),
-    [copy, rows, sortRows],
+      prefs.filterAndSortRows(
+        rows,
+        (row, columnId) => purchaseLineSortValue(row, columnId, copy),
+        (row, columnId) => {
+          if (columnId === "tags") return tagsByItemId.get(row.item_id) ?? [];
+          if (columnId === "product") return `${row.item_code} ${row.item_name}`;
+          if (columnId === "po") return `${row.po_number} ${row.line_number}`;
+          if (columnId === "use") return row.use_status ?? "";
+          if (columnId === "opportunity") return reasonsOf(row, copy).join(" ");
+          return purchaseLineSortValue(row, columnId, copy);
+        },
+      ),
+    [copy, prefs, rows, tagsByItemId],
   );
   const paging = usePagedList(sorted, prefs.pageSize);
   const shown = complete ? sorted : paging.pageRows;
   const numeric = new Set(["ordered", "received", "consumed", "waste", "remaining", "movements"]);
 
+  const renderQty = (value: string, uom: string) => (
+    <>
+      {num(value, locale, 2)} <span className="text-ink-muted">{uom}</span>
+    </>
+  );
+
   return (
     <section className="space-y-2.5 min-w-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-lg font-semibold tracking-tight text-ink">{copy.purchasesVersusUse}</h3>
-        {rows.length > 0 ? (
-          <span className="vp-print-hide">
-            <TablePrefsControl prefs={prefs} labels={messages.tablePrefs} />
-          </span>
-        ) : null}
-      </div>
-      <p className="text-sm text-ink-muted">{copy.purchaseLineNote}</p>
-      {rows.length === 0 ? (
-        <p className="text-sm text-ink-muted py-2" role="status">
-          {copy.purchaseLinesEmpty}
-        </p>
-      ) : (
-        <>
-          <div className="overflow-x-auto border border-line/70 rounded-sm">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-sunken text-left">
-                <tr>
-                  {prefs.visibleColumns.map((col) => (
-                    <th
-                      key={col.id}
-                      scope="col"
-                      className={`${cell} font-medium ${numeric.has(col.id) ? "text-right" : ""}`}
-                    >
-                      <TableSortHeader
-                        label={col.label}
-                        columnId={col.id}
-                        sort={prefs.sort}
-                        sortable
-                        onCycle={prefs.cycleSort}
-                      />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {shown.map((row) => {
-                  const flagged = row.overbuy || row.over_cost;
-                  const reasons = reasonsOf(row, copy);
-                  return (
-                    <tr key={row.line_id} className={`align-top ${flagged ? "bg-warn-soft" : ""}`}>
-                      {prefs.visibleColumns.map((col) => {
-                        switch (col.id) {
-                          case "po":
-                            return (
-                              <td key={col.id} className={cell}>
-                                {canOpenPo && row.purchase_order_id ? (
-                                  <Link
-                                    href={`/procurement?tab=orders&po_id=${encodeURIComponent(row.purchase_order_id)}`}
-                                    className="underline underline-offset-2 text-teal hover:text-teal-deep break-all"
-                                  >
-                                    {row.po_number}
-                                  </Link>
-                                ) : (
-                                  <span className="break-all">{row.po_number}</span>
-                                )}
-                                <span className="block text-xs text-ink-muted">#{row.line_number}</span>
-                              </td>
-                            );
-                          case "product":
-                            return (
-                              <td key={col.id} className={cell}>
-                                <Link
-                                  href={`/catalog/items/${row.item_id}`}
-                                  className="underline underline-offset-2 text-teal hover:text-teal-deep"
-                                >
-                                  {row.item_code}
-                                </Link>
-                                <span className="block text-xs text-ink-muted break-words">{row.item_name}</span>
-                              </td>
-                            );
-                          case "supplier":
-                            return (
-                              <td key={col.id} className={cell}>
-                                {row.supplier_name || row.supplier_code}
-                              </td>
-                            );
-                          case "site":
-                            return (
-                              <td key={col.id} className={cell}>
-                                {row.site_code}
-                              </td>
-                            );
-                          case "ordered":
-                            return <QtyCell key={col.id} value={row.ordered_qty} uom={row.quantity_uom} locale={locale} />;
-                          case "received":
-                            return <QtyCell key={col.id} value={row.received_qty} uom={row.quantity_uom} locale={locale} />;
-                          case "consumed":
-                            return <QtyCell key={col.id} value={row.consumed_qty} uom={row.quantity_uom} locale={locale} />;
-                          case "use":
-                            return (
-                              <td key={col.id} className={`${cell} whitespace-nowrap`}>
-                                {row.use_status && USE_STATUS[row.use_status] ? (
-                                  <span className={`font-medium ${USE_STATUS[row.use_status].tone}`}>
-                                    {copy[USE_STATUS[row.use_status].key] as string}
-                                  </span>
-                                ) : null}
-                              </td>
-                            );
-                          case "waste":
-                            return <QtyCell key={col.id} value={row.wasted_qty} uom={row.quantity_uom} locale={locale} />;
-                          case "remaining":
-                            return <QtyCell key={col.id} value={row.on_hand_qty} uom={row.quantity_uom} locale={locale} />;
-                          case "movements":
-                            return (
-                              <td key={col.id} className={numCell}>
-                                {num(row.movements ?? 0, locale)}
-                              </td>
-                            );
-                          default:
-                            return (
-                              <td key={col.id} className={cell}>
-                                {reasons.length === 0 ? (
-                                  <span className="text-ink-muted">{copy.statusOk}</span>
-                                ) : (
-                                  <span className={flagged ? "font-medium text-warn" : "text-ink"}>
-                                    {reasons.join(" · ")}
-                                    {row.opportunity_value ? ` · ${money(row.opportunity_value, locale)}` : ""}
-                                  </span>
-                                )}
-                              </td>
-                            );
-                        }
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {complete ? null : (
-            <div className="vp-print-hide">
-              <TablePagination
-                labels={messages.tablePagination}
-                pageIndex={paging.pageIndex}
-                pageCount={paging.pageCount}
-                total={paging.total}
-                pageSize={paging.pageSize}
-                onPageChange={paging.setPageIndex}
-              />
-            </div>
-          )}
-          {total > rows.length ? (
-            <p className="text-sm text-ink-muted">
-              {copy.showingFirst.replace("{shown}", num(rows.length, locale)).replace("{total}", num(total, locale))}
+      <PrefsTablePanel
+        title={copy.purchasesVersusUse}
+        description={copy.purchaseLineNote}
+        prefs={prefs}
+        prefsLabels={messages.tablePrefs}
+        showPrefs={rows.length > 0}
+      >
+        <PrefsTable
+          prefs={prefs}
+          rows={shown}
+          getRowKey={(row) => row.line_id}
+          getRowClassName={(row) => (row.overbuy || row.over_cost ? "bg-warn-soft" : undefined)}
+          empty={
+            <p className="text-sm text-ink-muted py-2" role="status">
+              {copy.purchaseLinesEmpty}
             </p>
-          ) : null}
-        </>
-      )}
+          }
+          cellClassName={(col) => (numeric.has(col.id) ? "text-right tabular-nums whitespace-nowrap" : undefined)}
+          pagination={
+            complete
+              ? null
+              : {
+                  labels: messages.tablePagination,
+                  pageIndex: paging.pageIndex,
+                  pageCount: paging.pageCount,
+                  total: paging.total,
+                  pageSize: paging.pageSize,
+                  onPageChange: paging.setPageIndex,
+                }
+          }
+          renderCell={(col, row) => {
+            const reasons = reasonsOf(row, copy);
+            const flagged = row.overbuy || row.over_cost;
+            switch (col.id) {
+              case "po":
+                return (
+                  <>
+                    {canOpenPo && row.purchase_order_id ? (
+                      <Link
+                        href={`/procurement?tab=orders&po_id=${encodeURIComponent(row.purchase_order_id)}`}
+                        className="underline underline-offset-2 text-teal hover:text-teal-deep break-all"
+                      >
+                        {row.po_number}
+                      </Link>
+                    ) : (
+                      <span className="break-all">{row.po_number}</span>
+                    )}
+                    <span className="block text-xs text-ink-muted">#{row.line_number}</span>
+                  </>
+                );
+              case "product":
+                return (
+                  <>
+                    <Link
+                      href={`/catalog/items/${row.item_id}`}
+                      className="underline underline-offset-2 text-teal hover:text-teal-deep"
+                    >
+                      {row.item_code}
+                    </Link>
+                    <span className="block text-xs text-ink-muted break-words">{row.item_name}</span>
+                  </>
+                );
+              case "supplier": {
+                const label = row.supplier_name || row.supplier_code;
+                const supplierId = supplierIdForRow(row);
+                if (canOpenSuppliers && supplierId) {
+                  return (
+                    <Link
+                      href={`/suppliers?supplier_id=${encodeURIComponent(supplierId)}`}
+                      className="underline underline-offset-2 text-teal hover:text-teal-deep break-words"
+                    >
+                      {label}
+                    </Link>
+                  );
+                }
+                return label;
+              }
+              case "site":
+                return row.site_code;
+              case "ordered":
+                return renderQty(row.ordered_qty, row.quantity_uom);
+              case "received":
+                return renderQty(row.received_qty, row.quantity_uom);
+              case "consumed":
+                return renderQty(row.consumed_qty, row.quantity_uom);
+              case "use":
+                return row.use_status && USE_STATUS[row.use_status] ? (
+                  <span className={`font-medium ${USE_STATUS[row.use_status].tone}`}>
+                    {copy[USE_STATUS[row.use_status].key] as string}
+                  </span>
+                ) : null;
+              case "waste":
+                return renderQty(row.wasted_qty, row.quantity_uom);
+              case "remaining":
+                return renderQty(row.on_hand_qty, row.quantity_uom);
+              case "movements":
+                return num(row.movements ?? 0, locale);
+              case "tags": {
+                const tags = tagsByItemId.get(row.item_id) ?? [];
+                return tags.length === 0 ? <span className="text-ink-muted">—</span> : tags.join(", ");
+              }
+              default:
+                return reasons.length === 0 ? (
+                  <span className="text-ink-muted">{copy.statusOk}</span>
+                ) : (
+                  <span className={flagged ? "font-medium text-warn" : "text-ink"}>
+                    {reasons.join(" · ")}
+                    {row.opportunity_value ? ` · ${money(row.opportunity_value, locale)}` : ""}
+                  </span>
+                );
+            }
+          }}
+        />
+      </PrefsTablePanel>
+      {total > rows.length ? (
+        <p className="text-sm text-ink-muted vp-print-hide">
+          {copy.showingFirst.replace("{shown}", num(rows.length, locale)).replace("{total}", num(total, locale))}
+        </p>
+      ) : null}
     </section>
-  );
-}
-
-function QtyCell({ value, uom, locale }: { value: string; uom: string; locale: string }) {
-  return (
-    <td className={numCell}>
-      {num(value, locale, 2)} <span className="text-ink-muted">{uom}</span>
-    </td>
   );
 }
 
@@ -885,10 +931,25 @@ function OverviewBody({ body, locale, copy, complete = false }: BodyProps<Overvi
         </div>
       ) : null}
 
-      {pressure.length > 0 ? (
-        <InsightKpiGrid items={pressure} ariaLabel={copy.overviewPressure} />
-      ) : null}
-      {flow.length > 0 ? <InsightKpiGrid items={flow} ariaLabel={copy.kpiStrip} /> : null}
+      <div className="vp-insight-kpi-stack">
+        {pressure.length > 0 ? (
+          <InsightKpiGrid
+            items={pressure}
+            ariaLabel={copy.overviewPressure}
+            title={copy.overviewPressure}
+            titleHelp={copy.overviewPressureHelp}
+            layout="pressure"
+          />
+        ) : null}
+        {flow.length > 0 ? (
+          <InsightKpiGrid
+            items={flow}
+            ariaLabel={copy.kpiStrip}
+            title={copy.kpiStrip}
+            titleHelp={copy.overviewKpiStripHelp}
+          />
+        ) : null}
+      </div>
 
       {show(["excess_value", "excess_cover"]) ? (
         <div className="vp-insights-cover-grid grid gap-6 lg:grid-cols-2">
@@ -966,6 +1027,7 @@ function PurchasingBody({ body, locale, copy, complete = false }: BodyProps<Purc
       value: money(body.committed.total, locale),
       detail: moves(body.committed.movements),
       delta: moneyDelta(body.committed.total, locale, copy),
+      deltaDir: changeDir(body.committed.total),
       spark: sparkValues(body.committed.series, body.committed.total),
       tone: "neutral",
     },
@@ -975,13 +1037,14 @@ function PurchasingBody({ body, locale, copy, complete = false }: BodyProps<Purc
       value: money(body.received.total, locale),
       detail: moves(body.received.movements),
       delta: moneyDelta(body.received.total, locale, copy),
+      deltaDir: changeDir(body.received.total),
       spark: sparkValues(body.received.series, body.received.total),
       tone: "ok",
     },
   ];
   return (
     <>
-      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} titleHelp={copy.kpiStripHelp} />
       <PurchaseComparisonTable
         rows={body.comparisons ?? []}
         total={body.comparison_total ?? body.comparisons?.length ?? 0}
@@ -1057,7 +1120,7 @@ function StockBody({ body, locale, copy, complete = false }: BodyProps<Stock> & 
   }
   return (
     <>
-      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} titleHelp={copy.kpiStripHelp} />
       <Section title={copy.coverDays}>
         {shown.length === 0 ? (
           <Empty copy={copy} />
@@ -1100,6 +1163,7 @@ function WasteBody({ body, locale, copy }: BodyProps<Waste>) {
       value: money(body.total, locale),
       detail: countOf(copy.movements, body.movements, locale),
       delta: moneyDelta(body.total, locale, copy),
+      deltaDir: changeDir(body.total),
       tone: body.movements > 0 ? "warn" : "ok",
     },
     ...(body.rates ?? []).map((rate) => ({
@@ -1112,7 +1176,7 @@ function WasteBody({ body, locale, copy }: BodyProps<Waste>) {
   ];
   return (
     <>
-      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} titleHelp={copy.kpiStripHelp} />
       <Section title={copy.reasons}>
         {body.groups.length === 0 ? (
           <Empty copy={copy} />
@@ -1343,7 +1407,7 @@ function ExpiryBody({ body, locale, copy, complete = false }: BodyProps<Expiry> 
   ];
   return (
     <>
-      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} />
+      <InsightKpiGrid items={kpis} ariaLabel={copy.kpiStrip} titleHelp={copy.kpiStripHelp} />
       <ExpiryBucketChart title={copy.expiryExposure} buckets={buckets} empty={<Empty copy={copy} />} />
       <ExpiryLotsTable lots={body.lots} locale={locale} copy={copy} complete={complete} />
     </>
