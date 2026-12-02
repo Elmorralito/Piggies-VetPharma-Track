@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -36,6 +35,10 @@ from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_PO_READ,
     PROCUREMENT_SUPPLIER_READ,
     SUPPLIERS_MANAGE,
+)
+from piggies_vetpharma_track.domain.procurement.event_dating import (
+    default_order_event_time,
+    is_receipt_backed_po_number,
 )
 from piggies_vetpharma_track.domain.procurement.supplier_profile import (
     SupplierContactDraft,
@@ -522,7 +525,8 @@ class ConfirmPurchaseOrderCommand:
     """class ConfirmPurchaseOrderCommand."""
 
     purchase_order_id: UUID
-    confirmed_at: datetime
+    # None → resolved by the handler: invoice date for receipt-backed orders, else now.
+    confirmed_at: datetime | None = None
 
 
 class ConfirmPurchaseOrderHandler:
@@ -558,13 +562,17 @@ class ConfirmPurchaseOrderHandler:
             ),
             PROCUREMENT_ORDERS,
         )
+        confirmed_at = command.confirmed_at or default_order_event_time(
+            po_number=existing.po_number,
+            invoice_date=existing.invoice_date,
+        )
         try:
             result = self._repo.confirm_purchase_order(
                 tenant_id=context.tenant_id,
                 purchase_order_id=command.purchase_order_id,
-                confirmed_at=command.confirmed_at,
+                confirmed_at=confirmed_at,
             )
-            if self._imports is not None and re.fullmatch(r"[a-f0-9]{64}", result.po_number):
+            if self._imports is not None and is_receipt_backed_po_number(result.po_number):
                 self._imports.note_linked_order_confirmed(
                     tenant_id=context.tenant_id,
                     sha256=result.po_number,
@@ -573,7 +581,7 @@ class ConfirmPurchaseOrderHandler:
                 self._auto_receiver.receive_all(
                     tenant_id=context.tenant_id,
                     purchase_order_id=command.purchase_order_id,
-                    received_at=command.confirmed_at,
+                    received_at=confirmed_at,
                     actor_user_id=context.user_id,
                 )
                 result = self._repo.get_purchase_order(
@@ -685,7 +693,7 @@ class CancelPurchaseOrderHandler:
                 purchase_order_id=command.purchase_order_id,
                 cancelled_at=command.cancelled_at,
             )
-            if self._imports is not None and re.fullmatch(r"[a-f0-9]{64}", result.po_number):
+            if self._imports is not None and is_receipt_backed_po_number(result.po_number):
                 self._imports.note_linked_order_cancelled(
                     tenant_id=context.tenant_id,
                     sha256=result.po_number,

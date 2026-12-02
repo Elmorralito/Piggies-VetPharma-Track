@@ -15,6 +15,7 @@ import { FocusAlert } from "@/components/FocusAlert";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useSelectedBin } from "@/components/AppProviders";
 import { CsvExportIcon } from "@/components/icons/ExportIcons";
+import { FilterFunnelIcon } from "@/components/icons/FilterIcons";
 import {
   DeepAnalysisIcon,
   InsightsBalanceIcon,
@@ -858,7 +859,8 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               aria-controls="insights-filters-panel"
               onClick={() => setFiltersOpen((open) => !open)}
             >
-              {filtersOpen ? copy.filtersHide : copy.filtersShow}
+              <FilterFunnelIcon className="vp-insights-scope__toggle-icon" />
+              <span>{filtersOpen ? copy.filtersHide : copy.filtersShow}</span>
             </button>
             {!filtersOpen ? (
               <p className="vp-insights-scope__summary m-0 text-sm text-ink-muted text-pretty">

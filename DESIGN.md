@@ -322,6 +322,21 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Filter bar** (`.vp-insights-filters`): Fieldset groups on the moss channel — legends as Label-role teal-deep eyebrows; chip trays match Balance segment controls.
 - **Deep analyze** (`.vp-insights-action--deep` / `--analyzing`): Quiet ghost at rest; while busy, teal sheen + bar pulse. Failure/blocked states retint via `--vp-deep-accent` (teal / block / warn / ok) — status ink, not a second brand.
 
+### Signature: Insights KPI strip
+
+- **Surface:** `.vp-insight-kpi-grid` — responsive grid (1 → 2 → 3 columns from 640px / 1024px). Used on Overview (pressure row + flow row), Purchasing, Stock, Waste, Expiry. Implemented in `InsightsKpis.tsx` + `globals.css`.
+- **Card** (`.vp-insight-kpi`): Tonal panel with **2px top accent** (`::before`) keyed by `data-tone`: `neutral` (teal flow/spend), `ok`, `excess`, `warn`, `risk`. Borders and soft washes use semantic tokens — not generic gray slabs.
+- **Hierarchy:** Label (uppercase Label role) → value (bold tabular) → optional delta (arrows + `data-dir` for color) → detail line. Mini **spark** (`.vp-insight-kpi__spark`) when series length ≥ 2; stroke draw-in on load.
+- **Delta color:** Favorable spend **down** → ok green; spend **up** on neutral/ok cards → warn-tinted muted; waste/warn **up** → block. Direction is never color-only — glyphs carry the sign.
+- **Motion:** Grid children stagger in (`--vp-kpi-i` × ~48ms, ~340ms ease-out confident). Spark path draws after card (~520ms). Fine-pointer hover: 1px lift + soft ink shadow. **`prefers-reduced-motion`:** instant cards, full spark, no hover travel; **print:** no entrance animation.
+- **Overview pairing:** `.vp-insights-overview` stacks **pressure** strip (`stock-out` / `at-risk` / `excess`) above **flow** strip (received, consumed, waste, turnover). Attention chips (`.vp-insights-attention`) precede pressure when counts warrant.
+
+### Signature: Prefs table (workbench standard)
+
+- **Chrome:** `PrefsTablePanel` + `PrefsTable` (`modules/frontend/src/components/table-prefs/`). Title, description, table prefs control, optional refresh — shared across Suppliers, Insights purchase lines, Balance detail, Procurement.
+- **Paper:** `.vp-prefs-*` uses teal-tinted stripe hover (`--vp-prefs-hover`) on moss channel; sort headers + column filters when `dataType` is set (text, number, select, product tags).
+- **Tags filter:** `productTagsFilterColumn` — filter-only column (often hidden by default) joining catalog tags to rows by `item_id`.
+
 ### Signature: Detail dialog / help target
 
 - **DetailDialog:** Raised surface, sticky title row with soft teal chrome, max-width ~lg (`max-w-lg`), **8px** radius + lift shadow; close control is a small bordered ghost, not a text-link.
@@ -343,6 +358,8 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Do** use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.
 - **Do** let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.
 - **Do** keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe.
+- **Do** use `InsightKpiGrid` with `data-tone` on `.vp-insight-kpi` for Insights summary strips; keep period deltas on `data-dir`, not color alone.
+- **Do** use `PrefsTablePanel` + `PrefsTable` for dense operable tables instead of hand-rolled `<table>` + one-off prefs.
 
 ### Don't:
 
@@ -354,3 +371,4 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Don't** use raw Tailwind amber/yellow for caution UI when warn tokens exist; don't swap Chart Amber into warn chips.
 - **Don't** use emoji as vote (or other) icons when stroke SVGs exist in the icon set.
 - **Don't** skip visible `:focus-visible` — WCAG 2.2 AA is a product commitment.
+- **Don't** ship Insights summary metrics as unstyled flat tables when the KPI strip pattern exists; don't animate KPI grids without a reduced-motion and print fallback.

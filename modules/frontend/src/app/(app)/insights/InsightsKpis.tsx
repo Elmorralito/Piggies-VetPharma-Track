@@ -1,7 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { useId } from "react";
 
+import { useMessages } from "@/i18n/LocaleProvider";
 import { sparkValues } from "@/lib/insightsKpisSpark";
 
 export { sparkValues };
@@ -30,7 +32,38 @@ type GridProps = {
   items: InsightKpi[];
   /** Screen-reader name for the strip. */
   ariaLabel: string;
+  /** Visible section legend (Label role); defaults to ariaLabel when omitted. */
+  title?: string;
+  /** Explains what this strip measures (hover / focus “?” beside the title). */
+  titleHelp?: string;
+  /** Pressure row is always three stock metrics — keep one line on tablet+. */
+  layout?: "auto" | "pressure";
 };
+
+function KpiSectionTitleHelp({ description, titleId }: { description: string; titleId: string }) {
+  const t = useMessages();
+  const tipId = useId();
+  return (
+    <span className="relative inline-flex group">
+      <button
+        type="button"
+        className="vp-field-help inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-teal/40 bg-surface-raised text-[11px] font-bold leading-none tracking-tight text-teal-deep transition-colors hover:border-teal hover:bg-teal hover:text-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-teal"
+        aria-label={t.common.fieldHelp}
+        aria-describedby={tipId}
+      >
+        ?
+      </button>
+      <span
+        id={tipId}
+        role="tooltip"
+        aria-labelledby={titleId}
+        className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 w-[min(20rem,calc(100vw-2.5rem))] rounded border border-line bg-surface-raised px-2.5 py-2 text-left text-xs font-normal normal-case tracking-normal leading-snug text-ink shadow-[var(--shadow-lift)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+      >
+        {description}
+      </span>
+    </span>
+  );
+}
 
 /** Compact SVG spark for KPI cards. Decorative; the value/delta carry the numbers. */
 export function KpiSpark({ values, tone = "neutral" }: { values: number[]; tone?: InsightKpiTone }) {
@@ -59,7 +92,16 @@ export function KpiSpark({ values, tone = "neutral" }: { values: number[]; tone?
       data-tone={tone}
       data-dir={rising ? "up" : "down"}
     >
-      <polyline fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" strokeLinecap="round" points={points} />
+      <polyline
+        className="vp-insight-kpi__spark-line"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        pathLength={100}
+        points={points}
+      />
     </svg>
   );
 }
@@ -68,29 +110,52 @@ export function KpiSpark({ values, tone = "neutral" }: { values: number[]; tone?
  * Scan-first KPI strip for Insights reports. Replaces flat measure/money/count
  * tables so directors see hierarchy (value → detail → tone) before diving into tables.
  */
-export function InsightKpiGrid({ items, ariaLabel }: GridProps) {
+export function InsightKpiGrid({ items, ariaLabel, title, titleHelp, layout = "auto" }: GridProps) {
   if (items.length === 0) return null;
+  const legend = title ?? ariaLabel;
+  const count = items.length;
+  const sectionId = `kpi-section-${items[0].id}`;
   return (
-    <ul className="vp-insight-kpi-grid" aria-label={ariaLabel}>
-      {items.map((item) => (
-        <li key={item.id} className="vp-insight-kpi" data-tone={item.tone ?? "neutral"}>
-          <div className="vp-insight-kpi__head">
-            <p className="vp-insight-kpi__label">{item.label}</p>
-            {item.spark && item.spark.length >= 2 ? <KpiSpark values={item.spark} tone={item.tone} /> : null}
-          </div>
-          <p className="vp-insight-kpi__value tabular-nums text-pretty">{item.value}</p>
-          {item.delta ? (
-            <p
-              className="vp-insight-kpi__delta tabular-nums"
-              data-dir={item.deltaDir ?? undefined}
-            >
-              {item.delta}
-            </p>
-          ) : null}
-          {item.detail ? <p className="vp-insight-kpi__detail">{item.detail}</p> : null}
-        </li>
-      ))}
-    </ul>
+    <section className="vp-insight-kpi-section" aria-labelledby={sectionId}>
+      <div className="vp-insight-kpi-section__head">
+        <h3 id={sectionId} className="vp-insight-kpi-section__title">
+          {legend}
+        </h3>
+        {titleHelp ? <KpiSectionTitleHelp description={titleHelp} titleId={sectionId} /> : null}
+      </div>
+      <ul
+        className="vp-insight-kpi-grid"
+        aria-label={ariaLabel}
+        data-layout={layout === "pressure" ? "pressure" : undefined}
+        data-count={count <= 4 ? String(count) : undefined}
+      >
+        {items.map((item, index) => (
+          <li
+            key={item.id}
+            className="vp-insight-kpi"
+            data-tone={item.tone ?? "neutral"}
+            style={{ "--vp-kpi-i": index } as CSSProperties}
+          >
+            <div className="vp-insight-kpi__head">
+              <p className="vp-insight-kpi__label">{item.label}</p>
+              {item.spark && item.spark.length >= 2 ? <KpiSpark values={item.spark} tone={item.tone} /> : null}
+            </div>
+            <div className="vp-insight-kpi__metrics">
+              <p className="vp-insight-kpi__value tabular-nums text-pretty">{item.value}</p>
+              {item.delta ? (
+                <p
+                  className="vp-insight-kpi__delta tabular-nums"
+                  data-dir={item.deltaDir ?? undefined}
+                >
+                  {item.delta}
+                </p>
+              ) : null}
+            </div>
+            {item.detail ? <p className="vp-insight-kpi__detail text-pretty">{item.detail}</p> : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

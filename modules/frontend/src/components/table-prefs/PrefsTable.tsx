@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { useMessages } from "@/i18n/LocaleProvider";
 
@@ -53,6 +53,7 @@ export type PrefsTablePanelProps = {
   showFilters?: boolean;
   children: ReactNode;
   className?: string;
+  "aria-label"?: string;
   "aria-busy"?: boolean | undefined;
 };
 
@@ -68,12 +69,14 @@ export function PrefsTablePanel({
   showFilters,
   children,
   className,
+  "aria-label": ariaLabel,
   "aria-busy": ariaBusy,
 }: PrefsTablePanelProps) {
   const filtersVisible = (showFilters ?? showPrefs) && prefs.hasFilters;
   return (
     <section
       className={`vp-panel vp-prefs-panel space-y-4 ${className ?? ""}`.trim()}
+      aria-label={ariaLabel}
       aria-busy={ariaBusy}
     >
       <div className="vp-prefs-panel__head flex flex-wrap items-baseline justify-between gap-3">
@@ -114,6 +117,8 @@ export type PrefsTableProps<T> = {
   /** Default cell renderer; used when ``renderBody`` is omitted. */
   renderCell: (column: TableColumnDef, row: T) => ReactNode;
   getRowClassName?: (row: T) => string | undefined;
+  /** Extra row attributes (selection, keyboard, chart focus) merged onto the standard row. */
+  bindRow?: (row: T) => Omit<ComponentProps<"tr">, "key" | "children" | "className">;
   /** Escape hatch for multi-row bodies (inline editors, nested fragments). */
   renderBody?: (ctx: {
     columns: TableColumnDef[];
@@ -142,6 +147,7 @@ export function PrefsTable<T>({
   getRowKey,
   renderCell,
   getRowClassName,
+  bindRow,
   renderBody,
   empty,
   loading = false,
@@ -226,9 +232,10 @@ export function PrefsTable<T>({
                 <tbody className="vp-prefs-tbody">{renderBody({ columns, rows, renderCell })}</tbody>
               ) : (
                 <tbody className="vp-prefs-tbody">
-                  {rows.map((row) => (
+                    {rows.map((row) => (
                     <tr
                       key={getRowKey(row)}
+                      {...(bindRow?.(row) ?? {})}
                       className={`vp-prefs-row align-top ${getRowClassName?.(row) ?? ""}`.trim()}
                     >
                       {columns.map((col) => (

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from uuid import UUID
 
@@ -26,6 +26,7 @@ from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import Uom
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_RECEIVE
 from piggies_vetpharma_track.domain.procurement.errors import ActualCostRequiredError
+from piggies_vetpharma_track.domain.procurement.event_dating import default_order_event_time
 from piggies_vetpharma_track.reference import require_currency
 
 
@@ -37,7 +38,8 @@ class ReceivePurchaseOrderLineCommand:
     bin_id: UUID
     valuation: ReceiptValuation
     lot_code: str
-    received_at: datetime
+    # None → invoice date for receipt-backed orders, else now.
+    received_at: datetime | None = None
     expiry_date: date | None = None
     actor_user_id: UUID | None = None
 
@@ -134,6 +136,10 @@ class ReceivePurchaseOrderLineHandler:
                     entered_uom = resolved.entered_uom
                     conversion_factor = resolved.conversion_factor
 
+        received_at = command.received_at or self._default_received_at(
+            tenant_id=tenant_id,
+            purchase_order_line_id=command.purchase_order_line_id,
+        )
         try:
             result = self._receiver.receive(
                 tenant_id=tenant_id,
@@ -147,7 +153,7 @@ class ReceivePurchaseOrderLineHandler:
                         currency=currency,
                     ),
                     lot_code=command.lot_code.strip(),
-                    received_at=command.received_at,
+                    received_at=received_at,
                     expiry_date=command.expiry_date,
                     actor_user_id=command.actor_user_id,
                     entered_quantity=entered_quantity,
@@ -160,3 +166,14 @@ class ReceivePurchaseOrderLineHandler:
             self._uow.rollback()
             raise
         return result
+
+    def _default_received_at(self, *, tenant_id: UUID, purchase_order_line_id: UUID) -> datetime:
+        """Invoice date for receipt-backed orders; now when the adapter cannot tell."""
+        lookup = getattr(self._receiver, "get_line_order_dating", None)
+        dating = (
+            lookup(tenant_id=tenant_id, purchase_order_line_id=purchase_order_line_id) if callable(lookup) else None
+        )
+        if dating is None:
+            return datetime.now(tz=UTC)
+        po_number, invoice_date = dating
+        return default_order_event_time(po_number=po_number, invoice_date=invoice_date)
