@@ -156,9 +156,11 @@ export function insightLinkAllowed(href: string, auth: AuthContext, settings: Te
           ? MODULE_ACCESS.consume
           : href.startsWith("/catalog")
             ? MODULE_ACCESS.catalog
-            : href.startsWith("/replenishment")
-              ? MODULE_ACCESS.replenishment
-              : null;
+            : href.startsWith("/suppliers")
+              ? MODULE_ACCESS.suppliers
+              : href.startsWith("/replenishment")
+                ? MODULE_ACCESS.replenishment
+                : null;
   if (!access) return true;
   return moduleAccessDecision(access, auth, settings) === "allowed";
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, Fragment, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
 import { CustomCodeEditor } from "@/components/CustomCodeEditor";
@@ -726,6 +727,20 @@ export default function SuppliersPage() {
   );
 
   const supplierPaging = usePagedList(sortedSuppliers, supplierPrefs.pageSize);
+  const searchParams = useSearchParams();
+  const focusSupplierId = searchParams.get("supplier_id")?.trim() || null;
+  const focusedSupplierRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!focusSupplierId || suppliers.length === 0) return;
+    if (focusedSupplierRef.current === focusSupplierId) return;
+    const idx = sortedSuppliers.findIndex((supplier) => supplier.id === focusSupplierId);
+    if (idx < 0) return;
+    focusedSupplierRef.current = focusSupplierId;
+    const pageSize = Math.max(1, supplierPrefs.pageSize);
+    supplierPaging.setPageIndex(Math.floor(idx / pageSize));
+    setEditingId(focusSupplierId);
+  }, [focusSupplierId, sortedSuppliers, supplierPaging, supplierPrefs.pageSize, suppliers.length]);
 
   async function reload() {
     setListRefreshing(true);

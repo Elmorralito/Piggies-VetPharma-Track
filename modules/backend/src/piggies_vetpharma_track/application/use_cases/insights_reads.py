@@ -542,6 +542,7 @@ class PurchaseComparison:  # pylint: disable=too-many-instance-attributes
     quantity_uom: str
     site_id: UUID
     site_code: str
+    supplier_id: UUID
     supplier_code: str
     supplier_name: str
     ordered_qty: Decimal
@@ -618,6 +619,7 @@ def _purchase_comparisons(
                 quantity_uom=fact.quantity_uom,
                 site_id=fact.site_id,
                 site_code=fact.site_code,
+                supplier_id=fact.supplier_id,
                 supplier_code=fact.supplier_code,
                 supplier_name=fact.supplier_name,
                 ordered_qty=fact.ordered_qty,

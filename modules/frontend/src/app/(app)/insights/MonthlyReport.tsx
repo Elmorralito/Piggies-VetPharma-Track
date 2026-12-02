@@ -20,6 +20,7 @@ import { hasPermission } from "@/lib/acl";
 import { apiFetch } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
 import { downloadInsightsCsv } from "@/lib/insightsAdmin";
+import { getInventoryItems } from "@/lib/referenceData";
 import { buildMonthlyPurchasesSheet } from "@/lib/monthlyPurchasesSheet";
 import { mergeMonthlyProducts, type MonthlyProduct } from "@/lib/monthlyProducts";
 import { downloadExcel } from "@/lib/tabularDownload";
@@ -28,7 +29,8 @@ import { isPrintingDashboard, subscribePrintingDashboard } from "./dashboardConf
 
 type Body = { meta: { start: string; end: string }; months: string[]; products: MonthlyProduct[] };
 
-type Metric = "money" | "quantity" | "lines";
+type Metric = "money" | "quantity" | "lines" | "combined";
+type FigureMetric = Exclude<Metric, "combined">;
 
 /** One month's figure for a product: money is a total per currency, the others are a single number. */
 type Figure = Map<string, number>;
@@ -50,7 +52,7 @@ function defaultRange(): { from: string; to: string } {
   return { from: localIso(new Date(today.getFullYear(), today.getMonth() - 5, 1)), to: localIso(today) };
 }
 
-function figureOf(cellValue: MonthlyProduct["cells"][number], metric: Metric): Figure {
+function figureOf(cellValue: MonthlyProduct["cells"][number], metric: FigureMetric): Figure {
   if (metric === "lines") return new Map([[NO_CURRENCY, cellValue.lines]]);
   if (metric === "quantity") {
     const parts = (cellValue.quantities ?? []).filter((part) => Number(part.quantity));
@@ -63,6 +65,32 @@ function figureOf(cellValue: MonthlyProduct["cells"][number], metric: Metric): F
 
 function addFigure(total: Figure, figure: Figure) {
   for (const [key, value] of figure) total.set(key, (total.get(key) ?? 0) + value);
+}
+
+function mergeMonthlyCells(cells: MonthlyProduct["cells"]): MonthlyProduct["cells"][number] {
+  let lines = 0;
+  const money = new Map<string, number>();
+  const quantities = new Map<string, { uom: string; quantity: number }>();
+  for (const cell of cells) {
+    lines += cell.lines;
+    for (const row of cell.money ?? []) {
+      money.set(row.currency, (money.get(row.currency) ?? 0) + (Number(row.amount) || 0));
+    }
+    for (const part of cell.quantities ?? []) {
+      const qty = Number(part.quantity) || 0;
+      if (!part.uom.trim() || qty === 0) continue;
+      const key = part.uom.trim().toLowerCase();
+      const current = quantities.get(key);
+      if (current) current.quantity += qty;
+      else quantities.set(key, { uom: part.uom.trim(), quantity: qty });
+    }
+  }
+  return {
+    lines,
+    quantity: "0",
+    money: [...money.entries()].map(([currency, amount]) => ({ currency, amount: String(amount) })),
+    quantities: [...quantities.values()].map((part) => ({ uom: part.uom, quantity: String(part.quantity) })),
+  };
 }
 
 type Change = { kind: "new" | "up" | "down" | "flat"; pct: number | null };
@@ -98,6 +126,7 @@ export function MonthlyReport() {
   const [metric, setMetric] = useState<Metric>("money");
   const [needle, setNeedle] = useState("");
   const [hideEmpty, setHideEmpty] = useState(false);
+  const [tagsByItemId, setTagsByItemId] = useState<Map<string, string[]>>(new Map());
 
   const site = search.get("site_id") ?? "";
   const itemClass = search.get("item_class") ?? "";
@@ -133,6 +162,23 @@ export function MonthlyReport() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [site, itemClass, from, to]);
 
+  useEffect(() => {
+    let live = true;
+    getInventoryItems()
+      .then((items) => {
+        if (!live) return;
+        const map = new Map<string, string[]>();
+        for (const item of items) map.set(item.id, item.tags ?? []);
+        setTagsByItemId(map);
+      })
+      .catch(() => {
+        if (live) setTagsByItemId(new Map());
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const complete = useSyncExternalStore(subscribePrintingDashboard, isPrintingDashboard, () => false);
   const { auth } = useSelectedBin();
   const messages = useMessages();
@@ -153,15 +199,18 @@ export function MonthlyReport() {
     return products
       .map((product) => ({
         product,
-        figures: product.cells.map((value) => figureOf(value, metric)),
+        figures: product.cells.map((value) => figureOf(value, metric === "combined" ? "money" : metric)),
         bought: product.cells.some((value) => value.lines > 0),
       }))
       .filter(
         (row) =>
           (!hideEmpty || row.bought) &&
-          (!term || `${row.product.item_code} ${row.product.item_name}`.toLowerCase().includes(term)),
+          (!term ||
+            `${row.product.item_code} ${row.product.item_name} ${(tagsByItemId.get(row.product.item_id) ?? []).join(" ")}`
+              .toLowerCase()
+              .includes(term)),
       );
-  }, [products, metric, needle, hideEmpty]);
+  }, [products, metric, needle, hideEmpty, tagsByItemId]);
 
   const sortRows = prefs.sortRows;
   const rows = useMemo(() => {
@@ -184,6 +233,23 @@ export function MonthlyReport() {
     });
   }, [body, rows]);
 
+  const combinedTotals = useMemo(() => {
+    if (metric !== "combined") return null;
+    return months.map((_, index) => {
+      const money: Figure = new Map();
+      const quantity: Figure = new Map();
+      const lines: Figure = new Map();
+      for (const row of rows) {
+        const cell = row.product.cells[index];
+        if (!cell) continue;
+        addFigure(money, figureOf(cell, "money"));
+        addFigure(quantity, figureOf(cell, "quantity"));
+        addFigure(lines, figureOf(cell, "lines"));
+      }
+      return { money, quantity, lines };
+    });
+  }, [metric, months, rows]);
+
   if (error) return <ErrorPanel title={error.title} guidance={error.guidance} />;
   if (!body) {
     return (
@@ -194,13 +260,13 @@ export function MonthlyReport() {
   }
 
   const tag = tagOf(locale);
-  const format = (key: string, value: number): string => {
-    if (metric === "money") {
+  const format = (key: string, value: number, kind: FigureMetric = metric === "combined" ? "money" : metric): string => {
+    if (kind === "money") {
       return new Intl.NumberFormat(tag, { style: "currency", currency: key, maximumFractionDigits: 0 })
         .format(value)
         .replaceAll(" ", "\u00a0");
     }
-    return new Intl.NumberFormat(tag, { maximumFractionDigits: metric === "lines" ? 0 : 2 }).format(value);
+    return new Intl.NumberFormat(tag, { maximumFractionDigits: kind === "lines" ? 0 : 2 }).format(value);
   };
 
   const renderChange = (current: number, previous: number | undefined) => {
@@ -227,24 +293,62 @@ export function MonthlyReport() {
     );
   };
 
-  const renderFigure = (figure: Figure, before: Figure | undefined, uom: string | null) => {
+  const renderFigure = (
+    figure: Figure,
+    before: Figure | undefined,
+    uom: string | null,
+    kind: FigureMetric = metric === "combined" ? "money" : metric,
+  ) => {
     const keys = [...new Set([...figure.keys(), ...(before ? before.keys() : [])])].sort();
     if (keys.length === 0) return <span className="text-ink-muted">—</span>;
     return keys.map((key) => {
       const value = figure.get(key) ?? 0;
       return (
         <span key={key || "n"} className="block">
-          {value === 0 ? <span className="text-ink-muted">—</span> : format(key, value)}
-          {value !== 0 && metric === "quantity" && (key || uom) ? (
+          {value === 0 ? <span className="text-ink-muted">—</span> : format(key, value, kind)}
+          {value !== 0 && kind === "quantity" && (key || uom) ? (
             <span className="text-ink-muted"> {key || uom}</span>
           ) : null}
-          {renderChange(value, before ? (before.get(key) ?? 0) : undefined)}
+          {kind === "money" || kind === "lines" ? renderChange(value, before ? (before.get(key) ?? 0) : undefined) : null}
         </span>
       );
     });
   };
 
+  const renderCombinedCell = (
+    cell: MonthlyProduct["cells"][number],
+    before: MonthlyProduct["cells"][number] | undefined,
+    uom: string,
+  ) => {
+    const blocks: { kind: FigureMetric; label: string }[] = [
+      { kind: "lines", label: copy.monthlyLines },
+      { kind: "quantity", label: copy.monthlyQuantity },
+      { kind: "money", label: copy.monthlyMoney },
+    ];
+    const empty =
+      cell.lines === 0 &&
+      !(cell.quantities ?? []).some((part) => Number(part.quantity)) &&
+      !(cell.money ?? []).some((part) => Number(part.amount));
+    if (empty) return <span className="text-ink-muted">—</span>;
+    return (
+      <div className="vp-monthly-combined space-y-1.5 text-right">
+        {blocks.map(({ kind, label }) => (
+          <div key={kind} className="space-y-0.5">
+            <span className="block text-[0.6875rem] font-medium uppercase tracking-wide text-ink-muted">{label}</span>
+            {renderFigure(
+              figureOf(cell, kind),
+              before ? figureOf(before, kind) : undefined,
+              uom,
+              kind,
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const metrics: [Metric, string][] = [
+    ["combined", copy.monthlyCombined],
     ["money", copy.monthlyMoney],
     ["quantity", copy.monthlyQuantity],
     ["lines", copy.monthlyLines],
@@ -260,6 +364,11 @@ export function MonthlyReport() {
         item_name: product.item_name,
         quantity_uom: product.quantity_uom,
         figures,
+        combined: product.cells.map((cell) => ({
+          lines: cell.lines,
+          quantity: (cell.quantities ?? []).reduce((sum, part) => sum + (Number(part.quantity) || 0), 0),
+          money: (cell.money ?? []).reduce((sum, part) => sum + (Number(part.amount) || 0), 0),
+        })),
       })),
       copy: {
         code: copy.monthlyCode,
@@ -268,12 +377,22 @@ export function MonthlyReport() {
         total: copy.monthlyTotal,
         allProducts: copy.monthlyAllProducts,
         title: copy.monthlyTitle,
+        purchases: copy.monthlyLines,
+        quantity: copy.monthlyQuantity,
+        money: copy.monthlyMoney,
       },
     });
 
   const fileStem = () => {
     const day = localIso(new Date());
-    const metricSlug = metric === "money" ? "money" : metric === "quantity" ? "qty" : "lines";
+    const metricSlug =
+      metric === "combined"
+        ? "all"
+        : metric === "money"
+          ? "money"
+          : metric === "quantity"
+            ? "qty"
+            : "lines";
     const prefix = locale === "es_LATAM" ? "compras-mes-a-mes" : "purchases-monthly";
     return `${prefix}-${metricSlug}-${day}`;
   };
@@ -306,6 +425,7 @@ export function MonthlyReport() {
           <input
             type="search"
             value={needle}
+            placeholder={copy.monthlySearchHint}
             onChange={(event) => setNeedle(event.target.value)}
             className="vp-input w-full min-h-10 px-2.5 py-2 text-base sm:text-sm"
           />
@@ -414,15 +534,25 @@ export function MonthlyReport() {
                       if (col.id === "total") {
                         return (
                           <td key={col.id} className={`${numCell} font-medium`}>
-                            {renderFigure(sum, undefined, product.quantity_uom)}
+                            {metric === "combined" ? (
+                              renderCombinedCell(mergeMonthlyCells(product.cells), undefined, product.quantity_uom)
+                            ) : (
+                              renderFigure(sum, undefined, product.quantity_uom)
+                            )}
                           </td>
                         );
                       }
                       const index = months.indexOf(col.id.slice(2));
                       if (index < 0) return null;
+                      const monthCell = product.cells[index];
+                      const prevMonthCell = index > 0 ? product.cells[index - 1] : undefined;
                       return (
                         <td key={col.id} className={numCell}>
-                          {renderFigure(figures[index], index > 0 ? figures[index - 1] : undefined, product.quantity_uom)}
+                          {metric === "combined" ? (
+                            renderCombinedCell(monthCell, prevMonthCell, product.quantity_uom)
+                          ) : (
+                            renderFigure(figures[index], index > 0 ? figures[index - 1] : undefined, product.quantity_uom)
+                          )}
                         </td>
                       );
                     })}
@@ -442,6 +572,37 @@ export function MonthlyReport() {
                       );
                     }
                     if (col.id === "total") {
+                      if (metric === "combined" && combinedTotals) {
+                        const grand = combinedTotals.reduce(
+                          (acc, bucket) => {
+                            addFigure(acc.money, bucket.money);
+                            addFigure(acc.quantity, bucket.quantity);
+                            addFigure(acc.lines, bucket.lines);
+                            return acc;
+                          },
+                          { money: new Map() as Figure, quantity: new Map() as Figure, lines: new Map() as Figure },
+                        );
+                        return (
+                          <td key={col.id} className={numCell}>
+                            <div className="vp-monthly-combined space-y-1.5 text-right">
+                              {(
+                                [
+                                  ["lines", copy.monthlyLines, grand.lines],
+                                  ["quantity", copy.monthlyQuantity, grand.quantity],
+                                  ["money", copy.monthlyMoney, grand.money],
+                                ] as const
+                              ).map(([kind, label, figure]) => (
+                                <div key={kind} className="space-y-0.5">
+                                  <span className="block text-[0.6875rem] font-medium uppercase tracking-wide text-ink-muted">
+                                    {label}
+                                  </span>
+                                  {renderFigure(figure, undefined, null, kind)}
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        );
+                      }
                       return (
                         <td key={col.id} className={numCell}>
                           {renderFigure(
@@ -457,6 +618,30 @@ export function MonthlyReport() {
                     }
                     const index = months.indexOf(col.id.slice(2));
                     if (index < 0) return null;
+                    if (metric === "combined" && combinedTotals) {
+                      const bucket = combinedTotals[index];
+                      const prev = index > 0 ? combinedTotals[index - 1] : undefined;
+                      return (
+                        <td key={col.id} className={numCell}>
+                          <div className="vp-monthly-combined space-y-1.5 text-right">
+                            {(
+                              [
+                                ["lines", copy.monthlyLines, bucket.lines, prev?.lines],
+                                ["quantity", copy.monthlyQuantity, bucket.quantity, prev?.quantity],
+                                ["money", copy.monthlyMoney, bucket.money, prev?.money],
+                              ] as const
+                            ).map(([kind, label, figure, before]) => (
+                              <div key={kind} className="space-y-0.5">
+                                <span className="block text-[0.6875rem] font-medium uppercase tracking-wide text-ink-muted">
+                                  {label}
+                                </span>
+                                {renderFigure(figure, before, null, kind)}
+                              </div>
+                            ))}
+                          </div>
+                        </td>
+                      );
+                    }
                     return (
                       <td key={col.id} className={numCell}>
                         {renderFigure(totals[index], index > 0 ? totals[index - 1] : undefined, null)}

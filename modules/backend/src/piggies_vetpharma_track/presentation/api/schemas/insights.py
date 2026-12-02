@@ -288,6 +288,7 @@ class PurchaseComparisonResponse(_Out):
     quantity_uom: str
     site_id: UUID
     site_code: str
+    supplier_id: UUID
     supplier_code: str
     supplier_name: str
     ordered_qty: Decimal

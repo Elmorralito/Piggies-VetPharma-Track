@@ -10501,6 +10501,11 @@
             "title": "Supplier Code",
             "type": "string"
           },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          },
           "supplier_name": {
             "title": "Supplier Name",
             "type": "string"
@@ -10532,6 +10537,7 @@
           "quantity_uom",
           "site_id",
           "site_code",
+          "supplier_id",
           "supplier_code",
           "supplier_name",
           "ordered_qty",

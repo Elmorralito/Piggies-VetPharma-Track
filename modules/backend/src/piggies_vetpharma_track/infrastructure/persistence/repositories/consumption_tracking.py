@@ -31,13 +31,18 @@ from piggies_vetpharma_track.application.ports.consumption_tracking import (
     TrackingScope,
 )
 from piggies_vetpharma_track.domain.consumption_tracking import TRACKING_GRANULARITIES
+from piggies_vetpharma_track.domain.consumption_tracking.units import line_to_base_factor
 from piggies_vetpharma_track.domain.insights import FactFilter
 from piggies_vetpharma_track.domain.ledger.movement import (
     MOVEMENT_TYPE_CONSUMPTION,
     MOVEMENT_TYPE_RECEIPT,
     MOVEMENT_TYPE_TRANSFER_IN,
 )
-from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
+from piggies_vetpharma_track.infrastructure.persistence.models.catalog import (
+    FeedIngredient,
+    InventoryItem,
+    UomConversion,
+)
 from piggies_vetpharma_track.infrastructure.persistence.models.ledger import InputTransaction
 from piggies_vetpharma_track.infrastructure.persistence.models.location import Barn, Bin, Pen, Site
 from piggies_vetpharma_track.infrastructure.persistence.models.procurement import PurchaseOrder, PurchaseOrderLine
@@ -185,6 +190,13 @@ def _empty_total(row: Any) -> TrackingPeriodTotal:
         received_from_suppliers=_ZERO,
         received_from_transfers=_ZERO,
     )
+
+
+def _item_conversions(
+    by_item: dict[UUID | None, dict[tuple[str, str], Decimal]], item_id: UUID
+) -> dict[tuple[str, str], Decimal]:
+    """Tenant-wide conversions overlaid by the item's own, as receiving resolves them."""
+    return {**by_item.get(None, {}), **by_item.get(item_id, {})}
 
 
 def _join_places[*Cols](stmt: Select[*Cols], *, tenant: Any, bin_id: Any, item_id: Any) -> Select[*Cols]:
@@ -336,24 +348,61 @@ class SqlAlchemyConsumptionTrackingQuery:
 
         order_day = _order_day()
         order_period = _day_bucket(granularity, order_day)
+        # Lines are written in the supplier's unit; ledger quantities are in the item's base unit.
+        # Group by the line unit so each group converts once, then sum in base units.
         orders = (
             self._orders_scoped(
                 select(
                     *(column.label(name) for name, column in columns.items()),
                     order_period.label("period_start"),
+                    PurchaseOrderLine.qty_uom.label("line_uom"),
+                    FeedIngredient.sack_weight.label("sack_weight"),
                     func.coalesce(func.sum(PurchaseOrderLine.qty_ordered), 0).label("ordered"),
                 ),
                 tenant_id=tenant_id,
                 scope=scope,
             )
+            .outerjoin(
+                FeedIngredient,
+                and_(
+                    FeedIngredient.tenant_id == InventoryItem.tenant_id,
+                    FeedIngredient.id == InventoryItem.id,
+                ),
+            )
             .where(order_day >= since.date(), order_day <= until.date())
-            .group_by(*columns.values(), order_period)
+            .group_by(*columns.values(), order_period, PurchaseOrderLine.qty_uom, FeedIngredient.sack_weight)
         )
-        for row in self._session.execute(orders).all():
+        order_rows = self._session.execute(orders).all()
+        conversions = (
+            self._conversion_factors(tenant_id) if any(r.line_uom != r.quantity_uom for r in order_rows) else {}
+        )
+        ordered: dict[_PeriodKey, Decimal] = {}
+        for row in order_rows:
             key = (row.item_id, row.site_id, row.period_start)
-            totals[key] = replace(totals.get(key) or _empty_total(row), ordered=Decimal(str(row.ordered)))
+            factor = line_to_base_factor(
+                line_uom=row.line_uom,
+                base_uom=row.quantity_uom,
+                sack_weight=None if row.sack_weight is None else Decimal(str(row.sack_weight)),
+                conversions=_item_conversions(conversions, row.item_id),
+            )
+            ordered[key] = ordered.get(key, _ZERO) + Decimal(str(row.ordered)) * factor
+            if key not in totals:
+                totals[key] = _empty_total(row)
+        for key, quantity in ordered.items():
+            totals[key] = replace(totals[key], ordered=quantity)
 
         return tuple(totals.values())
+
+    def _conversion_factors(self, tenant_id: UUID) -> dict[UUID | None, dict[tuple[str, str], Decimal]]:
+        """Catalog conversions by item (``None`` = tenant-wide), for lines not in the base unit."""
+        factors: dict[UUID | None, dict[tuple[str, str], Decimal]] = {}
+        for conversion in self._session.execute(
+            select(UomConversion).where(UomConversion.tenant_id == tenant_id)
+        ).scalars():
+            factors.setdefault(conversion.item_id, {})[(conversion.from_uom, conversion.to_uom)] = Decimal(
+                conversion.factor
+            )
+        return factors
 
     def first_activity_dates(
         self,

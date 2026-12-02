@@ -79,6 +79,8 @@ type Props = {
   onFitView?: () => void;
   /** True when Balance is already showing the full window (zoom fitted). */
   viewFitted?: boolean;
+  /** Inside the Balance filter stack: no panel, title, or numbered steps. */
+  inline?: boolean;
 };
 
 /** Chart span: alert window, day/week/month history, or date range — plus optional finer buckets. */
@@ -100,6 +102,7 @@ export function ChartWindow({
   nameSuffix = "",
   onFitView,
   viewFitted = true,
+  inline = false,
 }: Props) {
   const mode = modeOf(preset);
   const charting =
@@ -170,25 +173,40 @@ export function ChartWindow({
       ? copy[UNIT_LABEL[effectiveBucket]]
       : copy.windowBucket;
 
-  return (
-    <div className="vp-panel space-y-3 border border-line/80 bg-surface-raised/40 px-3 py-3 sm:px-4">
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold tracking-tight text-ink">{copy.windowSetupTitle}</h3>
-        <p className="text-xs text-ink-muted text-pretty leading-relaxed max-w-prose">
-          {copy.windowSetupHelp}
-        </p>
-      </div>
+  const stepLabel = inline
+    ? "vp-insights-filters__legend"
+    : "text-xs font-medium uppercase tracking-wide text-ink-muted";
+  const choiceTrayClass = inline
+    ? "vp-balance-history__scales max-w-full flex-wrap"
+    : "inline-flex max-w-full flex-wrap gap-px";
 
-      <ol className="space-y-3">
-        <li className="space-y-1.5">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-            <span className="tabular-nums text-teal-deep">1 · </span>
-            {copy.windowStepMode}
+  return (
+    <div
+      className={
+        inline
+          ? "vp-insights-filters__chart-window space-y-3"
+          : "vp-panel space-y-3 border border-line/80 bg-surface-raised/40 px-3 py-3 sm:px-4"
+      }
+    >
+      {inline ? null : (
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold tracking-tight text-ink">{copy.windowSetupTitle}</h3>
+          <p className="text-xs text-ink-muted text-pretty leading-relaxed max-w-prose">
+            {copy.windowSetupHelp}
           </p>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          {inline ? null : <p className={stepLabel}>{copy.windowStepMode}</p>}
           <fieldset>
-            <legend className="sr-only">{copy.windowLabel}</legend>
-            <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
+            <legend className={inline ? stepLabel : "sr-only"}>
+              {inline ? copy.windowStepMode : copy.windowLabel}
+            </legend>
+            <div className={choiceTrayClass}>
               <WindowChoice
+                inline={inline}
                 name={`chart-window-mode${nameSuffix}`}
                 value="alert"
                 checked={mode === "alert"}
@@ -199,6 +217,7 @@ export function ChartWindow({
               {UNITS.map((unit) => (
                 <WindowChoice
                   key={unit}
+                  inline={inline}
                   name={`chart-window-mode${nameSuffix}`}
                   value={unit}
                   checked={mode === unit}
@@ -207,6 +226,7 @@ export function ChartWindow({
                 />
               ))}
               <WindowChoice
+                inline={inline}
                 name={`chart-window-mode${nameSuffix}`}
                 value="range"
                 checked={mode === "range"}
@@ -217,18 +237,16 @@ export function ChartWindow({
             </div>
           </fieldset>
           <p className="text-xs text-ink-muted text-pretty">{copy[MODE_HINT[mode]]}</p>
-        </li>
+        </div>
 
         {mode === "month" ? (
-          <li className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              <span className="tabular-nums text-teal-deep">2 · </span>
-              {copy.windowStepLength}
-            </p>
+          <div className="space-y-1.5">
+            <p className={stepLabel}>{copy.windowStepLength}</p>
             <fieldset>
               <legend className="sr-only">{copy.windowLast}</legend>
-              <div className="flex max-w-full flex-wrap gap-px rounded-[2px] bg-line p-px">
+              <div className={choiceTrayClass}>
                 <WindowChoice
+                  inline={inline}
                   name={`chart-month-count${nameSuffix}`}
                   value="all"
                   checked={monthCount === ""}
@@ -247,6 +265,7 @@ export function ChartWindow({
                 {(["1", "3", "6", "12"] as const).map((count) => (
                   <WindowChoice
                     key={count}
+                    inline={inline}
                     name={`chart-month-count${nameSuffix}`}
                     value={count}
                     checked={monthCount === count}
@@ -257,21 +276,18 @@ export function ChartWindow({
                 ))}
               </div>
             </fieldset>
-          </li>
+          </div>
         ) : null}
 
         {mode === "range" ? (
-          <li className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              <span className="tabular-nums text-teal-deep">2 · </span>
-              {copy.windowStepLength}
-            </p>
+          <div className="space-y-1.5">
+            <p className={stepLabel}>{copy.windowStepLength}</p>
             <div className="flex flex-wrap items-end gap-3">
               <label className="space-y-1">
                 <span className="block text-sm font-medium">{copy.windowFrom}</span>
                 <input
                   type="date"
-                  className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                  className={`vp-input px-2.5 py-2 text-base sm:text-sm ${inline ? "min-h-11" : "min-h-10"}`}
                   data-report-from=""
                   value={rangeFrom}
                   max={rangeTo || undefined}
@@ -282,7 +298,7 @@ export function ChartWindow({
                 <span className="block text-sm font-medium">{copy.windowTo}</span>
                 <input
                   type="date"
-                  className="vp-input min-h-10 px-2.5 py-2 text-base sm:text-sm"
+                  className={`vp-input px-2.5 py-2 text-base sm:text-sm ${inline ? "min-h-11" : "min-h-10"}`}
                   data-report-to=""
                   value={rangeTo}
                   min={rangeFrom || undefined}
@@ -295,23 +311,19 @@ export function ChartWindow({
                 {copy.windowRangeInvalid}
               </p>
             ) : null}
-          </li>
+          </div>
         ) : null}
 
         {bucketOptions.length > 1 ? (
-          <li className="space-y-1.5">
-            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-              <span className="tabular-nums text-teal-deep">
-                {mode === "month" || mode === "range" ? "3" : "2"} ·{" "}
-              </span>
-              {copy.windowStepBucket}
-            </p>
+          <div className="space-y-1.5">
+            <p className={stepLabel}>{copy.windowStepBucket}</p>
             <fieldset>
               <legend className="sr-only">{copy.windowBucket}</legend>
-              <div className="flex flex-wrap gap-px rounded-[2px] bg-line p-px">
+              <div className={choiceTrayClass}>
                 {bucketOptions.map((unit) => (
                   <WindowChoice
                     key={unit}
+                    inline={inline}
                     name={`chart-window-bucket${nameSuffix}`}
                     value={unit}
                     checked={effectiveBucket === unit}
@@ -322,13 +334,26 @@ export function ChartWindow({
               </div>
             </fieldset>
             <p className="text-xs text-ink-muted text-pretty">{copy.windowHintBucket}</p>
-          </li>
+          </div>
         ) : null}
-      </ol>
+      </div>
 
       {summaryReady ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-teal/40 bg-teal-soft/35 px-2.5 py-2">
-          <p className="text-xs text-teal-deep text-pretty m-0" role="status">
+        <div
+          className={
+            inline
+              ? "vp-insights-filters__window-status"
+              : "flex flex-wrap items-center justify-between gap-2 rounded-sm border border-teal/40 bg-teal-soft/35 px-2.5 py-2"
+          }
+        >
+          <p
+            className={
+              inline
+                ? "text-xs text-pretty m-0 font-medium"
+                : "text-xs text-teal-deep text-pretty m-0"
+            }
+            role="status"
+          >
             {copy.windowActiveSummary
               .replace("{from}", summaryFrom)
               .replace("{to}", summaryTo)
@@ -357,6 +382,7 @@ export function ChartWindow({
 }
 
 function WindowChoice({
+  inline = false,
   name,
   checked,
   label,
@@ -364,6 +390,7 @@ function WindowChoice({
   value,
   onChoose,
 }: {
+  inline?: boolean;
   name: string;
   checked: boolean;
   label: string;
@@ -371,9 +398,29 @@ function WindowChoice({
   value?: string;
   onChoose: () => void;
 }) {
+  if (inline) {
+    return (
+      <label
+        className="vp-balance-history__scale min-h-11 px-3 py-2 cursor-pointer select-none"
+        data-active={checked ? "true" : undefined}
+      >
+        <input
+          type="radio"
+          name={name}
+          className="sr-only"
+          value={value}
+          checked={checked}
+          aria-label={description ?? label}
+          onChange={onChoose}
+        />
+        {label}
+      </label>
+    );
+  }
+
   return (
     <label
-      className={`inline-flex items-center justify-center min-h-10 px-3 py-1.5 cursor-pointer select-none transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal ${
+      className={`inline-flex items-center justify-center min-h-11 px-3 py-1.5 cursor-pointer select-none border border-line transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-teal ${
         checked
           ? "bg-[var(--teal)] text-[var(--surface-raised)] font-medium"
           : "bg-[var(--surface-raised)] text-ink hover:bg-[var(--surface-sunken)] active:bg-[var(--surface-sunken)]"

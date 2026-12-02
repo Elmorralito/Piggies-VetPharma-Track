@@ -9,7 +9,6 @@ import {
   PrefsTable,
   TableFilterControl,
   TablePrefsControl,
-  TableRefreshButton,
   usePagedList,
   useTablePrefs,
   type TableColumnDef,
@@ -192,7 +191,6 @@ export function BoughtAheadReport({
 }) {
   const messages = useMessages();
   const copy = messages.insights;
-  const common = messages.common;
   const { locale } = useLocale();
   const { auth } = useSelectedBin();
   const search = useSearchParams();
@@ -402,12 +400,6 @@ export function BoughtAheadReport({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0" data-report-skip="">
-          <TableRefreshButton
-            label={common.refresh}
-            busyLabel={common.refreshing}
-            busy={loading}
-            onClick={() => void reload()}
-          />
           {(focusedRows?.length ?? 0) > 0 ? (
             <>
               <TableFilterControl prefs={prefs} labels={messages.tablePrefs} />
