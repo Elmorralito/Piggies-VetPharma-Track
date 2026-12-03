@@ -27,7 +27,7 @@ def test_parse_feed_presentation_covers_sack_bulk_and_stage() -> None:
     assert lechon.uom_code == "sack"
     assert lechon.unit_weight == Decimal("40")
     assert lechon.unit_weight_uom == "kg"
-    assert lechon.inferred_stage == "nursery"
+    assert lechon.inferred_stage == "prebaiting"
     assert lechon.feed_signal is True
 
     nido = parse_feed_presentation("LIPTOSA NIDO TO BTO X 25 KG")

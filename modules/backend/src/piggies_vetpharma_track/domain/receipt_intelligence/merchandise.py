@@ -246,6 +246,8 @@ class MerchandiseLine:  # pylint: disable=too-many-instance-attributes
     sack_weight_uom: str | None = None
     package_kind: str | None = None
     feed_signal: bool = False
+    # Feed stage vocabulary (e.g. ``prebaiting``, ``nursery``). Routing matches it to tenant barn stages.
+    production_stage: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,6 +473,7 @@ def _build_merchandise_line(
         sack_weight_uom=feed.unit_weight_uom,
         package_kind=feed.package_kind if feed.package_kind != "unknown" else None,
         feed_signal=feed.feed_signal,
+        production_stage=feed.inferred_stage,
     )
 
 
