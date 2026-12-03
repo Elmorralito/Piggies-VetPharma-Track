@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -54,8 +55,9 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    ReceiptCheck,
+    check_receipt_totals,
     read_printed_totals,
-    reconcile_receipt_totals,
 )
 
 _REASON_UNMATCHED = "unmatched"
@@ -76,17 +78,29 @@ class DraftReceiptLine:  # pylint: disable=too-many-instance-attributes
     qty_uom: str | None = None
     suggested_item_class: str | None = None
     suggested_sack_weight: Decimal | None = None
+    # Weight of the row in kg (sacks × sack weight for a row counted in sacks). None when unknown.
+    total_weight_kg: Decimal | None = None
+    # How the price was settled when the row did not print it: ``from_totals``, ``zero``, ``iva_removed``.
+    price_note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class DraftReceiptPurchaseOrderResult:
-    """Draft order for a receipt, or a parse report when no order was opened."""
+class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attributes
+    """Draft order for a receipt, or a parse report when no order was opened.
+
+    ``blocking_codes`` are the totals checks that stopped the order from opening. ``review_codes`` are
+    checks that did not stop it but that the user should look at. Both are empty when the footer agrees.
+    """
 
     purchase_order_id: UUID | None
     po_number: str | None
     created: bool
     lines: tuple[DraftReceiptLine, ...]
     invoice_date: date | None = None
+    blocking_codes: tuple[str, ...] = ()
+    review_codes: tuple[str, ...] = ()
+    total_weight_kg: Decimal | None = None
+    estimated_iva: Decimal | None = None
 
 
 class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-attributes
@@ -153,23 +167,23 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 receipt_import_id=receipt_import_id,
                 invoice_number=manual_invoice,
             )
+        iva_rate = _tenant_iva_rate(self._settings, context.tenant_id)
         if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
+            unopened = _run_checks(
+                snapshot.extraction, parsed, {}, intake_context=snapshot.intake_context, iva_rate=iva_rate
+            )
             return DraftReceiptPurchaseOrderResult(
                 None,
                 None,
                 False,
-                _report(parsed, {}),
+                _report(unopened.lines, {}, unopened.check),
                 invoice_date=invoice_date or parsed_invoice_date,
+                **_check_fields(unopened),
             )
         po_number = snapshot.document.sha256
         existing = self._orders.find_purchase_order_by_number(
             tenant_id=context.tenant_id,
             po_number=po_number,
-        )
-        # Document-level assembly blocks still gate opening/confirming a PO, but
-        # line reasons stay catalog-accurate so operators can register unmatched items.
-        blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice) or _totals_unreconciled(
-            snapshot.extraction, parsed
         )
         candidates = tuple(
             SupplierItemCandidate(
@@ -187,7 +201,15 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             )
         )
         matched = _match(parsed, candidates)
-        report = _report(parsed, matched)
+        checked = _run_checks(
+            snapshot.extraction, parsed, matched, intake_context=snapshot.intake_context, iva_rate=iva_rate
+        )
+        parsed = checked.lines
+        # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
+        # line reasons stay catalog-accurate so operators can register unmatched items.
+        blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice) or bool(checked.blocking)
+        report = _report(parsed, matched, checked.check)
+        check_fields = _check_fields(checked)
         effective_date = invoice_date if invoice_date is not None else parsed_invoice_date
         invoice_ref = manual_invoice
         if invoice_ref is None and snapshot.extraction is not None and snapshot.extraction.invoice_numbers:
@@ -200,6 +222,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                     False,
                     report,
                     invoice_date=existing.invoice_date or parsed_invoice_date,
+                    **check_fields,
                 )
             if not blocked:
                 self._orders.append_draft_lines(
@@ -252,6 +275,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                     if refreshed is not None and refreshed.invoice_date is not None
                     else effective_date
                 ),
+                **check_fields,
             )
         order_lines = _order_lines(parsed, matched)
         if not commit or blocked or not order_lines:
@@ -261,6 +285,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 False,
                 report,
                 invoice_date=effective_date,
+                **check_fields,
             )
         created = self._creator.handle(
             context=context,
@@ -281,6 +306,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             True,
             report,
             invoice_date=effective_date,
+            **check_fields,
         )
 
     def _attach_source_pdf(
@@ -322,16 +348,67 @@ def _submission_blocked(extraction: object | None, *, manual_invoice: str | None
     return True
 
 
-def _totals_unreconciled(extraction: object | None, parsed: tuple[MerchandiseLine, ...]) -> bool:
-    """True when the printed footer is not explained by the parsed merchandise lines.
+@dataclass(frozen=True, slots=True)
+class _Checked:
+    """Rows after the totals check, plus which codes stop the order and which ask for review."""
 
-    The stored assembly gates cannot see the lines, so the check runs here at PO-open time.
+    lines: tuple[MerchandiseLine, ...]
+    check: ReceiptCheck
+    blocking: tuple[str, ...]
+    review: tuple[str, ...]
+
+
+def _run_checks(
+    extraction: object | None,
+    parsed: tuple[MerchandiseLine, ...],
+    matched: Mapping[int, SupplierItemCandidate],
+    *,
+    intake_context: str,
+    iva_rate: Decimal | None,
+) -> _Checked:
+    """Check the parsed rows against the printed footer.
+
+    The stored assembly gates cannot see the lines, so the check runs here. A mismatch stops the order
+    only for feed receipts (``feed_mill`` intake, or rows that read as feed). Other receipts, such as
+    veterinary products, are never stopped by it: the same codes come back as review so the user
+    checks the lines against the invoice before approving.
     """
-    if extraction is None:
-        return False
-    rows = getattr(extraction, "lines", ()) or ()
+    if not parsed:
+        return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
+    rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
     printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
-    return bool(reconcile_receipt_totals(parsed, printed))
+    check = check_receipt_totals(parsed, printed, iva_rate=iva_rate, catalog_sack_kg=_catalog_sack_kg(matched))
+    enforced = intake_context == "feed_mill" or any(line.feed_signal for line in check.lines)
+    if enforced:
+        return _Checked(check.lines, check, check.mismatches, check.review)
+    return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
+
+
+def _check_fields(checked: _Checked) -> dict[str, Any]:
+    """The totals-check fields of a draft result."""
+    return {
+        "blocking_codes": checked.blocking,
+        "review_codes": checked.review,
+        "total_weight_kg": checked.check.total_weight_kg,
+        "estimated_iva": checked.check.estimated_iva,
+    }
+
+
+def _catalog_sack_kg(matched: Mapping[int, SupplierItemCandidate]) -> dict[int, Decimal]:
+    """Sack weight in kg of each matched feed item, for rows that do not print theirs."""
+    found: dict[int, Decimal] = {}
+    for index, item in matched.items():
+        if item.sack_weight is not None and item.sack_weight > 0:
+            found[index] = item.sack_weight * MASS_TO_KG.get(item.base_uom, Decimal("1"))
+    return found
+
+
+def _tenant_iva_rate(settings: TenantSettingsRepository | None, tenant_id: UUID) -> Decimal | None:
+    """The tenant's configured IVA percent, or None when it is unset or zero."""
+    if settings is None:
+        return None
+    rate = settings.get(tenant_id=tenant_id).receipt_iva_rate_percent
+    return rate if rate > 0 else None
 
 
 def _tax_rates(settings: TenantSettingsRepository | None, tenant_id: UUID) -> tuple[Decimal, ...]:
@@ -390,7 +467,9 @@ def _resolve_order_qty_uom(line: MerchandiseLine, item: SupplierItemCandidate) -
     """Use ``sack`` or parsed mass/volume UoM for feed items when convertible, else ``item.base_uom``."""
     if item.item_class != ITEM_CLASS_FEED_INGREDIENT or line.uom is None:
         return item.base_uom
-    if line.uom == "sack" and item.sack_weight is not None and item.sack_weight > 0:
+    if line.uom == "sack" and any(weight is not None and weight > 0 for weight in (item.sack_weight, line.sack_weight)):
+        # The row counts sacks, so the order does too. The weight of a sack (the catalog's, else the
+        # one printed on the row) turns them into the total weight.
         return "sack"
     if line.uom in MASS_TO_KG and item.base_uom in MASS_TO_KG:
         return line.uom
@@ -402,12 +481,15 @@ def _resolve_order_qty_uom(line: MerchandiseLine, item: SupplierItemCandidate) -
 def _report(
     parsed: tuple[MerchandiseLine, ...],
     matched: dict[int, SupplierItemCandidate],
+    check: ReceiptCheck | None = None,
 ) -> tuple[DraftReceiptLine, ...]:
-    """Catalog match status per parsed row.
+    """Catalog match status per parsed row, with its weight and how its price was settled.
 
     Extraction ``submission_blocked`` is enforced at PO open time, not here — so
     unmatched merchandise stays actionable for catalog registration.
     """
+    weights = check.line_weights_kg if check is not None else ()
+    notes = check.price_notes if check is not None else {}
     rows: list[DraftReceiptLine] = []
     for index, line in enumerate(parsed):
         item = matched.get(index)
@@ -440,6 +522,8 @@ def _report(
                 qty_uom=qty_uom,
                 suggested_item_class=suggested_class,
                 suggested_sack_weight=suggested_sack_wt,
+                total_weight_kg=weights[index] if index < len(weights) else None,
+                price_note=notes.get(index),
             )
         )
     return tuple(rows)

@@ -215,6 +215,10 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
         po_number=result.po_number,
         created=result.created,
         invoice_date=result.invoice_date,
+        blocking_codes=list(result.blocking_codes),
+        review_codes=list(result.review_codes),
+        total_weight_kg=result.total_weight_kg,
+        estimated_iva=result.estimated_iva,
         lines=[
             ReceiptDraftLineResponse(
                 description=line.description,
@@ -226,6 +230,8 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
                 qty_uom=line.qty_uom,
                 suggested_item_class=line.suggested_item_class,
                 suggested_sack_weight=line.suggested_sack_weight,
+                total_weight_kg=line.total_weight_kg,
+                price_note=line.price_note,
             )
             for line in result.lines
         ],

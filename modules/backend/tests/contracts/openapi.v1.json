@@ -12415,6 +12415,17 @@
             ],
             "title": "Matched Item Id"
           },
+          "price_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Note"
+          },
           "qty_uom": {
             "anyOf": [
               {
@@ -12456,6 +12467,17 @@
             ],
             "title": "Suggested Sack Weight"
           },
+          "total_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Weight Kg"
+          },
           "unit_cost": {
             "anyOf": [
               {
@@ -12482,9 +12504,27 @@
       "ReceiptDraftOrderResponse": {
         "description": "Draft purchase order opened from a receipt, plus the parse report.",
         "properties": {
+          "blocking_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocking Codes",
+            "type": "array"
+          },
           "created": {
             "title": "Created",
             "type": "boolean"
+          },
+          "estimated_iva": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Iva"
           },
           "invoice_date": {
             "anyOf": [
@@ -12527,6 +12567,24 @@
               }
             ],
             "title": "Purchase Order Id"
+          },
+          "review_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Codes",
+            "type": "array"
+          },
+          "total_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Weight Kg"
           }
         },
         "required": [

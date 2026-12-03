@@ -19,7 +19,9 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _match,
     _parsed_lines,
     _report,
+    _run_checks,
     _tax_rates,
+    _tenant_iva_rate,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import PROCUREMENT_ORDERS
@@ -96,7 +98,15 @@ class ReviewPurchaseOrderReceiptHandler:
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
-        report = _report(parsed, _match(parsed, candidates))
+        matched = _match(parsed, candidates)
+        checked = _run_checks(
+            extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+        )
+        report = _report(checked.lines, matched, checked.check)
         totals = tuple(
             ReceiptTotal(label=total.label, amount_text=total.amount_text)
             for total in extraction.totals

@@ -251,6 +251,10 @@ type DraftLine = {
   unit_cost: string | null;
   included: boolean;
   reason: string;
+  /** Weight of the row in kg (sacks × sack weight for a row counted in sacks). */
+  total_weight_kg?: string | null;
+  /** How the price was settled when the row did not print it. */
+  price_note?: string | null;
 };
 
 type CatalogProduct = { id: string; code: string; name: string };
@@ -261,6 +265,12 @@ type DraftOrder = {
   created: boolean;
   lines: DraftLine[];
   invoice_date?: string | null;
+  /** Totals checks that stopped the order from opening. */
+  blocking_codes?: string[];
+  /** Checks that did not stop the order but need the user's review. */
+  review_codes?: string[];
+  total_weight_kg?: string | null;
+  estimated_iva?: string | null;
 };
 
 type ProvisionCatalogResult = {
@@ -680,6 +690,8 @@ export function ReceiptIntakeClient() {
       );
     } else if (body.purchase_order_id) {
       setNotice(existingOrderNotice(body.purchase_order_id));
+    } else if ((body.blocking_codes?.length ?? 0) > 0) {
+      setNotice(statusNotice(p.receiptCheckBlockedNotice, { tone: "warn" }));
     } else if (body.lines.length > 0) {
       setNotice(statusNotice(p.receiptDraftNone, { tone: "warn" }));
     }
@@ -1297,8 +1309,11 @@ export function ReceiptIntakeClient() {
     if (blockingCodes.includes("INVOICE_NUMBER_MISSING")) return !invoiceNumber.trim();
     return true;
   })();
+  const draftBlockingCodes = draftOrder?.blocking_codes ?? [];
+  const draftReviewCodes = draftOrder?.review_codes ?? [];
+  const totalsBlocked = draftBlockingCodes.length > 0;
   const canLoadOrder =
-    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked;
+    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked && !totalsBlocked;
   const evidenceReviewable = Boolean(result && canProvision);
   const evidenceSupplierPending =
     evidenceReviewable && Boolean(result && supplierId !== result.supplier_id);
@@ -1316,6 +1331,7 @@ export function ReceiptIntakeClient() {
     evidenceSupplierPending ||
     evidenceDestinationPending ||
     submissionStillBlocked ||
+    totalsBlocked ||
     hasUnmatchedLines;
 
   function loadDetachedFeedback(options?: { append?: boolean; cursor?: string | null }) {
@@ -1525,6 +1541,46 @@ export function ReceiptIntakeClient() {
     if (!siteId || barns.length === 0) return;
     if (!barns.some((barn) => barn.id === barnId)) setBarnId(barns[0]?.id ?? "");
   }, [barns, barnId, siteId]);
+
+  function receiptCheckMessage(code: string): string {
+    switch (code) {
+      case "TOTALS_NOT_RECONCILED":
+        return p.receiptCheckTotalsNotReconciled;
+      case "UNITS_NOT_RECONCILED":
+        return p.receiptCheckUnitsNotReconciled;
+      case "WEIGHT_NOT_RECONCILED":
+        return p.receiptCheckWeightNotReconciled;
+      case "TOTALS_NOT_PRINTED":
+        return p.receiptCheckTotalsNotPrinted;
+      case "UNPRICED_LINES":
+        return p.receiptCheckUnpricedLines;
+      case "PRICE_FROM_TOTALS":
+        return p.receiptCheckPriceFromTotals;
+      case "PRICE_ZERO_ASSUMED":
+        return p.receiptCheckPriceZeroAssumed;
+      case "IVA_ESTIMATED":
+        return p.receiptCheckIvaEstimated;
+      case "IVA_NOT_CONFIRMED":
+        return p.receiptCheckIvaNotConfirmed;
+      case "WEIGHT_NOT_VERIFIED":
+        return p.receiptCheckWeightNotVerified;
+      default:
+        return code;
+    }
+  }
+
+  function priceNoteLabel(note: string | null | undefined): string | null {
+    switch (note) {
+      case "from_totals":
+        return p.receiptLinePriceFromTotals;
+      case "zero":
+        return p.receiptLinePriceZero;
+      case "iva_removed":
+        return p.receiptLinePriceIvaRemoved;
+      default:
+        return null;
+    }
+  }
 
   const unitPriceFormat = useMemo(
     () =>
@@ -2256,9 +2312,49 @@ export function ReceiptIntakeClient() {
                 <span className="font-mono text-ink">{visibleBlockingCodes.join(", ")}</span>
               </p>
             ) : null}
+            {totalsBlocked ? (
+              <FocusAlert
+                focusKey={`receipt-totals-blocked:${result.id}:${draftBlockingCodes.join(",")}`}
+                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+              >
+                <p className="font-medium text-[color:var(--warn)]">{p.receiptCheckBlockedTitle}</p>
+                <ul className="list-disc space-y-0.5 pl-4">
+                  {draftBlockingCodes.map((code) => (
+                    <li key={code}>{receiptCheckMessage(code)}</li>
+                  ))}
+                </ul>
+              </FocusAlert>
+            ) : null}
+            {draftReviewCodes.length > 0 ? (
+              <div
+                role="status"
+                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+              >
+                <p className="font-medium">{p.receiptCheckReviewTitle}</p>
+                <ul className="list-disc space-y-0.5 pl-4">
+                  {draftReviewCodes.map((code) => (
+                    <li key={code}>{receiptCheckMessage(code)}</li>
+                  ))}
+                </ul>
+                {draftOrder?.estimated_iva ? (
+                  <p className="text-ink-muted">
+                    {p.receiptCheckEstimatedIva}:{" "}
+                    <span className="font-mono text-ink">
+                      {unitPriceFormat.format(Number(draftOrder.estimated_iva))}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {draftOrder?.lines.length ? (
               <div>
                 <p className="font-medium">{p.receiptDraftLines}</p>
+                {draftOrder.total_weight_kg ? (
+                  <p className="text-xs text-ink-muted">
+                    {p.receiptCheckTotalWeight}:{" "}
+                    <span className="font-mono text-ink">{draftOrder.total_weight_kg} kg</span>
+                  </p>
+                ) : null}
                 {hasUnmatchedLines && canProvision ? (
                   <div className="mt-2 space-y-1">
                     <p className="text-xs text-ink-muted">
@@ -2327,11 +2423,20 @@ export function ReceiptIntakeClient() {
                           <span>
                             <span className="font-mono text-ink">{line.quantity}</span> {p.receiptLineQuantityUnit}
                           </span>
+                          {line.total_weight_kg ? (
+                            <span>
+                              <span className="font-mono text-ink">{line.total_weight_kg} kg</span>{" "}
+                              {p.receiptLineTotalWeight}
+                            </span>
+                          ) : null}
                           {line.unit_cost ? (
                             <span>
                               <span className="font-mono text-ink">{unitPriceFormat.format(Number(line.unit_cost))}</span>{" "}
                               {p.receiptLineUnitPrice}
                             </span>
+                          ) : null}
+                          {priceNoteLabel(line.price_note) ? (
+                            <span className="vp-badge-warn">{priceNoteLabel(line.price_note)}</span>
                           ) : null}
                           <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>{status}</span>
                         </p>

@@ -142,3 +142,25 @@ def test_kev_triage_feed_context_boosts_feed_candidates_and_surfaces_hints() -> 
     assert by_idx[0].suggested_sack_weight == Decimal("40")
     assert by_idx[1].kind == "noise"
     assert by_idx[2].kind == "non_inventory_charge"
+
+
+def test_a_bare_k_after_a_number_on_a_feed_row_is_the_sack_weight_in_kilograms() -> None:
+    lechon = parse_feed_presentation("LECHON 50 SUPREMA PDO 40K")
+    stage_only = parse_feed_presentation("CERDAS DESARROLLO MP PDO 40K")
+
+    assert (lechon.package_kind, lechon.uom_code, lechon.unit_weight, lechon.unit_weight_uom) == (
+        "sack",
+        "sack",
+        Decimal("40"),
+        "kg",
+    )
+    assert (stage_only.package_kind, stage_only.unit_weight, stage_only.inferred_stage) == (
+        "sack",
+        Decimal("40"),
+        "sow",
+    )
+
+
+def test_a_bare_k_is_not_a_weight_on_medicine_or_when_nothing_says_feed() -> None:
+    assert parse_feed_presentation("VACUNA PARA CERDAS 10K").unit_weight is None
+    assert parse_feed_presentation("JERINGA 10K").unit_weight is None

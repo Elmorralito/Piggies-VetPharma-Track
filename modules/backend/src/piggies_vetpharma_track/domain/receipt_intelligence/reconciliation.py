@@ -1,9 +1,14 @@
 """Receipt totals reconciliation: merchandise lines must explain the printed footer.
 
 Rule (strategy, Controls): merchandise line totals, plus tax, freight, and charges, minus discounts
-and retentions, must explain the payable total. An unexplained variance blocks PO opening. Money is
-compared in whole COP after integer normalization, with tolerance 0 (DEC-RI-8). Units printed as
-``TOTAL UNIDADES`` must equal the quantity sum.
+and retentions, must explain the payable total. Money is compared in whole COP after integer
+normalization, with tolerance 0 (DEC-RI-8). ``TOTAL UNIDADES`` must equal the quantity sum, and
+``TOTAL PESO`` must equal the weight of the rows (a row counted in sacks weighs sacks × sack weight).
+
+The check never decides what a caller does with its result. It returns two kinds of codes:
+
+- ``mismatches``: the footer contradicts the parsed rows.
+- ``review``: the footer cannot confirm or deny the rows, or a value was filled in. The user reviews it.
 
 Footer amounts are read from extracted line text. Supplier layouts put these labels mid-line, after
 bank text or column headers, so matching is not anchored to the start of a line. A value is read only
@@ -14,19 +19,54 @@ when its label is followed directly by an amount. Column headers (``VALORTOTAL``
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 
+from piggies_vetpharma_track.domain.feed_mill.weight import MASS_TO_KG
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import MerchandiseLine, parse_printed_amount
 
+# Mismatches: the printed footer contradicts the rows.
 TOTALS_NOT_RECONCILED = "TOTALS_NOT_RECONCILED"
 UNITS_NOT_RECONCILED = "UNITS_NOT_RECONCILED"
-RECONCILIATION_CODES: frozenset[str] = frozenset({TOTALS_NOT_RECONCILED, UNITS_NOT_RECONCILED})
+WEIGHT_NOT_RECONCILED = "WEIGHT_NOT_RECONCILED"
+RECONCILIATION_CODES: frozenset[str] = frozenset({TOTALS_NOT_RECONCILED, UNITS_NOT_RECONCILED, WEIGHT_NOT_RECONCILED})
+
+# Review: nothing to contradict, or a value was filled in from the footer or the tenant IVA rate.
+TOTALS_NOT_PRINTED = "TOTALS_NOT_PRINTED"
+UNPRICED_LINES = "UNPRICED_LINES"
+PRICE_FROM_TOTALS = "PRICE_FROM_TOTALS"
+PRICE_ZERO_ASSUMED = "PRICE_ZERO_ASSUMED"
+IVA_ESTIMATED = "IVA_ESTIMATED"
+IVA_NOT_CONFIRMED = "IVA_NOT_CONFIRMED"
+WEIGHT_NOT_VERIFIED = "WEIGHT_NOT_VERIFIED"
+REVIEW_CODES: frozenset[str] = frozenset(
+    {
+        TOTALS_NOT_PRINTED,
+        UNPRICED_LINES,
+        PRICE_FROM_TOTALS,
+        PRICE_ZERO_ASSUMED,
+        IVA_ESTIMATED,
+        IVA_NOT_CONFIRMED,
+        WEIGHT_NOT_VERIFIED,
+    }
+)
+
+# How a row's price was settled when the row itself printed none (or printed it with IVA).
+PRICE_NOTE_FROM_TOTALS = "from_totals"
+PRICE_NOTE_ZERO = "zero"
+PRICE_NOTE_IVA_REMOVED = "iva_removed"
+
+_COST_PLACES = Decimal("0.000001")
+_UNIT_PLACES = Decimal("0.01")
+_WEIGHT_TOLERANCE_KG = Decimal("0.5")
+_HUNDRED = Decimal("100")
+_ZERO = Decimal("0")
 
 # Label, optional colon, optional ``$``, then the amount. Anything else after a label is not a value.
 _SEP = r"\s*:?\s*\$?\s*"
 _AMOUNT = r"(?P<amount>\d[\d.,]*\d|\d)"
+
 _BASE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bTOTAL\s+BRUTO\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bImporte\s+base\b" + _SEP + _AMOUNT, re.IGNORECASE),
@@ -40,6 +80,11 @@ _PAYABLE_PATTERNS: tuple[re.Pattern[str], ...] = (
 # (``5% IVA $ …``) and carry no ``%`` after IVA, so they never match here.
 _IVA_SUMMARY = re.compile(r"\bIVA\s+(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%" + _SEP + _AMOUNT, re.IGNORECASE)
 _UNITS = re.compile(r"\bTOTAL\s+UNIDADES\b\s*:?\s*(?P<units>\d+)\b", re.IGNORECASE)
+# ``TOTAL PESO 5.400,00`` or ``PESO TOTAL (KG): 5400``. Printed in kilograms.
+_WEIGHT = re.compile(
+    r"\b(?:TOTAL\s+PESO|PESO\s+TOTAL)\b(?:\s*\(?\s*(?:KGS?|KILOS?)\s*\)?)?" + _SEP + _AMOUNT,
+    re.IGNORECASE,
+)
 _ADDITIVE = re.compile(r"\b(?:flete|cargos?)\b" + _SEP + _AMOUNT, re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
     r"\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?)\b" + _SEP + _AMOUNT,
@@ -48,15 +93,35 @@ _SUBTRACTIVE = re.compile(
 
 
 @dataclass(frozen=True, slots=True)
-class PrintedTotals:
+class PrintedTotals:  # pylint: disable=too-many-instance-attributes
     """Footer amounts as printed. ``None`` means the document did not print that component."""
 
     merchandise_base: Decimal | None = None
     iva: Decimal | None = None
     payable: Decimal | None = None
     units: int | None = None
+    weight_kg: Decimal | None = None
     additive: Decimal = Decimal("0")
     subtractive: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptCheck:  # pylint: disable=too-many-instance-attributes
+    """Outcome of checking the parsed rows against the footer.
+
+    ``lines`` are the parsed rows with any price that was settled from the footer or IVA rate.
+    ``price_notes`` maps a row index to how its price was settled. ``line_weights_kg`` is the weight
+    of each row (``None`` when it cannot be known) and ``total_weight_kg`` is set only when every row
+    has one.
+    """
+
+    lines: tuple[MerchandiseLine, ...]
+    mismatches: tuple[str, ...] = ()
+    review: tuple[str, ...] = ()
+    price_notes: Mapping[int, str] = field(default_factory=dict)
+    line_weights_kg: tuple[Decimal | None, ...] = ()
+    total_weight_kg: Decimal | None = None
+    estimated_iva: Decimal | None = None
 
 
 def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
@@ -68,40 +133,211 @@ def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
         iva=_iva_total(texts),
         payable=_first_amount(texts, _PAYABLE_PATTERNS),
         units=_printed_units(texts),
+        weight_kg=_first_amount(texts, (_WEIGHT,)),
         additive=additive,
         subtractive=subtractive,
     )
 
 
+def line_weight_kg(line: MerchandiseLine, catalog_sack_kg: Decimal | None = None) -> Decimal | None:
+    """Weight of one row in kilograms, or ``None`` when it cannot be known.
+
+    A row counted in sacks weighs ``sacks × weight of one sack``. The sack weight is the one in the
+    description (``X 40 KG``), else the catalog weight. A row counted in a mass unit weighs its
+    quantity converted to kilograms.
+    """
+    if line.uom == "sack":
+        if line.sack_weight is not None and line.sack_weight > 0:
+            factor = MASS_TO_KG.get(line.sack_weight_uom or "kg")
+            return None if factor is None else line.quantity * line.sack_weight * factor
+        if catalog_sack_kg is not None and catalog_sack_kg > 0:
+            return line.quantity * catalog_sack_kg
+        return None
+    factor = MASS_TO_KG.get(line.uom) if line.uom else None
+    return None if factor is None else line.quantity * factor
+
+
+def check_receipt_totals(
+    lines: Sequence[MerchandiseLine],
+    printed: PrintedTotals,
+    *,
+    iva_rate: Decimal | None = None,
+    catalog_sack_kg: Mapping[int, Decimal] | None = None,
+) -> ReceiptCheck:
+    """Check the rows against the footer. ``iva_rate`` is the tenant's configured IVA percent.
+
+    - A row with no price takes it from the footer when only that row is missing (the price is
+      given at the end), or is booked at 0 when the footer is already explained without it.
+    - When the document prints no IVA anywhere, the tenant rate settles it: prices that include
+      IVA are brought to ex-IVA, and an unprinted tax is estimated, both flagged for review.
+    - A footer that was not printed cannot contradict anything, so the user is asked to review.
+    """
+    work = list(lines)
+    notes: dict[int, str] = {}
+    review: list[str] = []
+    mismatches: list[str] = []
+    _settle_unpriced(work, printed, notes, review)
+    money = _check_money(work, printed, iva_rate)
+    review.extend(money.review)
+    if money.mismatch:
+        mismatches.append(TOTALS_NOT_RECONCILED)
+    if money.inclusive and iva_rate is not None:
+        for index, line in enumerate(work):
+            if line.unit_cost is not None:
+                net = (line.unit_cost / (Decimal("1") + iva_rate / _HUNDRED)).quantize(_UNIT_PLACES, ROUND_HALF_UP)
+                work[index] = replace(line, unit_cost=net)
+                notes[index] = PRICE_NOTE_IVA_REMOVED
+    if printed.units is not None and sum((line.quantity for line in work), Decimal("0")) != Decimal(printed.units):
+        mismatches.append(UNITS_NOT_RECONCILED)
+    weights = tuple(line_weight_kg(line, (catalog_sack_kg or {}).get(index)) for index, line in enumerate(work))
+    total_weight = _total_weight(weights)
+    _check_weight(printed, total_weight, mismatches, review)
+    return ReceiptCheck(
+        lines=tuple(work),
+        mismatches=tuple(mismatches),
+        review=tuple(dict.fromkeys(review)),
+        price_notes=notes,
+        line_weights_kg=weights,
+        total_weight_kg=total_weight,
+        estimated_iva=money.estimated_iva,
+    )
+
+
 def reconcile_receipt_totals(lines: Sequence[MerchandiseLine], printed: PrintedTotals) -> tuple[str, ...]:
-    """Codes for every check that fails. Empty when nothing printed can be contradicted."""
-    codes: list[str] = []
-    priced = [line for line in lines if line.unit_cost is not None]
-    if _has_money_totals(printed) and len(priced) != len(lines):
-        # A row without a unit price cannot be part of an explained total.
-        codes.append(TOTALS_NOT_RECONCILED)
-    elif _has_money_totals(printed):
-        line_sum = sum((line.quantity * (line.unit_cost or Decimal(0)) for line in priced), Decimal("0"))
-        if not _money_explained(line_sum, printed):
-            codes.append(TOTALS_NOT_RECONCILED)
-    if printed.units is not None and sum((line.quantity for line in lines), Decimal("0")) != Decimal(printed.units):
-        codes.append(UNITS_NOT_RECONCILED)
-    return tuple(codes)
+    """Codes for every check that contradicts the footer. Empty when nothing printed can be contradicted."""
+    return check_receipt_totals(lines, printed).mismatches
+
+
+@dataclass(frozen=True, slots=True)
+class _Money:
+    mismatch: bool = False
+    review: tuple[str, ...] = ()
+    inclusive: bool = False
+    estimated_iva: Decimal | None = None
 
 
 def _has_money_totals(printed: PrintedTotals) -> bool:
     return printed.merchandise_base is not None or printed.payable is not None
 
 
-def _money_explained(line_sum: Decimal, printed: PrintedTotals) -> bool:
-    if printed.merchandise_base is not None and _whole(line_sum) != _whole(printed.merchandise_base):
-        return False
+def _line_sum(lines: Sequence[MerchandiseLine]) -> Decimal:
+    return sum((line.quantity * line.unit_cost for line in lines if line.unit_cost is not None), Decimal("0"))
+
+
+def _reference_base(printed: PrintedTotals) -> Decimal | None:
+    """The merchandise base the footer implies: the printed base, else payable less tax and charges."""
+    if printed.merchandise_base is not None:
+        return printed.merchandise_base
+    if printed.payable is not None and printed.iva is not None:
+        return printed.payable - printed.iva - printed.additive + printed.subtractive
+    return None
+
+
+def _settle_unpriced(
+    work: list[MerchandiseLine],
+    printed: PrintedTotals,
+    notes: dict[int, str],
+    review: list[str],
+) -> None:
+    """Give a row with no price one, only when the footer proves it.
+
+    The footer base minus every priced row is what the unpriced rows cost. When that is nothing the
+    rows are free (booked at 0). When exactly one row is unpriced and a positive amount remains, that
+    row's price is the remainder ÷ quantity (the price is given at the end).
+    """
+    unpriced = [index for index, line in enumerate(work) if line.unit_cost is None]
+    base = _reference_base(printed)
+    if not unpriced or base is None:
+        return
+    remainder = base - _line_sum(work)
+    if _whole(remainder) == 0:
+        for index in unpriced:
+            work[index] = replace(work[index], unit_cost=_ZERO)
+            notes[index] = PRICE_NOTE_ZERO
+        review.append(PRICE_ZERO_ASSUMED)
+    elif len(unpriced) == 1 and remainder > 0:
+        index = unpriced[0]
+        cost = (remainder / work[index].quantity).quantize(_COST_PLACES, ROUND_HALF_UP)
+        work[index] = replace(work[index], unit_cost=cost)
+        notes[index] = PRICE_NOTE_FROM_TOTALS
+        review.append(PRICE_FROM_TOTALS)
+
+
+def _check_money(lines: Sequence[MerchandiseLine], printed: PrintedTotals, iva_rate: Decimal | None) -> _Money:
+    """Rows against the printed base and payable. Returns what to report, not what to do."""
+    unpriced = any(line.unit_cost is None for line in lines)
+    if not _has_money_totals(printed):
+        return _Money(review=(TOTALS_NOT_PRINTED, UNPRICED_LINES) if unpriced else (TOTALS_NOT_PRINTED,))
+    if unpriced:
+        return _Money(mismatch=True)
+    rate = iva_rate if iva_rate is not None and iva_rate > 0 else None
+    line_sum = _line_sum(lines)
+    base = printed.merchandise_base
+    inclusive = False
+    if base is not None and _whole(line_sum) != _whole(base):
+        # No IVA printed anywhere, but the rows add up to the base once the tenant rate is taken out.
+        inclusive = (
+            printed.iva is None and rate is not None and _whole(line_sum / (1 + rate / _HUNDRED)) == _whole(base)
+        )
+        if not inclusive:
+            return _Money(mismatch=True)
+    basis = base if base is not None else line_sum
     if printed.payable is None:
-        return True
-    base = printed.merchandise_base if printed.merchandise_base is not None else line_sum
-    tax = printed.iva if printed.iva is not None else Decimal(0)
-    expected = base + tax + printed.additive - printed.subtractive
-    return _whole(expected) == _whole(printed.payable)
+        return _money_without_payable(inclusive, line_sum, base)
+    return _money_against_payable(printed, basis, rate, base_printed=base is not None, inclusive=inclusive)
+
+
+def _money_without_payable(inclusive: bool, line_sum: Decimal, base: Decimal | None) -> _Money:
+    if inclusive and base is not None:
+        return _Money(review=(IVA_ESTIMATED,), inclusive=True, estimated_iva=line_sum - base)
+    return _Money()
+
+
+def _money_against_payable(
+    printed: PrintedTotals,
+    basis: Decimal,
+    rate: Decimal | None,
+    *,
+    base_printed: bool,
+    inclusive: bool,
+) -> _Money:
+    payable = printed.payable
+    if payable is None:
+        return _Money(inclusive=inclusive)
+    adjustment = printed.additive - printed.subtractive
+    if printed.iva is not None:
+        explained = _whole(basis + printed.iva + adjustment) == _whole(payable)
+        return _Money(mismatch=not explained, inclusive=inclusive)
+    if not inclusive and _whole(basis + adjustment) == _whole(payable):
+        return _Money()
+    if rate is not None and _whole(basis * (1 + rate / _HUNDRED) + adjustment) == _whole(payable):
+        return _Money(review=(IVA_ESTIMATED,), inclusive=inclusive, estimated_iva=basis * rate / _HUNDRED)
+    if base_printed:
+        # The rows explain the printed base. The payable differs by a tax the document did not print.
+        return _Money(review=(IVA_NOT_CONFIRMED,), inclusive=inclusive)
+    return _Money(mismatch=True)
+
+
+def _total_weight(weights: Sequence[Decimal | None]) -> Decimal | None:
+    """Sum of the row weights, only when every row has one."""
+    known = [weight for weight in weights if weight is not None]
+    if not known or len(known) != len(weights):
+        return None
+    return sum(known, Decimal("0"))
+
+
+def _check_weight(
+    printed: PrintedTotals,
+    total_weight: Decimal | None,
+    mismatches: list[str],
+    review: list[str],
+) -> None:
+    if printed.weight_kg is None:
+        return
+    if total_weight is None:
+        review.append(WEIGHT_NOT_VERIFIED)
+    elif abs(total_weight - printed.weight_kg) > _WEIGHT_TOLERANCE_KG:
+        mismatches.append(WEIGHT_NOT_RECONCILED)
 
 
 def _whole(value: Decimal) -> Decimal:

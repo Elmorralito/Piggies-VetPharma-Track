@@ -32,7 +32,9 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _match,
     _order_lines,
     _parsed_lines,
+    _run_checks,
     _tax_rates,
+    _tenant_iva_rate,
     line_key,
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
@@ -375,6 +377,17 @@ class ProvisionReceiptCatalogHandler:
                 supplier_id=snapshot.supplier_id,
             )
         )
+        matched = _match(parsed, candidates)
+        checked = _run_checks(
+            snapshot.extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+        )
+        if checked.blocking:
+            # The totals check stops the order from taking lines, here as when it was opened.
+            return
         self._orders.append_draft_lines(
             tenant_id=context.tenant_id,
             purchase_order_id=order.id,
@@ -387,7 +400,7 @@ class ProvisionReceiptCatalogHandler:
                     unit_cost=line.unit_cost,
                     currency=line.currency,
                 )
-                for line in _order_lines(parsed, _match(parsed, candidates))
+                for line in _order_lines(checked.lines, matched)
             ),
         )
 

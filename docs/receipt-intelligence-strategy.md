@@ -72,6 +72,11 @@ OCR and templates do not invent these. Confirmed 2026-10-02.
 
 - One uploaded PDF is a bundle. Invoice segmentation and multi-page assembly happen before review. A page break is not an invoice boundary and not a line close.
 - Reconciliation: merchandise line totals, plus tax, freight, charges, minus discounts and retentions, must explain the payable total. Unexplained variance blocks approval.
+  - Scope: the block applies to feed receipts (`feed_mill` intake, or rows that read as feed). Other receipts, such as veterinary products, are never blocked by it. The same findings come back as review notes.
+  - The user always receives the result: the draft-order response carries `blocking_codes` and `review_codes`, and the intake screen shows them. A footer that cannot be read does not block. It asks the user to review.
+  - A row with no price takes it from the footer only when it is the one row missing, or is booked at 0 when the footer is already explained without it. Both are flagged for review. Otherwise it stays unpriced.
+  - When the document prints no IVA, the tenant's configured IVA rate settles it (prices that include IVA are taken to ex-IVA, an unprinted tax is estimated), flagged for review. A printed IVA is never replaced.
+  - A row counted in sacks weighs sacks × the weight of one sack (from the row, else the catalog). The sum is the total weight, checked against a printed `TOTAL PESO` when there is one.
 - Matching order, when built: exact supplier-SKU alias, exact description/presentation alias, exact internal item code, approved normalized-name alias, human-accepted candidates, then a catalog draft. Normalization does not turn `50 ML` into `100 ML` or fold lot tokens into the item name.
 - Templates are validated JSON. No user Python, shell, SQL, or unbounded regular expressions.
 - Extraction and ranking stay non-LLM. If models are absent, templates plus review still work.

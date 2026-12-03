@@ -289,6 +289,8 @@ class ReceiptDraftLineResponse(BaseModel):
     qty_uom: str | None = None
     suggested_item_class: str | None = None
     suggested_sack_weight: Decimal | None = None
+    total_weight_kg: Decimal | None = None
+    price_note: str | None = None
 
 
 class DraftReceiptPurchaseOrderRequestBody(BaseModel):
@@ -306,6 +308,12 @@ class ReceiptDraftOrderResponse(BaseModel):
     created: bool
     lines: list[ReceiptDraftLineResponse]
     invoice_date: date | None = None
+    # Totals checks that stopped the order from opening (feed receipts only).
+    blocking_codes: list[str] = Field(default_factory=list)
+    # Checks that did not stop the order but ask the user to review the receipt.
+    review_codes: list[str] = Field(default_factory=list)
+    total_weight_kg: Decimal | None = None
+    estimated_iva: Decimal | None = None
 
 
 class ReceiptTotalResponse(BaseModel):

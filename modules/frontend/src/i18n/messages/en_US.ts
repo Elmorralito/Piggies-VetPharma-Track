@@ -1461,6 +1461,35 @@ export const en_US = {
     receiptDraftIncluded: "on the order",
     receiptDraftUnmatched: "no supplier item",
     receiptDraftNoPrice: "no price",
+    receiptCheckBlockedTitle: "The order was not opened. The receipt totals do not add up:",
+    receiptCheckBlockedNotice:
+      "The order was not opened because the receipt totals do not add up. Review the lines against the invoice.",
+    receiptCheckReviewTitle: "Review before you approve:",
+    receiptCheckTotalsNotReconciled:
+      "The lines do not add up to the total printed on the invoice. A row may be missing or have a wrong price or quantity.",
+    receiptCheckUnitsNotReconciled:
+      "The quantities do not add up to the total units printed on the invoice. A row may be missing or have a wrong quantity.",
+    receiptCheckWeightNotReconciled:
+      "The weight of the rows (sacks × weight of one sack) does not match the total weight printed on the invoice.",
+    receiptCheckTotalsNotPrinted:
+      "No invoice total could be read, so the lines could not be checked. Compare them with the invoice.",
+    receiptCheckUnpricedLines: "Some rows have no price and nothing on the invoice settles it. Enter their price.",
+    receiptCheckPriceFromTotals:
+      "One row printed no price. It was taken from the invoice total after the other rows. Confirm it.",
+    receiptCheckPriceZeroAssumed:
+      "Rows with no price were set to 0 because the invoice total is already explained without them. Confirm they are free.",
+    receiptCheckIvaEstimated:
+      "The invoice prints no IVA, so it was calculated with the IVA rate set for your organization. Confirm it.",
+    receiptCheckIvaNotConfirmed:
+      "The invoice total differs from the lines by an IVA that is not printed and does not match your organization's rate. Check it.",
+    receiptCheckWeightNotVerified:
+      "The invoice prints a total weight, but some rows have no sack weight, so it could not be checked.",
+    receiptCheckEstimatedIva: "Estimated IVA",
+    receiptCheckTotalWeight: "Total weight",
+    receiptLineTotalWeight: "total weight",
+    receiptLinePriceFromTotals: "price from invoice total",
+    receiptLinePriceZero: "price set to 0",
+    receiptLinePriceIvaRemoved: "IVA taken out",
     receiptIntakeTotals: "Totals",
     receiptIntakePreview: "Original PDF",
     receiptIntakePreviewOpen: "Open in new tab",

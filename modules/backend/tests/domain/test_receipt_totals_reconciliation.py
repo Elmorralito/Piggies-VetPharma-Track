@@ -10,9 +10,22 @@ from decimal import Decimal
 
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import MerchandiseLine, parse_merchandise
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    IVA_ESTIMATED,
+    IVA_NOT_CONFIRMED,
+    PRICE_FROM_TOTALS,
+    PRICE_NOTE_FROM_TOTALS,
+    PRICE_NOTE_IVA_REMOVED,
+    PRICE_NOTE_ZERO,
+    PRICE_ZERO_ASSUMED,
+    TOTALS_NOT_PRINTED,
     TOTALS_NOT_RECONCILED,
     UNITS_NOT_RECONCILED,
+    UNPRICED_LINES,
+    WEIGHT_NOT_RECONCILED,
+    WEIGHT_NOT_VERIFIED,
     PrintedTotals,
+    check_receipt_totals,
+    line_weight_kg,
     read_printed_totals,
     reconcile_receipt_totals,
 )
@@ -105,11 +118,54 @@ def test_quantity_that_differs_from_printed_units_blocks_units_only() -> None:
     assert reconcile_receipt_totals(lines, read_printed_totals(footer)) == (UNITS_NOT_RECONCILED,)
 
 
-def test_an_unpriced_row_blocks_when_totals_are_printed() -> None:
+def test_an_unpriced_row_that_the_footer_does_not_explain_stays_a_mismatch() -> None:
+    lines = [_line("2", "100.00"), _line("1", None), _line("1", None)]
+    printed = PrintedTotals(merchandise_base=Decimal("350.00"))
+
+    # Two rows are unpriced, so the footer cannot say which one costs what.
+    assert reconcile_receipt_totals(lines, printed) == (TOTALS_NOT_RECONCILED,)
+
+
+def test_the_price_given_at_the_end_is_taken_from_the_footer_for_the_one_unpriced_row() -> None:
+    lines = [_line("2", "100.00"), _line("2", None)]
+    printed = PrintedTotals(merchandise_base=Decimal("500.00"))
+
+    check = check_receipt_totals(lines, printed)
+
+    assert check.mismatches == ()
+    assert check.lines[1].unit_cost == Decimal("150.000000")
+    assert check.price_notes == {1: PRICE_NOTE_FROM_TOTALS}
+    assert check.review == (PRICE_FROM_TOTALS,)
+
+
+def test_unpriced_rows_are_booked_at_zero_when_the_footer_is_explained_without_them() -> None:
     lines = [_line("2", "100.00"), _line("1", None)]
     printed = PrintedTotals(merchandise_base=Decimal("200.00"))
 
-    assert reconcile_receipt_totals(lines, printed) == (TOTALS_NOT_RECONCILED,)
+    check = check_receipt_totals(lines, printed)
+
+    assert check.mismatches == ()
+    assert check.lines[1].unit_cost == Decimal("0")
+    assert check.price_notes == {1: PRICE_NOTE_ZERO}
+    assert check.review == (PRICE_ZERO_ASSUMED,)
+
+
+def test_the_price_comes_from_payable_less_tax_when_no_base_is_printed() -> None:
+    lines = [_line("1", "100.00"), _line("4", None)]
+    printed = PrintedTotals(payable=Decimal("1260.00"), iva=Decimal("60.00"))
+
+    check = check_receipt_totals(lines, printed)
+
+    assert check.mismatches == ()
+    assert check.lines[1].unit_cost == Decimal("275.000000")
+
+
+def test_unpriced_rows_with_no_footer_to_settle_them_ask_for_review() -> None:
+    check = check_receipt_totals([_line("1", None)], PrintedTotals())
+
+    assert check.mismatches == ()
+    assert check.lines[0].unit_cost is None
+    assert check.review == (TOTALS_NOT_PRINTED, UNPRICED_LINES)
 
 
 def test_discounts_and_retentions_are_subtracted_and_freight_is_added() -> None:
@@ -140,11 +196,20 @@ def test_cents_below_one_peso_are_within_the_tolerance_but_whole_pesos_are_not()
     )
 
 
-def test_no_printed_totals_blocks_nothing() -> None:
+def test_no_printed_totals_blocks_nothing_and_asks_for_review() -> None:
     printed = read_printed_totals(())
 
     assert printed == PrintedTotals()
     assert reconcile_receipt_totals([_line("1", None)], printed) == ()
+    check = check_receipt_totals([_line("1", "100.00")], printed)
+    assert check.mismatches == ()
+    assert check.review == (TOTALS_NOT_PRINTED,)
+
+
+def test_no_parsed_rows_against_a_printed_base_is_a_mismatch() -> None:
+    check = check_receipt_totals([], PrintedTotals(merchandise_base=Decimal("100.00")))
+
+    assert check.mismatches == (TOTALS_NOT_RECONCILED,)
 
 
 def test_column_headers_and_account_balances_are_not_totals() -> None:
@@ -170,3 +235,155 @@ def test_line_level_iva_is_not_read_as_a_footer_tax() -> None:
     printed = read_printed_totals(("[031566] GESTACIÓN REEMPLAZO ESPECIAL PDO 3 $ 78.289,00 5% IVA $ 234.867,00",))
 
     assert printed.iva is None
+
+
+def test_prices_that_include_iva_are_brought_to_ex_iva_with_the_tenant_rate_when_no_iva_is_printed() -> None:
+    lines = [_line("2", "525.00")]
+    printed = PrintedTotals(merchandise_base=Decimal("1000.00"))
+
+    check = check_receipt_totals(lines, printed, iva_rate=Decimal("5"))
+
+    assert check.mismatches == ()
+    assert check.lines[0].unit_cost == Decimal("500.00")
+    assert check.price_notes == {0: PRICE_NOTE_IVA_REMOVED}
+    assert check.review == (IVA_ESTIMATED,)
+    assert check.estimated_iva == Decimal("50.00")
+
+
+def test_without_a_tenant_rate_an_unexplained_base_stays_a_mismatch() -> None:
+    printed = PrintedTotals(merchandise_base=Decimal("1000.00"))
+
+    assert check_receipt_totals([_line("2", "525.00")], printed).mismatches == (TOTALS_NOT_RECONCILED,)
+    assert check_receipt_totals([_line("2", "525.00")], printed, iva_rate=Decimal("19")).mismatches == (
+        TOTALS_NOT_RECONCILED,
+    )
+
+
+def test_a_printed_iva_is_never_replaced_by_the_tenant_rate() -> None:
+    printed = PrintedTotals(merchandise_base=Decimal("1000.00"), iva=Decimal("50.00"), payable=Decimal("1050.00"))
+
+    check = check_receipt_totals([_line("2", "500.00")], printed, iva_rate=Decimal("19"))
+
+    assert check.mismatches == ()
+    assert check.review == ()
+    assert check.estimated_iva is None
+
+
+def test_an_unprinted_iva_is_estimated_from_the_tenant_rate_to_explain_the_payable() -> None:
+    printed = PrintedTotals(merchandise_base=Decimal("1000.00"), payable=Decimal("1190.00"))
+
+    check = check_receipt_totals([_line("1", "1000.00")], printed, iva_rate=Decimal("19"))
+
+    assert check.mismatches == ()
+    assert check.review == (IVA_ESTIMATED,)
+    assert check.estimated_iva == Decimal("190.00")
+
+
+def test_a_payable_that_the_tenant_rate_does_not_explain_is_left_for_review_when_the_base_matches() -> None:
+    printed = PrintedTotals(merchandise_base=Decimal("1000.00"), payable=Decimal("1100.00"))
+
+    check = check_receipt_totals([_line("1", "1000.00")], printed, iva_rate=Decimal("19"))
+
+    assert check.mismatches == ()
+    assert check.review == (IVA_NOT_CONFIRMED,)
+
+
+def test_a_payable_alone_that_nothing_explains_is_a_mismatch() -> None:
+    printed = PrintedTotals(payable=Decimal("5000.00"))
+
+    assert check_receipt_totals([_line("1", "1000.00")], printed, iva_rate=Decimal("19")).mismatches == (
+        TOTALS_NOT_RECONCILED,
+    )
+    estimated = check_receipt_totals(
+        [_line("1", "1000.00")], PrintedTotals(payable=Decimal("1190.00")), iva_rate=Decimal("19")
+    )
+    assert estimated.mismatches == ()
+    assert estimated.review == (IVA_ESTIMATED,)
+
+
+def _sack_line(sacks: str, weight: str | None, weight_uom: str | None = "kg") -> MerchandiseLine:
+    return MerchandiseLine(
+        page_number=1,
+        line_index=0,
+        raw_text="",
+        description="CONCENTRADO",
+        quantity=Decimal(sacks),
+        unit_cost=Decimal("100.00"),
+        uom="sack",
+        sack_weight=None if weight is None else Decimal(weight),
+        sack_weight_uom=weight_uom,
+    )
+
+
+def test_a_row_counted_in_sacks_weighs_sacks_times_the_sack_weight() -> None:
+    assert line_weight_kg(_sack_line("135", "40")) == Decimal("5400")
+    assert line_weight_kg(_sack_line("10", "50", "lb")) == Decimal("226.796185")
+    assert line_weight_kg(_sack_line("3", None)) is None
+    assert line_weight_kg(_sack_line("3", None), Decimal("25")) == Decimal("75")
+
+
+def test_a_row_counted_in_a_mass_unit_weighs_its_quantity() -> None:
+    kilos = MerchandiseLine(1, 0, "", "MAIZ", Decimal("250"), Decimal("1"), uom="kg")
+    tons = MerchandiseLine(1, 0, "", "MAIZ", Decimal("2"), Decimal("1"), uom="ton")
+    each = MerchandiseLine(1, 0, "", "JERINGA", Decimal("2"), Decimal("1"))
+
+    assert line_weight_kg(kilos) == Decimal("250")
+    assert line_weight_kg(tons) == Decimal("2000")
+    assert line_weight_kg(each) is None
+
+
+def test_total_peso_is_the_sum_of_the_row_weights_and_matches_the_printed_one() -> None:
+    lines = [_sack_line("100", "40"), _sack_line("35", "40")]
+    printed = read_printed_totals(("OBSERVACIONES: TOTAL PESO 5.400,00 KG",))
+
+    assert printed.weight_kg == Decimal("5400.00")
+    check = check_receipt_totals(lines, printed)
+    assert check.total_weight_kg == Decimal("5400")
+    assert check.line_weights_kg == (Decimal("4000"), Decimal("1400"))
+    assert WEIGHT_NOT_RECONCILED not in check.mismatches
+
+
+def test_a_printed_total_peso_that_the_sacks_do_not_make_is_a_mismatch() -> None:
+    lines = [_sack_line("100", "40")]
+
+    check = check_receipt_totals(lines, PrintedTotals(weight_kg=Decimal("3900")))
+
+    assert check.mismatches == (WEIGHT_NOT_RECONCILED,)
+
+
+def test_a_printed_total_peso_cannot_be_checked_when_a_sack_weight_is_unknown() -> None:
+    lines = [_sack_line("100", "40"), _sack_line("5", None)]
+
+    check = check_receipt_totals(lines, PrintedTotals(weight_kg=Decimal("4200")))
+
+    assert check.total_weight_kg is None
+    assert check.mismatches == ()
+    assert WEIGHT_NOT_VERIFIED in check.review
+
+
+def test_the_catalog_sack_weight_fills_in_a_row_that_does_not_print_one() -> None:
+    lines = [_sack_line("5", None)]
+
+    check = check_receipt_totals(lines, PrintedTotals(weight_kg=Decimal("125")), catalog_sack_kg={0: Decimal("25")})
+
+    assert check.total_weight_kg == Decimal("125")
+    assert check.mismatches == ()
+
+
+def test_an_odoo_invoice_with_no_iva_anywhere_is_settled_with_the_tenant_rate() -> None:
+    # The same invoice as the Odoo sample, with its IVA column and IVA summary removed.
+    row = "[031566] GESTACIÓN REEMPLAZO ESPECIAL PDO 3 $ 78.289,00 $ 234.867,00 UNITARIO"
+    footer = (
+        "OBSERVACIONES: Importe base $ 223.682,86",
+        "EMAIL: agroinversionesrbsas@gmail.com SALDO: $ 120.570.059,00",
+    )
+    lines = parse_merchandise(_rows((row,)), tax_rates=(Decimal("5"),))
+    printed = read_printed_totals(footer)
+
+    assert printed.iva is None
+    check = check_receipt_totals(lines, printed, iva_rate=Decimal("5"))
+
+    assert check.mismatches == ()
+    assert check.review == (IVA_ESTIMATED,)
+    assert check.lines[0].unit_cost == Decimal("74560.95")
+    assert check.estimated_iva == Decimal("11184.14")
