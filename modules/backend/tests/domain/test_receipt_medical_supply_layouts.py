@@ -13,6 +13,7 @@ from decimal import Decimal
 from piggies_vetpharma_track.domain.receipt_intelligence.assembly import (
     INVOICE_NUMBER_MISSING,
     SCOPE_FINAL_PAYABLE,
+    SCOPE_MERCHANDISE_SUBTOTAL,
     PageText,
     assemble,
 )
@@ -107,14 +108,9 @@ def _rows(lines: tuple[str, ...]) -> list[tuple[int, int, str]]:
 
 
 def _footer(page: tuple[str, ...]) -> PrintedTotals:
-    """The footer the way the draft reads it: the kept lines, then the payable totals lifted out of them."""
+    """The footer the way the draft reads it: the lines the assembly kept."""
     result = assemble((PageText(page_number=1, text="\n".join(page)),))
-    lifted = tuple(
-        f"{total.label} {total.amount_text}"
-        for total in result.totals
-        if total.scope == SCOPE_FINAL_PAYABLE and total.amount_text
-    )
-    return read_printed_totals((*(line.raw_text for line in result.line_fragments), *lifted))
+    return read_printed_totals(line.raw_text for line in result.line_fragments)
 
 
 def _checked(page: tuple[str, ...]) -> tuple[tuple[MerchandiseLine, ...], tuple[str, ...], tuple[str, ...]]:
@@ -230,12 +226,13 @@ def test_a_resolution_validity_range_is_not_the_issue_date() -> None:
     assert parse_invoice_date(("Resolución Fecha: 2025-12-26 hasta 2026-12-26",)) is None
 
 
-def test_tierragro_footer_reads_base_tax_and_the_payable_that_assembly_lifted_out() -> None:
+def test_tierragro_footer_reads_base_and_tax_from_the_summary_rows() -> None:
     printed = _footer(TIERRAGRO_PAGE)
 
     assert printed.merchandise_base == Decimal("172020.17")
     assert printed.iva == Decimal("79.83")
-    assert printed.payable == Decimal("172100.00")
+    # ``TOTAL: 172,100.00`` starts its line, so assembly stores it as a total and the draft does not read it.
+    assert printed.payable is None
     assert printed.units is None
 
 
@@ -251,7 +248,7 @@ def test_a_total_that_names_its_own_value_does_not_borrow_the_amount_above_it() 
     result = assemble((PageText(page_number=1, text="\n".join(TIERRAGRO_PAGE)),))
     payable = [total.amount_text for total in result.totals if total.scope == SCOPE_FINAL_PAYABLE]
 
-    assert "172,100.00" in payable
+    assert payable.count("172,100.00") == 1
     assert "0.00" not in payable
 
 
@@ -331,6 +328,16 @@ def test_nutrifarm_receipt_reconciles_with_nothing_to_review() -> None:
     assert len(lines) == 1
     assert mismatches == ()
     assert review == ()
+
+
+def test_total_bruto_that_starts_its_line_is_a_merchandise_total_with_its_amount() -> None:
+    result = assemble((PageText(page_number=1, text="\n".join(NUTRIFARM_PAGE)),))
+    by_label = {total.label: total for total in result.totals if total.amount_text}
+
+    assert by_label["total bruto"].amount_text == "18,840.00"
+    assert by_label["total bruto"].scope == SCOPE_MERCHANDISE_SUBTOTAL
+    # ``Total items: 1`` is a count and does not take the amount printed above it.
+    assert all(total.amount_text != "18,840.00" for total in result.totals if total.label == "total")
 
 
 def test_nutrifarm_footer_is_the_payable_and_the_zero_rate_tax() -> None:

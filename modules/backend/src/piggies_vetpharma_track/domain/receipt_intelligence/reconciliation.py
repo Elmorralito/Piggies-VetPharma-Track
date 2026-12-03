@@ -71,8 +71,6 @@ _PAYABLE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bVR\.?\s*TOTAL\s+FACTURA(?:\s+COP)?\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bTOTAL\s+A\s+PAGAR\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bVALOR\s+TOTAL\b" + _SEP + _AMOUNT, re.IGNORECASE),
-    # A line that is only ``TOTAL: 172,100.00``. Other lines that start with it (``TOTAL Base Imponible``) are not it.
-    re.compile(r"^\s*TOTAL\b" + _SEP + _AMOUNT + r"\s*$", re.IGNORECASE),
 )
 # Tax summary row: ``IVA 5,00% 619.220,80`` or ``IVA 5% $ 11.184,14``. Line rows print the rate first
 # (``5% IVA $ …``) and carry no ``%`` after IVA, so they never match here.

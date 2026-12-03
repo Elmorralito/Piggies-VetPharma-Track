@@ -1165,7 +1165,7 @@ def _exact_unit(quantity: Decimal, unit: Decimal, total: Decimal) -> Decimal:
     or one far from ``total ÷ quantity`` (a tax-inclusive row), is kept as printed.
     """
     exact = total / quantity
-    if unit == unit.to_integral_value() and abs(exact - unit) <= _HALF_PESO:
+    if exact != unit and unit == unit.to_integral_value() and abs(exact - unit) <= _HALF_PESO:
         return exact.quantize(_EXACT_UNIT_PLACES, ROUND_HALF_UP)
     return unit
 

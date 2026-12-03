@@ -96,7 +96,7 @@ _FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
 # Start-anchored so prose ("Responsable de IVA") and column headers ("… IVA TOTAL")
 # are not promoted to document totals. Optional valor/total/suma prefix for adjustments.
 _TOTAL_LABEL = (
-    r"(?:valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|total|"
+    r"(?:valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|total\s+bruto|total|"
     r"(?:(?:valor|total|suma)\s+)?(?:iva|retenci[oó]n|descuento|flete|cargo)(?:es|s)?)"
 )
 _TOTAL_LINE = re.compile(rf"^\s*(?P<label>{_TOTAL_LABEL})\b", re.IGNORECASE)
@@ -630,7 +630,7 @@ def _scope(label: str) -> str:
         return SCOPE_FINAL_PAYABLE
     if "página" in label or "pagina" in label:
         return SCOPE_PAGE_SUBTOTAL
-    if label.startswith("subtotal"):
+    if label.startswith("subtotal") or label == "total bruto":
         return SCOPE_MERCHANDISE_SUBTOTAL
     return SCOPE_ADJUSTMENT
 
