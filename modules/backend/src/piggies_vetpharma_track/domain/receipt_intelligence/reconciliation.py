@@ -54,6 +54,8 @@ _WEIGHT_TOLERANCE_KG = Decimal("0.5")
 SACK_SIZES_KG: tuple[Decimal, ...] = (Decimal("40"), Decimal("50"))
 _SACK_TOLERANCE = Decimal("0.10")
 _HUNDRED = Decimal("100")
+# A printed tax is rounded to the peso (``10.238`` for ``10,237.96``), so a row is read within one peso.
+_TAX_ROW_TOLERANCE = Decimal("1")
 _ZERO = Decimal("0")
 
 # Label, optional colon, optional ``$``, then the amount. Anything else after a label is not a value.
@@ -63,15 +65,27 @@ _AMOUNT = r"(?P<amount>\d[\d.,]*\d|\d)"
 _BASE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bTOTAL\s+BRUTO\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bImporte\s+base\b" + _SEP + _AMOUNT, re.IGNORECASE),
+    re.compile(r"\bTOTAL\s+Base\s+Imponible\b" + _SEP + _AMOUNT, re.IGNORECASE),
 )
 _PAYABLE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bVR\.?\s*TOTAL\s+FACTURA(?:\s+COP)?\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bTOTAL\s+A\s+PAGAR\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bVALOR\s+TOTAL\b" + _SEP + _AMOUNT, re.IGNORECASE),
+    # A line that is only ``TOTAL: 172,100.00``. Other lines that start with it (``TOTAL Base Imponible``) are not it.
+    re.compile(r"^\s*TOTAL\b" + _SEP + _AMOUNT + r"\s*$", re.IGNORECASE),
 )
 # Tax summary row: ``IVA 5,00% 619.220,80`` or ``IVA 5% $ 11.184,14``. Line rows print the rate first
 # (``5% IVA $ …``) and carry no ``%`` after IVA, so they never match here.
 _IVA_SUMMARY = re.compile(r"\bIVA\s+(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%" + _SEP + _AMOUNT, re.IGNORECASE)
+# The Factory HKA tax summary: ``IVA : 19.00% 420.17 79.83`` is the rate, its base, and its tax.
+_IVA_BASE_TAX = re.compile(
+    r"\bIVA\s*:\s*(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%\s+(?P<base>\d[\d.,]*)\s+(?P<tax>\d[\d.,]*)(?![\d.,])",
+    re.IGNORECASE,
+)
+# Ivanagro tax table row under ``% BASE IVA TOTAL``: ``19 53.884 10.238 64.122``.
+_TAX_TABLE_ROW = re.compile(
+    r"^\s*(?P<rate>\d{1,2})\s+(?P<base>\d[\d.,]*)\s+(?P<tax>\d[\d.,]*)\s+(?P<total>\d[\d.,]*)\s*$"
+)
 _UNITS = re.compile(r"\bTOTAL\s+UNIDADES\b\s*:?\s*(?P<units>\d+)\b", re.IGNORECASE)
 # ``TOTAL PESO 5.400,00`` or ``PESO TOTAL (KG): 5400``. Printed in kilograms.
 _WEIGHT = re.compile(
@@ -131,10 +145,11 @@ def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
     """Footer components found in the document's line text. Pages may be passed in any order."""
     texts = tuple(lines)
     additive, subtractive = _adjustments(texts)
+    rows = _tax_rows(texts)
     return PrintedTotals(
-        merchandise_base=_first_amount(texts, _BASE_PATTERNS),
-        iva=_iva_total(texts),
-        payable=_first_amount(texts, _PAYABLE_PATTERNS),
+        merchandise_base=_either(_first_amount(texts, _BASE_PATTERNS), _sum_rows(rows, "base")),
+        iva=_either(_iva_total(texts), _sum_rows(rows, "tax")),
+        payable=_either(_first_amount(texts, _PAYABLE_PATTERNS), _sum_rows(rows, "total")),
         units=_printed_units(texts),
         weight_kg=_first_amount(texts, (_WEIGHT,)),
         additive=additive,
@@ -417,6 +432,58 @@ def _iva_total(texts: Sequence[str]) -> Decimal | None:
     if not by_rate:
         return None
     return sum(by_rate.values(), Decimal("0"))
+
+
+@dataclass(frozen=True, slots=True)
+class _TaxRow:
+    base: Decimal
+    tax: Decimal
+    total: Decimal | None
+
+
+def _tax_rows(texts: Sequence[str]) -> tuple[_TaxRow, ...]:
+    """Rows of a printed tax summary. A row counts only when its rate explains its tax.
+
+    ``IVA : 19.00% 420.17 79.83`` and ``19 53.884 10.238 64.122`` are read this way. A row of a
+    table whose figures do not follow from the rate (a column of unrelated numbers) is ignored.
+    """
+    found: dict[tuple[Decimal, Decimal, Decimal], _TaxRow] = {}
+    for text in texts:
+        for match in _IVA_BASE_TAX.finditer(text):
+            row = _tax_row(match, with_total=False)
+            if row is not None:
+                found.setdefault((Decimal(match.group("rate").replace(",", ".")), row.base, row.tax), row)
+        table = _TAX_TABLE_ROW.match(text)
+        if table is not None:
+            row = _tax_row(table, with_total=True)
+            if row is not None:
+                found.setdefault((Decimal(table.group("rate")), row.base, row.tax), row)
+    return tuple(found.values())
+
+
+def _tax_row(match: re.Match[str], *, with_total: bool) -> _TaxRow | None:
+    rate = Decimal(match.group("rate").replace(",", "."))
+    base = parse_printed_amount(match.group("base"))
+    tax = parse_printed_amount(match.group("tax"))
+    total = parse_printed_amount(match.group("total")) if with_total else None
+    if base is None or tax is None or (with_total and total is None):
+        return None
+    if abs(base * rate / _HUNDRED - tax) > _TAX_ROW_TOLERANCE:
+        return None
+    if total is not None and abs(base + tax - total) > _TAX_ROW_TOLERANCE:
+        return None
+    return _TaxRow(base=base, tax=tax, total=total)
+
+
+def _either(printed: Decimal | None, fallback: Decimal | None) -> Decimal | None:
+    """The amount printed under its own label, else the one a tax summary implies."""
+    return printed if printed is not None else fallback
+
+
+def _sum_rows(rows: Sequence[_TaxRow], field_name: str) -> Decimal | None:
+    """The sum of one column over the tax rows, or ``None`` when no row prints it."""
+    values = [getattr(row, field_name) for row in rows if getattr(row, field_name) is not None]
+    return sum(values, Decimal("0")) if values else None
 
 
 def _printed_units(texts: Sequence[str]) -> int | None:

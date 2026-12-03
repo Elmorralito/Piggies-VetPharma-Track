@@ -400,7 +400,7 @@ def _run_checks(
     if not parsed:
         return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
     rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
-    printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
+    printed = read_printed_totals((*(str(getattr(row, "raw_text", "")) for row in rows), *_total_texts(extraction)))
     enforced = is_feed_receipt(intake_context, parsed)
     check = check_receipt_totals(
         parsed,
@@ -414,6 +414,20 @@ def _run_checks(
     if enforced:
         return _Checked(check.lines, check, check.mismatches, check.review)
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
+
+
+def _total_texts(extraction: object | None) -> tuple[str, ...]:
+    """The payable totals the assembly lifted out of the line text, as ``label amount`` lines.
+
+    A footer line that starts with its label (``TOTAL: 172,100.00``) is stored as a total and is not a
+    line, so the footer reader would never see it.
+    """
+    totals = (getattr(extraction, "totals", ()) or ()) if extraction is not None else ()
+    return tuple(
+        f"{getattr(total, 'label', '')} {getattr(total, 'amount_text', '')}".strip()
+        for total in totals
+        if getattr(total, "scope", "") == "final_payable" and str(getattr(total, "amount_text", "")).strip()
+    )
 
 
 def is_feed_receipt(intake_context: str, parsed: tuple[MerchandiseLine, ...]) -> bool:

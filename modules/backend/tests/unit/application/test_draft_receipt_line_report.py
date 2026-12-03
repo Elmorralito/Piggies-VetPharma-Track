@@ -13,6 +13,7 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _report,
     _resolve_order_qty_uom,
     _run_checks,
+    _total_texts,
     is_feed_receipt,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
@@ -88,6 +89,35 @@ def _priced_line(*, feed: bool = False, uom: str | None = None, sack_weight: str
 
 def _extraction(*footer: str) -> SimpleNamespace:
     return SimpleNamespace(lines=tuple(SimpleNamespace(raw_text=text) for text in footer))
+
+
+def _extraction_with_totals(
+    *totals: tuple[str, str, str], footer: tuple[str, ...] = ("TOTAL BRUTO 1.000,00",)
+) -> SimpleNamespace:
+    """Lines plus the totals the assembly lifted out of them: ``(label, scope, amount_text)``."""
+    return SimpleNamespace(
+        lines=tuple(SimpleNamespace(raw_text=text) for text in footer),
+        totals=tuple(SimpleNamespace(label=label, scope=scope, amount_text=amount) for label, scope, amount in totals),
+    )
+
+
+def test_a_payable_total_lifted_out_of_the_lines_is_still_read_as_the_footer() -> None:
+    parsed = (_priced_line(),)
+    extraction = _extraction_with_totals(("total", "final_payable", "1,000.00"), footer=("IVA 0% 0.00",))
+
+    assert _total_texts(extraction) == ("total 1,000.00",)
+    assert _run_checks(extraction, parsed, {}, intake_context="general", iva_rate=None).review == ()
+
+
+def test_a_lifted_total_with_no_amount_or_another_scope_is_not_read() -> None:
+    extraction = _extraction_with_totals(
+        ("total", "final_payable", ""),
+        ("subtotal", "merchandise_subtotal", "900.00"),
+        ("iva", "adjustment", "10.00"),
+    )
+
+    assert _total_texts(extraction) == ()
+    assert _total_texts(None) == ()
 
 
 def test_a_feed_receipt_is_stopped_when_the_footer_does_not_match_the_lines() -> None:

@@ -66,12 +66,24 @@ _NUMERO_FACTURA = re.compile(
     r"(?:([A-Za-z]{1,12})\s*-?\s*)?(\d{4,})\b",
     re.IGNORECASE,
 )
+# ``Nro. Doc.: TMCF65310`` (The Factory HKA).
+_NRO_DOC = re.compile(
+    r"\bnro\.?\s*doc(?:umento)?\.?\s*:?\s*(?:([A-Za-z]{1,12})\s*-?\s*)?(\d{4,})\b",
+    re.IGNORECASE,
+)
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
 # DIAN numbering range printed in the footer: ``NUMERACION DEL No. E300001 AL E1000000``.
 _DIAN_NUMBERING_RANGE = re.compile(
     r"NUMERACI[OÓ]N\s+DEL\s+No\.?\s*([A-Za-z]{1,3})(\d{4,})\s+AL\s+([A-Za-z]{1,3})(\d{4,})",
     re.IGNORECASE,
 )
+# ``DESDE FERI 1850001 HASTA 2000000``: a numbering range whose upper end may omit the prefix.
+_DIAN_DESDE_HASTA = re.compile(
+    r"\bDESDE\s+([A-Za-z]{1,6})\s*-*\s*(\d{4,})\s+HASTA\s+(?:([A-Za-z]{1,6})\s*-*\s*)?(\d{4,})\b",
+    re.IGNORECASE,
+)
+# ``FACTURA ELECTRONICA DE VENTA No: 1855804``: digits only, the prefix is the one of the printed range.
+_BARE_DIGITS_NUMBER = re.compile(r"\bNo\.?\s*:?\s*(\d{4,})\b", re.IGNORECASE)
 _SALES_INVOICE_HEADING = re.compile(r"FACTURA\s+ELECTR[OÓ]NICA\s+DE\s+VENTA", re.IGNORECASE)
 # A bare prefix+digits token (for example ``E678191``) that is not glued to other text.
 _BARE_PREFIXED_NUMBER = re.compile(r"(?<![\w.-])([A-Za-z]{1,3})(\d{4,})(?![\w-])")
@@ -310,6 +322,10 @@ def _dian_numbering_ranges(pages: tuple[PageText, ...]) -> tuple[tuple[str, int,
                 low_prefix, high_prefix = match.group(1).upper(), match.group(3).upper()
                 if low_prefix == high_prefix:
                     ranges.append((low_prefix, int(match.group(2)), int(match.group(4))))
+            for match in _DIAN_DESDE_HASTA.finditer(line):
+                low_prefix, high_prefix = match.group(1).upper(), (match.group(3) or match.group(1)).upper()
+                if low_prefix == high_prefix:
+                    ranges.append((low_prefix, int(match.group(2)), int(match.group(4))))
     return tuple(dict.fromkeys(ranges))
 
 
@@ -330,7 +346,11 @@ def _dian_bare_invoice_hits(
         if _SALES_INVOICE_HEADING.search(line) is None:
             continue
         for cursor in range(index, min(index + _HEADING_WINDOW_LINES + 1, len(lines))):
-            if _DIAN_NUMBERING_RANGE.search(lines[cursor]) or _RANGE_ENDPOINT_LINE.search(lines[cursor]):
+            if (
+                _DIAN_NUMBERING_RANGE.search(lines[cursor])
+                or _DIAN_DESDE_HASTA.search(lines[cursor])
+                or _RANGE_ENDPOINT_LINE.search(lines[cursor])
+            ):
                 continue
             for match in _BARE_PREFIXED_NUMBER.finditer(lines[cursor]):
                 prefix, digits = match.group(1).upper(), match.group(2)
@@ -339,6 +359,15 @@ def _dian_bare_invoice_hits(
                     continue
                 found = hits.setdefault(cursor, [])
                 candidate = f"{prefix}{digits}"
+                if candidate not in found:
+                    found.append(candidate)
+            for match in _BARE_DIGITS_NUMBER.finditer(lines[cursor]):
+                digits = match.group(1)
+                inside = {prefix for prefix, low, high in ranges if low <= int(digits) <= high}
+                if len(inside) != 1:
+                    continue
+                found = hits.setdefault(cursor, [])
+                candidate = f"{next(iter(inside))}{digits}"
                 if candidate not in found:
                     found.append(candidate)
     return {cursor: tuple(values) for cursor, values in hits.items()}
@@ -458,7 +487,7 @@ def _lines_and_totals(
                 if not total.amount_text and _AMOUNT_ONLY.fullmatch(following.strip()):
                     total = replace(total, amount_text=following.strip())
                     cursor += 1
-                elif not total.amount_text:
+                elif not total.amount_text and _is_label_only(line):
                     prior_amount = _trailing_amount(previous)
                     if prior_amount:
                         total = replace(total, amount_text=prior_amount)
@@ -519,6 +548,16 @@ def _total_component(page_number: int, line: str) -> TotalComponent | None:
         scope=_scope(label),
         amount_text=trailing.group("amount").rstrip(".,"),
     )
+
+
+def _is_label_only(line: str) -> bool:
+    """A total label with nothing after it but punctuation (``SUBTOTAL``, ``TOTAL:``).
+
+    Only then does the amount on the line before belong to it. ``TOTAL Anticipos: 0.00`` names its own
+    value, and the amount above it is another row's.
+    """
+    match = _TOTAL_LINE.match(line)
+    return match is not None and re.search(r"[A-Za-z0-9]", line[match.end() :]) is None
 
 
 def _normalize_total_label(raw: str) -> str:
@@ -614,7 +653,7 @@ def _invoice_ids(text: str) -> tuple[str, ...]:
     if _RANGE_LINE.search(text):
         return ()
     found: list[str] = []
-    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE, _PREFIXED_INVOICE_COMPACT, _NUMERO_FACTURA):
+    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE, _PREFIXED_INVOICE_COMPACT, _NUMERO_FACTURA, _NRO_DOC):
         for match in pattern.finditer(text):
             prefix = (match.group(1) or "").upper()
             digits = match.group(2)

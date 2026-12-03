@@ -20,6 +20,12 @@ A product is one of these shapes:
   supplier code, then numeric columns, then the product name/unit. Same
   quantity×unit reconciliation as tabular rows.
 
+- The Factory HKA (Tierragro / Pérez y Cardona): ``# CODE QTY 94 NAME unit IVA rate tax [disc] total``.
+  The code is the supplier's own code. The total includes the row's tax.
+- Total before unit (Nutrifarm): ``# NAME qty total unit tax``. The pair is the one whose product is the total.
+- Dense SKU rows (Ivanagro medicines) print the unit rounded to whole pesos, so the unit is the row total
+  divided by the quantity.
+
 Lot and expiry tokens stay out of the description. A line with no quantity is
 not merchandise. A line with no reconcilable unit price stays unpriced.
 """
@@ -73,8 +79,16 @@ _FECHA_DIAN = re.compile(r"Fecha\s+DIAN\s*:\s*(\d{4})-(\d{2})-(\d{2})", re.IGNOR
 # DIAN validation stamp (``Fecha Validación DIAN: 2026-02-23 10:07:40``). Checked last, after the issue labels.
 _FECHA_VALIDACION_DIAN = re.compile(r"Fecha\s+Validaci[oó]n\s+DIAN\s*:\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
 # Issue date printed as ``FECHA DE GENERACIÓN:`` (same line) or ``RUTA FECHA GENERACIÓN`` (date below).
-_FECHA_GENERACION_LABEL = re.compile(r"FECHA\s+(?:DE\s+)?GENERACI[oÓó]N\s*:?", re.IGNORECASE)
-_FECHA_COLON_YMD = re.compile(r"\bFECHA\s*:\s*(\d{4})[/-](\d{2})[/-](\d{1,2})\b", re.IGNORECASE)
+# ``Fecha y Hora de Generación: 2026-02-13 13:53:06`` (The Factory HKA) is the same stamp.
+_FECHA_GENERACION_LABEL = re.compile(
+    r"FECHA\s+(?:DE\s+|Y\s+HORA\s+DE\s+)?GENERACI[oÓó]N\s*:?",
+    re.IGNORECASE,
+)
+# ``Fecha: 2025-12-26 hasta 2026-12-26`` is the validity of the numbering resolution, not the issue date.
+_FECHA_COLON_YMD = re.compile(
+    r"\bFECHA\s*:\s*(\d{4})[/-](\d{2})[/-](\d{1,2})\b(?!\s*(?:hasta|al)\b)",
+    re.IGNORECASE,
+)
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DMY_DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b")
 _SPACED_YMD = re.compile(r"\b(\d{4})\s+(\d{2})\s+(\d{2})\b")
@@ -103,6 +117,14 @@ _AMOUNT = re.compile(r"\d[\d.,]*")
 _DATE = re.compile(r"^\d{2}/\d{2}/\d{4}$")
 _CODE_LINE = re.compile(r"^\d+\s+\d{6,}\b")
 _DENSE_SKU_LEAD = re.compile(r"^(?P<sku>\d{1,3}(?:-\d{1,3}){2,}-\d+)\s+(?P<rest>.+)$")
+# The Factory HKA row: ``4 118614 1.00 94 NAME 420.17 IVA 19.00 79.83 [discount] 500.00``.
+_FACTORY_HKA_ROW = re.compile(
+    r"^(?P<index>\d{1,3})\s+(?P<sku>[A-Za-z0-9][A-Za-z0-9-]{1,19})\s+(?P<qty>\d[\d.,]*)\s+(?P<dian>\d{1,3})\s+"
+    r"(?P<name>.+?)\s+(?P<unit>\d[\d.,]*)\s+(?P<tax>[A-Za-z]{2,4})\s+(?P<rate>\d[\d.,]*)\s+"
+    r"(?P<tax_amount>\d[\d.,]*)(?:\s+(?P<discount>\d[\d.,]*))?\s+(?P<total>\d[\d.,]*)$"
+)
+_EXACT_UNIT_PLACES = Decimal("0.000001")
+_HALF_PESO = Decimal("0.5")
 # AgroPic / SIESA: alphanumeric supplier code then description + qty/money columns.
 _ALPHA_SKU_LEAD = re.compile(
     r"^(?P<sku>[A-Za-z]{1,8}\d{1,8}[A-Za-z0-9]*)\s+(?P<rest>.+)$",
@@ -499,7 +521,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
         bio = _BIO_LINE.match(raw_text)
         if bio is not None:
             quantity = _parse_amount(bio.group("qty"))
-            unit_cost = _parse_amount(bio.group("unit"))
+            unit_cost = _bio_unit(raw_text, bio, quantity)
             description = _clean_name(bio.group("name"))
             if quantity is not None and quantity > 0 and description:
                 parsed.append(
@@ -516,6 +538,21 @@ def parse_merchandise(  # pylint: disable=too-many-locals
         cant = _CANT.search(raw_text)
         if cant is None:
             if tabular:
+                coded = _factory_hka_row(raw_text)
+                if coded is not None:
+                    description, quantity, unit_cost, supplier_sku = coded
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                            supplier_sku=supplier_sku,
+                        )
+                    )
+                    continue
                 row = _tabular_row(raw_text, tax_rates)
                 if row is not None:
                     description, quantity, unit_cost, inline_uom = row
@@ -542,6 +579,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                             description=description,
                             quantity=quantity,
                             unit_cost=unit_cost,
+                            supplier_sku=_dense_sku(raw_text),
                         )
                     )
                     continue
@@ -609,6 +647,12 @@ def parse_merchandise(  # pylint: disable=too-many-locals
 def _bracket_sku(raw_text: str) -> str | None:
     """The bracketed supplier code that leads a row, or None."""
     match = _BRACKET_SKU_LEAD.match(raw_text.strip())
+    return match.group("sku") if match is not None else None
+
+
+def _dense_sku(raw_text: str) -> str | None:
+    """The hyphenated supplier code that leads a dense row, or None."""
+    match = _DENSE_SKU_LEAD.match(raw_text.strip())
     return match.group("sku") if match is not None else None
 
 
@@ -787,7 +831,85 @@ def _tabular_row(
     match = _ROW_INDEX.match(raw_text.strip())
     if match is None or int(match.group("index")) == 0:
         return None
-    return _name_qty_unit_from_tokens(match.group("rest").split(), extra_rates)
+    tokens = match.group("rest").split()
+    return _name_qty_unit_from_tokens(tokens, extra_rates) or _total_before_unit_row(tokens)
+
+
+_NEXT_MONEY = re.compile(r"\s+(?P<amount>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\b")
+
+
+def _bio_unit(raw_text: str, bio: re.Match[str], quantity: Decimal | None) -> Decimal | None:
+    """The unit of a ``NAME qty amount`` row. Nutrifarm prints the line total first: ``3.00 56,520.00 18,840.00``.
+
+    The first amount is the total, and the next one the unit, only when ``qty × next`` is that first amount.
+    Any other row keeps the first amount as its unit.
+    """
+    first = _parse_amount(bio.group("unit"))
+    if first is None or quantity is None or quantity <= 1:
+        return first
+    following = _NEXT_MONEY.match(raw_text[bio.end() :])
+    second = _parse_amount(following.group("amount")) if following is not None else None
+    if second is not None and 0 < second < first and _close(quantity * second, first):
+        return second
+    return first
+
+
+def _factory_hka_row(raw_text: str) -> tuple[str, Decimal, Decimal, str] | None:
+    """The Factory HKA row. The unit is ex-IVA and the printed total carries the row's tax.
+
+    The row is read only when ``qty × unit - discount`` is the total, or the total less the printed tax.
+    The code column is the supplier's own code, returned so the row binds to the item that has it.
+    """
+    match = _FACTORY_HKA_ROW.match(raw_text.strip())
+    if match is None:
+        return None
+    quantity = _parse_amount(match.group("qty"))
+    unit = _parse_amount(match.group("unit"))
+    tax_amount = _parse_amount(match.group("tax_amount"))
+    total = _parse_amount(match.group("total"))
+    discount = _parse_amount(match.group("discount")) if match.group("discount") else Decimal("0")
+    if quantity is None or unit is None or tax_amount is None or total is None or discount is None:
+        return None
+    if not 0 < quantity <= _MAX_QUANTITY or unit <= 0:
+        return None
+    description = _clean_name(match.group("name"))
+    if not _is_name(description):
+        return None
+    net = quantity * unit - discount
+    if net <= 0 or not (_close(net, total) or _close(net + tax_amount, total)):
+        return None
+    unit_cost = unit if discount == 0 else (net / quantity).quantize(_EXACT_UNIT_PLACES, ROUND_HALF_UP)
+    return description, quantity, unit_cost, match.group("sku")
+
+
+def _total_before_unit_row(tokens: list[str]) -> tuple[str, Decimal, Decimal, str | None] | None:
+    """Nutrifarm: ``NAME qty total unit tax`` (the line total is printed before the unit price).
+
+    The quantity, then two adjacent columns that are its total and its unit. Exactly one such triple
+    must hold, and it holds without any tax, so a row with other numbers is never guessed.
+    """
+    cut, numeric_tokens, inline_uom = _split_trailing_amount_tokens(tokens)
+    name_tokens = tokens[:cut]
+    while name_tokens and not _LETTERS.search(name_tokens[0]):
+        name_tokens.pop(0)
+    description = _clean_name(" ".join(name_tokens))
+    if not _is_name(description):
+        return None
+    amounts = [
+        value for value in (_column_amount(token) for token in numeric_tokens) if value is not None and value > 0
+    ]
+    found: set[tuple[Decimal, Decimal]] = set()
+    for total_at in range(1, len(amounts) - 1):
+        total, unit = amounts[total_at], amounts[total_at + 1]
+        if unit > total:
+            continue
+        for quantity in amounts[:total_at]:
+            if quantity <= _MAX_QUANTITY and _close(quantity * unit, total):
+                found.add((quantity, unit))
+    if len(found) != 1:
+        return None
+    quantity, unit = found.pop()
+    return description, quantity, unit, inline_uom
 
 
 def _alpha_sku_row(
@@ -1032,7 +1154,20 @@ def _dense_total_before_unit(
             found.add((quantity, unit))
     if len(found) != 1:
         return None
-    return found.pop()
+    quantity, unit = found.pop()
+    return quantity, _exact_unit(quantity, unit, total)
+
+
+def _exact_unit(quantity: Decimal, unit: Decimal, total: Decimal) -> Decimal:
+    """The unit price behind a row total when the printed unit is rounded to whole pesos.
+
+    ``475 × 113`` is not the row total ``53,884`` (the unit is ``113.44``). A unit printed with decimals,
+    or one far from ``total ÷ quantity`` (a tax-inclusive row), is kept as printed.
+    """
+    exact = total / quantity
+    if unit == unit.to_integral_value() and abs(exact - unit) <= _HALF_PESO:
+        return exact.quantize(_EXACT_UNIT_PLACES, ROUND_HALF_UP)
+    return unit
 
 
 def _column_amount(token: str) -> Decimal | None:
