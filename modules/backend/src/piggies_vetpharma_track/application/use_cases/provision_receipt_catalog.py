@@ -35,6 +35,7 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _run_checks,
     _tax_rates,
     _tenant_iva_rate,
+    is_feed_receipt,
     line_key,
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
@@ -196,8 +197,8 @@ class ProvisionReceiptCatalogHandler:
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
-        if confirmed_sack_kg is not None:
-            # The user confirmed that the rows with no unit are sacks of this weight.
+        if confirmed_sack_kg is not None and is_feed_receipt(snapshot.intake_context, parsed):
+            # The user confirmed that the rows with no unit are sacks of this weight. Only feed has sacks.
             parsed = mark_as_sacks(parsed, confirmed_sack_kg)
         if line_index is not None and not 0 <= line_index < len(parsed):
             raise ReceiptImportStateConflictError(
@@ -241,6 +242,15 @@ class ProvisionReceiptCatalogHandler:
             )
         )
         matched = _match(parsed, candidates)
+        # The catalog price is the price the order takes: ex-IVA, and settled from the footer when the row
+        # printed none. Same rows, same order, so it is read by index.
+        priced = _run_checks(
+            snapshot.extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+        ).lines
         default_feed_uom = self._default_feed_weight_uom(context.tenant_id)
 
         products_created = 0
@@ -314,8 +324,8 @@ class ProvisionReceiptCatalogHandler:
                             reference_product_id=product.id,
                             name=name,
                             supplier_id=supplier_id,
-                            unit_price=line.unit_cost,
-                            currency=_RECEIPT_CURRENCY if line.unit_cost is not None else None,
+                            unit_price=priced[index].unit_cost,
+                            currency=_RECEIPT_CURRENCY if priced[index].unit_cost is not None else None,
                             sack_weight=resolved_sack_wt,
                             supplier_sku=line.supplier_sku,
                             created_by_user_id=context.user_id,

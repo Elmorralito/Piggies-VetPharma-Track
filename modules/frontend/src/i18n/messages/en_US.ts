@@ -1489,6 +1489,8 @@ export const en_US = {
     receiptCheckDeliveryWeight: "Delivery weight (kg), from the delivery note or the scale",
     receiptCheckSackSuggestion:
       "{units} units weighing {weight} kg is {size} kg each. These look like {size} kg sacks. Nothing changes until you confirm.",
+    receiptCheckDeliveryWeightInvalid:
+      "That weight was not used. Type it as a plain number in kg, for example 1234.5 or 1234,5.",
     receiptCheckSackConfirm: "Confirm: sacks of {size} kg",
     receiptCheckSackConfirmed: "Rows with no unit are counted as sacks of {size} kg.",
     receiptCheckSacksSuggested:
@@ -2140,6 +2142,8 @@ export const en_US = {
     receiptsReceiveBin: "Destination bin",
     receiptsLotCode: "Lot code (optional)",
     receiptsStageBarnHint: "The receipt says this feed is for {stage}. The bin is in a barn that runs that stage.",
+    receiptsStageOtherBarnHint:
+      "The receipt says this feed is for {stage}. The selected bin is in a barn that does not run that stage.",
     receiptsStageNoBarnHint: "The receipt says this feed is for {stage}, but no barn runs that stage. Choose the bin yourself.",
     receiptsReceiveSubmit: "Receive into bin",
     receiptsReceiveSuccess: "Received {qty} {uom} into ledger.",

@@ -81,6 +81,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
 )
 from piggies_vetpharma_track.presentation.api.idempotency import IdempotencyGate
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+    MAX_DELIVERY_WEIGHT_KG,
     AttachReceiptDocumentRequestBody,
     ChangeReceiptDestinationRequestBody,
     ChangeReceiptSupplierRequestBody,
@@ -399,7 +400,7 @@ def preview_receipt_purchase_order(
     receipt_import_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
-    total_weight_kg: Annotated[Decimal | None, Query(gt=0)] = None,
+    total_weight_kg: Annotated[Decimal | None, Query(gt=0, le=MAX_DELIVERY_WEIGHT_KG)] = None,
     confirmed_sack_weight_kg: Annotated[Decimal | None, Query(gt=0, le=1000)] = None,
 ) -> ReceiptDraftOrderResponse:
     """Return the parse report and any order already opened. Does not create one.

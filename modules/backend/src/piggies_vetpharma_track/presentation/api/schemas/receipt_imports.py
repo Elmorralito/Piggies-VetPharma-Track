@@ -294,13 +294,17 @@ class ReceiptDraftLineResponse(BaseModel):
     production_stage: str | None = None
 
 
+# A delivery weighs well under this. The cap keeps a mistyped or hostile value out of the arithmetic.
+MAX_DELIVERY_WEIGHT_KG = Decimal("1000000")
+
+
 class DraftReceiptPurchaseOrderRequestBody(BaseModel):
     """Optional overrides when opening a draft PO from a receipt."""
 
     invoice_date: date | None = None
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
     # Weight of the delivery as the user entered it (delivery note or scale), in kg.
-    total_weight_kg: Decimal | None = Field(default=None, gt=0)
+    total_weight_kg: Decimal | None = Field(default=None, gt=0, le=MAX_DELIVERY_WEIGHT_KG)
     # Sack weight the user confirmed after a suggestion. Rows that show no unit then count in sacks.
     confirmed_sack_weight_kg: Decimal | None = Field(default=None, gt=0, le=1000)
 

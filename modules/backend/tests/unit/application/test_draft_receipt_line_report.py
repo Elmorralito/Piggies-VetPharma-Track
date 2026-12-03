@@ -13,6 +13,7 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _report,
     _resolve_order_qty_uom,
     _run_checks,
+    is_feed_receipt,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     MerchandiseLine,
@@ -210,3 +211,18 @@ def test_the_entered_weight_is_ignored_for_a_veterinary_receipt() -> None:
 
     assert checked.check.sack_suggestion is None
     assert checked.lines[0].uom is None
+
+
+def test_a_catalog_sack_weight_in_a_non_mass_base_unit_is_not_read_as_kilograms() -> None:
+    counted = SupplierItemCandidate(item_id=uuid4(), name="CONCENTRADO", base_uom="sack", sack_weight=Decimal("40"))
+
+    assert _catalog_sack_kg({0: counted}) == {}
+
+
+def test_only_feed_receipts_are_checked_for_sacks_and_blocking() -> None:
+    plain = _priced_line()
+    feed_row = _priced_line(feed=True)
+
+    assert is_feed_receipt("feed_mill", (plain,)) is True
+    assert is_feed_receipt("general", (feed_row,)) is True
+    assert is_feed_receipt("general", (plain,)) is False

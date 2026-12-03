@@ -7,6 +7,7 @@ import {
   barnsForStage,
   effectiveBarnMode,
   isBinAllowedForMode,
+  parseDeliveryWeightKg,
   previewBaseWeight,
   type UnitOption,
 } from "./feedStorage.ts";
@@ -110,5 +111,20 @@ describe("barnsForStage", () => {
     assert.deepEqual(barnsForStage("  ", barns), []);
     assert.deepEqual(barnsForStage("sow", barns), []);
     assert.deepEqual(barnsForStage("prebaiting", []), []);
+  });
+});
+
+describe("parseDeliveryWeightKg", () => {
+  it("reads a plain number with a decimal point or comma", () => {
+    assert.equal(parseDeliveryWeightKg("400"), 400);
+    assert.equal(parseDeliveryWeightKg(" 1234.5 "), 1234.5);
+    assert.equal(parseDeliveryWeightKg("1234,5"), 1234.5);
+  });
+
+  it("refuses anything it would have to guess at", () => {
+    for (const text of ["", "  ", "abc", "0", "0,0", "-5", "1.234,5", "1,234.5", "1e3", "12 kg", "1000001"]) {
+      assert.equal(parseDeliveryWeightKg(text), null, text);
+    }
+    assert.equal(parseDeliveryWeightKg("1000000"), 1_000_000);
   });
 });

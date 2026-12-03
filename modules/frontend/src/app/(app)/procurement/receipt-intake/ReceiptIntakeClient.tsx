@@ -36,6 +36,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, apiFetchBlob, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { parseDeliveryWeightKg } from "@/lib/feedStorage";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
 import {
@@ -708,8 +709,7 @@ export function ReceiptIntakeClient() {
   }
 
   function enteredWeightKg(): number | null {
-    const value = Number(weightRef.current.trim().replace(",", "."));
-    return Number.isFinite(value) && value > 0 ? value : null;
+    return parseDeliveryWeightKg(weightRef.current);
   }
 
   function draftQuery(): string {
@@ -2450,6 +2450,11 @@ export function ReceiptIntakeClient() {
                         }}
                       />
                     </label>
+                    {deliveryWeight.trim() !== "" && parseDeliveryWeightKg(deliveryWeight) === null ? (
+                      <p role="status" className="text-xs text-[color:var(--warn)]">
+                        {p.receiptCheckDeliveryWeightInvalid}
+                      </p>
+                    ) : null}
                     {draftOrder.sack_suggestion && confirmedSackKg === null ? (
                       <div
                         role="status"

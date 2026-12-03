@@ -260,3 +260,18 @@ export function barnsForStage(
   if (wanted === null) return [];
   return barns.filter((barn) => normalizeStageCode(barn.production_stage_code) === wanted).map((barn) => barn.id);
 }
+
+/** Largest delivery weight the API takes, in kg. */
+export const MAX_DELIVERY_WEIGHT_KG = 1_000_000;
+
+/**
+ * Kilograms from what the user typed: digits with one optional decimal point or comma (``1234.5``, ``1234,5``).
+ * Anything else, including thousand separators, zero, and values past the API cap, is null so the screen can say
+ * so instead of quietly dropping the weight.
+ */
+export function parseDeliveryWeightKg(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+(?:[.,]\d+)?$/.test(trimmed)) return null;
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value > 0 && value <= MAX_DELIVERY_WEIGHT_KG ? value : null;
+}

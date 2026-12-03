@@ -30,7 +30,6 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import Merc
 TOTALS_NOT_RECONCILED = "TOTALS_NOT_RECONCILED"
 UNITS_NOT_RECONCILED = "UNITS_NOT_RECONCILED"
 WEIGHT_NOT_RECONCILED = "WEIGHT_NOT_RECONCILED"
-RECONCILIATION_CODES: frozenset[str] = frozenset({TOTALS_NOT_RECONCILED, UNITS_NOT_RECONCILED, WEIGHT_NOT_RECONCILED})
 
 # Review: nothing to contradict, or a value was filled in from the footer or the tenant IVA rate.
 TOTALS_NOT_PRINTED = "TOTALS_NOT_PRINTED"
@@ -42,19 +41,6 @@ IVA_NOT_CONFIRMED = "IVA_NOT_CONFIRMED"
 WEIGHT_NOT_VERIFIED = "WEIGHT_NOT_VERIFIED"
 SACKS_SUGGESTED = "SACKS_SUGGESTED"
 WEIGHT_PER_UNIT_NOT_SACK = "WEIGHT_PER_UNIT_NOT_SACK"
-REVIEW_CODES: frozenset[str] = frozenset(
-    {
-        TOTALS_NOT_PRINTED,
-        UNPRICED_LINES,
-        PRICE_FROM_TOTALS,
-        PRICE_ZERO_ASSUMED,
-        IVA_ESTIMATED,
-        IVA_NOT_CONFIRMED,
-        WEIGHT_NOT_VERIFIED,
-        SACKS_SUGGESTED,
-        WEIGHT_PER_UNIT_NOT_SACK,
-    }
-)
 
 # How a row's price was settled when the row itself printed none (or printed it with IVA).
 PRICE_NOTE_FROM_TOTALS = "from_totals"
@@ -267,11 +253,6 @@ def _take_iva_out(work: list[MerchandiseLine], iva_rate: Decimal, notes: dict[in
             net = (line.unit_cost / (Decimal("1") + iva_rate / _HUNDRED)).quantize(_UNIT_PLACES, ROUND_HALF_UP)
             work[index] = replace(line, unit_cost=net)
             notes[index] = PRICE_NOTE_IVA_REMOVED
-
-
-def reconcile_receipt_totals(lines: Sequence[MerchandiseLine], printed: PrintedTotals) -> tuple[str, ...]:
-    """Codes for every check that contradicts the footer. Empty when nothing printed can be contradicted."""
-    return check_receipt_totals(lines, printed).mismatches
 
 
 @dataclass(frozen=True, slots=True)

@@ -98,11 +98,14 @@ export function ReceiptsTab({
   const [receivingLineId, setReceivingLineId] = useState<string | null>(null);
   // Feed stage the receipt gave each item, by purchase order then item. Routes the default bin to the right barn.
   const [stageByOrder, setStageByOrder] = useState<Record<string, Record<string, string>>>({});
+  // Orders whose receipt was already read. A stage does not change once the order is confirmed.
+  const stagesRead = useRef(new Set<string>());
 
   const loadStages = useCallback(async (feedOrders: PurchaseOrder[]) => {
     const found: Record<string, Record<string, string>> = {};
+    const unread = feedOrders.filter((po) => !stagesRead.current.has(po.id));
     await Promise.all(
-      feedOrders.map(async (po) => {
+      unread.map(async (po) => {
         try {
           const review = await apiFetch<{ lines: ReceiptReviewLine[] }>(
             `procurement/purchase-orders/${po.id}/receipt-review`,
@@ -111,13 +114,15 @@ export function ReceiptsTab({
           for (const row of review.lines ?? []) {
             if (row.matched_item_id && row.production_stage) stages[row.matched_item_id] = row.production_stage;
           }
+          stagesRead.current.add(po.id);
           if (Object.keys(stages).length > 0) found[po.id] = stages;
         } catch {
           // A missing receipt review only means no stage hint. Receiving still works with the first bin.
+          // The order is not marked as read, so the next load tries again.
         }
       }),
     );
-    setStageByOrder(found);
+    if (Object.keys(found).length > 0) setStageByOrder((prev) => ({ ...prev, ...found }));
   }, []);
 
   const loadData = useCallback(async () => {
@@ -191,12 +196,24 @@ export function ReceiptsTab({
     return out;
   }, [barnId, siteTree]);
 
-  /** The first bin in a barn that runs the stage, else the first bin. `stageBarn` says whether a barn matched. */
-  function defaultBinFor(stage: string | null | undefined): { binId: string; stageBarn: boolean } {
+  /** The first bin in a barn that runs the stage, else the first bin. */
+  function defaultBinFor(stage: string | null | undefined): string {
     const stageBarns = barnsForStage(stage, siteTree?.barns ?? []);
     const inStageBarn = eligibleBins.find(({ barn }) => stageBarns.includes(barn.id));
-    if (inStageBarn) return { binId: inStageBarn.bin.id, stageBarn: true };
-    return { binId: eligibleBins[0]?.bin.id ?? "", stageBarn: false };
+    return (inStageBarn ?? eligibleBins[0])?.bin.id ?? "";
+  }
+
+  /** What to tell the user about the bin they have selected for a row that names a feed stage. */
+  function stageHint(stage: string, binId: string): string {
+    const stageBarns = barnsForStage(stage, siteTree?.barns ?? []);
+    const selectedBarn = eligibleBins.find((entry) => entry.bin.id === binId)?.barn.id;
+    const text =
+      stageBarns.length === 0
+        ? fs.receiptsStageNoBarnHint
+        : selectedBarn !== undefined && stageBarns.includes(selectedBarn)
+          ? fs.receiptsStageBarnHint
+          : fs.receiptsStageOtherBarnHint;
+    return text.replace("{stage}", stage);
   }
 
   async function onUploadReceipt(event: FormEvent<HTMLFormElement>) {
@@ -349,11 +366,10 @@ export function ReceiptsTab({
                     .map((ln) => {
                       const item = itemsById.get(ln.item_id);
                       const stage = stageByOrder[po.id]?.[ln.item_id] ?? null;
-                      const suggested = defaultBinFor(stage);
                       const draft = receiveDrafts[ln.line_id] ?? {
                         qty: String(Math.max(0, Number(ln.qty_ordered) - Number(ln.qty_received)) || ""),
                         uom: ln.qty_uom,
-                        binId: suggested.binId,
+                        binId: defaultBinFor(stage),
                         lotCode: "",
                       };
                       const binObj = eligibleBins.find((e) => e.bin.id === draft.binId)?.bin ?? null;
@@ -392,14 +408,7 @@ export function ReceiptsTab({
                                 </option>
                               ))}
                             </select>
-                            {stage ? (
-                              <p className="mt-1 text-xs text-ink-muted">
-                                {(suggested.stageBarn ? fs.receiptsStageBarnHint : fs.receiptsStageNoBarnHint).replace(
-                                  "{stage}",
-                                  stage,
-                                )}
-                              </p>
-                            ) : null}
+                            {stage ? <p className="mt-1 text-xs text-ink-muted">{stageHint(stage, draft.binId)}</p> : null}
                           </FormField>
                           <FormField label={fs.receiptsReceiveQty}>
                             <input

@@ -1529,6 +1529,8 @@ export const es_LATAM: MessageCatalog = {
     receiptCheckDeliveryWeight: "Peso de la entrega (kg), de la remisión o de la báscula",
     receiptCheckSackSuggestion:
       "{units} unidades que pesan {weight} kg son {size} kg cada una. Parecen bultos de {size} kg. Nada cambia hasta que lo confirmes.",
+    receiptCheckDeliveryWeightInvalid:
+      "Ese peso no se usó. Escríbelo como un número simple en kg, por ejemplo 1234.5 o 1234,5.",
     receiptCheckSackConfirm: "Confirmar: bultos de {size} kg",
     receiptCheckSackConfirmed: "Las filas sin unidad se cuentan como bultos de {size} kg.",
     receiptCheckSacksSuggested:
@@ -2190,6 +2192,8 @@ export const es_LATAM: MessageCatalog = {
     receiptsReceiveBin: "Ubicación destino",
     receiptsLotCode: "Código de lote (opcional)",
     receiptsStageBarnHint: "La factura indica que este alimento es para {stage}. La ubicación está en una granja que maneja esa etapa.",
+    receiptsStageOtherBarnHint:
+      "La factura indica que este alimento es para {stage}. La ubicación elegida está en una granja que no maneja esa etapa.",
     receiptsStageNoBarnHint: "La factura indica que este alimento es para {stage}, pero ninguna granja maneja esa etapa. Elige la ubicación tú mismo.",
     receiptsReceiveSubmit: "Recibir en ubicación",
     receiptsReceiveSuccess: "Se recibieron {qty} {uom} en el libro.",

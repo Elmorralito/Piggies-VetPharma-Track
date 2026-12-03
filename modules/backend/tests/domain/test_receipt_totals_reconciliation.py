@@ -6,6 +6,7 @@ The PDFs are not committed.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import Decimal
 
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import MerchandiseLine, parse_merchandise
@@ -30,7 +31,6 @@ from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
     line_weight_kg,
     mark_as_sacks,
     read_printed_totals,
-    reconcile_receipt_totals,
 )
 
 JASPER_E678191_ROWS = (
@@ -54,6 +54,11 @@ ODOO_FE35234_FOOTER = (
     "OBSERVACIONES: Importe base $ 223.682,86",
     "EMAIL: agroinversionesrbsas@gmail.com SALDO: $ 120.570.059,00",
 )
+
+
+def reconcile_receipt_totals(lines: Sequence[MerchandiseLine], printed: PrintedTotals) -> tuple[str, ...]:
+    """The codes of every check that contradicts the footer."""
+    return check_receipt_totals(lines, printed).mismatches
 
 
 def _rows(raw: tuple[str, ...]) -> tuple[tuple[int, int, str], ...]:

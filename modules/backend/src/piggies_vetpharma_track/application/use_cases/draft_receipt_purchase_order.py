@@ -401,7 +401,7 @@ def _run_checks(
         return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
     rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
     printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
-    enforced = intake_context == "feed_mill" or any(line.feed_signal for line in parsed)
+    enforced = is_feed_receipt(intake_context, parsed)
     check = check_receipt_totals(
         parsed,
         printed,
@@ -416,6 +416,11 @@ def _run_checks(
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
 
 
+def is_feed_receipt(intake_context: str, parsed: tuple[MerchandiseLine, ...]) -> bool:
+    """Feed intake, or rows that read as feed. Only these are blocked by the totals check or offered sacks."""
+    return intake_context == "feed_mill" or any(line.feed_signal for line in parsed)
+
+
 def _check_fields(checked: _Checked) -> dict[str, Any]:
     """The totals-check fields of a draft result."""
     return {
@@ -428,11 +433,15 @@ def _check_fields(checked: _Checked) -> dict[str, Any]:
 
 
 def _catalog_sack_kg(matched: Mapping[int, SupplierItemCandidate]) -> dict[int, Decimal]:
-    """Sack weight in kg of each matched feed item, for rows that do not print theirs."""
+    """Sack weight in kg of each matched feed item, for rows that do not print theirs.
+
+    An item whose base unit is not a mass has no weight that can be read in kg, so it is left out.
+    """
     found: dict[int, Decimal] = {}
     for index, item in matched.items():
-        if item.sack_weight is not None and item.sack_weight > 0:
-            found[index] = item.sack_weight * MASS_TO_KG.get(item.base_uom, Decimal("1"))
+        factor = MASS_TO_KG.get(item.base_uom)
+        if factor is not None and item.sack_weight is not None and item.sack_weight > 0:
+            found[index] = item.sack_weight * factor
     return found
 
 
