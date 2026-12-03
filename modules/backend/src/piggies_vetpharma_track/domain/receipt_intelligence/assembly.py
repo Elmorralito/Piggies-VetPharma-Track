@@ -67,6 +67,17 @@ _NUMERO_FACTURA = re.compile(
     re.IGNORECASE,
 )
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
+# DIAN numbering range printed in the footer: ``NUMERACION DEL No. E300001 AL E1000000``.
+_DIAN_NUMBERING_RANGE = re.compile(
+    r"NUMERACI[OÓ]N\s+DEL\s+No\.?\s*([A-Za-z]{1,3})(\d{4,})\s+AL\s+([A-Za-z]{1,3})(\d{4,})",
+    re.IGNORECASE,
+)
+_SALES_INVOICE_HEADING = re.compile(r"FACTURA\s+ELECTR[OÓ]NICA\s+DE\s+VENTA", re.IGNORECASE)
+# A bare prefix+digits token (for example ``E678191``) that is not glued to other text.
+_BARE_PREFIXED_NUMBER = re.compile(r"(?<![\w.-])([A-Za-z]{1,3})(\d{4,})(?![\w-])")
+# A range printed on its own line (``E300001 AL E1000000``). Its endpoints are never invoices.
+_RANGE_ENDPOINT_LINE = re.compile(r"^\s*[A-Za-z]{1,3}\d{4,}\s+AL\s+[A-Za-z]{1,3}\d{4,}\b", re.IGNORECASE)
+_HEADING_WINDOW_LINES = 3
 _AMOUNT_ONLY = re.compile(r"\d[\d.,]*")
 _TRAILING_AMOUNT = re.compile(r"(\d[\d.,]*)\s*$")
 _FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
@@ -290,15 +301,67 @@ def _fold_word(word: str) -> str:
     return "".join(character for character in decomposed if not unicodedata.combining(character))
 
 
+def _dian_numbering_ranges(pages: tuple[PageText, ...]) -> tuple[tuple[str, int, int], ...]:
+    """Every DIAN numbering range printed anywhere in the document (footers may sit on any page)."""
+    ranges: list[tuple[str, int, int]] = []
+    for page in pages:
+        for line in _lines(page.text):
+            for match in _DIAN_NUMBERING_RANGE.finditer(line):
+                low_prefix, high_prefix = match.group(1).upper(), match.group(3).upper()
+                if low_prefix == high_prefix:
+                    ranges.append((low_prefix, int(match.group(2)), int(match.group(4))))
+    return tuple(dict.fromkeys(ranges))
+
+
+def _dian_bare_invoice_hits(
+    lines: tuple[str, ...],
+    ranges: tuple[tuple[str, int, int], ...],
+) -> dict[int, tuple[str, ...]]:
+    """Bare invoice numbers printed near a sales-invoice heading and inside the DIAN range.
+
+    A number counts only when it has the same prefix as a printed range, its digits fall
+    inside ``[from, to]``, and it appears within a few lines below the heading. Range
+    endpoints and resolution numbers outside that window are not invoices.
+    """
+    if not ranges:
+        return {}
+    hits: dict[int, list[str]] = {}
+    for index, line in enumerate(lines):
+        if _SALES_INVOICE_HEADING.search(line) is None:
+            continue
+        for cursor in range(index, min(index + _HEADING_WINDOW_LINES + 1, len(lines))):
+            if _DIAN_NUMBERING_RANGE.search(lines[cursor]) or _RANGE_ENDPOINT_LINE.search(lines[cursor]):
+                continue
+            for match in _BARE_PREFIXED_NUMBER.finditer(lines[cursor]):
+                prefix, digits = match.group(1).upper(), match.group(2)
+                value = int(digits)
+                if not any(prefix == low_prefix and low <= value <= high for low_prefix, low, high in ranges):
+                    continue
+                found = hits.setdefault(cursor, [])
+                candidate = f"{prefix}{digits}"
+                if candidate not in found:
+                    found.append(candidate)
+    return {cursor: tuple(values) for cursor, values in hits.items()}
+
+
+def _bare_invoice_hits_by_page(pages: tuple[PageText, ...]) -> dict[int, dict[int, tuple[str, ...]]]:
+    """Bare invoice hits per page, matched against the ranges printed anywhere in the document."""
+    ranges = _dian_numbering_ranges(pages)
+    return {page.page_number: _dian_bare_invoice_hits(_lines(page.text), ranges) for page in pages}
+
+
 def _invoice_spans(pages: tuple[PageText, ...]) -> tuple[tuple[_Span, ...], bool]:
     if not pages:
         return (), False
     current = _Span(None, pages[0].page_number, pages[0].page_number, False)
     spans: list[_Span] = []
     ambiguous = False
+    bare_by_page = _bare_invoice_hits_by_page(pages)
     for page in pages:
-        for line in _lines(page.text):
-            for invoice in _invoice_ids(line):
+        page_lines = _lines(page.text)
+        bare_hits = bare_by_page[page.page_number]
+        for line_index, line in enumerate(page_lines):
+            for invoice in (*_invoice_ids(line), *bare_hits.get(line_index, ())):
                 if current.invoice is None:
                     current = replace(current, invoice=invoice)
                 elif invoice != current.invoice:
@@ -563,9 +626,12 @@ def _invoice_ids(text: str) -> tuple[str, ...]:
 
 def _span_numbers(pages: tuple[PageText, ...]) -> tuple[str, ...]:
     found: list[str] = []
+    bare_by_page = _bare_invoice_hits_by_page(pages)
     for page in pages:
-        for line in _lines(page.text):
-            for invoice in _invoice_ids(line):
+        page_lines = _lines(page.text)
+        bare_hits = bare_by_page[page.page_number]
+        for line_index, line in enumerate(page_lines):
+            for invoice in (*_invoice_ids(line), *bare_hits.get(line_index, ())):
                 if invoice not in found:
                     found.append(invoice)
     return tuple(found)

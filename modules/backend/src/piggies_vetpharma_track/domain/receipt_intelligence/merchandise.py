@@ -30,7 +30,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from rapidfuzz import fuzz
@@ -70,6 +70,10 @@ _FECHA_EMISION = re.compile(
     re.IGNORECASE,
 )
 _FECHA_DIAN = re.compile(r"Fecha\s+DIAN\s*:\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
+# DIAN validation stamp (``Fecha Validación DIAN: 2026-02-23 10:07:40``). Checked last, after the issue labels.
+_FECHA_VALIDACION_DIAN = re.compile(r"Fecha\s+Validaci[oó]n\s+DIAN\s*:\s*(\d{4})-(\d{2})-(\d{2})", re.IGNORECASE)
+# Issue date printed as ``FECHA DE GENERACIÓN:`` (same line) or ``RUTA FECHA GENERACIÓN`` (date below).
+_FECHA_GENERACION_LABEL = re.compile(r"FECHA\s+(?:DE\s+)?GENERACI[oÓó]N\s*:?", re.IGNORECASE)
 _FECHA_COLON_YMD = re.compile(r"\bFECHA\s*:\s*(\d{4})[/-](\d{2})[/-](\d{1,2})\b", re.IGNORECASE)
 _ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _DMY_DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b")
@@ -105,6 +109,21 @@ _ALPHA_SKU_LEAD = re.compile(
 )
 _LETTERS = re.compile(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]")
 _CURRENCY_AMOUNT = re.compile(r"^\$?\s*(?P<amount>\d[\d.,]*)$")
+# Bracketed supplier SKU rows (Colombian feed invoices). Optional leading reference
+# (``031557``) and row index (``1.``) come before the ``[SKU]`` token.
+_BRACKET_SKU_LEAD = re.compile(
+    r"^(?:\d{5,}\s+)?(?:\d{1,4}\.?\s+)?\[(?P<sku>[A-Za-z0-9]{3,12})\]\s+(?P<rest>.+)$",
+)
+_PERCENT_TOKEN = re.compile(r"^\d{1,2}(?:[.,]\d+)?%$")
+# VAT rate printed right before its IVA column (``5% IVA``). ICA is a municipal tax, not VAT,
+# so it never sets an IVA rate, though its label is still skipped while walking the columns.
+_INLINE_RATE_BEFORE_TAX = re.compile(r"(?P<rate>\d{1,2}(?:[.,]\d+)?)\s*%\s*IVA\b", re.IGNORECASE)
+_TAX_LABELS = frozenset({"IVA", "ICA"})
+# Product-line words that can trail the numeric columns (a wrapped name). They stay in the
+# description. They are skipped only so the column walk can reach the numbers.
+_TRAILING_NAME_WORDS = frozenset({"PDO", "PLUS", "ESPECIAL", "ESP", "MDO"})
+# A column header that OCR glued onto the end of a product row. It is dropped, not kept as name text.
+_GLUED_HEADER_WORDS = frozenset({"UNITARIO"})
 _INLINE_UOM_MAP: dict[str, str] = {
     "BTO": "sack",
     "BTOS": "sack",
@@ -269,9 +288,17 @@ def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disabl
     column = _expedition_column(lines)
     if column is not None:
         return column
+    # Explicit issue labels that already worked keep precedence. The generation stamp and the
+    # DIAN validation stamp only fill in when those labels are absent.
     labeled = _fecha_issue_label_date(text)
     if labeled is not None:
         return labeled
+    generated = _generacion_date(lines)
+    if generated is not None:
+        return generated
+    validated = _FECHA_VALIDACION_DIAN.search(text)
+    if validated is not None:
+        return _calendar(int(validated.group(1)), int(validated.group(2)), int(validated.group(3)))
     printed = _PRINT_STAMP.search(text)
     if printed is not None:
         return _calendar(int(printed.group(3)), int(printed.group(2)), int(printed.group(1)))
@@ -299,6 +326,22 @@ def _creation_label_date(lines: tuple[str, ...]) -> date | None:
     """``Fecha y Hora de la Creación:`` with the calendar day on the same or next line."""
     for index, line in enumerate(lines):
         match = _CREATION_LABEL.search(line)
+        if match is None:
+            continue
+        same = _first_calendar_date(line[match.end() :])
+        if same is not None:
+            return same
+        if index + 1 < len(lines):
+            below = _first_calendar_date(lines[index + 1])
+            if below is not None:
+                return below
+    return None
+
+
+def _generacion_date(lines: tuple[str, ...]) -> date | None:
+    """Issue date after ``FECHA DE GENERACIÓN`` / ``FECHA GENERACIÓN``: same line first, else the line below."""
+    for index, line in enumerate(lines):
+        match = _FECHA_GENERACION_LABEL.search(line)
         if match is None:
             continue
         same = _first_calendar_date(line[match.end() :])
@@ -509,6 +552,20 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                         )
                     )
                     continue
+                bracket_row = _bracket_sku_row(raw_text, tax_rates)
+                if bracket_row is not None:
+                    description, quantity, unit_cost = bracket_row
+                    parsed.append(
+                        _build_merchandise_line(
+                            page_number=page_number,
+                            line_index=line_index,
+                            raw_text=raw_text,
+                            description=description,
+                            quantity=quantity,
+                            unit_cost=unit_cost,
+                        )
+                    )
+                    continue
                 bio_split = _bio_split_row(rows, index, tax_rates)
                 if bio_split is not None:
                     description, quantity, unit_cost = bio_split
@@ -710,6 +767,132 @@ def _alpha_sku_row(
     if match is None:
         return None
     return _name_qty_unit_from_tokens(match.group("rest").split(), extra_rates)
+
+
+def _bracket_sku_row(
+    raw_text: str,
+    extra_rates: tuple[Decimal, ...] = (),
+) -> tuple[str, Decimal, Decimal] | None:
+    """``[SKU] NAME qty $ unit IVA% $ total`` (Odoo) and ``REF idx. [SKU] NAME qty … total`` (Jasper).
+
+    The unit is returned ex-IVA. When the row prints a rate before its IVA column
+    (``5% IVA``) and the line total is ``qty × unit``, that unit already includes
+    the tax, so it is divided by ``1 + rate``. Other rows keep the unit as printed.
+    Returns None unless exactly one (quantity, unit) pair reconciles with the total.
+    """
+    match = _BRACKET_SKU_LEAD.match(raw_text.strip())
+    if match is None:
+        return None
+    tokens = match.group("rest").split()
+    end = _bracket_name_end(tokens)
+    cut, column_tokens = _bracket_columns(tokens, end)
+    columns = [_column_amount(token) for token in column_tokens]
+    if any(value is None for value in columns):
+        return None
+    values = [value for value in columns if value is not None]
+    reconciled = _reconcile_bracket_columns(values, extra_rates, _printed_iva_rate(match.group("rest")))
+    if reconciled is None:
+        return None
+    qty_at, quantity, unit = reconciled
+    if not 0 < quantity <= _MAX_QUANTITY or unit <= 0:
+        return None
+    # Numbers before the quantity column are part of the name (``LECHON PDO MDO 140``).
+    description = _bracket_description(tokens, cut, end, column_tokens[:qty_at])
+    if not _is_name(description):
+        return None
+    return description, quantity, unit
+
+
+def _bracket_name_end(tokens: list[str]) -> int:
+    """Index where trailing name noise starts: up to two words such as ``PDO`` or a glued header."""
+    end = len(tokens)
+    while end > 0 and _fold(tokens[end - 1]) in (_TRAILING_NAME_WORDS | _GLUED_HEADER_WORDS) and len(tokens) - end < 2:
+        end -= 1
+    return end
+
+
+def _bracket_columns(tokens: list[str], end: int) -> tuple[int, list[str]]:
+    """Right-to-left walk over the numeric columns before ``end``. Returns (name cut, columns in order).
+
+    Tax labels, ``$``/``%`` signs and ``N%`` tokens are skipped. The walk stops at the first word.
+    """
+    cut = end
+    column_tokens: list[str] = []
+    while cut > 0:
+        tok = tokens[cut - 1]
+        if tok in {"$", "%"} or _fold(tok) in _TAX_LABELS or _PERCENT_TOKEN.match(tok):
+            cut -= 1
+            continue
+        if _currency_amount_token(tok) is None:
+            break
+        column_tokens.append(tok)
+        cut -= 1
+    column_tokens.reverse()
+    return cut, column_tokens
+
+
+def _printed_iva_rate(rest: str) -> Decimal | None:
+    """The VAT percent printed right before its IVA column (``5% IVA``), if any."""
+    rate_match = _INLINE_RATE_BEFORE_TAX.search(rest)
+    return _parse_amount(rate_match.group("rate")) if rate_match is not None else None
+
+
+def _reconcile_bracket_columns(
+    values: list[Decimal],
+    extra_rates: tuple[Decimal, ...],
+    printed_rate: Decimal | None,
+) -> tuple[int, Decimal, Decimal] | None:
+    """(quantity column index, quantity, ex-IVA unit) for the one pair that reconciles with the total."""
+    # The printed IVA % is a reconciliation rate too. It is dropped from the column walk,
+    # so without this an ex-IVA unit against a tax-inclusive total would never reconcile.
+    rate_candidates = (*extra_rates, printed_rate) if printed_rate is not None else extra_rates
+    pair = _single_column_pair(values, _rates_for_columns(values, rate_candidates))
+    if pair is None:
+        return None
+    qty_at, unit_at = pair
+    quantity, unit, total = values[qty_at], values[unit_at], values[-1]
+    if printed_rate is not None and printed_rate > 0 and _close(quantity * unit, total):
+        # The printed unit already carries the IVA, so the net unit is unit / (1 + rate).
+        net = unit / (Decimal("1") + printed_rate / Decimal("100"))
+        unit = net.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return qty_at, quantity, unit
+
+
+def _bracket_description(tokens: list[str], cut: int, end: int, prefix: list[str]) -> str:
+    """Name = leading words, numbers that sit before the quantity column, then trailing name words."""
+    trailing = [tok for tok in tokens[end:] if _fold(tok) not in _GLUED_HEADER_WORDS]
+    return _clean_name(" ".join([*tokens[:cut], *prefix, *trailing]))
+
+
+def _single_column_pair(
+    values: list[Decimal],
+    rates: tuple[Decimal, ...],
+) -> tuple[int, int] | None:
+    """Index of (quantity, unit) that reconciles with the printed line total (the last column).
+
+    Only the last column is the line total. Earlier columns are never used as a total, so a
+    gross or subtotal column cannot be mistaken for it. The pair must be unique by value.
+    """
+    if len(values) < 3:
+        return None
+    total_at = len(values) - 1
+    total = values[total_at]
+    if total <= 0:
+        return None
+    found: dict[tuple[Decimal, Decimal], tuple[int, int]] = {}
+    for qty_at in range(total_at):
+        quantity = values[qty_at]
+        if quantity <= 0 or quantity > _MAX_QUANTITY:
+            continue
+        for unit_at in range(qty_at + 1, total_at):
+            unit = values[unit_at]
+            if unit <= 0:
+                continue
+            if _reconciles(quantity * unit, total, rates):
+                found.setdefault((quantity, unit), (qty_at, unit_at))
+    if len(found) != 1:
+        return None
+    return next(iter(found.values()))
 
 
 def _name_qty_unit_from_tokens(
