@@ -155,3 +155,44 @@ def test_a_row_counted_in_sacks_is_ordered_in_sacks_when_any_sack_weight_is_know
     assert _resolve_order_qty_uom(row_weight, plain) == "sack"
     assert _resolve_order_qty_uom(no_weight, heavy) == "sack"
     assert _resolve_order_qty_uom(no_weight, plain) == "kg"
+
+
+def test_the_entered_weight_suggests_sacks_for_feed_and_a_confirmation_applies_them() -> None:
+    row = MerchandiseLine(1, 0, "", "CONCENTRADO", Decimal("10"), Decimal("100.00"), feed_signal=True)
+
+    suggested = _run_checks(
+        _extraction("NIT 1"), (row,), {}, intake_context="feed_mill", iva_rate=None, total_weight_kg=Decimal("400")
+    )
+    confirmed = _run_checks(
+        _extraction("NIT 1"),
+        (row,),
+        {},
+        intake_context="feed_mill",
+        iva_rate=None,
+        total_weight_kg=Decimal("400"),
+        confirmed_sack_kg=Decimal("40"),
+    )
+
+    assert suggested.check.sack_suggestion is not None
+    assert suggested.lines[0].uom is None
+    assert _check_fields(suggested)["sack_suggestion"].sack_weight_kg == Decimal("40")
+    assert confirmed.check.sack_suggestion is None
+    assert (confirmed.lines[0].uom, confirmed.lines[0].sack_weight) == ("sack", Decimal("40"))
+    assert _check_fields(confirmed)["total_weight_kg"] == Decimal("400")
+
+
+def test_the_entered_weight_is_ignored_for_a_veterinary_receipt() -> None:
+    row = _priced_line()
+
+    checked = _run_checks(
+        _extraction("NIT 1"),
+        (row,),
+        {},
+        intake_context="general",
+        iva_rate=None,
+        total_weight_kg=Decimal("80"),
+        confirmed_sack_kg=Decimal("40"),
+    )
+
+    assert checked.check.sack_suggestion is None
+    assert checked.lines[0].uom is None

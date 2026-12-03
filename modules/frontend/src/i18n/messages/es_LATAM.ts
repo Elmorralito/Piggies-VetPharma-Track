@@ -1526,6 +1526,15 @@ export const es_LATAM: MessageCatalog = {
       "La factura imprime un peso total, pero algunas filas no tienen el peso del bulto, así que no se pudo verificar.",
     receiptCheckEstimatedIva: "IVA estimado",
     receiptCheckTotalWeight: "Peso total",
+    receiptCheckDeliveryWeight: "Peso de la entrega (kg), de la remisión o de la báscula",
+    receiptCheckSackSuggestion:
+      "{units} unidades que pesan {weight} kg son {size} kg cada una. Parecen bultos de {size} kg. Nada cambia hasta que lo confirmes.",
+    receiptCheckSackConfirm: "Confirmar: bultos de {size} kg",
+    receiptCheckSackConfirmed: "Las filas sin unidad se cuentan como bultos de {size} kg.",
+    receiptCheckSacksSuggested:
+      "El peso que escribiste sugiere que las unidades son bultos. Confirma el tamaño del bulto bajo el peso.",
+    receiptCheckWeightPerUnitNotSack:
+      "El peso que escribiste dividido entre las unidades no es cercano a 40 kg ni a 50 kg, así que las unidades no se leyeron como bultos.",
     receiptLineTotalWeight: "peso total",
     receiptLinePriceFromTotals: "precio del total de la factura",
     receiptLinePriceZero: "precio en 0",

@@ -56,6 +56,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
     ReceiptCheck,
+    SackSuggestion,
     check_receipt_totals,
     read_printed_totals,
 )
@@ -101,6 +102,7 @@ class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attr
     review_codes: tuple[str, ...] = ()
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
+    sack_suggestion: SackSuggestion | None = None
 
 
 class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-attributes
@@ -135,6 +137,8 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         commit: bool = True,
         invoice_date: date | None = None,
         supplier_invoice_ref: str | None = None,
+        total_weight_kg: Decimal | None = None,
+        confirmed_sack_kg: Decimal | None = None,
     ) -> DraftReceiptPurchaseOrderResult:
         """Parse the latest extraction and, when ``commit`` is set, open one draft order.
 
@@ -142,7 +146,10 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         opened for this PDF. It does not create or change an order. Opening an
         order is limited to the user who stored the receipt, and the order stays
         unconfirmed. Optional ``invoice_date`` / ``supplier_invoice_ref`` override
-        PDF-parsed values (invoice ref is free text — no pattern check).
+        PDF-parsed values (invoice ref is free text — no pattern check). ``total_weight_kg`` is the
+        delivery weight the user entered. When it divided by the units of rows that show no unit is
+        about one sack size, the result suggests sacks. Those rows count as sacks only once the user
+        passes that size back as ``confirmed_sack_kg``.
         """
         snapshot = self._imports.get(tenant_id=context.tenant_id, receipt_import_id=receipt_import_id)
         self._authorizer.assert_ledger_write(
@@ -170,7 +177,13 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         iva_rate = _tenant_iva_rate(self._settings, context.tenant_id)
         if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             unopened = _run_checks(
-                snapshot.extraction, parsed, {}, intake_context=snapshot.intake_context, iva_rate=iva_rate
+                snapshot.extraction,
+                parsed,
+                {},
+                intake_context=snapshot.intake_context,
+                iva_rate=iva_rate,
+                total_weight_kg=total_weight_kg,
+                confirmed_sack_kg=confirmed_sack_kg,
             )
             return DraftReceiptPurchaseOrderResult(
                 None,
@@ -202,7 +215,13 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         )
         matched = _match(parsed, candidates)
         checked = _run_checks(
-            snapshot.extraction, parsed, matched, intake_context=snapshot.intake_context, iva_rate=iva_rate
+            snapshot.extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=iva_rate,
+            total_weight_kg=total_weight_kg,
+            confirmed_sack_kg=confirmed_sack_kg,
         )
         parsed = checked.lines
         # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
@@ -365,6 +384,8 @@ def _run_checks(
     *,
     intake_context: str,
     iva_rate: Decimal | None,
+    total_weight_kg: Decimal | None = None,
+    confirmed_sack_kg: Decimal | None = None,
 ) -> _Checked:
     """Check the parsed rows against the printed footer.
 
@@ -377,8 +398,16 @@ def _run_checks(
         return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
     rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
     printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
-    check = check_receipt_totals(parsed, printed, iva_rate=iva_rate, catalog_sack_kg=_catalog_sack_kg(matched))
-    enforced = intake_context == "feed_mill" or any(line.feed_signal for line in check.lines)
+    enforced = intake_context == "feed_mill" or any(line.feed_signal for line in parsed)
+    check = check_receipt_totals(
+        parsed,
+        printed,
+        iva_rate=iva_rate,
+        catalog_sack_kg=_catalog_sack_kg(matched),
+        # The delivery weight and the sack confirmation only mean something for feed.
+        total_weight_kg=total_weight_kg if enforced else None,
+        confirmed_sack_kg=confirmed_sack_kg if enforced else None,
+    )
     if enforced:
         return _Checked(check.lines, check, check.mismatches, check.review)
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
@@ -391,6 +420,7 @@ def _check_fields(checked: _Checked) -> dict[str, Any]:
         "review_codes": checked.review,
         "total_weight_kg": checked.check.total_weight_kg,
         "estimated_iva": checked.check.estimated_iva,
+        "sack_suggestion": checked.check.sack_suggestion,
     }
 
 

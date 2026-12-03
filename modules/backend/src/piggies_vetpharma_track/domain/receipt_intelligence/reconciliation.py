@@ -40,6 +40,8 @@ PRICE_ZERO_ASSUMED = "PRICE_ZERO_ASSUMED"
 IVA_ESTIMATED = "IVA_ESTIMATED"
 IVA_NOT_CONFIRMED = "IVA_NOT_CONFIRMED"
 WEIGHT_NOT_VERIFIED = "WEIGHT_NOT_VERIFIED"
+SACKS_SUGGESTED = "SACKS_SUGGESTED"
+WEIGHT_PER_UNIT_NOT_SACK = "WEIGHT_PER_UNIT_NOT_SACK"
 REVIEW_CODES: frozenset[str] = frozenset(
     {
         TOTALS_NOT_PRINTED,
@@ -49,6 +51,8 @@ REVIEW_CODES: frozenset[str] = frozenset(
         IVA_ESTIMATED,
         IVA_NOT_CONFIRMED,
         WEIGHT_NOT_VERIFIED,
+        SACKS_SUGGESTED,
+        WEIGHT_PER_UNIT_NOT_SACK,
     }
 )
 
@@ -60,6 +64,9 @@ PRICE_NOTE_IVA_REMOVED = "iva_removed"
 _COST_PLACES = Decimal("0.000001")
 _UNIT_PLACES = Decimal("0.01")
 _WEIGHT_TOLERANCE_KG = Decimal("0.5")
+# Feed sacks come in these sizes. A weight per unit within the tolerance of one reads as that sack.
+SACK_SIZES_KG: tuple[Decimal, ...] = (Decimal("40"), Decimal("50"))
+_SACK_TOLERANCE = Decimal("0.10")
 _HUNDRED = Decimal("100")
 _ZERO = Decimal("0")
 
@@ -106,6 +113,15 @@ class PrintedTotals:  # pylint: disable=too-many-instance-attributes
 
 
 @dataclass(frozen=True, slots=True)
+class SackSuggestion:
+    """Units that weigh about one sack size each. Nothing is treated as sacks until the user confirms."""
+
+    sack_weight_kg: Decimal
+    units: Decimal
+    weight_kg: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class ReceiptCheck:  # pylint: disable=too-many-instance-attributes
     """Outcome of checking the parsed rows against the footer.
 
@@ -122,6 +138,7 @@ class ReceiptCheck:  # pylint: disable=too-many-instance-attributes
     line_weights_kg: tuple[Decimal | None, ...] = ()
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
+    sack_suggestion: SackSuggestion | None = None
 
 
 def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
@@ -163,8 +180,15 @@ def check_receipt_totals(
     *,
     iva_rate: Decimal | None = None,
     catalog_sack_kg: Mapping[int, Decimal] | None = None,
+    total_weight_kg: Decimal | None = None,
+    confirmed_sack_kg: Decimal | None = None,
 ) -> ReceiptCheck:
     """Check the rows against the footer. ``iva_rate`` is the tenant's configured IVA percent.
+
+    ``total_weight_kg`` is the weight of the delivery as the user entered it. Rows with no unit are
+    never assumed to be sacks. When the entered weight divided by their units is about one sack size,
+    that is returned as a suggestion for the user to confirm. ``confirmed_sack_kg`` is that
+    confirmation: those rows are then counted in sacks of that weight.
 
     - A row with no price takes it from the footer when only that row is missing (the price is
       given at the end), or is booked at 0 when the footer is already explained without it.
@@ -172,7 +196,7 @@ def check_receipt_totals(
       IVA are brought to ex-IVA, and an unprinted tax is estimated, both flagged for review.
     - A footer that was not printed cannot contradict anything, so the user is asked to review.
     """
-    work = list(lines)
+    work = list(lines if confirmed_sack_kg is None else mark_as_sacks(lines, confirmed_sack_kg))
     notes: dict[int, str] = {}
     review: list[str] = []
     mismatches: list[str] = []
@@ -182,16 +206,13 @@ def check_receipt_totals(
     if money.mismatch:
         mismatches.append(TOTALS_NOT_RECONCILED)
     if money.inclusive and iva_rate is not None:
-        for index, line in enumerate(work):
-            if line.unit_cost is not None:
-                net = (line.unit_cost / (Decimal("1") + iva_rate / _HUNDRED)).quantize(_UNIT_PLACES, ROUND_HALF_UP)
-                work[index] = replace(line, unit_cost=net)
-                notes[index] = PRICE_NOTE_IVA_REMOVED
+        _take_iva_out(work, iva_rate, notes)
     if printed.units is not None and sum((line.quantity for line in work), Decimal("0")) != Decimal(printed.units):
         mismatches.append(UNITS_NOT_RECONCILED)
     weights = tuple(line_weight_kg(line, (catalog_sack_kg or {}).get(index)) for index, line in enumerate(work))
     total_weight = _total_weight(weights)
     _check_weight(printed, total_weight, mismatches, review)
+    suggestion = _read_sacks(work, total_weight_kg, review) if confirmed_sack_kg is None else None
     return ReceiptCheck(
         lines=tuple(work),
         mismatches=tuple(mismatches),
@@ -200,7 +221,52 @@ def check_receipt_totals(
         line_weights_kg=weights,
         total_weight_kg=total_weight,
         estimated_iva=money.estimated_iva,
+        sack_suggestion=suggestion,
     )
+
+
+def mark_as_sacks(lines: Sequence[MerchandiseLine], sack_kg: Decimal) -> tuple[MerchandiseLine, ...]:
+    """Count the rows that show no unit in sacks of ``sack_kg``. Rows that show a unit keep it."""
+    return tuple(
+        replace(line, uom="sack", sack_weight=sack_kg, sack_weight_uom="kg", package_kind="sack")
+        if line.uom is None
+        else line
+        for line in lines
+    )
+
+
+def _read_sacks(
+    lines: Sequence[MerchandiseLine],
+    total_weight_kg: Decimal | None,
+    review: list[str],
+) -> SackSuggestion | None:
+    """Weight per unit of the rows with no unit, against the sack sizes. Suggests, never decides."""
+    if total_weight_kg is None or total_weight_kg <= 0:
+        return None
+    unit_rows = [line for line in lines if line.uom is None]
+    others = [line_weight_kg(line) for line in lines if line.uom is not None]
+    if not unit_rows or any(weight is None for weight in others):
+        return None
+    weight = total_weight_kg - sum((w for w in others if w is not None), Decimal("0"))
+    units = sum((line.quantity for line in unit_rows), Decimal("0"))
+    if weight <= 0 or units <= 0:
+        return None
+    per_unit = weight / units
+    for size in SACK_SIZES_KG:
+        if abs(per_unit - size) <= size * _SACK_TOLERANCE:
+            review.append(SACKS_SUGGESTED)
+            return SackSuggestion(sack_weight_kg=size, units=units, weight_kg=weight)
+    review.append(WEIGHT_PER_UNIT_NOT_SACK)
+    return None
+
+
+def _take_iva_out(work: list[MerchandiseLine], iva_rate: Decimal, notes: dict[int, str]) -> None:
+    """Bring each priced row from a tax-inclusive unit price to ex-IVA."""
+    for index, line in enumerate(work):
+        if line.unit_cost is not None:
+            net = (line.unit_cost / (Decimal("1") + iva_rate / _HUNDRED)).quantize(_UNIT_PLACES, ROUND_HALF_UP)
+            work[index] = replace(line, unit_cost=net)
+            notes[index] = PRICE_NOTE_IVA_REMOVED
 
 
 def reconcile_receipt_totals(lines: Sequence[MerchandiseLine], printed: PrintedTotals) -> tuple[str, ...]:

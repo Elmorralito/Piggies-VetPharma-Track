@@ -17,15 +17,18 @@ from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
     PRICE_NOTE_IVA_REMOVED,
     PRICE_NOTE_ZERO,
     PRICE_ZERO_ASSUMED,
+    SACKS_SUGGESTED,
     TOTALS_NOT_PRINTED,
     TOTALS_NOT_RECONCILED,
     UNITS_NOT_RECONCILED,
     UNPRICED_LINES,
     WEIGHT_NOT_RECONCILED,
     WEIGHT_NOT_VERIFIED,
+    WEIGHT_PER_UNIT_NOT_SACK,
     PrintedTotals,
     check_receipt_totals,
     line_weight_kg,
+    mark_as_sacks,
     read_printed_totals,
     reconcile_receipt_totals,
 )
@@ -387,3 +390,102 @@ def test_an_odoo_invoice_with_no_iva_anywhere_is_settled_with_the_tenant_rate() 
     assert check.review == (IVA_ESTIMATED,)
     assert check.lines[0].unit_cost == Decimal("74560.95")
     assert check.estimated_iva == Decimal("11184.14")
+
+
+def _unit_row(units: str) -> MerchandiseLine:
+    """A row that shows no unit of measure, like the Jasper rows (``TOTAL UNIDADES``)."""
+    return MerchandiseLine(1, 0, "", "CONCENTRADO", Decimal(units), Decimal("100.00"))
+
+
+def test_units_that_weigh_about_forty_kilos_each_are_suggested_as_sacks_not_assumed() -> None:
+    lines = [_unit_row("100"), _unit_row("35")]
+
+    check = check_receipt_totals(lines, PrintedTotals(), total_weight_kg=Decimal("5400"))
+
+    assert check.sack_suggestion is not None
+    assert check.sack_suggestion.sack_weight_kg == Decimal("40")
+    assert check.sack_suggestion.units == Decimal("135")
+    assert check.sack_suggestion.weight_kg == Decimal("5400")
+    assert SACKS_SUGGESTED in check.review
+    # Nothing is counted in sacks until the user confirms.
+    assert [line.uom for line in check.lines] == [None, None]
+    assert check.total_weight_kg is None
+
+
+def test_units_that_weigh_about_fifty_kilos_each_are_suggested_as_fifty_kilo_sacks() -> None:
+    check = check_receipt_totals([_unit_row("100")], PrintedTotals(), total_weight_kg=Decimal("5000"))
+
+    assert check.sack_suggestion is not None
+    assert check.sack_suggestion.sack_weight_kg == Decimal("50")
+
+
+def test_about_means_within_ten_percent_of_a_sack_size() -> None:
+    def suggested(weight: str) -> Decimal | None:
+        check = check_receipt_totals([_unit_row("10")], PrintedTotals(), total_weight_kg=Decimal(weight))
+        return None if check.sack_suggestion is None else check.sack_suggestion.sack_weight_kg
+
+    assert suggested("360") == Decimal("40")
+    assert suggested("440") == Decimal("40")
+    assert suggested("441") is None
+    assert suggested("449") is None
+    assert suggested("450") == Decimal("50")
+    assert suggested("550") == Decimal("50")
+    assert suggested("551") is None
+    assert suggested("359") is None
+
+
+def test_a_weight_per_unit_that_is_not_a_sack_size_is_reported_and_not_suggested() -> None:
+    check = check_receipt_totals([_unit_row("10")], PrintedTotals(), total_weight_kg=Decimal("250"))
+
+    assert check.sack_suggestion is None
+    assert WEIGHT_PER_UNIT_NOT_SACK in check.review
+
+
+def test_no_entered_weight_means_no_suggestion_and_no_note() -> None:
+    check = check_receipt_totals([_unit_row("10")], PrintedTotals())
+
+    assert check.sack_suggestion is None
+    assert SACKS_SUGGESTED not in check.review
+    assert WEIGHT_PER_UNIT_NOT_SACK not in check.review
+
+
+def test_a_confirmed_sack_size_counts_the_unit_rows_in_sacks_of_that_weight() -> None:
+    lines = [_unit_row("100"), _unit_row("35")]
+
+    check = check_receipt_totals(
+        lines, PrintedTotals(), total_weight_kg=Decimal("5400"), confirmed_sack_kg=Decimal("40")
+    )
+
+    assert [line.uom for line in check.lines] == ["sack", "sack"]
+    assert check.total_weight_kg == Decimal("5400")
+    assert check.sack_suggestion is None
+    assert SACKS_SUGGESTED not in check.review
+
+
+def test_confirming_a_size_does_not_change_rows_that_already_show_a_unit() -> None:
+    kilos = MerchandiseLine(1, 0, "", "MAIZ", Decimal("250"), Decimal("1"), uom="kg")
+
+    marked = mark_as_sacks([kilos, _unit_row("2")], Decimal("50"))
+
+    assert (marked[0].uom, marked[0].sack_weight) == ("kg", None)
+    assert (marked[1].uom, marked[1].sack_weight) == ("sack", Decimal("50"))
+
+
+def test_rows_with_a_known_weight_are_taken_out_before_reading_the_weight_per_unit() -> None:
+    known = _sack_line("10", "40")
+    lines = [known, _unit_row("10")]
+
+    check = check_receipt_totals(lines, PrintedTotals(), total_weight_kg=Decimal("800"))
+
+    assert check.sack_suggestion is not None
+    assert check.sack_suggestion.sack_weight_kg == Decimal("40")
+    assert check.sack_suggestion.weight_kg == Decimal("400")
+
+
+def test_nothing_is_suggested_when_a_row_with_a_unit_has_no_known_weight() -> None:
+    check = check_receipt_totals(
+        [_sack_line("5", None), _unit_row("10")], PrintedTotals(), total_weight_kg=Decimal("400")
+    )
+
+    assert check.sack_suggestion is None
+    assert SACKS_SUGGESTED not in check.review

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
@@ -106,6 +107,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ReceiptDraftOrderResponse,
     ReceiptImportListResponse,
     ReceiptImportResponse,
+    SackSuggestionResponse,
     TableSegmentResponse,
     TextTokenResponse,
     TotalComponentResponse,
@@ -219,6 +221,15 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
         review_codes=list(result.review_codes),
         total_weight_kg=result.total_weight_kg,
         estimated_iva=result.estimated_iva,
+        sack_suggestion=(
+            None
+            if result.sack_suggestion is None
+            else SackSuggestionResponse(
+                sack_weight_kg=result.sack_suggestion.sack_weight_kg,
+                units=result.sack_suggestion.units,
+                weight_kg=result.sack_suggestion.weight_kg,
+            )
+        ),
         lines=[
             ReceiptDraftLineResponse(
                 description=line.description,
@@ -387,9 +398,21 @@ def preview_receipt_purchase_order(
     receipt_import_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
+    total_weight_kg: Annotated[Decimal | None, Query(gt=0)] = None,
+    confirmed_sack_weight_kg: Annotated[Decimal | None, Query(gt=0, le=1000)] = None,
 ) -> ReceiptDraftOrderResponse:
-    """Return the parse report and any order already opened. Does not create one."""
-    result = handler.handle(context=context, receipt_import_id=receipt_import_id, commit=False)
+    """Return the parse report and any order already opened. Does not create one.
+
+    ``total_weight_kg`` is the delivery weight the user entered. It lets the report suggest that rows
+    with no unit are sacks. ``confirmed_sack_weight_kg`` applies the size the user confirmed.
+    """
+    result = handler.handle(
+        context=context,
+        receipt_import_id=receipt_import_id,
+        commit=False,
+        total_weight_kg=total_weight_kg,
+        confirmed_sack_kg=confirmed_sack_weight_kg,
+    )
     return _draft_order_response(result)
 
 
@@ -413,6 +436,8 @@ def draft_receipt_purchase_order(
             receipt_import_id=receipt_import_id,
             invoice_date=request.invoice_date,
             supplier_invoice_ref=request.supplier_invoice_ref,
+            total_weight_kg=request.total_weight_kg,
+            confirmed_sack_kg=request.confirmed_sack_weight_kg,
         )
         status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
         return status_code, _draft_order_response(result)
@@ -422,6 +447,10 @@ def draft_receipt_purchase_order(
             "receipt_import_id": str(receipt_import_id),
             "invoice_date": request.invoice_date.isoformat() if request.invoice_date else None,
             "supplier_invoice_ref": request.supplier_invoice_ref,
+            "total_weight_kg": str(request.total_weight_kg) if request.total_weight_kg is not None else None,
+            "confirmed_sack_weight_kg": (
+                str(request.confirmed_sack_weight_kg) if request.confirmed_sack_weight_kg is not None else None
+            ),
         },
         execute=execute,
     )
@@ -457,6 +486,7 @@ def provision_receipt_catalog(
             base_uom=scope.base_uom,
             sack_weight=scope.sack_weight,
             bulk_density=scope.bulk_density,
+            confirmed_sack_kg=scope.confirmed_sack_weight_kg,
         )
         body = ProvisionReceiptCatalogResponse(
             products_created=result.products_created,

@@ -271,6 +271,8 @@ type DraftOrder = {
   review_codes?: string[];
   total_weight_kg?: string | null;
   estimated_iva?: string | null;
+  /** Rows with no unit whose weight per unit is about one sack size. Needs the user's confirmation. */
+  sack_suggestion?: { sack_weight_kg: string; units: string; weight_kg: string } | null;
 };
 
 type ProvisionCatalogResult = {
@@ -392,6 +394,14 @@ export function ReceiptIntakeClient() {
   const draftSeq = useRef(0);
   /** One auto-catalog pass per opened import (avoids re-provision loops on draft refresh). */
   const autoProvisionedForId = useRef<string | null>(null);
+  // Delivery weight the user typed and the sack size they confirmed. Refs mirror the state so that a
+  // request made in the same tick as the change still sends the new value.
+  const weightRef = useRef("");
+  const sackKgRef = useRef<number | null>(null);
+  const checkInputsFor = useRef<string | null>(null);
+  const lastDraftQuery = useRef("");
+  const [deliveryWeight, setDeliveryWeight] = useState("");
+  const [confirmedSackKg, setConfirmedSackKg] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -697,15 +707,75 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  function enteredWeightKg(): number | null {
+    const value = Number(weightRef.current.trim().replace(",", "."));
+    return Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  function draftQuery(): string {
+    const params = new URLSearchParams();
+    const weight = enteredWeightKg();
+    if (weight !== null) params.set("total_weight_kg", String(weight));
+    if (sackKgRef.current !== null) params.set("confirmed_sack_weight_kg", String(sackKgRef.current));
+    const query = params.toString();
+    return query ? `?${query}` : "";
+  }
+
+  function resetCheckInputs() {
+    weightRef.current = "";
+    sackKgRef.current = null;
+    checkInputsFor.current = null;
+    setDeliveryWeight("");
+    setConfirmedSackKg(null);
+  }
+
   async function loadDraftPreview(importId: string) {
+    if (checkInputsFor.current !== importId) {
+      // A different receipt: the weight and the confirmation belonged to the previous one.
+      resetCheckInputs();
+      checkInputsFor.current = importId;
+    }
     const seq = ++draftSeq.current;
-    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order`);
+    const query = draftQuery();
+    lastDraftQuery.current = query;
+    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order${query}`);
     applyDraft(seq, body, "preview");
+  }
+
+  async function onDeliveryWeightCommit() {
+    if (!result || draftQuery() === lastDraftQuery.current) return;
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }
+
+  function onDeliveryWeightChange(value: string) {
+    weightRef.current = value;
+    // A confirmation was for the weight that suggested it.
+    sackKgRef.current = null;
+    setDeliveryWeight(value);
+    setConfirmedSackKg(null);
+  }
+
+  async function onConfirmSacks(sackKg: number) {
+    if (!result) return;
+    sackKgRef.current = sackKg;
+    setConfirmedSackKg(sackKg);
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
   }
 
   function dismissStored() {
     draftSeq.current += 1;
     autoProvisionedForId.current = null;
+    resetCheckInputs();
     setResult(null);
     setDraftOrder(null);
     setLineProduct({});
@@ -735,6 +805,7 @@ export function ReceiptIntakeClient() {
   function cleanView() {
     draftSeq.current += 1;
     autoProvisionedForId.current = null;
+    resetCheckInputs();
     setResult(null);
     setDraftOrder(null);
     setPurchaseDate("");
@@ -756,7 +827,7 @@ export function ReceiptIntakeClient() {
         await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
           method: "POST",
           idempotencyKey: newIdempotencyKey(),
-          body: {},
+          body: { confirmed_sack_weight_kg: sackKgRef.current },
         });
         autoProvisionedForId.current = result.id;
       }
@@ -766,6 +837,8 @@ export function ReceiptIntakeClient() {
         body: {
           invoice_date: purchaseDate.trim() || null,
           supplier_invoice_ref: invoiceNumber.trim() || null,
+          total_weight_kg: enteredWeightKg(),
+          confirmed_sack_weight_kg: sackKgRef.current,
         },
       });
       applyDraft(seq, body, "commit");
@@ -817,11 +890,12 @@ export function ReceiptIntakeClient() {
           idempotencyKey: newIdempotencyKey(),
           body:
             lineIndex === undefined
-              ? {}
+              ? { confirmed_sack_weight_kg: sackKgRef.current }
               : {
                   line_index: lineIndex,
                   reference_product_id: productId || null,
                   item_name: typed && typed !== parsedName ? typed : typed || null,
+                  confirmed_sack_weight_kg: sackKgRef.current,
                 },
         },
       );
@@ -1564,6 +1638,10 @@ export function ReceiptIntakeClient() {
         return p.receiptCheckIvaNotConfirmed;
       case "WEIGHT_NOT_VERIFIED":
         return p.receiptCheckWeightNotVerified;
+      case "SACKS_SUGGESTED":
+        return p.receiptCheckSacksSuggested;
+      case "WEIGHT_PER_UNIT_NOT_SACK":
+        return p.receiptCheckWeightPerUnitNotSack;
       default:
         return code;
     }
@@ -2354,6 +2432,51 @@ export function ReceiptIntakeClient() {
                     {p.receiptCheckTotalWeight}:{" "}
                     <span className="font-mono text-ink">{draftOrder.total_weight_kg} kg</span>
                   </p>
+                ) : null}
+                {result.intake_context === "feed_mill" ? (
+                  <div className="mt-2 space-y-2">
+                    <label className="flex w-fit flex-col gap-1 text-xs text-ink-muted">
+                      {p.receiptCheckDeliveryWeight}
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="vp-input min-h-9 w-40 px-2 py-1 text-sm"
+                        value={deliveryWeight}
+                        disabled={loadingOrder || busy || provisioning}
+                        onChange={(event) => onDeliveryWeightChange(event.target.value)}
+                        onBlur={() => void onDeliveryWeightCommit()}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") void onDeliveryWeightCommit();
+                        }}
+                      />
+                    </label>
+                    {draftOrder.sack_suggestion && confirmedSackKg === null ? (
+                      <div
+                        role="status"
+                        className="vp-callout-warn space-y-2 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+                      >
+                        <p>
+                          {p.receiptCheckSackSuggestion
+                            .replace("{units}", draftOrder.sack_suggestion.units)
+                            .replace("{weight}", draftOrder.sack_suggestion.weight_kg)
+                            .replace("{size}", draftOrder.sack_suggestion.sack_weight_kg)}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={loadingOrder || busy || provisioning}
+                          className="w-fit min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                          onClick={() => void onConfirmSacks(Number(draftOrder.sack_suggestion?.sack_weight_kg))}
+                        >
+                          {p.receiptCheckSackConfirm.replace("{size}", draftOrder.sack_suggestion.sack_weight_kg)}
+                        </button>
+                      </div>
+                    ) : null}
+                    {confirmedSackKg !== null ? (
+                      <p className="text-xs text-ink-muted">
+                        {p.receiptCheckSackConfirmed.replace("{size}", String(confirmedSackKg))}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
                 {hasUnmatchedLines && canProvision ? (
                   <div className="mt-2 space-y-1">

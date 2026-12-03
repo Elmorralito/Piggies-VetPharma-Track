@@ -53,6 +53,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     SupplierItemCandidate,
     names_describe_same_product,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import mark_as_sacks
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogRepository,
 )
@@ -117,6 +118,7 @@ class ProvisionReceiptCatalogHandler:
         base_uom: str | None = None,
         sack_weight: Decimal | None = None,
         bulk_density: Decimal | None = None,
+        confirmed_sack_kg: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         """Register missing products and supplier items for one receipt import.
 
@@ -137,6 +139,7 @@ class ProvisionReceiptCatalogHandler:
             base_uom=base_uom,
             sack_weight=sack_weight,
             bulk_density=bulk_density,
+            confirmed_sack_kg=confirmed_sack_kg,
         )
 
     def handle_for_purchase_order(
@@ -170,6 +173,7 @@ class ProvisionReceiptCatalogHandler:
         base_uom: str | None = None,
         sack_weight: Decimal | None = None,
         bulk_density: Decimal | None = None,
+        confirmed_sack_kg: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         site_id = snapshot.destination_site_id
         supplier_id = snapshot.supplier_id
@@ -192,6 +196,9 @@ class ProvisionReceiptCatalogHandler:
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
+        if confirmed_sack_kg is not None:
+            # The user confirmed that the rows with no unit are sacks of this weight.
+            parsed = mark_as_sacks(parsed, confirmed_sack_kg)
         if line_index is not None and not 0 <= line_index < len(parsed):
             raise ReceiptImportStateConflictError(
                 message="That receipt line does not exist",
