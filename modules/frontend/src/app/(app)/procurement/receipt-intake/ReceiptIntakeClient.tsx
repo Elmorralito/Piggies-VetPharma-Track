@@ -36,7 +36,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, apiFetchBlob, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
-import { parseDeliveryWeightKg } from "@/lib/feedStorage";
+import { parseDeliveryWeightKg, type DeliveryWeightUnit } from "@/lib/feedStorage";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
 import {
@@ -398,10 +398,12 @@ export function ReceiptIntakeClient() {
   // Delivery weight the user typed and the sack size they confirmed. Refs mirror the state so that a
   // request made in the same tick as the change still sends the new value.
   const weightRef = useRef("");
+  const weightUnitRef = useRef<DeliveryWeightUnit>("kg");
   const sackKgRef = useRef<number | null>(null);
   const checkInputsFor = useRef<string | null>(null);
   const lastDraftQuery = useRef("");
   const [deliveryWeight, setDeliveryWeight] = useState("");
+  const [deliveryWeightUnit, setDeliveryWeightUnit] = useState<DeliveryWeightUnit>("kg");
   const [confirmedSackKg, setConfirmedSackKg] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -709,7 +711,7 @@ export function ReceiptIntakeClient() {
   }
 
   function enteredWeightKg(): number | null {
-    return parseDeliveryWeightKg(weightRef.current);
+    return parseDeliveryWeightKg(weightRef.current, weightUnitRef.current);
   }
 
   function draftQuery(): string {
@@ -723,9 +725,11 @@ export function ReceiptIntakeClient() {
 
   function resetCheckInputs() {
     weightRef.current = "";
+    weightUnitRef.current = "kg";
     sackKgRef.current = null;
     checkInputsFor.current = null;
     setDeliveryWeight("");
+    setDeliveryWeightUnit("kg");
     setConfirmedSackKg(null);
   }
 
@@ -757,6 +761,13 @@ export function ReceiptIntakeClient() {
     // A confirmation was for the weight that suggested it.
     sackKgRef.current = null;
     setDeliveryWeight(value);
+    setConfirmedSackKg(null);
+  }
+
+  function onDeliveryWeightUnitChange(unit: DeliveryWeightUnit) {
+    weightUnitRef.current = unit;
+    sackKgRef.current = null;
+    setDeliveryWeightUnit(unit);
     setConfirmedSackKg(null);
   }
 
@@ -2437,20 +2448,37 @@ export function ReceiptIntakeClient() {
                   <div className="mt-2 space-y-2">
                     <label className="flex w-fit flex-col gap-1 text-xs text-ink-muted">
                       {p.receiptCheckDeliveryWeight}
-                      <input
-                        type="text"
-                        inputMode="decimal"
-                        className="vp-input min-h-9 w-40 px-2 py-1 text-sm"
-                        value={deliveryWeight}
-                        disabled={loadingOrder || busy || provisioning}
-                        onChange={(event) => onDeliveryWeightChange(event.target.value)}
-                        onBlur={() => void onDeliveryWeightCommit()}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") void onDeliveryWeightCommit();
-                        }}
-                      />
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-40 px-2 py-1 text-sm"
+                          value={deliveryWeight}
+                          disabled={loadingOrder || busy || provisioning}
+                          onChange={(event) => onDeliveryWeightChange(event.target.value)}
+                          onBlur={() => void onDeliveryWeightCommit()}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onDeliveryWeightCommit();
+                          }}
+                        />
+                        <select
+                          className="vp-input min-h-9 w-20 px-2 py-1 text-sm"
+                          value={deliveryWeightUnit}
+                          disabled={loadingOrder || busy || provisioning}
+                          onChange={(event) => {
+                            onDeliveryWeightUnitChange(event.target.value as DeliveryWeightUnit);
+                            void onDeliveryWeightCommit();
+                          }}
+                          aria-label={p.receiptCheckDeliveryWeightUnit}
+                        >
+                          <option value="kg">kg</option>
+                          <option value="lb">lb</option>
+                          <option value="ton">ton</option>
+                        </select>
+                      </span>
                     </label>
-                    {deliveryWeight.trim() !== "" && parseDeliveryWeightKg(deliveryWeight) === null ? (
+                    {deliveryWeight.trim() !== "" &&
+                    parseDeliveryWeightKg(deliveryWeight, deliveryWeightUnit) === null ? (
                       <p role="status" className="text-xs text-[color:var(--warn)]">
                         {p.receiptCheckDeliveryWeightInvalid}
                       </p>

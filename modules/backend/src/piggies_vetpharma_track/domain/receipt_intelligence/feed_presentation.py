@@ -8,11 +8,11 @@ from decimal import Decimal, InvalidOperation
 
 _SACK_SPEC_RE = re.compile(
     r"\b(?:BTO|BTOS|BULTO|BULTOS|SACO|SACOS|SACK|SACKS|BAG|BAGS|BOLSA|BOLSAS|PACK)\b"
-    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR)\b",
+    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
     re.IGNORECASE,
 )
 _PACK_WEIGHT_RE = re.compile(
-    r"\b(?:X|POR)\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS)\b",
+    r"\b(?:X|POR)\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
     re.IGNORECASE,
 )
 # ``PDO 40K``: a bare ``K`` after a number is kilograms. Read only on rows that already read as feed.

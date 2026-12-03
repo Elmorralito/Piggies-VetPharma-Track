@@ -1486,11 +1486,12 @@ export const en_US = {
       "The invoice prints a total weight, but some rows have no sack weight, so it could not be checked.",
     receiptCheckEstimatedIva: "Estimated IVA",
     receiptCheckTotalWeight: "Total weight",
-    receiptCheckDeliveryWeight: "Delivery weight (kg), from the delivery note or the scale",
+    receiptCheckDeliveryWeight: "Delivery weight, from the delivery note or the scale",
+    receiptCheckDeliveryWeightUnit: "Weight unit",
     receiptCheckSackSuggestion:
       "{units} units weighing {weight} kg is {size} kg each. These look like {size} kg sacks. Nothing changes until you confirm.",
     receiptCheckDeliveryWeightInvalid:
-      "That weight was not used. Type it as a plain number in kg, for example 1234.5 or 1234,5.",
+      "That weight was not used. Type a plain number and choose kg, lb, or ton (for example 1234.5 kg or 1,2 ton).",
     receiptCheckSackConfirm: "Confirm: sacks of {size} kg",
     receiptCheckSackConfirmed: "Rows with no unit are counted as sacks of {size} kg.",
     receiptCheckSacksSuggested:

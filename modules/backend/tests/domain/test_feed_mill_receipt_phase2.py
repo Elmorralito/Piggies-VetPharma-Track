@@ -41,6 +41,16 @@ def test_parse_feed_presentation_covers_sack_bulk_and_stage() -> None:
     assert gestacion.unit_weight_uom == "lb"
     assert gestacion.inferred_stage == "sow"
 
+    # Pack weight may be printed in ton as well as kg or lb (``BTO X 1 TON``, ``X 0,5 TM``).
+    bto_ton = parse_feed_presentation("CONCENTRADO ENGORDE 10 BTO X 1 TON")
+    assert bto_ton.package_kind == "sack"
+    assert bto_ton.unit_weight == Decimal("1")
+    assert bto_ton.unit_weight_uom == "ton"
+    pack_tm = parse_feed_presentation("MAIZ X 0,5 TM")
+    assert pack_tm.package_kind == "sack"
+    assert pack_tm.unit_weight == Decimal("0.5")
+    assert pack_tm.unit_weight_uom == "ton"
+
     maiz_ton = parse_feed_presentation("MAIZ AMARILLO GRANEL 2.5 TON")
     assert maiz_ton.package_kind == "bulk_weight"
     assert maiz_ton.uom_code == "ton"

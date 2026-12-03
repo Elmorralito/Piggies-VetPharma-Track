@@ -121,10 +121,17 @@ describe("parseDeliveryWeightKg", () => {
     assert.equal(parseDeliveryWeightKg("1234,5"), 1234.5);
   });
 
+  it("converts lb and ton into kilograms", () => {
+    assert.equal(parseDeliveryWeightKg("1", "ton"), 1000);
+    assert.equal(parseDeliveryWeightKg("0,5", "ton"), 500);
+    assert.ok(Math.abs((parseDeliveryWeightKg("100", "lb") ?? 0) - 45.359237) < 1e-6);
+  });
+
   it("refuses anything it would have to guess at", () => {
     for (const text of ["", "  ", "abc", "0", "0,0", "-5", "1.234,5", "1,234.5", "1e3", "12 kg", "1000001"]) {
       assert.equal(parseDeliveryWeightKg(text), null, text);
     }
     assert.equal(parseDeliveryWeightKg("1000000"), 1_000_000);
+    assert.equal(parseDeliveryWeightKg("1001", "ton"), null);
   });
 });

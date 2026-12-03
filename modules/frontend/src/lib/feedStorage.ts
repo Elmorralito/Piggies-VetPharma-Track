@@ -264,14 +264,20 @@ export function barnsForStage(
 /** Largest delivery weight the API takes, in kg. */
 export const MAX_DELIVERY_WEIGHT_KG = 1_000_000;
 
+/** Mass units the delivery-weight field accepts. The API always takes kilograms. */
+export type DeliveryWeightUnit = "kg" | "lb" | "ton";
+
 /**
- * Kilograms from what the user typed: digits with one optional decimal point or comma (``1234.5``, ``1234,5``).
- * Anything else, including thousand separators, zero, and values past the API cap, is null so the screen can say
- * so instead of quietly dropping the weight.
+ * Kilograms from what the user typed and the unit they chose (kg, lb, or ton).
+ * Digits with one optional decimal point or comma (``1234.5``, ``1234,5``). Anything else,
+ * including thousand separators, zero, and values past the API cap after conversion, is null.
  */
-export function parseDeliveryWeightKg(text: string): number | null {
+export function parseDeliveryWeightKg(text: string, unit: DeliveryWeightUnit = "kg"): number | null {
   const trimmed = text.trim();
   if (!/^\d+(?:[.,]\d+)?$/.test(trimmed)) return null;
   const value = Number(trimmed.replace(",", "."));
-  return Number.isFinite(value) && value > 0 && value <= MAX_DELIVERY_WEIGHT_KG ? value : null;
+  const factor = MASS_FACTORS_TO_KG[unit];
+  if (!Number.isFinite(value) || value <= 0 || factor === undefined) return null;
+  const kg = value * factor;
+  return kg <= MAX_DELIVERY_WEIGHT_KG ? kg : null;
 }

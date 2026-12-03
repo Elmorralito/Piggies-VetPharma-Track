@@ -1526,11 +1526,12 @@ export const es_LATAM: MessageCatalog = {
       "La factura imprime un peso total, pero algunas filas no tienen el peso del bulto, así que no se pudo verificar.",
     receiptCheckEstimatedIva: "IVA estimado",
     receiptCheckTotalWeight: "Peso total",
-    receiptCheckDeliveryWeight: "Peso de la entrega (kg), de la remisión o de la báscula",
+    receiptCheckDeliveryWeight: "Peso de la entrega, de la remisión o de la báscula",
+    receiptCheckDeliveryWeightUnit: "Unidad de peso",
     receiptCheckSackSuggestion:
       "{units} unidades que pesan {weight} kg son {size} kg cada una. Parecen bultos de {size} kg. Nada cambia hasta que lo confirmes.",
     receiptCheckDeliveryWeightInvalid:
-      "Ese peso no se usó. Escríbelo como un número simple en kg, por ejemplo 1234.5 o 1234,5.",
+      "Ese peso no se usó. Escribe un número simple y elige kg, lb o ton (por ejemplo 1234.5 kg o 1,2 ton).",
     receiptCheckSackConfirm: "Confirmar: bultos de {size} kg",
     receiptCheckSackConfirmed: "Las filas sin unidad se cuentan como bultos de {size} kg.",
     receiptCheckSacksSuggested:
