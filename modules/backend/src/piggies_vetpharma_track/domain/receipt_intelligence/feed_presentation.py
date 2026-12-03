@@ -8,7 +8,8 @@ from decimal import Decimal, InvalidOperation
 
 _SACK_SPEC_RE = re.compile(
     r"\b(?:BTO|BTOS|BULTO|BULTOS|SACO|SACOS|SACK|SACKS|BAG|BAGS|BOLSA|BOLSAS|PACK)\b"
-    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
+    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*"
+    r"(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
     re.IGNORECASE,
 )
 _PACK_WEIGHT_RE = re.compile(

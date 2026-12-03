@@ -37,6 +37,7 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 from uuid import UUID
 
 from rapidfuzz import fuzz
@@ -537,95 +538,20 @@ def parse_merchandise(  # pylint: disable=too-many-locals
             continue
         cant = _CANT.search(raw_text)
         if cant is None:
-            if tabular:
-                coded = _factory_hka_row(raw_text)
-                if coded is not None:
-                    description, quantity, unit_cost, supplier_sku = coded
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                            supplier_sku=supplier_sku,
-                        )
+            row = _tabular_candidate(rows, index, tax_rates) if tabular else None
+            if row is not None:
+                parsed.append(
+                    _build_merchandise_line(
+                        page_number=page_number,
+                        line_index=line_index,
+                        raw_text=raw_text,
+                        description=row.description,
+                        quantity=row.quantity,
+                        unit_cost=row.unit_cost,
+                        inline_uom=row.inline_uom,
+                        supplier_sku=row.supplier_sku,
                     )
-                    continue
-                row = _tabular_row(raw_text, tax_rates)
-                if row is not None:
-                    description, quantity, unit_cost, inline_uom = row
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                            inline_uom=inline_uom,
-                        )
-                    )
-                    continue
-                dense_row = _dense_sku_row(raw_text, tax_rates)
-                if dense_row is not None:
-                    description, quantity, unit_cost = dense_row
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                            supplier_sku=_dense_sku(raw_text),
-                        )
-                    )
-                    continue
-                alpha_row = _alpha_sku_row(raw_text, tax_rates)
-                if alpha_row is not None:
-                    description, quantity, unit_cost, inline_uom = alpha_row
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                            inline_uom=inline_uom,
-                        )
-                    )
-                    continue
-                bracket_row = _bracket_sku_row(raw_text, tax_rates)
-                if bracket_row is not None:
-                    description, quantity, unit_cost = bracket_row
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                            supplier_sku=_bracket_sku(raw_text),
-                        )
-                    )
-                    continue
-                bio_split = _bio_split_row(rows, index, tax_rates)
-                if bio_split is not None:
-                    description, quantity, unit_cost = bio_split
-                    parsed.append(
-                        _build_merchandise_line(
-                            page_number=page_number,
-                            line_index=line_index,
-                            raw_text=raw_text,
-                            description=description,
-                            quantity=quantity,
-                            unit_cost=unit_cost,
-                        )
-                    )
+                )
             continue
         quantity = _parse_amount(cant.group(1))
         description = _description(rows, index, raw_text)
@@ -642,6 +568,39 @@ def parse_merchandise(  # pylint: disable=too-many-locals
             )
         )
     return tuple(parsed)
+
+
+class _Row(NamedTuple):
+    """A row read from one physical line, before it becomes a ``MerchandiseLine``."""
+
+    description: str
+    quantity: Decimal
+    unit_cost: Decimal
+    inline_uom: str | None = None
+    supplier_sku: str | None = None
+
+
+def _tabular_candidate(
+    rows: tuple[tuple[int, int, str], ...],
+    index: int,
+    tax_rates: tuple[Decimal, ...],
+) -> _Row | None:
+    """The first layout that reads this line. The order is the order the layouts were added in."""
+    raw_text = rows[index][2]
+    found: _Row | None = None
+    if (coded := _factory_hka_row(raw_text)) is not None:
+        found = _Row(coded[0], coded[1], coded[2], supplier_sku=coded[3])
+    elif (tabular := _tabular_row(raw_text, tax_rates)) is not None:
+        found = _Row(*tabular)
+    elif (dense := _dense_sku_row(raw_text, tax_rates)) is not None:
+        found = _Row(*dense, supplier_sku=_dense_sku(raw_text))
+    elif (alpha := _alpha_sku_row(raw_text, tax_rates)) is not None:
+        found = _Row(*alpha)
+    elif (bracket := _bracket_sku_row(raw_text, tax_rates)) is not None:
+        found = _Row(*bracket, supplier_sku=_bracket_sku(raw_text))
+    elif (bio_split := _bio_split_row(rows, index, tax_rates)) is not None:
+        found = _Row(*bio_split)
+    return found
 
 
 def _bracket_sku(raw_text: str) -> str | None:
