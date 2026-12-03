@@ -1229,6 +1229,11 @@ def _money_amounts(raw_text: str) -> list[Decimal]:
     return amounts
 
 
+def parse_printed_amount(token: str) -> Decimal | None:
+    """Money as printed on a document footer (thousand-dot, thousand-comma, or two decimals)."""
+    return _parse_amount(token)
+
+
 def _parse_amount(token: str) -> Decimal | None:  # pylint: disable=too-many-return-statements
     """Accept thousand-dot, thousand-comma, and two-decimal amounts."""
     text = token.strip().lstrip("$").strip()

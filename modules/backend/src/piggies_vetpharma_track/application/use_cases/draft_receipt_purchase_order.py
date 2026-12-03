@@ -53,6 +53,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_invoice_date,
     parse_merchandise,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    read_printed_totals,
+    reconcile_receipt_totals,
+)
 
 _REASON_UNMATCHED = "unmatched"
 _REASON_NO_PRICE = "no_price"
@@ -164,7 +168,9 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         )
         # Document-level assembly blocks still gate opening/confirming a PO, but
         # line reasons stay catalog-accurate so operators can register unmatched items.
-        blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice)
+        blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice) or _totals_unreconciled(
+            snapshot.extraction, parsed
+        )
         candidates = tuple(
             SupplierItemCandidate(
                 item_id=cand.item_id,
@@ -314,6 +320,18 @@ def _submission_blocked(extraction: object | None, *, manual_invoice: str | None
     if INVOICE_NUMBER_MISSING in codes:
         return not bool(manual_invoice)
     return True
+
+
+def _totals_unreconciled(extraction: object | None, parsed: tuple[MerchandiseLine, ...]) -> bool:
+    """True when the printed footer is not explained by the parsed merchandise lines.
+
+    The stored assembly gates cannot see the lines, so the check runs here at PO-open time.
+    """
+    if extraction is None:
+        return False
+    rows = getattr(extraction, "lines", ()) or ()
+    printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
+    return bool(reconcile_receipt_totals(parsed, printed))
 
 
 def _tax_rates(settings: TenantSettingsRepository | None, tenant_id: UUID) -> tuple[Decimal, ...]:
