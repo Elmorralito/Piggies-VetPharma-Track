@@ -4,8 +4,10 @@ import { describe, it } from "node:test";
 import {
   allowedConsumeUnitsForBin,
   allowedInboundUnitsForBin,
+  barnsForStage,
   effectiveBarnMode,
   isBinAllowedForMode,
+  parseDeliveryWeightKg,
   previewBaseWeight,
   type UnitOption,
 } from "./feedStorage.ts";
@@ -86,5 +88,50 @@ describe("feedStorage conversion preview and mode rules", () => {
     assert.equal(isBinAllowedForMode("hopper", "sacks"), false);
     assert.equal(isBinAllowedForMode("sack_storage", "sacks"), true);
     assert.equal(isBinAllowedForMode("general", "sacks"), true);
+  });
+});
+
+describe("barnsForStage", () => {
+  const barns = [
+    { id: "b1", production_stage_code: "prebaiting" },
+    { id: "b2", production_stage_code: " Prebaiting " },
+    { id: "b3", production_stage_code: "nursery" },
+    { id: "b4", production_stage_code: null },
+    { id: "b5" },
+  ];
+
+  it("returns every barn that runs the stage, in order, ignoring case and spaces", () => {
+    assert.deepEqual(barnsForStage("PREBAITING", barns), ["b1", "b2"]);
+    assert.deepEqual(barnsForStage("nursery", barns), ["b3"]);
+  });
+
+  it("returns nothing for a missing, blank, or unrun stage", () => {
+    assert.deepEqual(barnsForStage(null, barns), []);
+    assert.deepEqual(barnsForStage(undefined, barns), []);
+    assert.deepEqual(barnsForStage("  ", barns), []);
+    assert.deepEqual(barnsForStage("sow", barns), []);
+    assert.deepEqual(barnsForStage("prebaiting", []), []);
+  });
+});
+
+describe("parseDeliveryWeightKg", () => {
+  it("reads a plain number with a decimal point or comma", () => {
+    assert.equal(parseDeliveryWeightKg("400"), 400);
+    assert.equal(parseDeliveryWeightKg(" 1234.5 "), 1234.5);
+    assert.equal(parseDeliveryWeightKg("1234,5"), 1234.5);
+  });
+
+  it("converts lb and ton into kilograms", () => {
+    assert.equal(parseDeliveryWeightKg("1", "ton"), 1000);
+    assert.equal(parseDeliveryWeightKg("0,5", "ton"), 500);
+    assert.ok(Math.abs((parseDeliveryWeightKg("100", "lb") ?? 0) - 45.359237) < 1e-6);
+  });
+
+  it("refuses anything it would have to guess at", () => {
+    for (const text of ["", "  ", "abc", "0", "0,0", "-5", "1.234,5", "1,234.5", "1e3", "12 kg", "1000001"]) {
+      assert.equal(parseDeliveryWeightKg(text), null, text);
+    }
+    assert.equal(parseDeliveryWeightKg("1000000"), 1_000_000);
+    assert.equal(parseDeliveryWeightKg("1001", "ton"), null);
   });
 });

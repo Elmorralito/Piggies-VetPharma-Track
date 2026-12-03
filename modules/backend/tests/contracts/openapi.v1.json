@@ -5130,6 +5130,22 @@
       "DraftReceiptPurchaseOrderRequestBody": {
         "description": "Optional overrides when opening a draft PO from a receipt.",
         "properties": {
+          "confirmed_sack_weight_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Sack Weight Kg"
+          },
           "invoice_date": {
             "anyOf": [
               {
@@ -5153,6 +5169,22 @@
               }
             ],
             "title": "Supplier Invoice Ref"
+          },
+          "total_weight_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Weight Kg"
           }
         },
         "title": "DraftReceiptPurchaseOrderRequestBody",
@@ -10240,6 +10272,22 @@
             ],
             "title": "Bulk Density"
           },
+          "confirmed_sack_weight_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Sack Weight Kg"
+          },
           "item_class": {
             "anyOf": [
               {
@@ -12415,6 +12463,28 @@
             ],
             "title": "Matched Item Id"
           },
+          "price_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Note"
+          },
+          "production_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage"
+          },
           "qty_uom": {
             "anyOf": [
               {
@@ -12456,6 +12526,17 @@
             ],
             "title": "Suggested Sack Weight"
           },
+          "total_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Weight Kg"
+          },
           "unit_cost": {
             "anyOf": [
               {
@@ -12482,9 +12563,27 @@
       "ReceiptDraftOrderResponse": {
         "description": "Draft purchase order opened from a receipt, plus the parse report.",
         "properties": {
+          "blocking_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Blocking Codes",
+            "type": "array"
+          },
           "created": {
             "title": "Created",
             "type": "boolean"
+          },
+          "estimated_iva": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimated Iva"
           },
           "invoice_date": {
             "anyOf": [
@@ -12527,6 +12626,34 @@
               }
             ],
             "title": "Purchase Order Id"
+          },
+          "review_codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Review Codes",
+            "type": "array"
+          },
+          "sack_suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SackSuggestionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Weight Kg"
           }
         },
         "required": [
@@ -13408,6 +13535,30 @@
           "sack_weight"
         ],
         "title": "SackDerivedCountResponse",
+        "type": "object"
+      },
+      "SackSuggestionResponse": {
+        "description": "Rows with no unit whose weight per unit is about one sack size. The user confirms or ignores it.",
+        "properties": {
+          "sack_weight_kg": {
+            "title": "Sack Weight Kg",
+            "type": "string"
+          },
+          "units": {
+            "title": "Units",
+            "type": "string"
+          },
+          "weight_kg": {
+            "title": "Weight Kg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sack_weight_kg",
+          "units",
+          "weight_kg"
+        ],
+        "title": "SackSuggestionResponse",
         "type": "object"
       },
       "SaveOverrideRequest": {
@@ -31623,7 +31774,7 @@
     },
     "/api/v1/procurement/receipt-imports/{receipt_import_id}/purchase-order": {
       "get": {
-        "description": "Return the parse report and any order already opened. Does not create one.",
+        "description": "Return the parse report and any order already opened. Does not create one.\n\n``total_weight_kg`` is the delivery weight the user entered. It lets the report suggest that rows\nwith no unit are sacks. ``confirmed_sack_weight_kg`` applies the size the user confirmed.",
         "operationId": "preview_receipt_purchase_order_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_get",
         "parameters": [
           {
@@ -31634,6 +31785,48 @@
               "format": "uuid",
               "title": "Receipt Import Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "total_weight_kg",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 1000000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Total Weight Kg"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirmed_sack_weight_kg",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "exclusiveMinimum": 0.0,
+                  "maximum": 1000.0,
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirmed Sack Weight Kg"
             }
           }
         ],

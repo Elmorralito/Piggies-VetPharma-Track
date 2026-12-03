@@ -27,7 +27,7 @@ def test_parse_feed_presentation_covers_sack_bulk_and_stage() -> None:
     assert lechon.uom_code == "sack"
     assert lechon.unit_weight == Decimal("40")
     assert lechon.unit_weight_uom == "kg"
-    assert lechon.inferred_stage == "nursery"
+    assert lechon.inferred_stage == "prebaiting"
     assert lechon.feed_signal is True
 
     nido = parse_feed_presentation("LIPTOSA NIDO TO BTO X 25 KG")
@@ -40,6 +40,16 @@ def test_parse_feed_presentation_covers_sack_bulk_and_stage() -> None:
     assert gestacion.unit_weight == Decimal("50")
     assert gestacion.unit_weight_uom == "lb"
     assert gestacion.inferred_stage == "sow"
+
+    # Pack weight may be printed in ton as well as kg or lb (``BTO X 1 TON``, ``X 0,5 TM``).
+    bto_ton = parse_feed_presentation("CONCENTRADO ENGORDE 10 BTO X 1 TON")
+    assert bto_ton.package_kind == "sack"
+    assert bto_ton.unit_weight == Decimal("1")
+    assert bto_ton.unit_weight_uom == "ton"
+    pack_tm = parse_feed_presentation("MAIZ X 0,5 TM")
+    assert pack_tm.package_kind == "sack"
+    assert pack_tm.unit_weight == Decimal("0.5")
+    assert pack_tm.unit_weight_uom == "ton"
 
     maiz_ton = parse_feed_presentation("MAIZ AMARILLO GRANEL 2.5 TON")
     assert maiz_ton.package_kind == "bulk_weight"
@@ -142,3 +152,25 @@ def test_kev_triage_feed_context_boosts_feed_candidates_and_surfaces_hints() -> 
     assert by_idx[0].suggested_sack_weight == Decimal("40")
     assert by_idx[1].kind == "noise"
     assert by_idx[2].kind == "non_inventory_charge"
+
+
+def test_a_bare_k_after_a_number_on_a_feed_row_is_the_sack_weight_in_kilograms() -> None:
+    lechon = parse_feed_presentation("LECHON 50 SUPREMA PDO 40K")
+    stage_only = parse_feed_presentation("CERDAS DESARROLLO MP PDO 40K")
+
+    assert (lechon.package_kind, lechon.uom_code, lechon.unit_weight, lechon.unit_weight_uom) == (
+        "sack",
+        "sack",
+        Decimal("40"),
+        "kg",
+    )
+    assert (stage_only.package_kind, stage_only.unit_weight, stage_only.inferred_stage) == (
+        "sack",
+        Decimal("40"),
+        "sow",
+    )
+
+
+def test_a_bare_k_is_not_a_weight_on_medicine_or_when_nothing_says_feed() -> None:
+    assert parse_feed_presentation("VACUNA PARA CERDAS 10K").unit_weight is None
+    assert parse_feed_presentation("JERINGA 10K").unit_weight is None

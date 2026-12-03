@@ -1461,6 +1461,47 @@ export const en_US = {
     receiptDraftIncluded: "on the order",
     receiptDraftUnmatched: "no supplier item",
     receiptDraftNoPrice: "no price",
+    receiptCheckBlockedTitle: "The order was not opened. The receipt totals do not add up:",
+    receiptCheckBlockedNotice:
+      "The order was not opened because the receipt totals do not add up. Review the lines against the invoice.",
+    receiptCheckReviewTitle: "Review before you approve:",
+    receiptCheckTotalsNotReconciled:
+      "The lines do not add up to the total printed on the invoice. A row may be missing or have a wrong price or quantity.",
+    receiptCheckUnitsNotReconciled:
+      "The quantities do not add up to the total units printed on the invoice. A row may be missing or have a wrong quantity.",
+    receiptCheckWeightNotReconciled:
+      "The weight of the rows (sacks × weight of one sack) does not match the total weight printed on the invoice.",
+    receiptCheckTotalsNotPrinted:
+      "No invoice total could be read, so the lines could not be checked. Compare them with the invoice.",
+    receiptCheckUnpricedLines: "Some rows have no price and nothing on the invoice settles it. Enter their price.",
+    receiptCheckPriceFromTotals:
+      "One row printed no price. It was taken from the invoice total after the other rows. Confirm it.",
+    receiptCheckPriceZeroAssumed:
+      "Rows with no price were set to 0 because the invoice total is already explained without them. Confirm they are free.",
+    receiptCheckIvaEstimated:
+      "The invoice prints no IVA, so it was calculated with the IVA rate set for your organization. Confirm it.",
+    receiptCheckIvaNotConfirmed:
+      "The invoice total differs from the lines by an IVA that is not printed and does not match your organization's rate. Check it.",
+    receiptCheckWeightNotVerified:
+      "The invoice prints a total weight, but some rows have no sack weight, so it could not be checked.",
+    receiptCheckEstimatedIva: "Estimated IVA",
+    receiptCheckTotalWeight: "Total weight",
+    receiptCheckDeliveryWeight: "Delivery weight, from the delivery note or the scale",
+    receiptCheckDeliveryWeightUnit: "Weight unit",
+    receiptCheckSackSuggestion:
+      "{units} units weighing {weight} kg is {size} kg each. These look like {size} kg sacks. Nothing changes until you confirm.",
+    receiptCheckDeliveryWeightInvalid:
+      "That weight was not used. Type a plain number and choose kg, lb, or ton (for example 1234.5 kg or 1,2 ton).",
+    receiptCheckSackConfirm: "Confirm: sacks of {size} kg",
+    receiptCheckSackConfirmed: "Rows with no unit are counted as sacks of {size} kg.",
+    receiptCheckSacksSuggested:
+      "The weight you entered suggests the units are sacks. Confirm the sack size under the weight.",
+    receiptCheckWeightPerUnitNotSack:
+      "The weight you entered divided by the units is not about 40 kg or 50 kg, so the units were not read as sacks.",
+    receiptLineTotalWeight: "total weight",
+    receiptLinePriceFromTotals: "price from invoice total",
+    receiptLinePriceZero: "price set to 0",
+    receiptLinePriceIvaRemoved: "IVA taken out",
     receiptIntakeTotals: "Totals",
     receiptIntakePreview: "Original PDF",
     receiptIntakePreviewOpen: "Open in new tab",
@@ -2101,6 +2142,10 @@ export const en_US = {
     receiptsReceiveUom: "Receive unit",
     receiptsReceiveBin: "Destination bin",
     receiptsLotCode: "Lot code (optional)",
+    receiptsStageBarnHint: "The receipt says this feed is for {stage}. The bin is in a barn that runs that stage.",
+    receiptsStageOtherBarnHint:
+      "The receipt says this feed is for {stage}. The selected bin is in a barn that does not run that stage.",
+    receiptsStageNoBarnHint: "The receipt says this feed is for {stage}, but no barn runs that stage. Choose the bin yourself.",
     receiptsReceiveSubmit: "Receive into bin",
     receiptsReceiveSuccess: "Received {qty} {uom} into ledger.",
     receiptsRecentHeading: "Feed receipt imports",

@@ -36,6 +36,7 @@ import {
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, apiFetchBlob, formatApiError, newIdempotencyKey } from "@/lib/api";
 import { ApiClientError } from "@/lib/errors";
+import { parseDeliveryWeightKg, type DeliveryWeightUnit } from "@/lib/feedStorage";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
 import { locationLabel } from "@/lib/locationLabel";
 import {
@@ -251,6 +252,10 @@ type DraftLine = {
   unit_cost: string | null;
   included: boolean;
   reason: string;
+  /** Weight of the row in kg (sacks × sack weight for a row counted in sacks). */
+  total_weight_kg?: string | null;
+  /** How the price was settled when the row did not print it. */
+  price_note?: string | null;
 };
 
 type CatalogProduct = { id: string; code: string; name: string };
@@ -261,6 +266,14 @@ type DraftOrder = {
   created: boolean;
   lines: DraftLine[];
   invoice_date?: string | null;
+  /** Totals checks that stopped the order from opening. */
+  blocking_codes?: string[];
+  /** Checks that did not stop the order but need the user's review. */
+  review_codes?: string[];
+  total_weight_kg?: string | null;
+  estimated_iva?: string | null;
+  /** Rows with no unit whose weight per unit is about one sack size. Needs the user's confirmation. */
+  sack_suggestion?: { sack_weight_kg: string; units: string; weight_kg: string } | null;
 };
 
 type ProvisionCatalogResult = {
@@ -382,6 +395,16 @@ export function ReceiptIntakeClient() {
   const draftSeq = useRef(0);
   /** One auto-catalog pass per opened import (avoids re-provision loops on draft refresh). */
   const autoProvisionedForId = useRef<string | null>(null);
+  // Delivery weight the user typed and the sack size they confirmed. Refs mirror the state so that a
+  // request made in the same tick as the change still sends the new value.
+  const weightRef = useRef("");
+  const weightUnitRef = useRef<DeliveryWeightUnit>("kg");
+  const sackKgRef = useRef<number | null>(null);
+  const checkInputsFor = useRef<string | null>(null);
+  const lastDraftQuery = useRef("");
+  const [deliveryWeight, setDeliveryWeight] = useState("");
+  const [deliveryWeightUnit, setDeliveryWeightUnit] = useState<DeliveryWeightUnit>("kg");
+  const [confirmedSackKg, setConfirmedSackKg] = useState<number | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -680,20 +703,90 @@ export function ReceiptIntakeClient() {
       );
     } else if (body.purchase_order_id) {
       setNotice(existingOrderNotice(body.purchase_order_id));
+    } else if ((body.blocking_codes?.length ?? 0) > 0) {
+      setNotice(statusNotice(p.receiptCheckBlockedNotice, { tone: "warn" }));
     } else if (body.lines.length > 0) {
       setNotice(statusNotice(p.receiptDraftNone, { tone: "warn" }));
     }
   }
 
+  function enteredWeightKg(): number | null {
+    return parseDeliveryWeightKg(weightRef.current, weightUnitRef.current);
+  }
+
+  function draftQuery(): string {
+    const params = new URLSearchParams();
+    const weight = enteredWeightKg();
+    if (weight !== null) params.set("total_weight_kg", String(weight));
+    if (sackKgRef.current !== null) params.set("confirmed_sack_weight_kg", String(sackKgRef.current));
+    const query = params.toString();
+    return query ? `?${query}` : "";
+  }
+
+  function resetCheckInputs() {
+    weightRef.current = "";
+    weightUnitRef.current = "kg";
+    sackKgRef.current = null;
+    checkInputsFor.current = null;
+    setDeliveryWeight("");
+    setDeliveryWeightUnit("kg");
+    setConfirmedSackKg(null);
+  }
+
   async function loadDraftPreview(importId: string) {
+    if (checkInputsFor.current !== importId) {
+      // A different receipt: the weight and the confirmation belonged to the previous one.
+      resetCheckInputs();
+      checkInputsFor.current = importId;
+    }
     const seq = ++draftSeq.current;
-    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order`);
+    const query = draftQuery();
+    lastDraftQuery.current = query;
+    const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order${query}`);
     applyDraft(seq, body, "preview");
+  }
+
+  async function onDeliveryWeightCommit() {
+    if (!result || draftQuery() === lastDraftQuery.current) return;
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
+  }
+
+  function onDeliveryWeightChange(value: string) {
+    weightRef.current = value;
+    // A confirmation was for the weight that suggested it.
+    sackKgRef.current = null;
+    setDeliveryWeight(value);
+    setConfirmedSackKg(null);
+  }
+
+  function onDeliveryWeightUnitChange(unit: DeliveryWeightUnit) {
+    weightUnitRef.current = unit;
+    sackKgRef.current = null;
+    setDeliveryWeightUnit(unit);
+    setConfirmedSackKg(null);
+  }
+
+  async function onConfirmSacks(sackKg: number) {
+    if (!result) return;
+    sackKgRef.current = sackKg;
+    setConfirmedSackKg(sackKg);
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    }
   }
 
   function dismissStored() {
     draftSeq.current += 1;
     autoProvisionedForId.current = null;
+    resetCheckInputs();
     setResult(null);
     setDraftOrder(null);
     setLineProduct({});
@@ -723,6 +816,7 @@ export function ReceiptIntakeClient() {
   function cleanView() {
     draftSeq.current += 1;
     autoProvisionedForId.current = null;
+    resetCheckInputs();
     setResult(null);
     setDraftOrder(null);
     setPurchaseDate("");
@@ -744,7 +838,7 @@ export function ReceiptIntakeClient() {
         await apiFetch(`procurement/receipt-imports/${result.id}/catalog-lines`, {
           method: "POST",
           idempotencyKey: newIdempotencyKey(),
-          body: {},
+          body: { confirmed_sack_weight_kg: sackKgRef.current },
         });
         autoProvisionedForId.current = result.id;
       }
@@ -754,6 +848,8 @@ export function ReceiptIntakeClient() {
         body: {
           invoice_date: purchaseDate.trim() || null,
           supplier_invoice_ref: invoiceNumber.trim() || null,
+          total_weight_kg: enteredWeightKg(),
+          confirmed_sack_weight_kg: sackKgRef.current,
         },
       });
       applyDraft(seq, body, "commit");
@@ -805,11 +901,12 @@ export function ReceiptIntakeClient() {
           idempotencyKey: newIdempotencyKey(),
           body:
             lineIndex === undefined
-              ? {}
+              ? { confirmed_sack_weight_kg: sackKgRef.current }
               : {
                   line_index: lineIndex,
                   reference_product_id: productId || null,
                   item_name: typed && typed !== parsedName ? typed : typed || null,
+                  confirmed_sack_weight_kg: sackKgRef.current,
                 },
         },
       );
@@ -1297,8 +1394,11 @@ export function ReceiptIntakeClient() {
     if (blockingCodes.includes("INVOICE_NUMBER_MISSING")) return !invoiceNumber.trim();
     return true;
   })();
+  const draftBlockingCodes = draftOrder?.blocking_codes ?? [];
+  const draftReviewCodes = draftOrder?.review_codes ?? [];
+  const totalsBlocked = draftBlockingCodes.length > 0;
   const canLoadOrder =
-    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked;
+    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked && !totalsBlocked;
   const evidenceReviewable = Boolean(result && canProvision);
   const evidenceSupplierPending =
     evidenceReviewable && Boolean(result && supplierId !== result.supplier_id);
@@ -1316,6 +1416,7 @@ export function ReceiptIntakeClient() {
     evidenceSupplierPending ||
     evidenceDestinationPending ||
     submissionStillBlocked ||
+    totalsBlocked ||
     hasUnmatchedLines;
 
   function loadDetachedFeedback(options?: { append?: boolean; cursor?: string | null }) {
@@ -1525,6 +1626,50 @@ export function ReceiptIntakeClient() {
     if (!siteId || barns.length === 0) return;
     if (!barns.some((barn) => barn.id === barnId)) setBarnId(barns[0]?.id ?? "");
   }, [barns, barnId, siteId]);
+
+  function receiptCheckMessage(code: string): string {
+    switch (code) {
+      case "TOTALS_NOT_RECONCILED":
+        return p.receiptCheckTotalsNotReconciled;
+      case "UNITS_NOT_RECONCILED":
+        return p.receiptCheckUnitsNotReconciled;
+      case "WEIGHT_NOT_RECONCILED":
+        return p.receiptCheckWeightNotReconciled;
+      case "TOTALS_NOT_PRINTED":
+        return p.receiptCheckTotalsNotPrinted;
+      case "UNPRICED_LINES":
+        return p.receiptCheckUnpricedLines;
+      case "PRICE_FROM_TOTALS":
+        return p.receiptCheckPriceFromTotals;
+      case "PRICE_ZERO_ASSUMED":
+        return p.receiptCheckPriceZeroAssumed;
+      case "IVA_ESTIMATED":
+        return p.receiptCheckIvaEstimated;
+      case "IVA_NOT_CONFIRMED":
+        return p.receiptCheckIvaNotConfirmed;
+      case "WEIGHT_NOT_VERIFIED":
+        return p.receiptCheckWeightNotVerified;
+      case "SACKS_SUGGESTED":
+        return p.receiptCheckSacksSuggested;
+      case "WEIGHT_PER_UNIT_NOT_SACK":
+        return p.receiptCheckWeightPerUnitNotSack;
+      default:
+        return code;
+    }
+  }
+
+  function priceNoteLabel(note: string | null | undefined): string | null {
+    switch (note) {
+      case "from_totals":
+        return p.receiptLinePriceFromTotals;
+      case "zero":
+        return p.receiptLinePriceZero;
+      case "iva_removed":
+        return p.receiptLinePriceIvaRemoved;
+      default:
+        return null;
+    }
+  }
 
   const unitPriceFormat = useMemo(
     () =>
@@ -2256,9 +2401,116 @@ export function ReceiptIntakeClient() {
                 <span className="font-mono text-ink">{visibleBlockingCodes.join(", ")}</span>
               </p>
             ) : null}
+            {totalsBlocked ? (
+              <FocusAlert
+                focusKey={`receipt-totals-blocked:${result.id}:${draftBlockingCodes.join(",")}`}
+                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+              >
+                <p className="font-medium text-[color:var(--warn)]">{p.receiptCheckBlockedTitle}</p>
+                <ul className="list-disc space-y-0.5 pl-4">
+                  {draftBlockingCodes.map((code) => (
+                    <li key={code}>{receiptCheckMessage(code)}</li>
+                  ))}
+                </ul>
+              </FocusAlert>
+            ) : null}
+            {draftReviewCodes.length > 0 ? (
+              <div
+                role="status"
+                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+              >
+                <p className="font-medium">{p.receiptCheckReviewTitle}</p>
+                <ul className="list-disc space-y-0.5 pl-4">
+                  {draftReviewCodes.map((code) => (
+                    <li key={code}>{receiptCheckMessage(code)}</li>
+                  ))}
+                </ul>
+                {draftOrder?.estimated_iva ? (
+                  <p className="text-ink-muted">
+                    {p.receiptCheckEstimatedIva}:{" "}
+                    <span className="font-mono text-ink">
+                      {unitPriceFormat.format(Number(draftOrder.estimated_iva))}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {draftOrder?.lines.length ? (
               <div>
                 <p className="font-medium">{p.receiptDraftLines}</p>
+                {draftOrder.total_weight_kg ? (
+                  <p className="text-xs text-ink-muted">
+                    {p.receiptCheckTotalWeight}:{" "}
+                    <span className="font-mono text-ink">{draftOrder.total_weight_kg} kg</span>
+                  </p>
+                ) : null}
+                {result.intake_context === "feed_mill" ? (
+                  <div className="mt-2 space-y-2">
+                    <label className="flex w-fit flex-col gap-1 text-xs text-ink-muted">
+                      {p.receiptCheckDeliveryWeight}
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-40 px-2 py-1 text-sm"
+                          value={deliveryWeight}
+                          disabled={loadingOrder || busy || provisioning}
+                          onChange={(event) => onDeliveryWeightChange(event.target.value)}
+                          onBlur={() => void onDeliveryWeightCommit()}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onDeliveryWeightCommit();
+                          }}
+                        />
+                        <select
+                          className="vp-input min-h-9 w-20 px-2 py-1 text-sm"
+                          value={deliveryWeightUnit}
+                          disabled={loadingOrder || busy || provisioning}
+                          onChange={(event) => {
+                            onDeliveryWeightUnitChange(event.target.value as DeliveryWeightUnit);
+                            void onDeliveryWeightCommit();
+                          }}
+                          aria-label={p.receiptCheckDeliveryWeightUnit}
+                        >
+                          <option value="kg">kg</option>
+                          <option value="lb">lb</option>
+                          <option value="ton">ton</option>
+                        </select>
+                      </span>
+                    </label>
+                    {deliveryWeight.trim() !== "" &&
+                    parseDeliveryWeightKg(deliveryWeight, deliveryWeightUnit) === null ? (
+                      <p role="status" className="text-xs text-[color:var(--warn)]">
+                        {p.receiptCheckDeliveryWeightInvalid}
+                      </p>
+                    ) : null}
+                    {draftOrder.sack_suggestion && confirmedSackKg === null ? (
+                      <div
+                        role="status"
+                        className="vp-callout-warn space-y-2 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+                      >
+                        <p>
+                          {p.receiptCheckSackSuggestion
+                            .replace("{units}", draftOrder.sack_suggestion.units)
+                            .replace("{weight}", draftOrder.sack_suggestion.weight_kg)
+                            .replace("{size}", draftOrder.sack_suggestion.sack_weight_kg)}
+                        </p>
+                        <button
+                          type="button"
+                          disabled={loadingOrder || busy || provisioning}
+                          className="w-fit min-h-9 border border-line px-3 py-1.5 text-xs disabled:opacity-40"
+                          onClick={() => void onConfirmSacks(Number(draftOrder.sack_suggestion?.sack_weight_kg))}
+                        >
+                          {p.receiptCheckSackConfirm.replace("{size}", draftOrder.sack_suggestion.sack_weight_kg)}
+                        </button>
+                      </div>
+                    ) : null}
+                    {confirmedSackKg !== null ? (
+                      <p className="text-xs text-ink-muted">
+                        {p.receiptCheckSackConfirmed.replace("{size}", String(confirmedSackKg))}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {hasUnmatchedLines && canProvision ? (
                   <div className="mt-2 space-y-1">
                     <p className="text-xs text-ink-muted">
@@ -2327,11 +2579,20 @@ export function ReceiptIntakeClient() {
                           <span>
                             <span className="font-mono text-ink">{line.quantity}</span> {p.receiptLineQuantityUnit}
                           </span>
+                          {line.total_weight_kg ? (
+                            <span>
+                              <span className="font-mono text-ink">{line.total_weight_kg} kg</span>{" "}
+                              {p.receiptLineTotalWeight}
+                            </span>
+                          ) : null}
                           {line.unit_cost ? (
                             <span>
                               <span className="font-mono text-ink">{unitPriceFormat.format(Number(line.unit_cost))}</span>{" "}
                               {p.receiptLineUnitPrice}
                             </span>
+                          ) : null}
+                          {priceNoteLabel(line.price_note) ? (
+                            <span className="vp-badge-warn">{priceNoteLabel(line.price_note)}</span>
                           ) : null}
                           <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>{status}</span>
                         </p>

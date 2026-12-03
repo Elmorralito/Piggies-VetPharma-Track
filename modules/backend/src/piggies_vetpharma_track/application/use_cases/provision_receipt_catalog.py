@@ -32,7 +32,10 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     _match,
     _order_lines,
     _parsed_lines,
+    _run_checks,
     _tax_rates,
+    _tenant_iva_rate,
+    is_feed_receipt,
     line_key,
 )
 from piggies_vetpharma_track.application.use_cases.manage_uom_catalog import UomCompatibilityService
@@ -51,6 +54,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     SupplierItemCandidate,
     names_describe_same_product,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import mark_as_sacks
 from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
     SqlAlchemyCatalogRepository,
 )
@@ -115,6 +119,7 @@ class ProvisionReceiptCatalogHandler:
         base_uom: str | None = None,
         sack_weight: Decimal | None = None,
         bulk_density: Decimal | None = None,
+        confirmed_sack_kg: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         """Register missing products and supplier items for one receipt import.
 
@@ -135,6 +140,7 @@ class ProvisionReceiptCatalogHandler:
             base_uom=base_uom,
             sack_weight=sack_weight,
             bulk_density=bulk_density,
+            confirmed_sack_kg=confirmed_sack_kg,
         )
 
     def handle_for_purchase_order(
@@ -168,6 +174,7 @@ class ProvisionReceiptCatalogHandler:
         base_uom: str | None = None,
         sack_weight: Decimal | None = None,
         bulk_density: Decimal | None = None,
+        confirmed_sack_kg: Decimal | None = None,
     ) -> ProvisionReceiptCatalogResult:
         site_id = snapshot.destination_site_id
         supplier_id = snapshot.supplier_id
@@ -190,6 +197,9 @@ class ProvisionReceiptCatalogHandler:
             tax_rates=_tax_rates(self._settings, context.tenant_id),
             line_names=snapshot.line_names,
         )
+        if confirmed_sack_kg is not None and is_feed_receipt(snapshot.intake_context, parsed):
+            # The user confirmed that the rows with no unit are sacks of this weight. Only feed has sacks.
+            parsed = mark_as_sacks(parsed, confirmed_sack_kg)
         if line_index is not None and not 0 <= line_index < len(parsed):
             raise ReceiptImportStateConflictError(
                 message="That receipt line does not exist",
@@ -224,6 +234,7 @@ class ProvisionReceiptCatalogHandler:
                 sack_weight=cand.sack_weight,
                 bulk_density=cand.bulk_density,
                 reference_product_id=cand.reference_product_id,
+                supplier_sku=cand.supplier_sku,
             )
             for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
@@ -231,6 +242,15 @@ class ProvisionReceiptCatalogHandler:
             )
         )
         matched = _match(parsed, candidates)
+        # The catalog price is the price the order takes: ex-IVA, and settled from the footer when the row
+        # printed none. Same rows, same order, so it is read by index.
+        priced = _run_checks(
+            snapshot.extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+        ).lines
         default_feed_uom = self._default_feed_weight_uom(context.tenant_id)
 
         products_created = 0
@@ -304,23 +324,29 @@ class ProvisionReceiptCatalogHandler:
                             reference_product_id=product.id,
                             name=name,
                             supplier_id=supplier_id,
-                            unit_price=line.unit_cost,
-                            currency=_RECEIPT_CURRENCY if line.unit_cost is not None else None,
+                            unit_price=priced[index].unit_cost,
+                            currency=_RECEIPT_CURRENCY if priced[index].unit_cost is not None else None,
                             sack_weight=resolved_sack_wt,
+                            supplier_sku=line.supplier_sku,
                             created_by_user_id=context.user_id,
                         ),
                     )
                     items_created += 1
                 else:
-                    if (
+                    learn_sack = (
                         resolved_sack_wt is not None
                         and existing_item.sack_weight is None
                         and product.item_class == ITEM_CLASS_FEED_INGREDIENT
-                    ):
+                    )
+                    learn_sku = line.supplier_sku is not None and not existing_item.supplier_sku
+                    if learn_sack or learn_sku:
                         self._catalog.update_item(
                             tenant_id=context.tenant_id,
                             item_id=existing_item.id,
-                            request=UpdateInventoryItemRequest(sack_weight=resolved_sack_wt),
+                            request=UpdateInventoryItemRequest(
+                                sack_weight=resolved_sack_wt if learn_sack else None,
+                                supplier_sku=line.supplier_sku if learn_sku else None,
+                            ),
                         )
                     items_reused += 1
                 lines_registered += 1
@@ -369,12 +395,24 @@ class ProvisionReceiptCatalogHandler:
                 sack_weight=cand.sack_weight,
                 bulk_density=cand.bulk_density,
                 reference_product_id=cand.reference_product_id,
+                supplier_sku=cand.supplier_sku,
             )
             for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )
         )
+        matched = _match(parsed, candidates)
+        checked = _run_checks(
+            snapshot.extraction,
+            parsed,
+            matched,
+            intake_context=snapshot.intake_context,
+            iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+        )
+        if checked.blocking:
+            # The totals check stops the order from taking lines, here as when it was opened.
+            return
         self._orders.append_draft_lines(
             tenant_id=context.tenant_id,
             purchase_order_id=order.id,
@@ -387,7 +425,7 @@ class ProvisionReceiptCatalogHandler:
                     unit_cost=line.unit_cost,
                     currency=line.currency,
                 )
-                for line in _order_lines(parsed, _match(parsed, candidates))
+                for line in _order_lines(checked.lines, matched)
             ),
         )
 

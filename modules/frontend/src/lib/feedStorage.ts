@@ -240,3 +240,44 @@ export function previewBaseWeight(params: {
 
   return { ok: false, reason: "not_convertible" };
 }
+
+/** Trim and casefold a stage code. Blank or missing codes are null. Mirrors the backend routing rule. */
+export function normalizeStageCode(code: string | null | undefined): string | null {
+  const folded = (code ?? "").trim().toLowerCase();
+  return folded || null;
+}
+
+/**
+ * Ids of the barns that run a receipt line's feed stage, in the order given.
+ * Stage codes are admin-defined, so this is code equality only. A barn passes its effective stage
+ * (the tree already resolves inheritance). No stage, or a stage no barn runs, gives an empty list.
+ */
+export function barnsForStage(
+  stage: string | null | undefined,
+  barns: ReadonlyArray<{ id: string; production_stage_code?: string | null }>,
+): string[] {
+  const wanted = normalizeStageCode(stage);
+  if (wanted === null) return [];
+  return barns.filter((barn) => normalizeStageCode(barn.production_stage_code) === wanted).map((barn) => barn.id);
+}
+
+/** Largest delivery weight the API takes, in kg. */
+export const MAX_DELIVERY_WEIGHT_KG = 1_000_000;
+
+/** Mass units the delivery-weight field accepts. The API always takes kilograms. */
+export type DeliveryWeightUnit = "kg" | "lb" | "ton";
+
+/**
+ * Kilograms from what the user typed and the unit they chose (kg, lb, or ton).
+ * Digits with one optional decimal point or comma (``1234.5``, ``1234,5``). Anything else,
+ * including thousand separators, zero, and values past the API cap after conversion, is null.
+ */
+export function parseDeliveryWeightKg(text: string, unit: DeliveryWeightUnit = "kg"): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+(?:[.,]\d+)?$/.test(trimmed)) return null;
+  const value = Number(trimmed.replace(",", "."));
+  const factor = MASS_FACTORS_TO_KG[unit];
+  if (!Number.isFinite(value) || value <= 0 || factor === undefined) return null;
+  const kg = value * factor;
+  return kg <= MAX_DELIVERY_WEIGHT_KG ? kg : null;
+}

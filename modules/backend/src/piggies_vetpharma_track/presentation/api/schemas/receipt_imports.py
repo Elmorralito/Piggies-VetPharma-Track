@@ -289,6 +289,13 @@ class ReceiptDraftLineResponse(BaseModel):
     qty_uom: str | None = None
     suggested_item_class: str | None = None
     suggested_sack_weight: Decimal | None = None
+    total_weight_kg: Decimal | None = None
+    price_note: str | None = None
+    production_stage: str | None = None
+
+
+# A delivery weighs well under this. The cap keeps a mistyped or hostile value out of the arithmetic.
+MAX_DELIVERY_WEIGHT_KG = Decimal("1000000")
 
 
 class DraftReceiptPurchaseOrderRequestBody(BaseModel):
@@ -296,6 +303,18 @@ class DraftReceiptPurchaseOrderRequestBody(BaseModel):
 
     invoice_date: date | None = None
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
+    # Weight of the delivery as the user entered it (delivery note or scale), in kg.
+    total_weight_kg: Decimal | None = Field(default=None, gt=0, le=MAX_DELIVERY_WEIGHT_KG)
+    # Sack weight the user confirmed after a suggestion. Rows that show no unit then count in sacks.
+    confirmed_sack_weight_kg: Decimal | None = Field(default=None, gt=0, le=1000)
+
+
+class SackSuggestionResponse(BaseModel):
+    """Rows with no unit whose weight per unit is about one sack size. The user confirms or ignores it."""
+
+    sack_weight_kg: Decimal
+    units: Decimal
+    weight_kg: Decimal
 
 
 class ReceiptDraftOrderResponse(BaseModel):
@@ -306,6 +325,13 @@ class ReceiptDraftOrderResponse(BaseModel):
     created: bool
     lines: list[ReceiptDraftLineResponse]
     invoice_date: date | None = None
+    # Totals checks that stopped the order from opening (feed receipts only).
+    blocking_codes: list[str] = Field(default_factory=list)
+    # Checks that did not stop the order but ask the user to review the receipt.
+    review_codes: list[str] = Field(default_factory=list)
+    total_weight_kg: Decimal | None = None
+    estimated_iva: Decimal | None = None
+    sack_suggestion: SackSuggestionResponse | None = None
 
 
 class ReceiptTotalResponse(BaseModel):
@@ -347,6 +373,8 @@ class ProvisionReceiptCatalogRequestBody(BaseModel):
     base_uom: str | None = Field(default=None, min_length=1, max_length=32)
     sack_weight: Decimal | None = Field(default=None, gt=0)
     bulk_density: Decimal | None = Field(default=None, gt=0)
+    # Sack weight the user confirmed for rows that show no unit.
+    confirmed_sack_weight_kg: Decimal | None = Field(default=None, gt=0, le=1000)
 
 
 class EligibleReceiptBinResponse(BaseModel):

@@ -1501,6 +1501,47 @@ export const es_LATAM: MessageCatalog = {
     receiptDraftIncluded: "en la orden",
     receiptDraftUnmatched: "sin artículo de proveedor",
     receiptDraftNoPrice: "sin precio",
+    receiptCheckBlockedTitle: "No se abrió la orden. Los totales del comprobante no cuadran:",
+    receiptCheckBlockedNotice:
+      "No se abrió la orden porque los totales del comprobante no cuadran. Revisa las líneas contra la factura.",
+    receiptCheckReviewTitle: "Revisa antes de aprobar:",
+    receiptCheckTotalsNotReconciled:
+      "Las líneas no suman el total impreso en la factura. Puede faltar una fila o tener un precio o una cantidad equivocados.",
+    receiptCheckUnitsNotReconciled:
+      "Las cantidades no suman el total de unidades impreso en la factura. Puede faltar una fila o tener una cantidad equivocada.",
+    receiptCheckWeightNotReconciled:
+      "El peso de las filas (bultos × peso de un bulto) no coincide con el peso total impreso en la factura.",
+    receiptCheckTotalsNotPrinted:
+      "No se pudo leer ningún total de la factura, así que no se pudieron verificar las líneas. Compáralas con la factura.",
+    receiptCheckUnpricedLines: "Algunas filas no tienen precio y nada en la factura lo resuelve. Escribe su precio.",
+    receiptCheckPriceFromTotals:
+      "Una fila no imprimió precio. Se tomó del total de la factura tras las demás filas. Confírmalo.",
+    receiptCheckPriceZeroAssumed:
+      "Las filas sin precio quedaron en 0 porque el total de la factura ya se explica sin ellas. Confirma que son sin costo.",
+    receiptCheckIvaEstimated:
+      "La factura no imprime IVA, así que se calculó con la tarifa de IVA definida para tu organización. Confírmalo.",
+    receiptCheckIvaNotConfirmed:
+      "El total de la factura difiere de las líneas por un IVA que no está impreso y no coincide con la tarifa de tu organización. Revísalo.",
+    receiptCheckWeightNotVerified:
+      "La factura imprime un peso total, pero algunas filas no tienen el peso del bulto, así que no se pudo verificar.",
+    receiptCheckEstimatedIva: "IVA estimado",
+    receiptCheckTotalWeight: "Peso total",
+    receiptCheckDeliveryWeight: "Peso de la entrega, de la remisión o de la báscula",
+    receiptCheckDeliveryWeightUnit: "Unidad de peso",
+    receiptCheckSackSuggestion:
+      "{units} unidades que pesan {weight} kg son {size} kg cada una. Parecen bultos de {size} kg. Nada cambia hasta que lo confirmes.",
+    receiptCheckDeliveryWeightInvalid:
+      "Ese peso no se usó. Escribe un número simple y elige kg, lb o ton (por ejemplo 1234.5 kg o 1,2 ton).",
+    receiptCheckSackConfirm: "Confirmar: bultos de {size} kg",
+    receiptCheckSackConfirmed: "Las filas sin unidad se cuentan como bultos de {size} kg.",
+    receiptCheckSacksSuggested:
+      "El peso que escribiste sugiere que las unidades son bultos. Confirma el tamaño del bulto bajo el peso.",
+    receiptCheckWeightPerUnitNotSack:
+      "El peso que escribiste dividido entre las unidades no es cercano a 40 kg ni a 50 kg, así que las unidades no se leyeron como bultos.",
+    receiptLineTotalWeight: "peso total",
+    receiptLinePriceFromTotals: "precio del total de la factura",
+    receiptLinePriceZero: "precio en 0",
+    receiptLinePriceIvaRemoved: "IVA descontado",
     receiptIntakeTotals: "Totales",
     receiptIntakePreview: "PDF original",
     receiptIntakePreviewOpen: "Abrir en pestaña nueva",
@@ -2151,6 +2192,10 @@ export const es_LATAM: MessageCatalog = {
     receiptsReceiveUom: "Unidad",
     receiptsReceiveBin: "Ubicación destino",
     receiptsLotCode: "Código de lote (opcional)",
+    receiptsStageBarnHint: "La factura indica que este alimento es para {stage}. La ubicación está en una granja que maneja esa etapa.",
+    receiptsStageOtherBarnHint:
+      "La factura indica que este alimento es para {stage}. La ubicación elegida está en una granja que no maneja esa etapa.",
+    receiptsStageNoBarnHint: "La factura indica que este alimento es para {stage}, pero ninguna granja maneja esa etapa. Elige la ubicación tú mismo.",
     receiptsReceiveSubmit: "Recibir en ubicación",
     receiptsReceiveSuccess: "Se recibieron {qty} {uom} en el libro.",
     receiptsRecentHeading: "Ingresos de facturas de alimento",

@@ -8,13 +8,16 @@ from decimal import Decimal, InvalidOperation
 
 _SACK_SPEC_RE = re.compile(
     r"\b(?:BTO|BTOS|BULTO|BULTOS|SACO|SACOS|SACK|SACKS|BAG|BAGS|BOLSA|BOLSAS|PACK)\b"
-    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR)\b",
+    r"(?:\s+(?:DE|X|POR))?\s*(?P<wt>\d+(?:[.,]\d+)?)\s*"
+    r"(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|G|GR|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
     re.IGNORECASE,
 )
 _PACK_WEIGHT_RE = re.compile(
-    r"\b(?:X|POR)\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS)\b",
+    r"\b(?:X|POR)\s*(?P<wt>\d+(?:[.,]\d+)?)\s*(?P<uom>KG|KGS|KILO|KILOS|LB|LBS|TON|TONS|TONELADA|TONELADAS|TM|MT)\b",
     re.IGNORECASE,
 )
+# ``PDO 40K``: a bare ``K`` after a number is kilograms. Read only on rows that already read as feed.
+_BARE_K_WEIGHT_RE = re.compile(r"(?<![\w.,])(?P<wt>\d{1,3}(?:[.,]\d+)?)\s*K(?:GS?)?\b", re.IGNORECASE)
 _SACK_WORD_RE = re.compile(r"\b(?:BTO|BTOS|BULTO|BULTOS|SACO|SACOS|SACK|SACKS|BAG|BAGS)\b", re.IGNORECASE)
 _BULK_VOL_RE = re.compile(
     r"\b(?:GRANEL|TOLVA|BULK)\b.*\b(?P<uom>M3|LT|LTS|L)\b|\b(?P<m3>M3)\b",
@@ -33,11 +36,20 @@ _FEED_PRODUCT_RE = re.compile(
     r"melaza|n[uú]cleo|sal\s+mineral|pienso|granel|tolva)\b",
     re.IGNORECASE,
 )
+# Medicine and supplies. A stage word in these rows is the animal they treat, not the ration.
+_NON_RATION_RE = re.compile(
+    r"\b(vacunas?|antibi[oó]ticos?|jeringas?|agujas?|medicamentos?|desparasitantes?|ivermectina)\b",
+    re.IGNORECASE,
+)
+# Stage codes are the feed vocabulary, not tenant catalog codes. The tenant's production stages are
+# admin-defined, so routing matches these codes against the stage codes the tenant actually uses.
+# Lechón and precebo are the pre-baiting feed. Preiniciador, iniciador, and starter are destete (nursery).
 _STAGE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"\b(preiniciador|iniciador|precebo|lech[oó]n|nursery|starter)\b", re.IGNORECASE), "nursery"),
+    (re.compile(r"\b(lech[oó]n(?:es)?|precebo)\b", re.IGNORECASE), "prebaiting"),
+    (re.compile(r"\b(preiniciador|iniciador|destete|nursery|starter)\b", re.IGNORECASE), "nursery"),
     (re.compile(r"\b(levante|crecimiento|grower)\b", re.IGNORECASE), "grower"),
     (re.compile(r"\b(engorde|ceba|finalizador|finisher)\b", re.IGNORECASE), "finisher"),
-    (re.compile(r"\b(gestaci[oó]n|lactancia|maternidad|cerda|madres?|sow)\b", re.IGNORECASE), "sow"),
+    (re.compile(r"\b(gestaci[oó]n|lactancia|maternidad|cerdas?|madres?|sow)\b", re.IGNORECASE), "sow"),
     (re.compile(r"\b(verraco|boar)\b", re.IGNORECASE), "boar"),
 )
 _UNIT_TOKEN_NORMALIZATION: dict[str, str] = {
@@ -106,15 +118,19 @@ def parse_feed_presentation(
 ) -> FeedPresentationParse:
     """Extract sack count/weight (`BTO X 40 KG`), bulk units (`TON`/`M3`), and feed stage."""
     combined = f"{description} {raw_text}".strip()
-    stage = _infer_feed_stage(combined)
     feed_signal = has_feed_product_signal(combined)
+    # Medicine and equipment that name a stage animal ("VACUNA PARA CERDAS") are not rations, so no stage.
+    stage = None if _NON_RATION_RE.search(combined) else _infer_feed_stage(combined)
 
     sack_match = _SACK_SPEC_RE.search(combined)
     if sack_match is None and feed_signal:
         sack_match = _PACK_WEIGHT_RE.search(combined)
+    if sack_match is None and (feed_signal or stage is not None):
+        # A stage word on a row that is not medicine (``CERDAS … PDO 40K``) is a ration too.
+        sack_match = _BARE_K_WEIGHT_RE.search(combined)
     if sack_match is not None:
         weight = _parse_sack_weight(sack_match.group("wt"))
-        weight_uom = _normalize_weight_uom_token(sack_match.group("uom"))
+        weight_uom = _normalize_weight_uom_token(sack_match.groupdict().get("uom") or "KG")
         if weight is not None and weight > 0:
             return FeedPresentationParse(
                 package_kind="sack",

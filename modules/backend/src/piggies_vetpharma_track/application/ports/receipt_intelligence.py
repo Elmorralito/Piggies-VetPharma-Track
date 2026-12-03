@@ -139,7 +139,7 @@ class LeaseResult:
 
 
 @dataclass(frozen=True, slots=True)
-class SupplierCatalogCandidateRow:
+class SupplierCatalogCandidateRow:  # pylint: disable=too-many-instance-attributes
     """Active supplier catalog item with optional feed attributes for receipt matching."""
 
     item_id: UUID
@@ -149,6 +149,7 @@ class SupplierCatalogCandidateRow:
     item_class: str = "supply"
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
+    supplier_sku: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
