@@ -9,6 +9,7 @@ import { useMessages } from "@/i18n/LocaleProvider";
 import { apiFetch, formatApiError, newIdempotencyKey } from "@/lib/api";
 import {
   allowedInboundUnitsForBin,
+  barnsForStage,
   effectiveBarnMode,
   isBinAllowedForMode,
   type UnitOption,
@@ -33,6 +34,8 @@ type PurchaseOrder = {
   destination_site_id: string;
   lines: PoLine[];
 };
+type ReceiveDraft = { qty: string; uom: string; binId: string; lotCode: string };
+type ReceiptReviewLine = { matched_item_id: string | null; production_stage?: string | null };
 type ReceiptImport = {
   id: string;
   supplier_id: string;
@@ -90,9 +93,32 @@ export function ReceiptsTab({
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const [receiveDrafts, setReceiveDrafts] = useState<
-    Record<string, { qty: string; uom: string; binId: string; lotCode: string }>
+    Record<string, ReceiveDraft>
   >({});
   const [receivingLineId, setReceivingLineId] = useState<string | null>(null);
+  // Feed stage the receipt gave each item, by purchase order then item. Routes the default bin to the right barn.
+  const [stageByOrder, setStageByOrder] = useState<Record<string, Record<string, string>>>({});
+
+  const loadStages = useCallback(async (feedOrders: PurchaseOrder[]) => {
+    const found: Record<string, Record<string, string>> = {};
+    await Promise.all(
+      feedOrders.map(async (po) => {
+        try {
+          const review = await apiFetch<{ lines: ReceiptReviewLine[] }>(
+            `procurement/purchase-orders/${po.id}/receipt-review`,
+          );
+          const stages: Record<string, string> = {};
+          for (const row of review.lines ?? []) {
+            if (row.matched_item_id && row.production_stage) stages[row.matched_item_id] = row.production_stage;
+          }
+          if (Object.keys(stages).length > 0) found[po.id] = stages;
+        } catch {
+          // A missing receipt review only means no stage hint. Receiving still works with the first bin.
+        }
+      }),
+    );
+    setStageByOrder(found);
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!siteTree) return;
@@ -113,13 +139,13 @@ export function ReceiptsTab({
       if (firstSupId) {
         setSupplierId((prev) => prev || firstSupId);
       }
-      setOrders(
-        (poRes.items ?? []).filter(
-          (po) =>
-            (po.status === "confirmed" || po.status === "partially_received") &&
-            (po.lines ?? []).some((ln) => itemsById.get(ln.item_id)?.item_class === "feed_ingredient"),
-        ),
+      const feedOrders = (poRes.items ?? []).filter(
+        (po) =>
+          (po.status === "confirmed" || po.status === "partially_received") &&
+          (po.lines ?? []).some((ln) => itemsById.get(ln.item_id)?.item_class === "feed_ingredient"),
       );
+      setOrders(feedOrders);
+      void loadStages(feedOrders);
       setImports(
         (impRes.items ?? []).filter(
           (imp) => imp.destination_site_id === siteTree.id && imp.intake_context === "feed_mill",
@@ -128,7 +154,7 @@ export function ReceiptsTab({
     } catch (err) {
       onError(formatApiError(err));
     }
-  }, [itemsById, onError, siteTree]);
+  }, [itemsById, loadStages, onError, siteTree]);
 
   useEffect(() => {
     void loadData();
@@ -165,6 +191,14 @@ export function ReceiptsTab({
     return out;
   }, [barnId, siteTree]);
 
+  /** The first bin in a barn that runs the stage, else the first bin. `stageBarn` says whether a barn matched. */
+  function defaultBinFor(stage: string | null | undefined): { binId: string; stageBarn: boolean } {
+    const stageBarns = barnsForStage(stage, siteTree?.barns ?? []);
+    const inStageBarn = eligibleBins.find(({ barn }) => stageBarns.includes(barn.id));
+    if (inStageBarn) return { binId: inStageBarn.bin.id, stageBarn: true };
+    return { binId: eligibleBins[0]?.bin.id ?? "", stageBarn: false };
+  }
+
   async function onUploadReceipt(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const file = fileRef.current?.files?.[0];
@@ -198,11 +232,11 @@ export function ReceiptsTab({
     }
   }
 
-  async function receiveLine(line: PoLine) {
-    const draft = receiveDrafts[line.line_id];
-    const binId = draft?.binId || eligibleBins[0]?.bin.id || "";
-    const qty = draft?.qty || "";
-    const uom = draft?.uom || line.qty_uom;
+  /** ``draft`` is what the row shows, including the defaults the user did not change. */
+  async function receiveLine(line: PoLine, draft: ReceiveDraft) {
+    const binId = draft.binId || eligibleBins[0]?.bin.id || "";
+    const qty = draft.qty;
+    const uom = draft.uom || line.qty_uom;
     if (!binId || !qty || !uom) return;
     setReceivingLineId(line.line_id);
     try {
@@ -216,7 +250,7 @@ export function ReceiptsTab({
           qty_uom: uom,
           unit_cost: line.unit_cost,
           currency: line.currency,
-          ...(draft?.lotCode?.trim() ? { lot_code: draft.lotCode.trim() } : {}),
+          ...(draft.lotCode.trim() ? { lot_code: draft.lotCode.trim() } : {}),
         },
       });
       onSuccess(fs.receiptsReceiveSuccess.replace("{qty}", qty).replace("{uom}", uom));
@@ -314,10 +348,12 @@ export function ReceiptsTab({
                     .filter((ln) => itemsById.get(ln.item_id)?.item_class === "feed_ingredient")
                     .map((ln) => {
                       const item = itemsById.get(ln.item_id);
+                      const stage = stageByOrder[po.id]?.[ln.item_id] ?? null;
+                      const suggested = defaultBinFor(stage);
                       const draft = receiveDrafts[ln.line_id] ?? {
                         qty: String(Math.max(0, Number(ln.qty_ordered) - Number(ln.qty_received)) || ""),
                         uom: ln.qty_uom,
-                        binId: eligibleBins[0]?.bin.id ?? "",
+                        binId: suggested.binId,
                         lotCode: "",
                       };
                       const binObj = eligibleBins.find((e) => e.bin.id === draft.binId)?.bin ?? null;
@@ -356,6 +392,14 @@ export function ReceiptsTab({
                                 </option>
                               ))}
                             </select>
+                            {stage ? (
+                              <p className="mt-1 text-xs text-ink-muted">
+                                {(suggested.stageBarn ? fs.receiptsStageBarnHint : fs.receiptsStageNoBarnHint).replace(
+                                  "{stage}",
+                                  stage,
+                                )}
+                              </p>
+                            ) : null}
                           </FormField>
                           <FormField label={fs.receiptsReceiveQty}>
                             <input
@@ -406,7 +450,7 @@ export function ReceiptsTab({
                             <button
                               type="button"
                               disabled={receivingLineId === ln.line_id || eligibleBins.length === 0}
-                              onClick={() => void receiveLine({ ...ln, qty_uom: effectiveUom })}
+                              onClick={() => void receiveLine({ ...ln, qty_uom: effectiveUom }, { ...draft, uom: effectiveUom })}
                               className="w-full vp-btn-primary px-3 py-2 text-xs font-medium rounded-sm disabled:opacity-50"
                             >
                               {receivingLineId === ln.line_id ? t.common.saving : fs.receiptsReceiveSubmit}

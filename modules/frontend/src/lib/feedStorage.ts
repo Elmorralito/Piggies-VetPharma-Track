@@ -240,3 +240,23 @@ export function previewBaseWeight(params: {
 
   return { ok: false, reason: "not_convertible" };
 }
+
+/** Trim and casefold a stage code. Blank or missing codes are null. Mirrors the backend routing rule. */
+export function normalizeStageCode(code: string | null | undefined): string | null {
+  const folded = (code ?? "").trim().toLowerCase();
+  return folded || null;
+}
+
+/**
+ * Ids of the barns that run a receipt line's feed stage, in the order given.
+ * Stage codes are admin-defined, so this is code equality only. A barn passes its effective stage
+ * (the tree already resolves inheritance). No stage, or a stage no barn runs, gives an empty list.
+ */
+export function barnsForStage(
+  stage: string | null | undefined,
+  barns: ReadonlyArray<{ id: string; production_stage_code?: string | null }>,
+): string[] {
+  const wanted = normalizeStageCode(stage);
+  if (wanted === null) return [];
+  return barns.filter((barn) => normalizeStageCode(barn.production_stage_code) === wanted).map((barn) => barn.id);
+}

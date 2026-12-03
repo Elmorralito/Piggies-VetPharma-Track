@@ -2139,6 +2139,8 @@ export const en_US = {
     receiptsReceiveUom: "Receive unit",
     receiptsReceiveBin: "Destination bin",
     receiptsLotCode: "Lot code (optional)",
+    receiptsStageBarnHint: "The receipt says this feed is for {stage}. The bin is in a barn that runs that stage.",
+    receiptsStageNoBarnHint: "The receipt says this feed is for {stage}, but no barn runs that stage. Choose the bin yourself.",
     receiptsReceiveSubmit: "Receive into bin",
     receiptsReceiveSuccess: "Received {qty} {uom} into ledger.",
     receiptsRecentHeading: "Feed receipt imports",

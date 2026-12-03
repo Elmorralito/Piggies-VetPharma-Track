@@ -464,6 +464,7 @@ def review_purchase_order_receipt(
                 matched_item_id=line.matched_item_id,
                 included=line.included,
                 reason=line.reason,
+                production_stage=line.production_stage,
             )
             for line in result.lines
         ],

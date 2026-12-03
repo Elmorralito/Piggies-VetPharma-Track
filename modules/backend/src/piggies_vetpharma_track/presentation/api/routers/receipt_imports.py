@@ -243,6 +243,7 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
                 suggested_sack_weight=line.suggested_sack_weight,
                 total_weight_kg=line.total_weight_kg,
                 price_note=line.price_note,
+                production_stage=line.production_stage,
             )
             for line in result.lines
         ],

@@ -83,6 +83,8 @@ class DraftReceiptLine:  # pylint: disable=too-many-instance-attributes
     total_weight_kg: Decimal | None = None
     # How the price was settled when the row did not print it: ``from_totals``, ``zero``, ``iva_removed``.
     price_note: str | None = None
+    # Feed stage the row's name points to (``prebaiting``, ``nursery``, ``sow``). Routes it to the barns running it.
+    production_stage: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +209,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 sack_weight=cand.sack_weight,
                 bulk_density=cand.bulk_density,
                 reference_product_id=cand.reference_product_id,
+                supplier_sku=cand.supplier_sku,
             )
             for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
@@ -487,7 +490,7 @@ def _match(
 ) -> dict[int, SupplierItemCandidate]:
     found: dict[int, SupplierItemCandidate] = {}
     for index, line in enumerate(parsed):
-        item = match_supplier_item(line.description, candidates)
+        item = match_supplier_item(line.description, candidates, supplier_sku=line.supplier_sku)
         if item is not None:
             found[index] = item
     return found
@@ -554,6 +557,7 @@ def _report(
                 suggested_sack_weight=suggested_sack_wt,
                 total_weight_kg=weights[index] if index < len(weights) else None,
                 price_note=notes.get(index),
+                production_stage=line.production_stage,
             )
         )
     return tuple(rows)

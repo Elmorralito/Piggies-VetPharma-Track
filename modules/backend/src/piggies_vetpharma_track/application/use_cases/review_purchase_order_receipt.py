@@ -87,8 +87,17 @@ class ReviewPurchaseOrderReceiptHandler:
         if extraction is None:
             return PurchaseOrderReceiptReview(receipt_import_id=import_id, lines=(), totals=())
         candidates = tuple(
-            SupplierItemCandidate(item_id=item_id, name=name, base_uom=base_uom)
-            for item_id, name, base_uom, _reference_product_id in self._imports.list_active_supplier_items(
+            SupplierItemCandidate(
+                item_id=cand.item_id,
+                name=cand.name,
+                base_uom=cand.base_uom,
+                item_class=cand.item_class,
+                sack_weight=cand.sack_weight,
+                bulk_density=cand.bulk_density,
+                reference_product_id=cand.reference_product_id,
+                supplier_sku=cand.supplier_sku,
+            )
+            for cand in self._imports.list_supplier_catalog_candidates(
                 tenant_id=context.tenant_id,
                 supplier_id=snapshot.supplier_id,
             )

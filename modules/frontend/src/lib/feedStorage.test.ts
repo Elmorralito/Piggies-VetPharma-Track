@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   allowedConsumeUnitsForBin,
   allowedInboundUnitsForBin,
+  barnsForStage,
   effectiveBarnMode,
   isBinAllowedForMode,
   previewBaseWeight,
@@ -86,5 +87,28 @@ describe("feedStorage conversion preview and mode rules", () => {
     assert.equal(isBinAllowedForMode("hopper", "sacks"), false);
     assert.equal(isBinAllowedForMode("sack_storage", "sacks"), true);
     assert.equal(isBinAllowedForMode("general", "sacks"), true);
+  });
+});
+
+describe("barnsForStage", () => {
+  const barns = [
+    { id: "b1", production_stage_code: "prebaiting" },
+    { id: "b2", production_stage_code: " Prebaiting " },
+    { id: "b3", production_stage_code: "nursery" },
+    { id: "b4", production_stage_code: null },
+    { id: "b5" },
+  ];
+
+  it("returns every barn that runs the stage, in order, ignoring case and spaces", () => {
+    assert.deepEqual(barnsForStage("PREBAITING", barns), ["b1", "b2"]);
+    assert.deepEqual(barnsForStage("nursery", barns), ["b3"]);
+  });
+
+  it("returns nothing for a missing, blank, or unrun stage", () => {
+    assert.deepEqual(barnsForStage(null, barns), []);
+    assert.deepEqual(barnsForStage(undefined, barns), []);
+    assert.deepEqual(barnsForStage("  ", barns), []);
+    assert.deepEqual(barnsForStage("sow", barns), []);
+    assert.deepEqual(barnsForStage("prebaiting", []), []);
   });
 });

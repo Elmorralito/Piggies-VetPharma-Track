@@ -291,6 +291,7 @@ class ReceiptDraftLineResponse(BaseModel):
     suggested_sack_weight: Decimal | None = None
     total_weight_kg: Decimal | None = None
     price_note: str | None = None
+    production_stage: str | None = None
 
 
 class DraftReceiptPurchaseOrderRequestBody(BaseModel):

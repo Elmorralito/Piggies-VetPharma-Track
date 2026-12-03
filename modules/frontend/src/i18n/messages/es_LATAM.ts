@@ -2189,6 +2189,8 @@ export const es_LATAM: MessageCatalog = {
     receiptsReceiveUom: "Unidad",
     receiptsReceiveBin: "Ubicación destino",
     receiptsLotCode: "Código de lote (opcional)",
+    receiptsStageBarnHint: "La factura indica que este alimento es para {stage}. La ubicación está en una granja que maneja esa etapa.",
+    receiptsStageNoBarnHint: "La factura indica que este alimento es para {stage}, pero ninguna granja maneja esa etapa. Elige la ubicación tú mismo.",
     receiptsReceiveSubmit: "Recibir en ubicación",
     receiptsReceiveSuccess: "Se recibieron {qty} {uom} en el libro.",
     receiptsRecentHeading: "Ingresos de facturas de alimento",

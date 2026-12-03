@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
@@ -54,6 +55,19 @@ def test_report_marks_included_when_catalog_matches() -> None:
     assert rows[0].reason == "included"
     assert rows[0].included is True
     assert rows[0].matched_item_id == item_id
+
+
+def test_report_carries_the_feed_stage_so_the_screen_can_route_to_a_barn() -> None:
+    row = replace(_priced_line(feed=True), production_stage="prebaiting")
+    item = SupplierItemCandidate(item_id=uuid4(), name="PRODUCTO", base_uom="kg", item_class="feed_ingredient")
+
+    matched_row = _report((row,), {0: item})[0]
+    unmatched_row = _report((row,), {})[0]
+    no_stage_row = _report((_priced_line(feed=True),), {})[0]
+
+    assert matched_row.production_stage == "prebaiting"
+    assert unmatched_row.production_stage == "prebaiting"
+    assert no_stage_row.production_stage is None
 
 
 def _priced_line(*, feed: bool = False, uom: str | None = None, sack_weight: str | None = None) -> MerchandiseLine:

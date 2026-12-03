@@ -248,10 +248,12 @@ class MerchandiseLine:  # pylint: disable=too-many-instance-attributes
     feed_signal: bool = False
     # Feed stage vocabulary (e.g. ``prebaiting``, ``nursery``). Routing matches it to tenant barn stages.
     production_stage: str | None = None
+    # The supplier's own code, printed in brackets before the name (``[031557]``). Matches an item's supplier SKU.
+    supplier_sku: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class SupplierItemCandidate:
+class SupplierItemCandidate:  # pylint: disable=too-many-instance-attributes
     """Active supplier item the matcher may bind to a description."""
 
     item_id: UUID
@@ -261,6 +263,7 @@ class SupplierItemCandidate:
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
     reference_product_id: UUID | None = None
+    supplier_sku: str | None = None
 
 
 def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disable=too-many-return-statements
@@ -459,6 +462,7 @@ def _build_merchandise_line(
     quantity: Decimal,
     unit_cost: Decimal | None,
     inline_uom: str | None = None,
+    supplier_sku: str | None = None,
 ) -> MerchandiseLine:
     feed = parse_feed_presentation(description, raw_text=raw_text, inline_uom=inline_uom)
     return MerchandiseLine(
@@ -474,6 +478,7 @@ def _build_merchandise_line(
         package_kind=feed.package_kind if feed.package_kind != "unknown" else None,
         feed_signal=feed.feed_signal,
         production_stage=feed.inferred_stage,
+        supplier_sku=supplier_sku,
     )
 
 
@@ -566,6 +571,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                             description=description,
                             quantity=quantity,
                             unit_cost=unit_cost,
+                            supplier_sku=_bracket_sku(raw_text),
                         )
                     )
                     continue
@@ -600,11 +606,34 @@ def parse_merchandise(  # pylint: disable=too-many-locals
     return tuple(parsed)
 
 
+def _bracket_sku(raw_text: str) -> str | None:
+    """The bracketed supplier code that leads a row, or None."""
+    match = _BRACKET_SKU_LEAD.match(raw_text.strip())
+    return match.group("sku") if match is not None else None
+
+
+def _same_sku(left: str | None, right: str | None) -> bool:
+    return bool(left and right and left.strip().casefold() == right.strip().casefold())
+
+
 def match_supplier_item(
     description: str,
     candidates: tuple[SupplierItemCandidate, ...] | list[SupplierItemCandidate],
+    *,
+    supplier_sku: str | None = None,
 ) -> SupplierItemCandidate | None:
-    """Bind a description to one supplier item. Ambiguous ties stay unmatched."""
+    """Bind a description to one supplier item. Ambiguous ties stay unmatched.
+
+    The supplier's own code is the surest key, so a row with a code is bound to the one item that has
+    that supplier SKU, whatever the name says. When no item has the code, or several do, the names decide
+    (among the items sharing the code, if there are any).
+    """
+    if supplier_sku:
+        coded = [item for item in candidates if _same_sku(item.supplier_sku, supplier_sku)]
+        if len(coded) == 1:
+            return coded[0]
+        if coded:
+            candidates = coded
     folded = _fold(description)
     if len(folded) < 4:
         return None

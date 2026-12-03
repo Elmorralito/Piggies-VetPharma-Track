@@ -12473,6 +12473,17 @@
             ],
             "title": "Price Note"
           },
+          "production_stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Production Stage"
+          },
           "qty_uom": {
             "anyOf": [
               {
