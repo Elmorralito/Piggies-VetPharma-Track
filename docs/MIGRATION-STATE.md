@@ -1,6 +1,6 @@
 # Piggies VetPharma — Argo CD & `k8s-ha` Migration State
 
-**Snapshot:** `2026-12-06 ~22:32 UTC` (`17:32 ET`)
+**Snapshot:** `2026-12-06 ~22:50 UTC` (`17:50 ET`)
 **Tracking epic:** [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127)
 **Hub migration state:** [`papita-terraform-proxmox-lab/docs/MIGRATION-STATE.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/MIGRATION-STATE.md)
 **Deploy docs:** [multi-repo-helm-deploy.md](./multi-repo-helm-deploy.md) · [preprod-environment.md](./preprod-environment.md)
@@ -26,6 +26,7 @@
   - `deploy/piggies-vetpharma-backend` scaled manually to `2` replicas (`values.yaml` still specifies `1`).
   - `deploy/piggies-vetpharma-frontend` manually patched to drop `nodeSelector` (`kubernetes.io/hostname: k8s-worker-03`, since `k8s-worker-03` was retired).
   - `ingress-nginx/ingress-nginx-controller` scaled to `2` replicas with `topologySpreadConstraints` on `kubernetes.io/hostname` (hub addon drift).
+- **Phase 0 rolling-worker pod placement (`2026-12-06`):** `k8s-worker-01` (`1195m CPU / 1714 MiB RAM` req) holds all prod singletons (`frontend`, `redis`, `k8s-public-gw`, `envoy-public`, `hatchet-lite`) plus 1 of 2 `backend` pods; `k8s-worker-02` (`860m CPU / 1850 MiB RAM` req) holds `worker-heavy`, `worker-realtime`, `nfs-csi`, and the 2nd `backend` pod. Combined requests fit on one `8 GiB` worker (`3564 / 8029 MiB` allocatable), and draining/resizing `k8s-worker-02` onto `pve-004` (`20 GiB`) first avoids draining prod singletons twice or onto an `8 GiB` node (after stopping retired `243`/`247`/`248`/`249` to free host RAM).
 
 ---
 
