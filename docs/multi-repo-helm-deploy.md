@@ -1,7 +1,7 @@
 # Multi-repo Helm deploy — strategy & architecture
 
 **Audience:** Daniel (platform + app).
-**Status:** H1 scaffold landed (hub connectors + this repo chart/workflows). Ops bootstrap still required (kubeconfig secret, Environment, RBAC apply, CoreDNS host, app Secret).
+**Status:** H1 push scaffold active in prod (`rev 88`); **GitOps (Argo CD + ESO) migration in Phase 0** — see **[MIGRATION-STATE.md](./MIGRATION-STATE.md)** and [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127) for exact live state before running upgrades.
 **Inputs:** Monica TF+Helm CI design (attached PDF); current state of this repo; hub integrator in `Elmorralito/papita-terraform-proxmox-lab`.
 
 Shared Hatchet Lite control plane (topology, DNS, `hatchet` DB, scrape jobs): hub [`docs/ORCHESTRATOR.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/ORCHESTRATOR.md). This repo’s chart only deploys **app workers** and registers tasks — see [orchestrator-tasks.md](orchestrator-tasks.md).

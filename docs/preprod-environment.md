@@ -1,6 +1,6 @@
 # Pre-prod environment (private, PVE + Tailscale only)
 
-**Status:** chart + local deploy script landed; cluster prerequisites below must exist.
+**Status (`2026-12-06`):** **Degraded / intentionally left down** during `k8s-ha` Phase 0 topology migration (`emptyDir` Postgres wiped during drain, partial Dec 4 dump restore, `backend` `0/1` `503`). See **[MIGRATION-STATE.md](./MIGRATION-STATE.md)** before bringing preprod back up or attaching Argo CD.
 **Chart:** `deploy/helm/piggies-vetpharma` + `values.preprod.yaml` · **Deploy:** `deploy/scripts/deploy-preprod.sh` · **Agent entrypoint:** `.agents/skills/preprod-deploy/scripts/deploy-preprod.sh` (skill: `.agents/skills/preprod-deploy`)
 
 > **Pre-prod is deployed locally, never by CI.** It exists for rapid development and near-prod (UAT)

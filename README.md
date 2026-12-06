@@ -40,21 +40,22 @@ API on `127.0.0.1:8000`, frontend on `127.0.0.1:3000`. Per-module setup, env fil
 
 ## Read before you touch anything
 
-| Document                                                                             | Why you would open it                                                            |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| [`docs/architecture.md`](docs/architecture.md)                                       | The structural map: processes, layers, tenancy, the ledger, the workbench, ops   |
-| [`docs/context.md`](docs/context.md)                                                 | Domain vocabulary, functional requirements and the invariants you must not break |
-| [`docs/erd.md`](docs/erd.md)                                                         | Physical tables, keys and the migration revisions that created them              |
-| [`docs/strategy.md`](docs/strategy.md)                                               | Milestone order and the architecture rules the code review will quote at you     |
-| [`docs/github-backlog.md`](docs/github-backlog.md)                                   | Requirement IDs (`FR-*` / `NFR-*`) and how they map to issues on the board       |
-| [`docs/slo.md`](docs/slo.md)                                                         | Availability and latency targets, error budget (incl. Insights reads)            |
-| [`docs/ops-dashboard-strategy.md`](docs/ops-dashboard-strategy.md)                   | Insights / Panel KPIs, scope, settings, phasing (#146 Phase 1, #147 Phase 2)     |
-| [`docs/ops-dashboard-user-manual-draft.md`](docs/ops-dashboard-user-manual-draft.md) | EN + es_LATAM help drafts for Insights (land with UI, not ahead of it)           |
-| [`docs/horizontal-scaling.md`](docs/horizontal-scaling.md)                           | What happens when there is more than one API worker or job runner                |
-| [`docs/multi-repo-helm-deploy.md`](docs/multi-repo-helm-deploy.md)                   | How the lab cluster gets upgraded without this repo ever holding a kubeconfig    |
-| [`modules/backend/README.md`](modules/backend/README.md)                             | Backend package layout, local setup, test and migration commands                 |
-| [`modules/frontend/README.md`](modules/frontend/README.md)                           | Frontend stack, env vars, BFF session model                                      |
-| [`deploy/helm/piggies-vetpharma/README.md`](deploy/helm/piggies-vetpharma/README.md) | Umbrella chart values                                                            |
-| [`.github/CI.md`](.github/CI.md)                                                     | Workflows, pre-commit hooks and the deploy scripts in one table                  |
+| Document                                                                             | Why you would open it                                                             |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [`docs/architecture.md`](docs/architecture.md)                                       | The structural map: processes, layers, tenancy, the ledger, the workbench, ops    |
+| [`docs/context.md`](docs/context.md)                                                 | Domain vocabulary, functional requirements and the invariants you must not break  |
+| [`docs/erd.md`](docs/erd.md)                                                         | Physical tables, keys and the migration revisions that created them               |
+| [`docs/strategy.md`](docs/strategy.md)                                               | Milestone order and the architecture rules the code review will quote at you      |
+| [`docs/github-backlog.md`](docs/github-backlog.md)                                   | Requirement IDs (`FR-*` / `NFR-*`) and how they map to issues on the board        |
+| [`docs/slo.md`](docs/slo.md)                                                         | Availability and latency targets, error budget (incl. Insights reads)             |
+| [`docs/ops-dashboard-strategy.md`](docs/ops-dashboard-strategy.md)                   | Insights / Panel KPIs, scope, settings, phasing (#146 Phase 1, #147 Phase 2)      |
+| [`docs/ops-dashboard-user-manual-draft.md`](docs/ops-dashboard-user-manual-draft.md) | EN + es_LATAM help drafts for Insights (land with UI, not ahead of it)            |
+| [`docs/horizontal-scaling.md`](docs/horizontal-scaling.md)                           | What happens when there is more than one API worker or job runner                 |
+| [`docs/multi-repo-helm-deploy.md`](docs/multi-repo-helm-deploy.md)                   | How the lab cluster gets upgraded without this repo ever holding a kubeconfig     |
+| [`docs/MIGRATION-STATE.md`](docs/MIGRATION-STATE.md)                                 | Live Argo CD & `k8s-ha` topology migration state (prod, preprod, chart readiness) |
+| [`modules/backend/README.md`](modules/backend/README.md)                             | Backend package layout, local setup, test and migration commands                  |
+| [`modules/frontend/README.md`](modules/frontend/README.md)                           | Frontend stack, env vars, BFF session model                                       |
+| [`deploy/helm/piggies-vetpharma/README.md`](deploy/helm/piggies-vetpharma/README.md) | Umbrella chart values                                                             |
+| [`.github/CI.md`](.github/CI.md)                                                     | Workflows, pre-commit hooks and the deploy scripts in one table                   |
 
 Work is tracked on [Project 3, view 1](https://github.com/users/Elmorralito/projects/3/views/1).
