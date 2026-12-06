@@ -1,0 +1,56 @@
+# Piggies VetPharma — Argo CD & `k8s-ha` Migration State
+
+**Snapshot:** `2026-12-06 ~22:50 UTC` (`17:50 ET`)
+**Tracking epic:** [`papita-terraform-proxmox-lab#127`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/issues/127)
+**Hub migration state:** [`papita-terraform-proxmox-lab/docs/MIGRATION-STATE.md`](https://github.com/Elmorralito/papita-terraform-proxmox-lab/blob/main/docs/MIGRATION-STATE.md)
+**Deploy docs:** [multi-repo-helm-deploy.md](./multi-repo-helm-deploy.md) · [preprod-environment.md](./preprod-environment.md)
+
+---
+
+## 1. Current Migration Status
+
+| Phase       | Scope for This Repo                                                                                                                    | Status                    | Notes                                                                                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Phase 0** | Cluster topology recovery (`k8s-ha` on Proxmox)                                                                                        | **In progress (~60%)**    | Prod healthy with live `kubectl` drift; preprod **intentionally left down / degraded** (see §3); `k8s-ha` worker move/resize and Terraform apply not yet completed |
+| **Phase 1** | Prepare chart (`migrate-job.yaml`, `smoke-job.yaml`, `external-secrets.yaml`, `values.preprod.image.yaml`) + preprod Argo CD auto-sync | **Blocked / Not started** | Blocked on Phase 0 completion and operator decision on preprod DB recovery; no `argocd` or `external-secrets` namespace in cluster yet                             |
+| **Phase 2** | Add `values.prod.image.yaml`, adopt `piggies-prod` Argo CD `Application` (manual sync on `main`)                                       | **Not started**           | Prod remains on push CI (`.github/workflows/papita-helm-deploy.yml`)                                                                                               |
+| **Phase 3** | Replace `papita-helm-deploy.yml` / `deploy-helm.sh` dispatch with image-PR bumps; retire `github-deploy-piggies`                       | **Not started**           | Keep `papita-helm.yml` (`use_fixture: true` lint/template)                                                                                                         |
+
+---
+
+## 2. Production (`piggies-vetpharma`) Live State
+
+- **Release:** `piggies-vetpharma` rev `88` (`piggies-vetpharma-0.2.2`, image tag `1.41.0`), still deployed via push CI.
+- **Health:** **Healthy.** `backend` `2/2`, `frontend` `1/1`, `redis` `1/1`, `worker-heavy` `1/1`, `worker-realtime` `1/1`. Public edge `https://piggies.agroinversionesrbsas.com` and `orchestrator/hatchet-lite` (`1/1`) are healthy; Postgres is on `misc-core` `CT 230` (`172.16.20.10`).
+- **Live `kubectl` drift vs. Helm chart defaults (must be reconciled before Phase 2 Argo CD adoption):**
+  - `deploy/piggies-vetpharma-backend` scaled manually to `2` replicas (`values.yaml` still specifies `1`).
+  - `deploy/piggies-vetpharma-frontend` manually patched to drop `nodeSelector` (`kubernetes.io/hostname: k8s-worker-03`, since `k8s-worker-03` was retired).
+  - `ingress-nginx/ingress-nginx-controller` scaled to `2` replicas with `topologySpreadConstraints` on `kubernetes.io/hostname` (hub addon drift).
+- **Phase 0 rolling-worker pod placement (`2026-12-06`):** `k8s-worker-01` (`1195m CPU / 1714 MiB RAM` req) holds all prod singletons (`frontend`, `redis`, `k8s-public-gw`, `envoy-public`, `hatchet-lite`) plus 1 of 2 `backend` pods; `k8s-worker-02` (`860m CPU / 1850 MiB RAM` req) holds `worker-heavy`, `worker-realtime`, `nfs-csi`, and the 2nd `backend` pod. Combined requests fit on one `8 GiB` worker (`3564 / 8029 MiB` allocatable), and draining/resizing `k8s-worker-02` onto `pve-004` (`20 GiB`) first avoids draining prod singletons twice or onto an `8 GiB` node (after stopping retired `243`/`247`/`248`/`249` to free host RAM).
+
+---
+
+## 3. Pre-prod (`piggies-vetpharma-preprod`) Live State
+
+- **Status:** **Degraded / intentionally left down** per operator instruction (`2026-12-06`). Do not re-enable `piggies-preprod` Argo CD auto-sync until recovery below is explicitly requested and completed.
+- **Release:** `piggies-vetpharma-preprod` rev `95` (`piggies-vetpharma-0.2.2`, image tag `preprod-c11de3462abe`, `postgres.enabled=true`, `persistence.enabled=false`).
+- **What happened:**
+  1. During Phase 0 node drain (`--delete-emptydir-data`), the in-cluster `piggies-vetpharma-postgres-0` `emptyDir` volume was wiped.
+  2. Restoring from the `2026-12-04` prod dump (`pg_restore`) exited `1` at TOC `4859` because role `piggies_app` does not exist in the fresh preprod DB; post-error policies/constraints and `piggies_app` grants were skipped.
+  3. Current DB state inside `piggies-vetpharma-postgres-0`: database `piggies` exists (`owner: piggies`), `alembic_version = 0107_receipt_ai_feedback_detach_import`, `pg_hba.conf` allows loopback/local connections only, and `backend` is `0/1` (`GET /health/ready` returns `503`).
+- **Tailscale / ingress note:** `tailscale/piggies-preprod-ts` (`2/2`) is running, while `values.preprod.yaml` still sets `publicOrigin: https://piggies-preprod.tailf1ad0d.ts.net` (verify live MagicDNS suffix/device name when bringing preprod back up).
+- **Recovery steps when ready to restore preprod:**
+  1. Follow the `piggies_app` role/grant + clean restore procedure in [preprod-environment.md](./preprod-environment.md#mirror-production-data-into-pre-prod) (create `piggies_app` first, restore cleanly, fix `pg_hba.conf` for pod CIDR if needed, run `alembic upgrade head`, re-apply grants).
+  2. Decide whether to switch `postgres.persistence.enabled=true` (`nfs-csi` provisioner is now running again after rollback) so future drains/reschedules do not wipe preprod Postgres.
+
+---
+
+## 4. Chart & CI Readiness Gaps (for Phases 1–3)
+
+1. **`deploy/helm/piggies-vetpharma/templates/migrate-job.yaml`:** Still uses `{{ .Release.Revision }}` in the Job name and `ttlSecondsAfterFinished: 600` (needs Argo CD `PreSync` hook hygiene).
+2. **Missing Argo CD / ESO chart assets:**
+   - `deploy/helm/piggies-vetpharma/templates/smoke-job.yaml` (`PostSync` hook)
+   - `deploy/helm/piggies-vetpharma/templates/external-secrets.yaml` (ESO mappings for `/papita/lab/*`)
+   - `deploy/helm/piggies-vetpharma/values.preprod.image.yaml` and `values.prod.image.yaml`
+   - `modules/backend/tests/architecture/test_helm_values_invariants.py` coverage for new image overlays
+3. **CI workflows:** `.github/workflows/public-edge-smoke.yml` does not exist yet; `.github/workflows/papita-helm-deploy.yml` and `deploy/scripts/deploy-helm.sh` remain active until Phase 3.
