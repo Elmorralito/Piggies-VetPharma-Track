@@ -30,9 +30,8 @@ postgres:
     pullPolicy: IfNotPresent
   existingSecret: piggies-vetpharma-postgres
   persistence:
-    # NFS provisioner (172.16.0.100) is currently unreachable from the cluster; use emptyDir
-    # until a block StorageClass or working nfs-csi is available. Data is wiped on pod restart.
-    enabled: false
+    # Backed by nfs-csi (repaired in Phase 0) so node drains do not wipe preprod Postgres.
+    enabled: true
     size: 5Gi
     storageClass: nfs-csi
   resources:
