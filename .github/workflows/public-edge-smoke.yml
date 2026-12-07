@@ -1,0 +1,40 @@
+name: Public Edge Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_revision:
+        description: Optional Argo CD revision / git SHA being verified
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Probe public CloudFront/Envoy edge
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public edge health and root redirect
+        env:
+          APP_REVISION: ${{ inputs.app_revision }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${APP_REVISION}" ]]; then
+            echo "Verifying public edge for revision: ${APP_REVISION}"
+          fi
+          root_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://piggies.agroinversionesrbsas.com/)"
+          echo "GET / -> HTTP ${root_code}"
+          if [[ "${root_code}" != "200" && "${root_code}" != "302" && "${root_code}" != "307" ]]; then
+            echo "::error::Expected HTTP 200/302/307 from /, got ${root_code}"
+            exit 1
+          fi
+          health_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://piggies.agroinversionesrbsas.com/health/live)"
+          echo "GET /health/live -> HTTP ${health_code}"
+          if [[ "${health_code}" != "200" && "${health_code}" != "302" && "${health_code}" != "307" ]]; then
+            echo "::error::Expected HTTP 200/302/307 from /health/live, got ${health_code}"
+            exit 1
+          fi
