@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
   packages: write
-  # Dispatch papita-helm-deploy.yml after a tag publish. GITHUB_TOKEN tag
-  # pushes do not trigger other workflows; workflow_dispatch does.
-  actions: write
 
 concurrency:
   group: docker-release-${{ github.ref }}
@@ -64,13 +61,22 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  helm-deploy:
-    name: Trigger Helm deploy
+  gitops-image-bump:
+    name: Open GitOps prod image PR
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      - name: Dispatch papita-helm-deploy
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Bump values.prod.image.yaml and open PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
@@ -81,10 +87,35 @@ jobs:
             echo "::error::tag '${TAG}' has no version after stripping v"
             exit 1
           fi
-          echo "Dispatching papita-helm-deploy.yml ref=${TAG} image_tag=${image_tag}"
-          gh workflow run papita-helm-deploy.yml \
-            --repo "${GITHUB_REPOSITORY}" \
-            --ref "${TAG}" \
-            -f "ref=${TAG}" \
-            -f "image_tag=${image_tag}" \
-            -f "hub_event=papita-helm-upgrade"
+          branch="chore/gitops-prod-${image_tag}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${branch}"
+          cat > deploy/helm/piggies-vetpharma/values.prod.image.yaml <<EOF
+          # GitOps pinned image tags for prod (updated via release PRs; never use \`latest\` under Argo CD).
+          backend:
+            image:
+              tag: "${image_tag}"
+              pullPolicy: IfNotPresent
+
+          frontend:
+            image:
+              tag: "${image_tag}"
+              pullPolicy: IfNotPresent
+          EOF
+          # Strip leading indentation from heredoc
+          sed -i 's/^          //' deploy/helm/piggies-vetpharma/values.prod.image.yaml
+          if git diff --quiet deploy/helm/piggies-vetpharma/values.prod.image.yaml; then
+            echo "values.prod.image.yaml already pinned to ${image_tag}; skipping PR."
+            exit 0
+          fi
+          git add deploy/helm/piggies-vetpharma/values.prod.image.yaml
+          git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
+          git push -u origin "${branch}" --force-with-lease
+          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
+            gh pr create \
+              --base main \
+              --head "${branch}" \
+              --title "chore(gitops): bump prod image tag to ${image_tag}" \
+              --body "Updates \`deploy/helm/piggies-vetpharma/values.prod.image.yaml\` to \`${image_tag}\` after publishing \`${TAG}\` to GHCR. After merging, manually sync \`piggies-prod\` in Argo CD (\`https://argocd.lab.papita\`)."
+          fi
