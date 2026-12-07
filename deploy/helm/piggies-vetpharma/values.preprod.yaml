@@ -30,8 +30,9 @@ postgres:
     pullPolicy: IfNotPresent
   existingSecret: piggies-vetpharma-postgres
   persistence:
-    # Backed by nfs-csi (repaired in Phase 0) so node drains do not wipe preprod Postgres.
-    enabled: true
+    # nfs-csi rev 2 still points to stale 172.16.0.100 (TrueNAS moved to 172.16.0.236);
+    # keep emptyDir until nfs-csi is migrated to 172.16.0.236.
+    enabled: false
     size: 5Gi
     storageClass: nfs-csi
   resources:
