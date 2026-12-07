@@ -195,3 +195,12 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | access.rbac.operators | list | `[]` | RBAC subjects (Group/User) bound to the operator Role: exec, port-forward, ephemeral debug    containers, patch/scale/restart workloads, run one-off Jobs. NOTE: exec exposes pod env secrets. |
 | access.rbac.viewers | list | `[]` | RBAC subjects bound to the read-only viewer Role (pods, logs, events, workloads). |
 | access.rbac.allowSecrets | bool | `false` | Also let operators read Secrets objects directly. |
+| smokeJob.enabled | bool | `false` | Run PostSync smoke Job against backend /health/live and /openapi.json. |
+| smokeJob.backoffLimit | int | `1` |  |
+| smokeJob.activeDeadlineSeconds | int | `180` |  |
+| smokeJob.imagePullPolicy | string | `""` |  |
+| externalSecrets.enabled | bool | `false` | Render ExternalSecret CRs (opt-in once ESO ClusterSecretStore is bootstrapped). |
+| externalSecrets.storeName | string | `"aws-ssm-lab"` |  |
+| externalSecrets.storeKind | string | `"ClusterSecretStore"` |  |
+| externalSecrets.refreshInterval | string | `"1h"` |  |
+| externalSecrets.secrets | object | `{}` | Map of logical secret name -> {enabled, targetName, remoteKey, refreshInterval, template, data}. |

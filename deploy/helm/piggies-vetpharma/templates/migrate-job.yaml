@@ -1,29 +1,34 @@
 {{- if .Values.migrate.enabled }}
 {{- /*
-With the in-cluster Postgres (postgres.enabled) the database does not exist yet at
-pre-install time (hooks run before regular resources), so a fresh install runs this
-Job as post-install instead and waits for the database to accept connections.
+Prod (postgres.enabled=false, external misc-core): Helm pre-install,pre-upgrade hook
+(Argo CD PreSync wave -5) runs alembic upgrade head before API pods roll.
+Preprod (postgres.enabled=true): Argo CD Sync wave 1 (after postgres StatefulSet wave 0)
+with wait-for-postgres initContainer so a fresh install does not race PostSync vs Sync.
+No ttlSecondsAfterFinished so Kubernetes TTL does not race Argo CD hook status reads.
 */ -}}
 # Pre-install/upgrade: alembic upgrade head before API pods roll.
 # Social Cognito callback (and soft-deactivate) need app_user.is_active + idle cols.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "piggies.fullname" . }}-migrate-{{ .Release.Revision }}
+  name: {{ include "piggies.fullname" . }}-migrate
   labels:
     {{- include "piggies.labels" . | nindent 4 }}
     app.kubernetes.io/component: migrate
   annotations:
-    helm.sh/hook: {{ ternary "post-install,pre-upgrade" "pre-install,pre-upgrade" .Values.postgres.enabled }}
+    {{- if .Values.postgres.enabled }}
+    argocd.argoproj.io/sync-wave: "1"
+    {{- else }}
+    helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
     # hook-failed: clear DeadlineExceeded / stuck hook Jobs before the next upgrade.
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+    {{- end }}
 spec:
   backoffLimit: {{ .Values.migrate.backoffLimit | default 2 }}
   {{- with .Values.migrate.activeDeadlineSeconds }}
   activeDeadlineSeconds: {{ . }}
   {{- end }}
-  ttlSecondsAfterFinished: 600
   template:
     metadata:
       labels:

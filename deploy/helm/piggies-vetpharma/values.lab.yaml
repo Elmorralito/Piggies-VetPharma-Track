@@ -18,7 +18,7 @@ workerOutbox:
     SESSION_REQUIRE_REDIS: "true"
 
 backend:
-  replicas: 1
+  replicas: 2
   image:
     # Pinned hub tags: IfNotPresent avoids GHCR re-verify waits on every rollout.
     pullPolicy: IfNotPresent
