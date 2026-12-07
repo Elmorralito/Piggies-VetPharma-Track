@@ -40,3 +40,39 @@ frontend:
 ingress:
   enabled: true
   host: piggies.lab.papita
+
+smokeJob:
+  enabled: true
+
+externalSecrets:
+  enabled: true
+  storeName: aws-ssm-lab
+  storeKind: ClusterSecretStore
+  refreshInterval: 1h
+  secrets:
+    ghcrPull:
+      enabled: true
+      targetName: ghcr-pull
+      remoteKey: /papita/lab/ghcr-pull
+      template:
+        type: kubernetes.io/dockerconfigjson
+    app:
+      enabled: true
+      targetName: piggies-vetpharma-app
+      remoteKey: /papita/lab/piggies/prod/app
+    hatchet:
+      enabled: true
+      targetName: piggies-hatchet
+      remoteKey: /papita/lab/piggies/prod/hatchet
+    cognitoInvite:
+      enabled: true
+      targetName: piggies-cognito-invite
+      remoteKey: /papita/lab/piggies/prod/cognito-invite
+    barelyAi:
+      enabled: true
+      targetName: piggies-barely-ai
+      remoteKey: /papita/lab/piggies/prod/barely-ai
+    oauthState:
+      enabled: true
+      targetName: piggies-oauth-state
+      remoteKey: /papita/lab/piggies/prod/oauth-state
