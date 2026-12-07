@@ -1,0 +1,10 @@
+# GitOps pinned image tags for preprod (auto-updated by CI; never use `latest` under Argo CD).
+backend:
+  image:
+    tag: "preprod-c11de3462abe"
+    pullPolicy: IfNotPresent
+
+frontend:
+  image:
+    tag: "preprod-c11de3462abe"
+    pullPolicy: IfNotPresent

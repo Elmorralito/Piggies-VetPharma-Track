@@ -296,3 +296,21 @@ access:
     viewers: []
     # -- Also let operators read Secrets objects directly.
     allowSecrets: false
+
+# In-cluster Argo CD PostSync smoke Job (opt-in; replaces kubectl exec smoke checks).
+smokeJob:
+  # -- Run PostSync smoke Job against backend /health/live and /openapi.json.
+  enabled: false
+  backoffLimit: 1
+  activeDeadlineSeconds: 180
+  imagePullPolicy: ""
+
+# External Secrets Operator (ESO) CRs synced from AWS SSM Parameter Store (/papita/lab/*).
+externalSecrets:
+  # -- Render ExternalSecret CRs (opt-in once ESO ClusterSecretStore is bootstrapped).
+  enabled: false
+  storeName: aws-ssm-lab
+  storeKind: ClusterSecretStore
+  refreshInterval: 1h
+  # -- Map of logical secret name -> {enabled, targetName, remoteKey, refreshInterval, template, data}.
+  secrets: {}
