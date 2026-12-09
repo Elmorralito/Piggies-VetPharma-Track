@@ -95,7 +95,8 @@ helm template piggies-vetpharma-preprod deploy/helm/piggies-vetpharma \
 | frontend.image.pullPolicy | string | `"Always"` | Always re-resolve mutable tags (latest / floating major.minor). |
 | frontend.replicas | int | `1` | Frontend Deployment replicas. |
 | frontend.port | int | `3000` | Frontend container / Service port. |
-| frontend.resources | object | `{}` | Frontend container resource requests/limits. |
+| frontend.resources | object | `{"limits":{"cpu":"300m","memory":"384Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Frontend container resource requests/limits (Burstable QoS; avoids BestEffort OOM eviction). |
+| frontend.podDisruptionBudget | object | `{"enabled":false,"minAvailable":1}` | PodDisruptionBudget for frontend (rendered only when enabled and replicas > 1). |
 | frontend.apiOrigin | string | `"http://piggies-vetpharma-backend:8000"` | Backend origin for the Next BFF (browser → BFF → in-cluster backend Service). |
 | frontend.publicOrigin | string | `""` | Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset. |
 | frontend.oauthStateSecretName | string | `""` | Existing Secret whose key OAUTH_STATE_SECRET (min 32 chars) signs the httpOnly PKCE cookie. Empty hides the Google/GitHub buttons. |

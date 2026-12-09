@@ -7,6 +7,11 @@ metadata:
     app.kubernetes.io/component: frontend
 spec:
   replicas: {{ .Values.frontend.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app.kubernetes.io/instance: {{ .Release.Name }}
@@ -17,6 +22,19 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: frontend
     spec:
+      terminationGracePeriodSeconds: 30
+      {{- if gt (int .Values.frontend.replicas) 1 }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/instance: {{ .Release.Name }}
+                    app.kubernetes.io/component: frontend
+                topologyKey: kubernetes.io/hostname
+      {{- end }}
       {{- $podSecurity := include "piggies.podSecurity" . }}
       {{- if $podSecurity }}
       {{- $podSecurity | trim | nindent 6 }}
@@ -58,6 +76,11 @@ spec:
           {{- if $containerSecurity }}
           {{- $containerSecurity | trim | nindent 10 }}
           {{- end }}
+          # Let Envoy / kube-proxy endpoints remove the pod before Node closes listeners.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
           # startupProbe owns cold start / GHCR pull lag so liveness cannot kill
           # the container before :3000 listens (rev 78 deadline pattern).
           startupProbe:
