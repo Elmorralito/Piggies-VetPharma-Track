@@ -4695,6 +4695,14 @@ button.vp-badge-warn:disabled {
   cursor: not-allowed;
 }
 
+.vp-ai-create-chip[data-created="true"] {
+  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 70%, var(--surface-raised));
+  color: var(--teal-deep);
+  opacity: 0.78;
+  cursor: not-allowed;
+}
+
 .vp-ai-catalog-selected {
   display: inline-flex;
   align-items: center;

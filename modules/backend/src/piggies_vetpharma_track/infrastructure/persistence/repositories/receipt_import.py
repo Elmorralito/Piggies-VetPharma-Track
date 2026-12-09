@@ -30,6 +30,8 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     LineFragmentWrite,
     OrgReferenceProductCandidateRow,
     PageArtifactWrite,
+    PendingProductProposalSnapshot,
+    PendingProductProposalWrite,
     ReceiptImportSnapshot,
     StoredDocument,
     SupplierCatalogCandidateRow,
@@ -83,6 +85,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
     ReceiptImportLineFragment,
     ReceiptInvoiceSegment,
     ReceiptPageArtifact,
+    ReceiptPendingProduct,
     ReceiptTableSegment,
     ReceiptTotalComponent,
 )
@@ -543,6 +546,15 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             return
         assert_transition(row.state, STATE_CANCELLED_BY_APPROVER)
         row.state = STATE_CANCELLED_BY_APPROVER
+        self._session.execute(
+            update(ReceiptPendingProduct)
+            .where(
+                ReceiptPendingProduct.tenant_id == tenant_id,
+                ReceiptPendingProduct.receipt_import_id == import_id,
+                ReceiptPendingProduct.status == "pending",
+            )
+            .values(status="cancelled", updated_at=datetime.now(UTC))
+        )
         self._session.flush()
 
     def reopen_after_approver_cancel(
@@ -570,6 +582,15 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 details={"state": row.state, "has_document": False},
             )
         self._revive_cancelled_order(tenant_id, document.sha256, state=row.state)
+        self._session.execute(
+            update(ReceiptPendingProduct)
+            .where(
+                ReceiptPendingProduct.tenant_id == tenant_id,
+                ReceiptPendingProduct.receipt_import_id == receipt_import_id,
+                ReceiptPendingProduct.status == "cancelled",
+            )
+            .values(status="pending", updated_at=datetime.now(UTC))
+        )
         self.queue_extraction(tenant_id=tenant_id, receipt_import_id=receipt_import_id)
         return self._load(tenant_id=tenant_id, receipt_import_id=receipt_import_id, lock=False)
 
@@ -1460,6 +1481,175 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 continuation=row.continuation,
             )
             for row in rows
+        )
+
+    def upsert_pending_product(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        proposal: PendingProductProposalWrite,
+    ) -> PendingProductProposalSnapshot:
+        """Stage or update one pending new-product proposal for a receipt line."""
+        existing = self._session.scalar(
+            select(ReceiptPendingProduct).where(
+                ReceiptPendingProduct.tenant_id == tenant_id,
+                ReceiptPendingProduct.receipt_import_id == receipt_import_id,
+                ReceiptPendingProduct.line_index == proposal.line_index,
+                ReceiptPendingProduct.status == "pending",
+            )
+        )
+        now = datetime.now(UTC)
+        if existing is not None:
+            existing.raw_text = proposal.raw_text
+            existing.name = proposal.name
+            existing.item_class = proposal.item_class
+            existing.base_uom = proposal.base_uom
+            existing.sack_weight = proposal.sack_weight
+            existing.bulk_density = proposal.bulk_density
+            existing.requires_vfd = proposal.requires_vfd
+            existing.withdrawal_days = proposal.withdrawal_days
+            existing.storage_condition = proposal.storage_condition
+            existing.active_ingredient = proposal.active_ingredient
+            existing.qty_ordered = proposal.qty_ordered
+            existing.qty_uom = proposal.qty_uom
+            existing.unit_cost = proposal.unit_cost
+            existing.currency = proposal.currency
+            existing.updated_at = now
+            self._session.flush()
+            return self._pending_product_snapshot(existing)
+
+        row = ReceiptPendingProduct(
+            tenant_id=tenant_id,
+            id=uuid4(),
+            receipt_import_id=receipt_import_id,
+            line_index=proposal.line_index,
+            raw_text=proposal.raw_text,
+            name=proposal.name,
+            item_class=proposal.item_class,
+            base_uom=proposal.base_uom,
+            sack_weight=proposal.sack_weight,
+            bulk_density=proposal.bulk_density,
+            requires_vfd=proposal.requires_vfd,
+            withdrawal_days=proposal.withdrawal_days,
+            storage_condition=proposal.storage_condition,
+            active_ingredient=proposal.active_ingredient,
+            qty_ordered=proposal.qty_ordered,
+            qty_uom=proposal.qty_uom,
+            unit_cost=proposal.unit_cost,
+            currency=proposal.currency,
+            status="pending",
+            created_by_user_id=proposal.created_by_user_id,
+        )
+        self._session.add(row)
+        self._session.flush()
+        return self._pending_product_snapshot(row)
+
+    def list_pending_products(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        status: str | None = "pending",
+    ) -> tuple[PendingProductProposalSnapshot, ...]:
+        """List staged new-product proposals for one receipt import."""
+        stmt = select(ReceiptPendingProduct).where(
+            ReceiptPendingProduct.tenant_id == tenant_id,
+            ReceiptPendingProduct.receipt_import_id == receipt_import_id,
+        )
+        if status is not None:
+            stmt = stmt.where(ReceiptPendingProduct.status == status)
+        rows = self._session.scalars(stmt.order_by(ReceiptPendingProduct.line_index, ReceiptPendingProduct.created_at))
+        return tuple(self._pending_product_snapshot(row) for row in rows)
+
+    def list_pending_products_by_document_sha256(
+        self,
+        *,
+        tenant_id: UUID,
+        sha256: str,
+        status: str | None = "pending",
+    ) -> tuple[PendingProductProposalSnapshot, ...]:
+        """List staged new-product proposals for the receipt backing a SHA-256 PO."""
+        import_id = self.find_import_id_by_document_sha256(tenant_id=tenant_id, sha256=sha256)
+        if import_id is None:
+            return ()
+        return self.list_pending_products(
+            tenant_id=tenant_id,
+            receipt_import_id=import_id,
+            status=status,
+        )
+
+    def delete_pending_product(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        proposal_id: UUID,
+    ) -> bool:
+        """Remove one pending proposal while the PO is unconfirmed. Returns True if deleted."""
+        row = self._session.scalar(
+            select(ReceiptPendingProduct).where(
+                ReceiptPendingProduct.tenant_id == tenant_id,
+                ReceiptPendingProduct.receipt_import_id == receipt_import_id,
+                ReceiptPendingProduct.id == proposal_id,
+                ReceiptPendingProduct.status == "pending",
+            )
+        )
+        if row is None:
+            return False
+        self._session.delete(row)
+        self._session.flush()
+        return True
+
+    def mark_pending_product_materialized(
+        self,
+        *,
+        tenant_id: UUID,
+        proposal_id: UUID,
+        product_id: UUID,
+        item_id: UUID,
+    ) -> None:
+        """Mark a pending proposal materialized after creating/reusing its catalog rows."""
+        self._session.execute(
+            update(ReceiptPendingProduct)
+            .where(
+                ReceiptPendingProduct.tenant_id == tenant_id,
+                ReceiptPendingProduct.id == proposal_id,
+            )
+            .values(
+                status="materialized",
+                materialized_product_id=product_id,
+                materialized_item_id=item_id,
+                updated_at=datetime.now(UTC),
+            )
+        )
+        self._session.flush()
+
+    @staticmethod
+    def _pending_product_snapshot(row: ReceiptPendingProduct) -> PendingProductProposalSnapshot:
+        return PendingProductProposalSnapshot(
+            id=row.id,
+            receipt_import_id=row.receipt_import_id,
+            line_index=row.line_index,
+            raw_text=row.raw_text,
+            name=row.name,
+            item_class=row.item_class,
+            base_uom=row.base_uom,
+            sack_weight=row.sack_weight,
+            bulk_density=row.bulk_density,
+            requires_vfd=row.requires_vfd,
+            withdrawal_days=row.withdrawal_days,
+            storage_condition=row.storage_condition,
+            active_ingredient=row.active_ingredient,
+            qty_ordered=row.qty_ordered,
+            qty_uom=row.qty_uom,
+            unit_cost=row.unit_cost,
+            currency=row.currency,
+            status=row.status,
+            materialized_product_id=row.materialized_product_id,
+            materialized_item_id=row.materialized_item_id,
+            created_by_user_id=row.created_by_user_id,
+            created_at=row.created_at,
         )
 
     def _totals(self, tenant_id: UUID, run_id: UUID) -> tuple[TotalComponentWrite, ...]:

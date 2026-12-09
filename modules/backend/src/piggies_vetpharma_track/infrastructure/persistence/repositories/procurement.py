@@ -858,6 +858,7 @@ class SqlAlchemyProcurementRepository:
             added = True
         if added:
             self._session.flush()
+            self._session.expire(po, ["lines"])
 
     def confirm_purchase_order(
         self,

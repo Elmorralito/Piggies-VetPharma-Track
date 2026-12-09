@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -14,6 +15,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    Numeric,
     String,
     Text,
     UniqueConstraint,
@@ -416,6 +418,83 @@ class ReceiptAiAssistFeedback(TimestampMixin, Base):
     chosen_catalog_name: Mapped[str | None] = mapped_column(String(256), nullable=True)
     assist_source: Mapped[str] = mapped_column(String(64), nullable=False)
     parser_miss: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+    )
+
+
+class ReceiptPendingProduct(TimestampMixin, Base):
+    """Staged new-product proposal from receipt intake; materialized on PO approval."""
+
+    __tablename__ = "receipt_pending_product"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "receipt_import_id"],
+            ["receipt_import.tenant_id", "receipt_import.id"],
+            name="fk_receipt_pending_product_import",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "created_by_user_id"],
+            ["app_user.tenant_id", "app_user.id"],
+            name="fk_receipt_pending_product_user",
+        ),
+        CheckConstraint("line_index >= 0", name="ck_receipt_pending_product_line_index_nonneg"),
+        CheckConstraint("char_length(trim(name)) > 0", name="ck_receipt_pending_product_name_nonempty"),
+        CheckConstraint(
+            "item_class IN ('supply', 'feed_ingredient', 'supervised_supply', 'medical_product')",
+            name="ck_receipt_pending_product_item_class",
+        ),
+        CheckConstraint("qty_ordered > 0", name="ck_receipt_pending_product_qty_positive"),
+        CheckConstraint("unit_cost >= 0", name="ck_receipt_pending_product_cost_nonneg"),
+        CheckConstraint("withdrawal_days >= 0", name="ck_receipt_pending_product_withdrawal_nonneg"),
+        CheckConstraint(
+            "status IN ('pending', 'materialized', 'cancelled')",
+            name="ck_receipt_pending_product_status",
+        ),
+        Index("ix_receipt_pending_product_tenant_import", "tenant_id", "receipt_import_id"),
+        Index(
+            "uq_receipt_pending_product_active_line",
+            "tenant_id",
+            "receipt_import_id",
+            "line_index",
+            unique=True,
+            postgresql_where=text("status = 'pending'"),
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    receipt_import_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    line_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    item_class: Mapped[str] = mapped_column(String(32), nullable=False)
+    base_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    sack_weight: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    bulk_density: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
+    requires_vfd: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    withdrawal_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    storage_condition: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=text("'ambient'"),
+    )
+    active_ingredient: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    qty_ordered: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    qty_uom: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, server_default=text("'pending'"))
+    materialized_product_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    materialized_item_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.location_site_resolver import LocationScopeRef
@@ -29,6 +30,9 @@ from piggies_vetpharma_track.application.use_cases.authorize_site_scoped_action 
     AuthorizeSiteActionCommand,
     AuthorizeSiteScopedActionHandler,
 )
+from piggies_vetpharma_track.application.use_cases.materialize_receipt_pending_products import (
+    materialize_pending_products,
+)
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.identity.permissions import (
     PROCUREMENT_ORDERS,
@@ -47,6 +51,11 @@ from piggies_vetpharma_track.domain.procurement.supplier_profile import (
     prepare_supplier_contacts,
 )
 from piggies_vetpharma_track.reference import require_currency
+
+if TYPE_CHECKING:
+    from piggies_vetpharma_track.infrastructure.persistence.repositories.catalog_query import (
+        SqlAlchemyCatalogRepository,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -541,6 +550,7 @@ class ConfirmPurchaseOrderHandler:
         imports: ReceiptImportRepository | None = None,
         settings: TenantSettingsRepository | None = None,
         auto_receiver: PurchaseOrderAutoReceiver | None = None,
+        catalog: SqlAlchemyCatalogRepository | None = None,
     ) -> None:
         self._repo = repo
         self._authorizer = authorizer
@@ -548,9 +558,10 @@ class ConfirmPurchaseOrderHandler:
         self._imports = imports
         self._settings = settings
         self._auto_receiver = auto_receiver
+        self._catalog = catalog
 
     def handle(self, *, context: AuthContext, command: ConfirmPurchaseOrderCommand) -> PurchaseOrderDetail:
-        """Confirm the order. With site receiving off, the confirmation also receives every line at the site."""
+        """Confirm the order. Materializes staged new products atomically before confirming."""
         existing = self._repo.get_purchase_order(
             tenant_id=context.tenant_id,
             purchase_order_id=command.purchase_order_id,
@@ -567,6 +578,22 @@ class ConfirmPurchaseOrderHandler:
             invoice_date=existing.invoice_date,
         )
         try:
+            if (
+                self._imports is not None
+                and self._catalog is not None
+                and is_receipt_backed_po_number(existing.po_number)
+            ):
+                materialize_pending_products(
+                    tenant_id=context.tenant_id,
+                    actor_user_id=context.user_id,
+                    purchase_order_id=command.purchase_order_id,
+                    po_number=existing.po_number,
+                    supplier_id=existing.supplier_id,
+                    existing_line_numbers=tuple(line.line_number for line in existing.lines),
+                    imports=self._imports,
+                    orders=self._repo,
+                    catalog=self._catalog,
+                )
             result = self._repo.confirm_purchase_order(
                 tenant_id=context.tenant_id,
                 purchase_order_id=command.purchase_order_id,

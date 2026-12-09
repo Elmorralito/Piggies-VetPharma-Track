@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from piggies_vetpharma_track.domain.receipt_intelligence.pdf_document import (
     MAX_RECEIPT_FILENAME_LENGTH,
@@ -317,6 +317,61 @@ class SackSuggestionResponse(BaseModel):
     weight_kg: Decimal
 
 
+class PendingProductProposalResponse(BaseModel):
+    """Staged new catalog product proposal waiting for PO approval."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    receipt_import_id: UUID
+    line_index: int
+    raw_text: str
+    name: str
+    item_class: Literal["supply", "feed_ingredient", "supervised_supply", "medical_product"]
+    base_uom: str
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
+    requires_vfd: bool = False
+    withdrawal_days: int = 0
+    storage_condition: str = "ambient"
+    active_ingredient: str | None = None
+    qty_ordered: Decimal
+    qty_uom: str
+    unit_cost: Decimal
+    currency: str
+    status: Literal["pending", "materialized", "cancelled"]
+    materialized_product_id: UUID | None = None
+    materialized_item_id: UUID | None = None
+    created_at: datetime
+
+
+class StageReceiptPendingProductRequestBody(BaseModel):
+    """Stage or update a pending new catalog product on one unmatched receipt line."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_index: int = Field(ge=0)
+    name: str = Field(min_length=1, max_length=128)
+    item_class: Literal["supply", "feed_ingredient", "supervised_supply", "medical_product"] = "supply"
+    base_uom: str = Field(default="ea", min_length=1, max_length=32)
+    sack_weight: Decimal | None = Field(default=None, gt=0)
+    bulk_density: Decimal | None = Field(default=None, gt=0)
+    requires_vfd: bool = False
+    withdrawal_days: int = Field(default=0, ge=0)
+    storage_condition: str = Field(default="ambient", min_length=1, max_length=32)
+    active_ingredient: str | None = Field(default=None, max_length=128)
+    raw_text: str | None = Field(default=None, max_length=512)
+    confirmed_sack_weight_kg: Decimal | None = Field(default=None, gt=0)
+
+
+class DeletedPendingProductResponse(BaseModel):
+    """Result of removing a staged pending product proposal."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    deleted: bool
+
+
 class ReceiptDraftOrderResponse(BaseModel):
     """Draft purchase order opened from a receipt, plus the parse report."""
 
@@ -332,6 +387,7 @@ class ReceiptDraftOrderResponse(BaseModel):
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
     sack_suggestion: SackSuggestionResponse | None = None
+    pending_products: list[PendingProductProposalResponse] = Field(default_factory=list)
 
 
 class ReceiptTotalResponse(BaseModel):

@@ -17,6 +17,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
 from piggies_vetpharma_track.application.ports.purchase_order_attachment import PurchaseOrderAttachmentRepository
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     DocumentStore,
+    PendingProductProposalSnapshot,
     ReceiptImportRepository,
     StoredDocument,
 )
@@ -64,6 +65,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
 _REASON_UNMATCHED = "unmatched"
 _REASON_NO_PRICE = "no_price"
 _REASON_INCLUDED = "included"
+_REASON_STAGED_NEW_PRODUCT = "staged_new_product"
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +107,7 @@ class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attr
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
     sack_suggestion: SackSuggestion | None = None
+    pending_products: tuple[PendingProductProposalSnapshot, ...] = ()
 
 
 class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-attributes
@@ -229,8 +232,14 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         parsed = checked.lines
         # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
         # line reasons stay catalog-accurate so operators can register unmatched items.
+        pending_products = self._imports.list_pending_products(
+            tenant_id=context.tenant_id,
+            receipt_import_id=receipt_import_id,
+            status="pending",
+        )
+        pending_by_line = {item.line_index: item for item in pending_products}
         blocked = _submission_blocked(snapshot.extraction, manual_invoice=manual_invoice) or bool(checked.blocking)
-        report = _report(parsed, matched, checked.check)
+        report = _report(parsed, matched, checked.check, pending_by_line=pending_by_line)
         check_fields = _check_fields(checked)
         effective_date = invoice_date if invoice_date is not None else parsed_invoice_date
         invoice_ref = manual_invoice
@@ -244,6 +253,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                     False,
                     report,
                     invoice_date=existing.invoice_date or parsed_invoice_date,
+                    pending_products=pending_products,
                     **check_fields,
                 )
             if not blocked:
@@ -297,16 +307,18 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                     if refreshed is not None and refreshed.invoice_date is not None
                     else effective_date
                 ),
+                pending_products=pending_products,
                 **check_fields,
             )
         order_lines = _order_lines(parsed, matched)
-        if not commit or blocked or not order_lines:
+        if not commit or blocked or (not order_lines and not pending_products):
             return DraftReceiptPurchaseOrderResult(
                 None,
                 po_number,
                 False,
                 report,
                 invoice_date=effective_date,
+                pending_products=pending_products,
                 **check_fields,
             )
         created = self._creator.handle(
@@ -328,6 +340,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             True,
             report,
             invoice_date=effective_date,
+            pending_products=pending_products,
             **check_fields,
         )
 
@@ -520,10 +533,12 @@ def _resolve_order_qty_uom(line: MerchandiseLine, item: SupplierItemCandidate) -
     return item.base_uom
 
 
-def _report(
+def _report(  # pylint: disable=too-many-locals
     parsed: tuple[MerchandiseLine, ...],
     matched: dict[int, SupplierItemCandidate],
     check: ReceiptCheck | None = None,
+    *,
+    pending_by_line: Mapping[int, PendingProductProposalSnapshot] | None = None,
 ) -> tuple[DraftReceiptLine, ...]:
     """Catalog match status per parsed row, with its weight and how its price was settled.
 
@@ -532,10 +547,20 @@ def _report(
     """
     weights = check.line_weights_kg if check is not None else ()
     notes = check.price_notes if check is not None else {}
+    staged = pending_by_line or {}
     rows: list[DraftReceiptLine] = []
     for index, line in enumerate(parsed):
         item = matched.get(index)
-        if item is None:
+        proposal = staged.get(index)
+        qty_uom: str | None
+        suggested_class: str | None
+        if item is None and proposal is not None:
+            reason = _REASON_STAGED_NEW_PRODUCT
+            included = False
+            qty_uom = proposal.qty_uom
+            suggested_class = proposal.item_class
+            suggested_sack_wt = proposal.sack_weight
+        elif item is None:
             reason = _REASON_UNMATCHED
             included = False
             qty_uom = line.uom
@@ -555,7 +580,7 @@ def _report(
             suggested_sack_wt = item.sack_weight if item.sack_weight is not None else line.sack_weight
         rows.append(
             DraftReceiptLine(
-                description=line.description,
+                description=proposal.name if (item is None and proposal is not None) else line.description,
                 quantity=line.quantity,
                 unit_cost=line.unit_cost,
                 matched_item_id=None if item is None else item.item_id,

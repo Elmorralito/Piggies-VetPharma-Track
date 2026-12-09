@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import Session
 
 from piggies_vetpharma_track.application.ports.procurement import (
     PurchaseOrderDetail,
@@ -16,6 +17,7 @@ from piggies_vetpharma_track.application.ports.procurement import (
     SupplierSnapshot,
 )
 from piggies_vetpharma_track.application.ports.purchase_order_line_receiver import ReceiptValuation
+from piggies_vetpharma_track.application.ports.receipt_intelligence import PendingProductProposalSnapshot
 from piggies_vetpharma_track.application.use_cases.manage_procurement import (
     CancelPurchaseOrderCommand,
     CancelPurchaseOrderHandler,
@@ -52,6 +54,10 @@ from piggies_vetpharma_track.application.use_cases.review_purchase_order_receipt
     ReviewPurchaseOrderReceiptHandler,
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
+from piggies_vetpharma_track.domain.procurement.event_dating import is_receipt_backed_po_number
+from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
+    SqlAlchemyReceiptImportRepository,
+)
 from piggies_vetpharma_track.presentation.api.deps import (
     get_auth_context,
     get_cancel_purchase_order_handler,
@@ -67,6 +73,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_provision_receipt_catalog_handler,
     get_receive_purchase_order_line_handler,
     get_review_purchase_order_receipt_handler,
+    get_tenant_db_session,
     get_update_draft_purchase_order_handler,
     get_update_supplier_handler,
     require_procurement_route,
@@ -97,6 +104,7 @@ from piggies_vetpharma_track.presentation.api.schemas.procurement_ops import (
     UpdateSupplierRequestBody,
 )
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+    PendingProductProposalResponse,
     ProvisionReceiptCatalogResponse,
     PurchaseOrderReceiptReviewResponse,
     ReceiptDraftLineResponse,
@@ -136,7 +144,11 @@ def _po_line_response(line: PurchaseOrderLineSnapshot) -> PurchaseOrderLineRespo
     )
 
 
-def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailResponse:
+def _po_detail_response(
+    detail: PurchaseOrderDetail,
+    *,
+    pending_products: tuple[PendingProductProposalSnapshot, ...] = (),
+) -> PurchaseOrderDetailResponse:
     return PurchaseOrderDetailResponse(
         id=detail.id,
         supplier_id=detail.supplier_id,
@@ -152,6 +164,32 @@ def _po_detail_response(detail: PurchaseOrderDetail) -> PurchaseOrderDetailRespo
         invoice_date=detail.invoice_date,
         author_email=detail.author_email,
         author_display_name=detail.author_display_name,
+        pending_products=[
+            PendingProductProposalResponse(
+                id=item.id,
+                receipt_import_id=item.receipt_import_id,
+                line_index=item.line_index,
+                raw_text=item.raw_text,
+                name=item.name,
+                item_class=item.item_class,  # type: ignore[arg-type]
+                base_uom=item.base_uom,
+                sack_weight=item.sack_weight,
+                bulk_density=item.bulk_density,
+                requires_vfd=item.requires_vfd,
+                withdrawal_days=item.withdrawal_days,
+                storage_condition=item.storage_condition,
+                active_ingredient=item.active_ingredient,
+                qty_ordered=item.qty_ordered,
+                qty_uom=item.qty_uom,
+                unit_cost=item.unit_cost,
+                currency=item.currency,
+                status=item.status,  # type: ignore[arg-type]
+                materialized_product_id=item.materialized_product_id,
+                materialized_item_id=item.materialized_item_id,
+                created_at=item.created_at,
+            )
+            for item in pending_products
+        ],
     )
 
 
@@ -362,13 +400,21 @@ def get_purchase_order(
     purchase_order_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[GetPurchaseOrderHandler, Depends(get_get_purchase_order_handler)],
+    session: Annotated[Session, Depends(get_tenant_db_session)],
 ) -> PurchaseOrderDetailResponse:
     """Get a purchase order with its lines."""
     result = handler.handle(
         context=context,
         command=GetPurchaseOrderCommand(purchase_order_id=purchase_order_id),
     )
-    return _po_detail_response(result)
+    pending_products: tuple[PendingProductProposalSnapshot, ...] = ()
+    if result.confirmed_at is None and result.cancelled_at is None and is_receipt_backed_po_number(result.po_number):
+        pending_products = SqlAlchemyReceiptImportRepository(session).list_pending_products_by_document_sha256(
+            tenant_id=context.tenant_id,
+            sha256=result.po_number,
+            status="pending",
+        )
+    return _po_detail_response(result, pending_products=pending_products)
 
 
 @router.post(

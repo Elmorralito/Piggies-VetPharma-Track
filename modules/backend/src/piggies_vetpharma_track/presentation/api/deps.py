@@ -308,6 +308,10 @@ from piggies_vetpharma_track.application.use_cases.search_ledger_transactions im
 from piggies_vetpharma_track.application.use_cases.select_external_tenant import (
     SelectExternalTenantHandler,
 )
+from piggies_vetpharma_track.application.use_cases.stage_receipt_pending_product import (
+    DeleteReceiptPendingProductHandler,
+    StageReceiptPendingProductHandler,
+)
 from piggies_vetpharma_track.application.use_cases.start_external_login import StartExternalLoginHandler
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     TriageReceiptImportHandler,
@@ -1787,6 +1791,7 @@ def get_confirm_purchase_order_handler(
             session,
             uom=_uom_compatibility(session),
         ),
+        catalog=SqlAlchemyCatalogQuery(session),
     )
 
 
@@ -2589,6 +2594,29 @@ def get_provision_receipt_catalog_handler(
         uom=_uom_compatibility(session),
         uow=_http_uow(session),
         settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_stage_receipt_pending_product_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> StageReceiptPendingProductHandler:
+    """Compose receipt pending-product staging (no catalog writes until PO approval)."""
+    return StageReceiptPendingProductHandler(
+        imports=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
+        settings=SqlAlchemyTenantSettingsRepository(session),
+    )
+
+
+def get_delete_receipt_pending_product_handler(
+    session: Annotated[Session, Depends(get_tenant_db_session)],
+) -> DeleteReceiptPendingProductHandler:
+    """Compose removal of a staged pending-product proposal."""
+    return DeleteReceiptPendingProductHandler(
+        imports=SqlAlchemyReceiptImportRepository(session),
+        authorizer=_authorizer(session),
+        uow=_http_uow(session),
     )
 
 

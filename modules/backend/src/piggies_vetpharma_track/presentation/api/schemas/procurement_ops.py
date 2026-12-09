@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from piggies_vetpharma_track.presentation.api.schemas.optional_code import OptionalCode64
+from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import PendingProductProposalResponse
 
 
 class SupplierContactBody(BaseModel):
@@ -247,6 +248,7 @@ class PurchaseOrderDetailResponse(BaseModel):
     invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    pending_products: list[PendingProductProposalResponse] = Field(default_factory=list)
 
 
 class PurchaseOrderListResponse(BaseModel):
