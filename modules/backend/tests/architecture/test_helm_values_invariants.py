@@ -47,3 +47,14 @@ def test_gitops_image_overlays_pin_explicit_tags() -> None:
         assert "workerOutbox" not in overlay and "workers" not in overlay, (
             f"{overlay_name} must only pin image tags, not override worker flags"
         )
+
+
+def test_public_overlay_enforces_prod_ha_and_pdb() -> None:
+    public = _load_yaml(HELM_DIR / "values.public.yaml")
+    frontend = public.get("frontend", {})
+    assert frontend.get("replicas", 0) >= 2, "values.public.yaml must run at least 2 frontend replicas"
+    pdb = frontend.get("podDisruptionBudget", {})
+    assert pdb.get("enabled") is True, "values.public.yaml must enable frontend.podDisruptionBudget"
+    assert pdb.get("minAvailable", 0) >= 1, "values.public.yaml must set frontend PDB minAvailable >= 1"
+    backend = public.get("backend", {})
+    assert backend.get("replicas", 0) >= 2, "values.public.yaml must pin backend.replicas >= 2 for Argo CD"

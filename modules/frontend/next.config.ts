@@ -65,6 +65,7 @@ const nextConfig: NextConfig = {
       { source: "/swagger-ui/:path*", headers: publicAssetCacheHeaders },
       { source: "/favicon.ico", headers: publicAssetCacheHeaders },
       { source: "/apple-touch-icon.png", headers: publicAssetCacheHeaders },
+      { source: "/robots.txt", headers: publicAssetCacheHeaders },
     ];
   },
 };

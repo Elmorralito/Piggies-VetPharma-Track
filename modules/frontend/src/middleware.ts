@@ -16,6 +16,7 @@ const PUBLIC_PATHS = [
   "/api/auth/cognito",
   "/api/auth/access-request",
   "/swagger-ui",
+  "/robots.txt",
 ];
 
 function isApiPath(pathname: string): boolean {
