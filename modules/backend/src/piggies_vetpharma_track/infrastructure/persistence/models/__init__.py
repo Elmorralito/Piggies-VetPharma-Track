@@ -69,6 +69,7 @@ from piggies_vetpharma_track.infrastructure.persistence.models.receipt_intellige
     ReceiptImportLineFragment,
     ReceiptInvoiceSegment,
     ReceiptPageArtifact,
+    ReceiptPendingProduct,
     ReceiptTableSegment,
     ReceiptTotalComponent,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "RationLine",
     "ReadModelStockOnHand",
     "ReceiptAiAssistFeedback",
+    "ReceiptPendingProduct",
     "ReceiptDocumentBundle",
     "ReceiptExtractionRun",
     "ReceiptImport",

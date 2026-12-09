@@ -261,10 +261,24 @@ class ProvisionReceiptCatalogHandler:
         registered_names: list[str] = []
         created_product_names: list[str] = []
         reused_product_names: list[str] = []
+        # Lines staged as pending new products are materialized atomically on PO approval —
+        # bulk catalog-lines provisioning must not overwrite or duplicate them with generic rows.
+        staged_line_indices = (
+            {
+                item.line_index
+                for item in self._imports.list_pending_products(
+                    tenant_id=context.tenant_id,
+                    receipt_import_id=snapshot.id,
+                    status="pending",
+                )
+            }
+            if line_index is None
+            else set()
+        )
 
         try:
             for index, line in enumerate(parsed):
-                if index in matched or (line_index is not None and index != line_index):
+                if index in matched or index in staged_line_indices or (line_index is not None and index != line_index):
                     continue
                 name = line.description.strip().upper()
                 if not name:

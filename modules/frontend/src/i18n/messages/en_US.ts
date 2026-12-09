@@ -1551,6 +1551,7 @@ export const en_US = {
       "Run Kev line classification again and replace the rule-based fallback stored on this receipt.",
     receiptAiAssistTitle: "AI line classification suggestions",
     receiptAiFallbackBadge: "Rule-based fallback (AI unavailable)",
+    receiptAiPartialBadge: "Partial Kev AI + rules",
     receiptAiMedicalWarning: "DEC-RI-5: One or more lines may involve regulated veterinary/VFD items — verify medical compliance manually.",
     receiptAiApplyChip: "Use suggestion: {name}",
     receiptAiCreateProduct: "Create product",
@@ -1579,8 +1580,20 @@ export const en_US = {
     receiptAiPendingDialogUnitsError: "Could not load units of measure.",
     receiptAiPendingDialogUnitsRetry: "Retry units",
     receiptAiPendingDialogCatalog: "Open Catalog",
+    receiptAiPendingDialogConfirmWarningTitle: "Confirm staging a new catalog product",
+    receiptAiPendingDialogConfirmWarningBody:
+      "\"{name}\" will be queued as a new catalog product and created only when an approver confirms the resulting purchase order. Verify it does not already exist under another name.",
+    receiptAiPendingDialogConfirmCheck: "I confirm this is a new product to create upon PO approval",
+    receiptAiProductCreated: "New product queued (pending PO approval)",
+    receiptAiProductCreatedHint: "{name} is queued as a new product and will be created once the PO is approved",
+    receiptAiProductStagedNotice: "Staged new product \"{name}\" — it will be created when the PO is approved.",
+    receiptDraftStagedNewProduct: "New product (on PO approval)",
+    orderApproveCreatesProducts:
+      "Approving this order will create {count} new catalog product(s) and add them to the order.",
+    orderPendingNewProductsHeading: "New products (created on approval)",
+    orderPendingNewProductBadge: "New · on approval",
     receiptAiPendingAlreadyRegistered:
-      "This line is already matched or registered on the draft. Open Catalog if you need to edit the product.",
+      "This line is already matched or registered on the draft.",
     receiptAiCatalogSelectedUnlinked:
       "Selected {name} — not linked to a draft line yet. Create a product or refresh the purchase-order draft.",
     receiptAiNearMatchGroup: "Similar catalog products",
@@ -1609,6 +1622,7 @@ export const en_US = {
     receiptAiFeedbackReasonNoise: "Should be noise / header",
     receiptAiFeedbackReasonMerchandise: "Should be merchandise",
     receiptAiFeedbackReasonCatalog: "Wrong catalog match",
+    receiptAiFeedbackReasonCreateProduct: "Product not in catalog — create new product",
     receiptAiFeedbackReasonOther: "Other",
     receiptIntakeOpenSync: "Destination stored with this receipt",
     receiptIntakeClose: "Close view",

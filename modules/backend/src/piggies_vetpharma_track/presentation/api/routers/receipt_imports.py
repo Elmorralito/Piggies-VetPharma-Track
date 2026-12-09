@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from piggies_vetpharma_track.application.ports.pagination import PageRequest
 from piggies_vetpharma_track.application.ports.receipt_intelligence import (
     ExtractionSummary,
+    PendingProductProposalSnapshot,
     ReceiptImportSnapshot,
     StoredDocument,
 )
@@ -49,6 +50,11 @@ from piggies_vetpharma_track.application.use_cases.receipt_ai_assist_feedback im
     UpdateDetachedReceiptAiAssistFeedbackCommand,
     UpdateDetachedReceiptAiAssistFeedbackHandler,
 )
+from piggies_vetpharma_track.application.use_cases.stage_receipt_pending_product import (
+    DeleteReceiptPendingProductHandler,
+    StageReceiptPendingProductCommand,
+    StageReceiptPendingProductHandler,
+)
 from piggies_vetpharma_track.application.use_cases.triage_receipt_import import (
     TriageReceiptImportHandler,
 )
@@ -62,6 +68,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_change_receipt_destination_handler,
     get_change_receipt_supplier_handler,
     get_create_receipt_import_handler,
+    get_delete_receipt_pending_product_handler,
     get_draft_receipt_purchase_order_handler,
     get_export_detached_receipt_ai_assist_feedback_handler,
     get_get_receipt_document_content_handler,
@@ -74,6 +81,7 @@ from piggies_vetpharma_track.presentation.api.deps import (
     get_provision_receipt_catalog_handler,
     get_reopen_receipt_import_handler,
     get_request_receipt_extraction_handler,
+    get_stage_receipt_pending_product_handler,
     get_submit_receipt_ai_assist_feedback_handler,
     get_tenant_db_session,
     get_triage_receipt_import_handler,
@@ -86,6 +94,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ChangeReceiptDestinationRequestBody,
     ChangeReceiptSupplierRequestBody,
     CreateReceiptImportRequestBody,
+    DeletedPendingProductResponse,
     DraftReceiptPurchaseOrderRequestBody,
     EligibleReceiptBinListResponse,
     EligibleReceiptBinResponse,
@@ -93,6 +102,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     InvoiceSegmentResponse,
     LineFragmentResponse,
     PageArtifactResponse,
+    PendingProductProposalResponse,
     ProvisionReceiptCatalogRequestBody,
     ProvisionReceiptCatalogResponse,
     ReceiptAiAssistDetachedFeedbackListResponse,
@@ -109,6 +119,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ReceiptImportListResponse,
     ReceiptImportResponse,
     SackSuggestionResponse,
+    StageReceiptPendingProductRequestBody,
     TableSegmentResponse,
     TextTokenResponse,
     TotalComponentResponse,
@@ -212,6 +223,32 @@ def _import_response(snapshot: ReceiptImportSnapshot) -> ReceiptImportResponse:
     )
 
 
+def _pending_product_response(item: PendingProductProposalSnapshot) -> PendingProductProposalResponse:
+    return PendingProductProposalResponse(
+        id=item.id,
+        receipt_import_id=item.receipt_import_id,
+        line_index=item.line_index,
+        raw_text=item.raw_text,
+        name=item.name,
+        item_class=item.item_class,  # type: ignore[arg-type]
+        base_uom=item.base_uom,
+        sack_weight=item.sack_weight,
+        bulk_density=item.bulk_density,
+        requires_vfd=item.requires_vfd,
+        withdrawal_days=item.withdrawal_days,
+        storage_condition=item.storage_condition,
+        active_ingredient=item.active_ingredient,
+        qty_ordered=item.qty_ordered,
+        qty_uom=item.qty_uom,
+        unit_cost=item.unit_cost,
+        currency=item.currency,
+        status=item.status,  # type: ignore[arg-type]
+        materialized_product_id=item.materialized_product_id,
+        materialized_item_id=item.materialized_item_id,
+        created_at=item.created_at,
+    )
+
+
 def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDraftOrderResponse:
     return ReceiptDraftOrderResponse(
         purchase_order_id=result.purchase_order_id,
@@ -248,6 +285,7 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
             )
             for line in result.lines
         ],
+        pending_products=[_pending_product_response(item) for item in result.pending_products],
     )
 
 
@@ -506,6 +544,84 @@ def provision_receipt_catalog(
         "receipt_import_id": str(receipt_import_id),
         "action": "catalog-lines",
         **scope.model_dump(mode="json"),
+    }
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.post(
+    "/receipt-imports/{receipt_import_id}/pending-products",
+    response_model=PendingProductProposalResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def stage_receipt_pending_product(
+    receipt_import_id: UUID,
+    body: StageReceiptPendingProductRequestBody,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        StageReceiptPendingProductHandler,
+        Depends(get_stage_receipt_pending_product_handler),
+    ],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> PendingProductProposalResponse | JSONResponse:
+    """Stage a new catalog product proposal on an unmatched receipt line (materialized on PO approval)."""
+
+    def execute() -> tuple[int, PendingProductProposalResponse]:
+        saved = handler.handle(
+            context=context,
+            command=StageReceiptPendingProductCommand(
+                receipt_import_id=receipt_import_id,
+                line_index=body.line_index,
+                name=body.name,
+                item_class=body.item_class,
+                base_uom=body.base_uom,
+                sack_weight=body.sack_weight,
+                bulk_density=body.bulk_density,
+                requires_vfd=body.requires_vfd,
+                withdrawal_days=body.withdrawal_days,
+                storage_condition=body.storage_condition,
+                active_ingredient=body.active_ingredient,
+                raw_text=body.raw_text,
+                confirmed_sack_kg=body.confirmed_sack_weight_kg,
+            ),
+        )
+        return status.HTTP_201_CREATED, _pending_product_response(saved)
+
+    payload = {
+        "receipt_import_id": str(receipt_import_id),
+        "action": "stage-pending-product",
+        **body.model_dump(mode="json"),
+    }
+    return gate.run(payload=payload, execute=execute)
+
+
+@router.delete(
+    "/receipt-imports/{receipt_import_id}/pending-products/{proposal_id}",
+    response_model=DeletedPendingProductResponse,
+)
+def delete_receipt_pending_product(
+    receipt_import_id: UUID,
+    proposal_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[
+        DeleteReceiptPendingProductHandler,
+        Depends(get_delete_receipt_pending_product_handler),
+    ],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+) -> DeletedPendingProductResponse | JSONResponse:
+    """Remove a staged pending product proposal while the PO is unconfirmed."""
+
+    def execute() -> tuple[int, DeletedPendingProductResponse]:
+        deleted = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            proposal_id=proposal_id,
+        )
+        return status.HTTP_200_OK, DeletedPendingProductResponse(deleted=deleted)
+
+    payload = {
+        "receipt_import_id": str(receipt_import_id),
+        "proposal_id": str(proposal_id),
+        "action": "delete-pending-product",
     }
     return gate.run(payload=payload, execute=execute)
 

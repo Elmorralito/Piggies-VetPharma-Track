@@ -1591,6 +1591,7 @@ export const es_LATAM: MessageCatalog = {
       "Vuelve a clasificar las líneas con Kev y reemplaza el respaldo por reglas guardado en este comprobante.",
     receiptAiAssistTitle: "Sugerencias de clasificación con IA",
     receiptAiFallbackBadge: "Respaldo por reglas (IA no disponible)",
+    receiptAiPartialBadge: "Kev AI parcial + reglas",
     receiptAiMedicalWarning: "DEC-RI-5: Una o más líneas pueden involucrar productos veterinarios/VFD regulados — verifica manualmente el cumplimiento.",
     receiptAiApplyChip: "Usar sugerencia: {name}",
     receiptAiParserMissBadge: "Rescatada por IA (no en extracción)",
@@ -1619,8 +1620,20 @@ export const es_LATAM: MessageCatalog = {
     receiptAiPendingDialogUnitsError: "No se pudieron cargar las unidades de medida.",
     receiptAiPendingDialogUnitsRetry: "Reintentar unidades",
     receiptAiPendingDialogCatalog: "Abrir Catálogo",
+    receiptAiPendingDialogConfirmWarningTitle: "Confirma preparar un producto nuevo",
+    receiptAiPendingDialogConfirmWarningBody:
+      "«{name}» quedará en cola como producto nuevo y se creará solo cuando un aprobador confirme la orden de compra resultante. Verifica que no exista ya con otro nombre.",
+    receiptAiPendingDialogConfirmCheck: "Confirmo que es un producto nuevo para crear al aprobar la OC",
+    receiptAiProductCreated: "Producto nuevo en cola (al aprobar OC)",
+    receiptAiProductCreatedHint: "{name} está en cola como producto nuevo y se creará cuando se apruebe la OC",
+    receiptAiProductStagedNotice: "Producto nuevo «{name}» en cola — se creará cuando se apruebe la OC.",
+    receiptDraftStagedNewProduct: "Producto nuevo (al aprobar OC)",
+    orderApproveCreatesProducts:
+      "Al aprobar esta orden se crearán {count} producto(s) nuevo(s) en el catálogo y se agregarán a la orden.",
+    orderPendingNewProductsHeading: "Productos nuevos (se crean al aprobar)",
+    orderPendingNewProductBadge: "Nuevo · al aprobar",
     receiptAiPendingAlreadyRegistered:
-      "Esta línea ya está emparejada o registrada en el borrador. Abre Catálogo si necesitas editar el producto.",
+      "Esta línea ya está emparejada o registrada en el borrador.",
     receiptAiCatalogSelectedUnlinked:
       "Seleccionado {name} — aún no enlazado a una línea del borrador. Crea un producto o actualiza el borrador de OC.",
     receiptAiNearMatchGroup: "Productos similares del catálogo",
@@ -1650,6 +1663,7 @@ export const es_LATAM: MessageCatalog = {
     receiptAiFeedbackReasonNoise: "Debería ser ruido / encabezado",
     receiptAiFeedbackReasonMerchandise: "Debería ser mercancía",
     receiptAiFeedbackReasonCatalog: "Coincidencia de catálogo incorrecta",
+    receiptAiFeedbackReasonCreateProduct: "Producto no está en catálogo — crear producto nuevo",
     receiptAiFeedbackReasonOther: "Otro",
     receiptIntakeOpenSync: "Destino guardado con este comprobante",
     receiptIntakeClose: "Cerrar vista",

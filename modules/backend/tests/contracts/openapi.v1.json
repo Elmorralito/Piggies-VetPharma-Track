@@ -5002,6 +5002,21 @@
         "title": "DeletedCatalogResourceResponse",
         "type": "object"
       },
+      "DeletedPendingProductResponse": {
+        "additionalProperties": false,
+        "description": "Result of removing a staged pending product proposal.",
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "title": "DeletedPendingProductResponse",
+        "type": "object"
+      },
       "DeletedSavedViewResponse": {
         "description": "The view that was removed. The idempotency gate stores this body and replays it.",
         "properties": {
@@ -9840,6 +9855,167 @@
         "title": "PenResponse",
         "type": "object"
       },
+      "PendingProductProposalResponse": {
+        "additionalProperties": false,
+        "description": "Staged new catalog product proposal waiting for PO approval.",
+        "properties": {
+          "active_ingredient": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Ingredient"
+          },
+          "base_uom": {
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_class": {
+            "enum": [
+              "supply",
+              "feed_ingredient",
+              "supervised_supply",
+              "medical_product"
+            ],
+            "title": "Item Class",
+            "type": "string"
+          },
+          "line_index": {
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "materialized_item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Materialized Item Id"
+          },
+          "materialized_product_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Materialized Product Id"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "qty_ordered": {
+            "title": "Qty Ordered",
+            "type": "string"
+          },
+          "qty_uom": {
+            "title": "Qty Uom",
+            "type": "string"
+          },
+          "raw_text": {
+            "title": "Raw Text",
+            "type": "string"
+          },
+          "receipt_import_id": {
+            "format": "uuid",
+            "title": "Receipt Import Id",
+            "type": "string"
+          },
+          "requires_vfd": {
+            "default": false,
+            "title": "Requires Vfd",
+            "type": "boolean"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "materialized",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "storage_condition": {
+            "default": "ambient",
+            "title": "Storage Condition",
+            "type": "string"
+          },
+          "unit_cost": {
+            "title": "Unit Cost",
+            "type": "string"
+          },
+          "withdrawal_days": {
+            "default": 0,
+            "title": "Withdrawal Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "receipt_import_id",
+          "line_index",
+          "raw_text",
+          "name",
+          "item_class",
+          "base_uom",
+          "qty_ordered",
+          "qty_uom",
+          "unit_cost",
+          "currency",
+          "status",
+          "created_at"
+        ],
+        "title": "PendingProductProposalResponse",
+        "type": "object"
+      },
       "PermissionCatalogItem": {
         "description": "One assignable capability.",
         "properties": {
@@ -10802,6 +10978,13 @@
               "$ref": "#/components/schemas/PurchaseOrderLineResponse"
             },
             "title": "Lines",
+            "type": "array"
+          },
+          "pending_products": {
+            "items": {
+              "$ref": "#/components/schemas/PendingProductProposalResponse"
+            },
+            "title": "Pending Products",
             "type": "array"
           },
           "po_number": {
@@ -12604,6 +12787,13 @@
             "title": "Lines",
             "type": "array"
           },
+          "pending_products": {
+            "items": {
+              "$ref": "#/components/schemas/PendingProductProposalResponse"
+            },
+            "title": "Pending Products",
+            "type": "array"
+          },
           "po_number": {
             "anyOf": [
               {
@@ -14396,6 +14586,134 @@
           "movements"
         ],
         "title": "SpendKpiResponse",
+        "type": "object"
+      },
+      "StageReceiptPendingProductRequestBody": {
+        "additionalProperties": false,
+        "description": "Stage or update a pending new catalog product on one unmatched receipt line.",
+        "properties": {
+          "active_ingredient": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Ingredient"
+          },
+          "base_uom": {
+            "default": "ea",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Base Uom",
+            "type": "string"
+          },
+          "bulk_density": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulk Density"
+          },
+          "confirmed_sack_weight_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Sack Weight Kg"
+          },
+          "item_class": {
+            "default": "supply",
+            "enum": [
+              "supply",
+              "feed_ingredient",
+              "supervised_supply",
+              "medical_product"
+            ],
+            "title": "Item Class",
+            "type": "string"
+          },
+          "line_index": {
+            "minimum": 0.0,
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "raw_text": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Text"
+          },
+          "requires_vfd": {
+            "default": false,
+            "title": "Requires Vfd",
+            "type": "boolean"
+          },
+          "sack_weight": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sack Weight"
+          },
+          "storage_condition": {
+            "default": "ambient",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Storage Condition",
+            "type": "string"
+          },
+          "withdrawal_days": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Withdrawal Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line_index",
+          "name"
+        ],
+        "title": "StageReceiptPendingProductRequestBody",
         "type": "object"
       },
       "StatusTotalResponse": {
@@ -31767,6 +32085,124 @@
           }
         ],
         "summary": "Request Receipt Extraction",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/pending-products": {
+      "post": {
+        "description": "Stage a new catalog product proposal on an unmatched receipt line (materialized on PO approval).",
+        "operationId": "stage_receipt_pending_product_api_v1_procurement_receipt_imports__receipt_import_id__pending_products_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StageReceiptPendingProductRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingProductProposalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stage Receipt Pending Product",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/pending-products/{proposal_id}": {
+      "delete": {
+        "description": "Remove a staged pending product proposal while the PO is unconfirmed.",
+        "operationId": "delete_receipt_pending_product_api_v1_procurement_receipt_imports__receipt_import_id__pending_products__proposal_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "proposal_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Proposal Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedPendingProductResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Receipt Pending Product",
         "tags": [
           "procurement"
         ]

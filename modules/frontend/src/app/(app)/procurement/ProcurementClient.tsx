@@ -270,6 +270,13 @@ function OrderDetail({
         </OrderFact>
       </dl>
       {actionError ? <ErrorPanel title={actionError.title} guidance={actionError.guidance} /> : null}
+      {po.status === "DRAFT" && (po.pending_products?.length ?? 0) > 0 ? (
+        <div role="status" className="vp-callout-warn px-3 py-2 text-xs text-pretty">
+          <p className="font-medium text-[color:var(--warn)]">
+            {p.orderApproveCreatesProducts.replace("{count}", String(po.pending_products!.length))}
+          </p>
+        </div>
+      ) : null}
       {po.status === "DRAFT" || canCancelPo(po) ? (
         <div className="flex flex-wrap gap-2">
           {po.status === "DRAFT" ? (
@@ -318,13 +325,47 @@ function OrderDetail({
                 {" · "}
                 {line.reason === "included"
                   ? p.receiptDraftIncluded
-                  : line.reason === "no_price"
-                    ? p.receiptDraftNoPrice
-                    : p.receiptDraftUnmatched}
+                  : line.reason === "staged_new_product"
+                    ? p.receiptDraftStagedNewProduct
+                    : line.reason === "no_price"
+                      ? p.receiptDraftNoPrice
+                      : p.receiptDraftUnmatched}
               </li>
             ))}
           </ul>
           {hasPendingCatalog ? <p className="text-xs text-ink-muted">{p.orderPendingCatalogHint}</p> : null}
+        </section>
+      ) : null}
+      {(po.pending_products?.length ?? 0) > 0 ? (
+        <section className="space-y-2">
+          <h3 className="text-sm font-medium text-ink">{p.orderPendingNewProductsHeading}</h3>
+          <ul className="divide-y divide-line/70 border border-line/80">
+            {po.pending_products!.map((prop) => (
+              <li key={prop.id} className="flex items-start justify-between gap-3 px-3 py-2 text-xs">
+                <div className="min-w-0 text-ink">
+                  <p className="flex flex-wrap items-center gap-1.5 font-medium break-words">
+                    <span>{prop.name}</span>
+                    <span className="vp-badge-warn">{p.orderPendingNewProductBadge}</span>
+                    {prop.requires_vfd ? (
+                      <span className="vp-badge-decision">VFD</span>
+                    ) : null}
+                  </p>
+                  <p className="text-ink-muted">
+                    <span className="font-mono">
+                      {trimQty(prop.qty_ordered)} {prop.qty_uom}
+                    </span>
+                    {Number(prop.unit_cost) > 0
+                      ? ` × ${formatMoney(Number(prop.unit_cost), prop.currency)}`
+                      : ""}
+                    {` · ${prop.item_class}`}
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-ink tabular-nums">
+                  {formatMoney(Number(prop.qty_ordered) * Number(prop.unit_cost), prop.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
       <section className="space-y-2">
@@ -521,9 +562,26 @@ type PurchaseOrderSummary = {
   receipt_filename?: string | null;
 };
 
+type PendingProductProposal = {
+  id: string;
+  receipt_import_id: string;
+  line_index: number;
+  raw_text: string;
+  name: string;
+  item_class: string;
+  base_uom: string;
+  requires_vfd: boolean;
+  qty_ordered: string;
+  qty_uom: string;
+  unit_cost: string;
+  currency: string;
+  status: string;
+};
+
 type PurchaseOrderDetail = PurchaseOrderSummary & {
   confirmed_at: string | null;
   lines: PurchaseOrderLine[];
+  pending_products?: PendingProductProposal[];
   /** False until list embed or detail GET hydrates lines. */
   linesLoaded: boolean;
 };
@@ -549,6 +607,7 @@ function mergeSummaryOntoOrder(
       ...summary,
       confirmed_at: summary.confirmed_at ?? previous?.confirmed_at ?? null,
       lines: embedded,
+      pending_products: previous?.pending_products,
       linesLoaded: true,
     };
   }
@@ -558,6 +617,7 @@ function mergeSummaryOntoOrder(
       ...summary,
       confirmed_at: summary.confirmed_at ?? previous.confirmed_at ?? null,
       lines: previous.lines,
+      pending_products: previous.pending_products,
       linesLoaded: true,
     };
   }
@@ -1026,13 +1086,17 @@ export default function ProcurementClient() {
     setOpenOrderId(poId);
   }, [searchParams, tab, router]);
 
-  // Lazy-load lines when the detail dialog opens (one GET, not a list fan-out).
+  // Lazy-load lines (and pending staged products for draft receipt-backed POs) when the detail dialog opens.
   useEffect(() => {
     if (!openOrderId) return;
     const current = orders.find((row) => row.id === openOrderId);
-    if (current?.linesLoaded) return;
+    const needsPendingProducts =
+      current?.status === "DRAFT" &&
+      isShaPoNumber(current.po_number) &&
+      current.pending_products === undefined;
+    if (current?.linesLoaded && !needsPendingProducts) return;
     let cancelled = false;
-    void loadOrderDetail(openOrderId).catch((err) => {
+    void loadOrderDetail(openOrderId, { bypassCache: needsPendingProducts }).catch((err) => {
       if (!cancelled) {
         setError(formatApiError(err));
         setOpenOrderId(null);
@@ -1366,7 +1430,11 @@ export default function ProcurementClient() {
       });
       setMessage(p.poConfirmed);
       closeOrderDetail();
-      await refreshAffectedPo(poId);
+      if (po && isShaPoNumber(po.po_number)) {
+        await reloadOrdersAndCatalog();
+      } else {
+        await refreshAffectedPo(poId);
+      }
       await reloadRequests().catch(() => undefined);
     } catch (err) {
       setError(formatApiError(err));

@@ -11,6 +11,56 @@ from uuid import UUID
 
 
 @dataclass(frozen=True, slots=True)
+class PendingProductProposalWrite:  # pylint: disable=too-many-instance-attributes
+    """Payload to stage or update a pending new catalog product on one receipt line."""
+
+    line_index: int
+    raw_text: str
+    name: str
+    item_class: str
+    base_uom: str
+    qty_ordered: Decimal
+    qty_uom: str
+    unit_cost: Decimal
+    currency: str
+    created_by_user_id: UUID
+    sack_weight: Decimal | None = None
+    bulk_density: Decimal | None = None
+    requires_vfd: bool = False
+    withdrawal_days: int = 0
+    storage_condition: str = "ambient"
+    active_ingredient: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PendingProductProposalSnapshot:  # pylint: disable=too-many-instance-attributes
+    """Persisted staged new-product proposal waiting for PO approval."""
+
+    id: UUID
+    receipt_import_id: UUID
+    line_index: int
+    raw_text: str
+    name: str
+    item_class: str
+    base_uom: str
+    sack_weight: Decimal | None
+    bulk_density: Decimal | None
+    requires_vfd: bool
+    withdrawal_days: int
+    storage_condition: str
+    active_ingredient: str | None
+    qty_ordered: Decimal
+    qty_uom: str
+    unit_cost: Decimal
+    currency: str
+    status: str
+    materialized_product_id: UUID | None
+    materialized_item_id: UUID | None
+    created_by_user_id: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class DocumentMetadata:
     """Server-derived facts about one uploaded PDF."""
 
@@ -388,3 +438,49 @@ class ReceiptImportRepository(Protocol):  # pylint: disable=too-many-public-meth
         sha256: str,
     ) -> UUID | None:
         """Return the newest import whose stored PDF matches ``sha256``."""
+
+    def upsert_pending_product(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        proposal: PendingProductProposalWrite,
+    ) -> PendingProductProposalSnapshot:
+        """Stage or update one pending new-product proposal for a receipt line."""
+
+    def list_pending_products(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        status: str | None = "pending",
+    ) -> tuple[PendingProductProposalSnapshot, ...]:
+        """List staged new-product proposals for one receipt import."""
+
+    def list_pending_products_by_document_sha256(
+        self,
+        *,
+        tenant_id: UUID,
+        sha256: str,
+        status: str | None = "pending",
+    ) -> tuple[PendingProductProposalSnapshot, ...]:
+        """List staged new-product proposals for the receipt backing a SHA-256 PO."""
+
+    def delete_pending_product(
+        self,
+        *,
+        tenant_id: UUID,
+        receipt_import_id: UUID,
+        proposal_id: UUID,
+    ) -> bool:
+        """Remove one pending proposal while the PO is unconfirmed. Returns True if deleted."""
+
+    def mark_pending_product_materialized(
+        self,
+        *,
+        tenant_id: UUID,
+        proposal_id: UUID,
+        product_id: UUID,
+        item_id: UUID,
+    ) -> None:
+        """Mark a pending proposal materialized after creating/reusing its catalog rows."""
