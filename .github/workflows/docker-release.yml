@@ -70,15 +70,25 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      - name: Mint GitHub App token
+        id: app-token
+        if: ${{ vars.GITOPS_APP_ID != '' }}
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.GITOPS_APP_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+
       - name: Checkout main
         uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 1
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
       - name: Bump values.prod.image.yaml and open PR
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -118,4 +128,7 @@ jobs:
               --head "${branch}" \
               --title "chore(gitops): bump prod image tag to ${image_tag}" \
               --body "Updates \`deploy/helm/piggies-vetpharma/values.prod.image.yaml\` to \`${image_tag}\` after publishing \`${TAG}\` to GHCR. After merging, manually sync \`piggies-prod\` in Argo CD (\`https://argocd.lab.papita\`)."
+          fi
+          if [ "${HAS_APP_TOKEN}" = "true" ]; then
+            gh pr merge --auto --squash --delete-branch "${branch}" || true
           fi
