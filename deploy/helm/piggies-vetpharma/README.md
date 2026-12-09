@@ -9,24 +9,15 @@ Umbrella chart for VetPharma Track (backend + frontend) on Papita k8s-ha
 Umbrella release for backend + frontend on Papita `k8s-ha`.
 
 - Manifest: [`.papita/helm.yaml`](../../../.papita/helm.yaml)
-- Platform: hub push integrator (`docs/HELM-INTEGRATOR.md` in papita-terraform-proxmox-lab)
+- Production GitOps: managed by **Argo CD** (`piggies-prod` Application in `papita-terraform-proxmox-lab`), stacking `values.yaml` + `values.public.yaml` + `values.prod.image.yaml` (manual sync). Push-based prod `helm upgrade` workflows are retired — never run `deploy-helm.sh` against prod.
 - DB: **misc-core** LXC `172.16.20.10` — create Secret `piggies-vetpharma-app` before upgrade
 
 ## Image tags
 
-`values.yaml` defaults backend/frontend to GHCR **`latest`** (with `pullPolicy: Always`), so a new
-`docker-release` git tag is picked up on the next helm upgrade without editing the chart.
+`docker-release.yml` publishes immutable semver tags for every git tag (`v1.0.0` → `1.0.0`, `1.0`, `latest`, `v1.0.0`).
 
-`docker-release.yml` also publishes immutable semver tags:
-
-| Git tag  | GHCR tags                                               |
-| -------- | ------------------------------------------------------- |
-| `v1.0.0` | `1.0.0`, `1.0`, `latest`, and (after fix) also `v1.0.0` |
-
-Deploy default comes from GitHub Actions variable **`PAPITA_HELM_IMAGE_TAG`**
-(Environment `papita-lab-helm`, also set at repo scope; value `latest`). On
-`papita-helm-deploy`, leave **image_tag** empty to use that var, or set it
-(e.g. `1.12.0`) for a rollback / pin (leading `v` is stripped).
+- **Production (Argo CD):** Pinned to explicit immutable semver tags in `values.prod.image.yaml` (updated via release PRs; never use `latest` under Argo CD, which only rolls pods when the rendered pod spec changes).
+- **Chart default (`values.yaml`):** Defaults backend/frontend to GHCR **`latest`** (`pullPolicy: Always`) for ad-hoc local rendering.
 
 ## Private GHCR pull
 
@@ -49,13 +40,7 @@ helm template piggies-vetpharma deploy/helm/piggies-vetpharma -f deploy/helm/pig
 
 Local validation (lint + kubeconform on both value sets): `pre-commit run helm-validate --all-files`.
 
-Lab deploy (hub dispatch, no kubeconfig in this repo):
-
-```bash
-./deploy/scripts/deploy-helm.sh --ref main
-# pin: ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
-# or: Actions → papita-helm-deploy (empty image_tag → PAPITA_HELM_IMAGE_TAG)
-```
+Production deploys happen via **Argo CD** (`argocd app diff piggies-prod` → manual sync) after merging a release PR that updates `values.prod.image.yaml`.
 
 Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 
