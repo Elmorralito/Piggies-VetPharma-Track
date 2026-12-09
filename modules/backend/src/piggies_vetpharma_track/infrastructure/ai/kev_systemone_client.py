@@ -1,9 +1,10 @@
-"""Kev-0.8B System One HTTP client with 60s circuit breaker and null fallback."""
+"""Kev-0.8B System One HTTP client with resilient circuit breaker and diagnostics."""
 
 from __future__ import annotations
 
 import json
 import logging
+import socket
 import threading
 import time
 import urllib.request
@@ -28,12 +29,23 @@ from piggies_vetpharma_track.application.ports.decision_model import (
 
 logger = logging.getLogger(__name__)
 
-_CIRCUIT_COOLDOWN_SECONDS = 60.0
+_CIRCUIT_COOLDOWN_SECONDS = 20.0
+_TIMEOUT_FAILURE_THRESHOLD = 3
 _DEFAULT_MODEL = "kev-latest"
+
+
+def _is_timeout_error(exc: BaseException) -> bool:
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    if isinstance(exc, URLError):
+        return isinstance(exc.reason, (TimeoutError, socket.timeout))
+    return False
 
 
 class NullDecisionClient:
     """No-op adapter used when Kev is unconfigured or disabled in tests."""
+
+    last_failure_reason: str | None = "kev_unconfigured"
 
     def evaluate(  # pylint: disable=useless-return
         self,
@@ -104,8 +116,71 @@ def _parse_answers(
     return parsed
 
 
+class _KevCircuitBreaker:
+    """Thread-safe circuit breaker with timeout threshold and last-failure tracking."""
+
+    def __init__(self, *, cooldown_seconds: float, timeout_threshold: int) -> None:
+        self._cooldown = cooldown_seconds
+        self._timeout_threshold = max(1, timeout_threshold)
+        self._lock = threading.Lock()
+        self._open_until = 0.0
+        self._consecutive_timeouts = 0
+        self._last_failure_reason: str | None = None
+
+    @property
+    def last_failure_reason(self) -> str | None:
+        """Last failure code observed (``None`` after a successful call)."""
+        with self._lock:
+            return self._last_failure_reason
+
+    def set_failure_reason(self, reason: str | None) -> None:
+        """Record the latest failure code without changing circuit state."""
+        with self._lock:
+            self._last_failure_reason = reason
+
+    def is_open(self) -> bool:
+        """Return True while the cooldown window is active."""
+        with self._lock:
+            return time.monotonic() < self._open_until
+
+    def trip(self, reason: str) -> None:
+        """Open the circuit immediately for hard transport or 5xx errors."""
+        with self._lock:
+            self._open_until = time.monotonic() + self._cooldown
+            self._last_failure_reason = reason
+        logger.warning("Kev-0.8B circuit breaker opened for %.0fs (%s)", self._cooldown, reason)
+
+    def record_timeout(self) -> None:
+        """Count a timeout and open the circuit only after consecutive threshold breaches."""
+        with self._lock:
+            self._consecutive_timeouts += 1
+            count = self._consecutive_timeouts
+            self._last_failure_reason = "kev_timeout"
+            should_open = count >= self._timeout_threshold
+            if should_open:
+                self._open_until = time.monotonic() + self._cooldown
+        if should_open:
+            logger.warning(
+                "Kev-0.8B circuit breaker opened for %.0fs after %d consecutive timeouts",
+                self._cooldown,
+                count,
+            )
+        else:
+            logger.warning(
+                "Kev-0.8B request timed out (%d/%d before circuit opens); degrading batch",
+                count,
+                self._timeout_threshold,
+            )
+
+    def reset(self) -> None:
+        """Clear an open circuit and reset the consecutive timeout counter."""
+        with self._lock:
+            self._open_until = 0.0
+            self._consecutive_timeouts = 0
+
+
 class HttpKevDecisionClient:
-    """Stdlib ``urllib`` client for ``POST /v1/systemone`` with a 60s circuit breaker."""
+    """Stdlib ``urllib`` client for ``POST /v1/systemone`` with resilient circuit breaker."""
 
     def __init__(
         self,
@@ -114,26 +189,70 @@ class HttpKevDecisionClient:
         api_key: str = "",
         timeout_seconds: float = 8.0,
         circuit_cooldown_seconds: float = _CIRCUIT_COOLDOWN_SECONDS,
+        timeout_failure_threshold: int = _TIMEOUT_FAILURE_THRESHOLD,
+        max_concurrent: int = 1,
     ) -> None:
         self._endpoint = f"{base_url.rstrip('/')}/v1/systemone"
         self._api_key = api_key.strip()
         self._timeout = timeout_seconds
-        self._cooldown = circuit_cooldown_seconds
-        self._lock = threading.Lock()
-        self._open_until = 0.0
+        self._concurrency = threading.BoundedSemaphore(max(1, max_concurrent))
+        self._circuit = _KevCircuitBreaker(
+            cooldown_seconds=circuit_cooldown_seconds,
+            timeout_threshold=timeout_failure_threshold,
+        )
 
-    def _circuit_is_open(self) -> bool:
-        with self._lock:
-            return time.monotonic() < self._open_until
+    @property
+    def last_failure_reason(self) -> str | None:
+        """Last failure code observed on this client (``None`` after a successful call)."""
+        return self._circuit.last_failure_reason
 
-    def _trip_circuit(self, reason: str) -> None:
-        with self._lock:
-            self._open_until = time.monotonic() + self._cooldown
-        logger.warning("Kev-0.8B circuit breaker opened for %.0fs (%s)", self._cooldown, reason)
+    def reset_circuit(self) -> None:
+        """Clear an open circuit (e.g. on explicit operator retry or after a healthy call)."""
+        self._circuit.reset()
 
-    def _reset_circuit(self) -> None:
-        with self._lock:
-            self._open_until = 0.0
+    def _post_raw(self, req: urllib.request.Request) -> str | None:
+        with self._concurrency:
+            if self._circuit.is_open():
+                self._circuit.set_failure_reason("kev_circuit_open")
+                return None
+            try:
+                with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                    return str(resp.read().decode("utf-8"))
+            except HTTPError as exc:
+                code_reason = f"kev_http_{exc.code}"
+                if exc.code >= 500:
+                    self._circuit.trip(code_reason)
+                else:
+                    self._circuit.set_failure_reason(code_reason)
+                    logger.warning("Kev-0.8B returned HTTP %s; degrading to fallback", exc.code)
+                return None
+            except (URLError, TimeoutError, OSError) as exc:
+                if _is_timeout_error(exc):
+                    self._circuit.record_timeout()
+                else:
+                    self._circuit.trip("kev_conn_error")
+                return None
+
+    def _decode_response(
+        self,
+        raw_body: str,
+        questions: Mapping[str, SystemOneQuestion],
+    ) -> SystemOneResponse | None:
+        try:
+            decoded = json.loads(raw_body)
+            raw_answers = decoded["answers"]
+            if not isinstance(raw_answers, Mapping):
+                raise TypeError("answers must be a mapping")
+            answers = _parse_answers(questions, raw_answers)
+        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            self._circuit.set_failure_reason("kev_bad_payload")
+            logger.warning("Kev-0.8B returned malformed payload; degrading: %s", exc)
+            return None
+        if not answers:
+            self._circuit.set_failure_reason("kev_bad_payload")
+            return None
+        model_name = str(decoded.get("model") or _DEFAULT_MODEL)
+        return SystemOneResponse(model=model_name, answers=answers)
 
     def evaluate(
         self,
@@ -142,7 +261,10 @@ class HttpKevDecisionClient:
         questions: Mapping[str, SystemOneQuestion],
     ) -> SystemOneResponse | None:
         """Call ``/v1/systemone``; return ``None`` on circuit-open, timeout, HTTP error, or bad JSON."""
-        if not questions or self._circuit_is_open():
+        if not questions:
+            return None
+        if self._circuit.is_open():
+            self._circuit.set_failure_reason("kev_circuit_open")
             return None
 
         payload = {
@@ -160,34 +282,14 @@ class HttpKevDecisionClient:
             headers=headers,
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
-                raw_body = resp.read().decode("utf-8")
-        except HTTPError as exc:
-            if exc.code >= 500:
-                self._trip_circuit(f"http_{exc.code}")
-            else:
-                logger.warning("Kev-0.8B returned HTTP %s; degrading to fallback", exc.code)
+        raw_body = self._post_raw(req)
+        if raw_body is None:
             return None
-        except (URLError, TimeoutError, OSError) as exc:
-            self._trip_circuit(type(exc).__name__)
-            return None
-
-        try:
-            decoded = json.loads(raw_body)
-            raw_answers = decoded["answers"]
-            if not isinstance(raw_answers, Mapping):
-                raise TypeError("answers must be a mapping")
-            answers = _parse_answers(questions, raw_answers)
-        except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            logger.warning("Kev-0.8B returned malformed payload; degrading: %s", exc)
-            return None
-
-        if not answers:
-            return None
-        self._reset_circuit()
-        model_name = str(decoded.get("model") or _DEFAULT_MODEL)
-        return SystemOneResponse(model=model_name, answers=answers)
+        result = self._decode_response(raw_body, questions)
+        if result is not None:
+            self._circuit.reset()
+            self._circuit.set_failure_reason(None)
+        return result
 
 
 def build_decision_model_port(
