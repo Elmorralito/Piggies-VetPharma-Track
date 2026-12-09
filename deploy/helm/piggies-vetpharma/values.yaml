@@ -56,8 +56,18 @@ frontend:
   replicas: 1
   # -- Frontend container / Service port.
   port: 3000
-  # -- Frontend container resource requests/limits.
-  resources: {}
+  # -- Frontend container resource requests/limits (Burstable QoS; avoids BestEffort OOM eviction).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 384Mi
+  # -- PodDisruptionBudget for frontend (rendered only when enabled and replicas > 1).
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
   # -- Backend origin for the Next BFF (browser → BFF → in-cluster backend Service).
   apiOrigin: http://piggies-vetpharma-backend:8000
   # -- Public browser origin (scheme + host) used to build OAuth redirect URIs and auth redirects. Empty leaves PUBLIC_APP_ORIGIN unset.

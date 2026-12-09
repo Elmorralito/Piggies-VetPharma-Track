@@ -31,6 +31,17 @@ const securityHeaders = [
   },
 ];
 
+// Unhashed static assets under public/ default to Cache-Control: max-age=0, must-revalidate
+// in Next.js, which defeats CloudFront edge caching. Cache 1d in browsers, 7d at CDN edge,
+// with 1d SWR so asset updates propagate cleanly without manual invalidation.
+const publicAssetCacheHeaders = [
+  {
+    key: "Cache-Control",
+    value:
+      "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400, stale-if-error=86400",
+  },
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   async redirects() {
@@ -48,6 +59,13 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      { source: "/brand/:path*", headers: publicAssetCacheHeaders },
+      { source: "/icons/:path*", headers: publicAssetCacheHeaders },
+      { source: "/manual/:path*", headers: publicAssetCacheHeaders },
+      { source: "/swagger-ui/:path*", headers: publicAssetCacheHeaders },
+      { source: "/favicon.ico", headers: publicAssetCacheHeaders },
+      { source: "/apple-touch-icon.png", headers: publicAssetCacheHeaders },
+      { source: "/robots.txt", headers: publicAssetCacheHeaders },
     ];
   },
 };

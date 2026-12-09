@@ -1,9 +1,23 @@
 # Public edge (CloudFront → Envoy OIDC) — use with:
 #   helm upgrade ... -f values.yaml -f values.public.yaml
 frontend:
+  # Two replicas + PDB keep rollouts and Proxmox/k8s node drains zero-downtime.
+  replicas: 2
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 512Mi
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
   publicOrigin: https://piggies.agroinversionesrbsas.com
   oauthStateSecretName: piggies-oauth-state
   env:
+    # Size V8 old-space to ~75% of the 512Mi container limit (Node 22 defaults to ~50%).
+    NODE_OPTIONS: "--max-old-space-size=384"
     PUBLIC_EDGE_OIDC_LOGOUT: "true"
     SESSION_COOKIE_SECURE: "true"
     COGNITO_HOSTED_UI_BASE_URL: "https://papita-agroinversionesrbsas-com.auth.us-east-2.amazoncognito.com"
@@ -42,6 +56,9 @@ orchestrator:
       COGNITO_INVITE_TENANT_SLUGS: "agroinversiones-rb"
       SESSION_REQUIRE_REDIS: "true"
 backend:
+  # Matches live prod (2 pods, MIGRATION-STATE §2). Chart default is 1; without this override
+  # the first Argo CD sync of piggies-prod would scale the live backend down 2 -> 1.
+  replicas: 2
   env:
     COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/us-east-2_4Sn5f2nrL"
     COGNITO_APP_CLIENT_ID: "33pfj5cgros69124hj1h00jg6i"
