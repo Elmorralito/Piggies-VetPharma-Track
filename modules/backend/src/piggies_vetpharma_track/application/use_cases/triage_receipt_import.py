@@ -96,11 +96,15 @@ def empty_receipt_ai_assist(*, receipt_import_id: UUID, started: float | None = 
     )
 
 
-# Lab Kev on a few CPU threads is ~2–2.5s/question. One mega-request of 25 lines × 3
-# questions (~75) times out at KEV_TIMEOUT_SECONDS (45) and trips the circuit → every
-# multi-line receipt degrades to kev_unavailable. Batch by line so each call stays under
-# the timeout (~12 questions ≈ 25–30s on lab hardware).
-_KEV_LINE_BATCH_SIZE = 4
+# Lab Kev on a few CPU threads is ~2–3.5s/question. Large batches time out at
+# KEV_TIMEOUT_SECONDS (45) and degrade receipts to fallback. Batch 2 lines at a time
+# (~6–8 questions ≈ 12–20s on lab hardware), with a 1-line retry if a batch times out.
+_KEV_LINE_BATCH_SIZE = 2
+
+
+def _decision_failure_reason(decision_model: DecisionModelPort) -> str:
+    reason = getattr(decision_model, "last_failure_reason", None)
+    return str(reason) if isinstance(reason, str) and reason else "kev_unavailable"
 
 
 def _line_indices_from_question_key(key: str) -> int | None:
@@ -120,6 +124,77 @@ def _batched_line_indices(lines: Sequence[ReceiptLineInput], *, batch_size: int)
     """Group triage line indexes into fixed-size batches (preserves input order)."""
     indexes = [line.line_index for line in lines]
     return [tuple(indexes[i : i + batch_size]) for i in range(0, len(indexes), batch_size)]
+
+
+def _questions_for_lines(
+    port_questions: Mapping[str, SystemOneQuestion],
+    line_ids: set[int],
+) -> dict[str, SystemOneQuestion]:
+    return {
+        key: question
+        for key, question in port_questions.items()
+        if (idx := _line_indices_from_question_key(key)) is not None and idx in line_ids
+    }
+
+
+def _evaluate_batched_questions(
+    *,
+    decision_model: DecisionModelPort,
+    state: str,
+    lines: Sequence[ReceiptLineInput],
+    port_questions: Mapping[str, SystemOneQuestion],
+) -> tuple[
+    dict[str, tuple[str, Decimal]],
+    dict[str, Decimal],
+    set[int],
+    bool,
+    str | None,
+]:
+    """Query Kev in line batches, retrying timed-out multi-line batches one line at a time."""
+    choice_answers: dict[str, tuple[str, Decimal]] = {}
+    noul_answers: dict[str, Decimal] = {}
+    answered_line_indexes: set[int] = set()
+    any_kev = False
+    last_failure: str | None = None
+
+    def _collect(response: Any) -> None:
+        nonlocal any_kev
+        any_kev = True
+        for key, ans in response.answers.items():
+            idx = _line_indices_from_question_key(key)
+            if idx is not None:
+                answered_line_indexes.add(idx)
+            if isinstance(ans, ChoiceAnswer):
+                choice_answers[key] = (ans.choice, ans.confidence)
+            elif isinstance(ans, NoulAnswer):
+                noul_answers[key] = ans.noul
+
+    for batch_indexes in _batched_line_indices(lines, batch_size=_KEV_LINE_BATCH_SIZE):
+        batch_questions = _questions_for_lines(port_questions, set(batch_indexes))
+        if not batch_questions:
+            continue
+        response = decision_model.evaluate(state=state, questions=batch_questions)
+        if response is not None:
+            _collect(response)
+            continue
+        last_failure = _decision_failure_reason(decision_model)
+        if last_failure in {"kev_unconfigured", "kev_conn_error", "kev_circuit_open"} or last_failure.startswith(
+            "kev_http_5"
+        ):
+            break
+        if last_failure == "kev_timeout" and len(batch_indexes) > 1:
+            for single_idx in batch_indexes:
+                single_questions = _questions_for_lines(batch_questions, {single_idx})
+                if not single_questions:
+                    continue
+                response = decision_model.evaluate(state=state, questions=single_questions)
+                if response is not None:
+                    _collect(response)
+                else:
+                    last_failure = _decision_failure_reason(decision_model)
+                    if last_failure == "kev_circuit_open":
+                        break
+    return choice_answers, noul_answers, answered_line_indexes, any_kev, last_failure
 
 
 def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-locals
@@ -158,40 +233,19 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
         )
         for key, spec in raw_questions.items()
     }
-
-    choice_answers: dict[str, tuple[str, Decimal]] = {}
-    noul_answers: dict[str, Decimal] = {}
-    answered_line_indexes: set[int] = set()
-    any_kev = False
-
-    for batch_indexes in _batched_line_indices(lines, batch_size=_KEV_LINE_BATCH_SIZE):
-        batch_set = set(batch_indexes)
-        batch_questions = {
-            key: question
-            for key, question in port_questions.items()
-            if (idx := _line_indices_from_question_key(key)) is not None and idx in batch_set
-        }
-        if not batch_questions:
-            continue
-        response = decision_model.evaluate(state=state, questions=batch_questions)
-        if response is None:
-            continue
-        any_kev = True
-        for key, ans in response.answers.items():
-            idx = _line_indices_from_question_key(key)
-            if idx is not None:
-                answered_line_indexes.add(idx)
-            if isinstance(ans, ChoiceAnswer):
-                choice_answers[key] = (ans.choice, ans.confidence)
-            elif isinstance(ans, NoulAnswer):
-                noul_answers[key] = ans.noul
+    choice_answers, noul_answers, answered_line_indexes, any_kev, last_failure = _evaluate_batched_questions(
+        decision_model=decision_model,
+        state=state,
+        lines=lines,
+        port_questions=port_questions,
+    )
 
     if not any_kev:
         fallback = deterministic_receipt_line_fallback(
             receipt_import_id=receipt_import_id,
             lines=lines,
             candidates=candidates,
-            degraded_reason="kev_unavailable",
+            degraded_reason=last_failure or _decision_failure_reason(decision_model),
             feedback_hints=feedback_hints,
             intake_context=intake_context,
         )
@@ -218,12 +272,13 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
         feedback_hints=feedback_hints,
     )
     suggestion_by_index = {row.line_index: row for row in synthesized.lines}
+    partial_reason = last_failure or "kev_batch_timeout"
     if missed_lines:
         for row in deterministic_receipt_line_fallback(
             receipt_import_id=receipt_import_id,
             lines=missed_lines,
             candidates=candidates,
-            degraded_reason="kev_batch_timeout",
+            degraded_reason=partial_reason,
             feedback_hints=feedback_hints,
             intake_context=intake_context,
         ).lines:
@@ -233,7 +288,7 @@ def evaluate_receipt_ai_assist(  # pylint: disable=too-many-arguments,too-many-l
         tuple(suggestion_by_index[line.line_index] for line in lines if line.line_index in suggestion_by_index)
     )
     degraded = synthesized.degraded or bool(missed_lines)
-    degraded_reason = "kev_batch_timeout" if missed_lines else synthesized.degraded_reason
+    degraded_reason = partial_reason if missed_lines else synthesized.degraded_reason
     return ReceiptAiAssistResult(
         receipt_import_id=synthesized.receipt_import_id,
         source=synthesized.source if not missed_lines else "kev-0.8b+deterministic",
@@ -357,6 +412,10 @@ class TriageReceiptImportHandler:
             tenant_id=context.tenant_id,
             supplier_id=import_row.supplier_id,
         )
+        # Explicit operator retry should probe Kev immediately rather than bouncing off a stale circuit.
+        reset_circuit = getattr(self._decision_model, "reset_circuit", None)
+        if callable(reset_circuit):
+            reset_circuit()
         result = evaluate_receipt_ai_assist(
             decision_model=self._decision_model,
             receipt_import_id=receipt_import_id,

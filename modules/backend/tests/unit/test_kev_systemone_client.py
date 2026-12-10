@@ -6,7 +6,7 @@ import io
 import json
 from decimal import Decimal
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from piggies_vetpharma_track.application.ports.decision_model import (
     ChoiceAnswer,
@@ -120,3 +120,130 @@ def test_http_kev_client_rejects_non_finite_numbers(monkeypatch: Any) -> None:
     monkeypatch.setattr("urllib.request.urlopen", nan_urlopen)
     client = HttpKevDecisionClient(base_url="http://172.16.0.105:8009")
     assert client.evaluate(state="s", questions={"escalate": NoulQuestion(instructions="?")}) is None
+    assert client.last_failure_reason == "kev_bad_payload"
+
+
+def test_http_kev_client_tolerates_single_timeout_before_opening_circuit(monkeypatch: Any) -> None:
+    calls = 0
+
+    def flaky_urlopen(req: Any, timeout: float = 0) -> _FakeHttpResponse:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        if calls <= 2:
+            raise TimeoutError("read timed out")
+        return _FakeHttpResponse(json.dumps({"answers": {"escalate": {"noul": 0.42}}}).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", flaky_urlopen)
+    client = HttpKevDecisionClient(
+        base_url="http://127.0.0.1:8009",
+        circuit_cooldown_seconds=20.0,
+        timeout_failure_threshold=3,
+    )
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    # First two timeouts must NOT trip the circuit.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_timeout"
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_timeout"
+    # Third call succeeds and clears the failure reason.
+    resp = client.evaluate(state="s", questions=questions)
+    assert resp is not None
+    assert client.last_failure_reason is None
+    assert calls == 3
+
+
+def test_http_kev_client_opens_circuit_after_timeout_threshold_and_resets(monkeypatch: Any) -> None:
+    calls = 0
+
+    def timeout_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("urllib.request.urlopen", timeout_urlopen)
+    client = HttpKevDecisionClient(
+        base_url="http://127.0.0.1:8009",
+        circuit_cooldown_seconds=60.0,
+        timeout_failure_threshold=2,
+    )
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.evaluate(state="s", questions=questions) is None
+    # Third call is short-circuited without hitting urlopen.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_circuit_open"
+    assert calls == 2
+
+    # Explicit reset (operator retry) probes immediately and gets a fresh threshold window.
+    client.reset_circuit()
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_timeout"
+    assert calls == 3
+
+
+def test_http_kev_client_http_4xx_does_not_trip_circuit_while_5xx_does(monkeypatch: Any) -> None:
+    calls = 0
+
+    def http_error_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        code = 401 if calls <= 2 else 502
+        raise HTTPError("http://127.0.0.1:8009/v1/systemone", code, "err", {}, None)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("urllib.request.urlopen", http_error_urlopen)
+    client = HttpKevDecisionClient(base_url="http://127.0.0.1:8009", circuit_cooldown_seconds=60.0)
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    # 401 records kev_http_401 without tripping the circuit.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_http_401"
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_http_401"
+    # 502 trips the circuit immediately.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_http_502"
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_circuit_open"
+    assert calls == 3
+
+
+def test_http_kev_client_fresh_timeout_window_after_cooldown(monkeypatch: Any) -> None:
+    now = 100.0
+    calls = 0
+
+    def fake_monotonic() -> float:
+        return now
+
+    def timeout_urlopen(req: Any, timeout: float = 0) -> None:
+        nonlocal calls
+        del req, timeout
+        calls += 1
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("piggies_vetpharma_track.infrastructure.ai.kev_systemone_client.time.monotonic", fake_monotonic)
+    monkeypatch.setattr("urllib.request.urlopen", timeout_urlopen)
+    client = HttpKevDecisionClient(
+        base_url="http://127.0.0.1:8009",
+        circuit_cooldown_seconds=20.0,
+        timeout_failure_threshold=2,
+    )
+    questions = {"escalate": NoulQuestion(instructions="Escalate?")}
+
+    # Two timeouts open the circuit and reset the consecutive timeout counter.
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_circuit_open"
+
+    # After cooldown expires, a single timeout must NOT immediately re-open the circuit.
+    now += 25.0
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_timeout"
+    assert client.evaluate(state="s", questions=questions) is None
+    assert client.last_failure_reason == "kev_timeout"
+    assert calls == 4

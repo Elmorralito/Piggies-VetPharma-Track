@@ -136,7 +136,8 @@ class EvaluateInsightsAiTriageHandler:  # pylint: disable=too-many-instance-attr
         )
         response = self._decision_model.evaluate(state=state, questions=to_port_questions(domain_questions))
         if response is None:
-            return deterministic_fallback_triage(snapshot, degraded_reason="kev_unavailable")
+            reason = getattr(self._decision_model, "last_failure_reason", None) or "kev_unavailable"
+            return deterministic_fallback_triage(snapshot, degraded_reason=reason)
         choices = {
             k: (ans.choice, ans.confidence) for k, ans in response.answers.items() if isinstance(ans, ChoiceAnswer)
         }
