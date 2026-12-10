@@ -17,6 +17,8 @@ export function DetailDialog({ open, title, onClose, closeLabel, wide = false, c
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const previouslyFocused = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -26,7 +28,7 @@ export function DetailDialog({ open, title, onClose, closeLabel, wide = false, c
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
       }
     }
     document.addEventListener("keydown", onKeyDown);
@@ -37,7 +39,7 @@ export function DetailDialog({ open, title, onClose, closeLabel, wide = false, c
       document.body.style.overflow = prevOverflow;
       previouslyFocused.current?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

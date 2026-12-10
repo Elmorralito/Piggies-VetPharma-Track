@@ -4587,6 +4587,16 @@ button.vp-badge-warn:disabled {
   background: color-mix(in srgb, var(--warn-soft) 55%, transparent);
 }
 
+.vp-ai-line-actions {
+  margin-left: auto;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  max-width: 100%;
+}
+
 .vp-ai-vote-group {
   margin-left: auto;
   display: inline-flex;
@@ -4596,6 +4606,10 @@ button.vp-badge-warn:disabled {
   border-radius: calc(var(--radius-sm) + 2px);
   background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.vp-ai-line-actions .vp-ai-vote-group {
+  margin-left: 0;
 }
 
 .vp-ai-vote-group[data-voted="up"] {
@@ -4656,34 +4670,53 @@ button.vp-badge-warn:disabled {
 .vp-ai-create-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   max-width: 100%;
-  min-height: 2rem;
-  border: 1px solid color-mix(in srgb, var(--warn) 50%, var(--line));
+  min-height: 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--teal) 35%, var(--line));
   border-radius: var(--radius-sm);
-  padding: 0.25rem 0.55rem;
-  color: var(--warn);
-  background: var(--warn-soft);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.3;
+  padding: 0.35rem 0.65rem;
+  color: var(--teal-deep);
+  background: color-mix(in srgb, var(--teal-soft) 36%, var(--surface-raised));
   text-align: left;
-  white-space: normal;
   cursor: pointer;
   transition:
     border-color 140ms ease,
     background-color 140ms ease,
-    box-shadow 140ms ease,
+    color 140ms ease,
+    box-shadow 160ms ease,
     transform 120ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.vp-ai-create-chip--compact {
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+}
+
+.vp-ai-create-icon {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.vp-ai-create-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .vp-ai-create-chip:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--warn-soft) 70%, white);
-  border-color: color-mix(in srgb, var(--warn) 65%, var(--line));
+  background: color-mix(in srgb, var(--teal-soft) 78%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--teal) 60%, var(--line));
+  color: var(--teal-deep);
 }
 
 .vp-ai-create-chip:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 28%, transparent);
+  box-shadow: 0 0 0 3px var(--teal-glow);
 }
 
 .vp-ai-create-chip:active:not(:disabled) {
@@ -4696,11 +4729,12 @@ button.vp-badge-warn:disabled {
 }
 
 .vp-ai-create-chip[data-created="true"] {
-  border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
-  background: color-mix(in srgb, var(--teal-soft) 70%, var(--surface-raised));
-  color: var(--teal-deep);
-  opacity: 0.78;
-  cursor: not-allowed;
+  border-color: color-mix(in srgb, var(--ok) 40%, var(--line));
+  background: color-mix(in srgb, var(--ok-soft) 72%, var(--surface-raised));
+  color: var(--ok);
+  opacity: 0.92;
+  cursor: default;
+  animation: vp-ai-catalog-resolve 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .vp-ai-catalog-selected {
@@ -4988,16 +5022,19 @@ button.vp-badge-warn:disabled {
   .vp-ai-vote-btn--down[aria-pressed="true"],
   .vp-ai-near[aria-pressed="true"],
   .vp-ai-near-mark,
-  .vp-ai-catalog-linked {
+  .vp-ai-catalog-linked,
+  .vp-ai-create-chip[data-created="true"] {
     animation: none !important;
   }
 
   .vp-ai-vote-btn,
+  .vp-ai-create-chip,
   .vp-ai-line {
     transition: none !important;
   }
 
-  .vp-ai-vote-btn:active:not(:disabled) {
+  .vp-ai-vote-btn:active:not(:disabled),
+  .vp-ai-create-chip:active:not(:disabled) {
     transform: none;
   }
 

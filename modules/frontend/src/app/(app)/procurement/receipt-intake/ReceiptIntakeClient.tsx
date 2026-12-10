@@ -9,6 +9,7 @@ import {
   ApproveIcon,
   CloseIcon,
   EyeIcon,
+  PlusIcon,
   ThumbDownIcon,
   ThumbUpIcon,
   TrashIcon,
@@ -460,6 +461,7 @@ export function ReceiptIntakeClient() {
   const [pendingProductRow, setPendingProductRow] = useState<ReceiptAiLineSuggestion | null>(null);
   const [pendingProductEditOpen, setPendingProductEditOpen] = useState(false);
   const [pendingProductConfirmed, setPendingProductConfirmed] = useState(false);
+  const [pendingProductError, setPendingProductError] = useState<{ title: string; guidance: string } | null>(null);
   const [pendingProductName, setPendingProductName] = useState("");
   const [pendingItemClass, setPendingItemClass] = useState("supply");
   const [pendingBaseUom, setPendingBaseUom] = useState("ea");
@@ -1217,7 +1219,15 @@ export function ReceiptIntakeClient() {
         Boolean(row.requires_medical_compliance_review),
     );
     setPendingProductConfirmed(false);
+    setPendingProductError(null);
     setPendingProductRow(row);
+  }
+
+  function closePendingProductDialog() {
+    setPendingProductRow(null);
+    setPendingProductEditOpen(false);
+    setPendingProductConfirmed(false);
+    setPendingProductError(null);
   }
 
   async function createProductFromAiLine(row: ReceiptAiLineSuggestion) {
@@ -1226,12 +1236,14 @@ export function ReceiptIntakeClient() {
     if (!name || !pendingBaseUom || pendingUnitsStatus !== "ready") return;
     const idx = findUnmatchedDraftIndex(row, draftOrder?.lines, name);
     if (idx === null) {
+      setPendingProductError({ title: p.receiptAiPendingAlreadyRegistered, guidance: "" });
       setFeedbackNotice(p.receiptAiPendingAlreadyRegistered);
       return;
     }
 
     setProvisioning(true);
     setError(null);
+    setPendingProductError(null);
     try {
       let importId = result.id;
       if (supplierId && supplierId !== result.supplier_id) {
@@ -1272,6 +1284,7 @@ export function ReceiptIntakeClient() {
         },
       );
 
+      const stagedMsg = p.receiptAiProductStagedNotice.replace("{name}", staged.name);
       setAiCatalogChoiceByLine((cur) => ({
         ...cur,
         [row.line_index]: {
@@ -1286,16 +1299,18 @@ export function ReceiptIntakeClient() {
         [row.line_index]: staged.name,
       }));
       void persistCatalogChoiceFeedback(row, staged.name);
-      setFeedbackNotice(p.receiptAiProductStagedNotice.replace("{name}", staged.name));
+      setFeedbackNotice(stagedMsg);
       setLineName({});
       setLineProduct({});
-      setNotice(statusNotice(p.receiptAiProductStagedNotice.replace("{name}", staged.name)));
-      await loadDraftPreview(importId);
-      setPendingProductRow(null);
-      setPendingProductEditOpen(false);
-      setPendingProductConfirmed(false);
+      closePendingProductDialog();
+      try {
+        await loadDraftPreview(importId);
+      } catch (refreshErr) {
+        setError(formatApiError(refreshErr));
+      }
+      setNotice(statusNotice(stagedMsg));
     } catch (err) {
-      setError(formatApiError(err));
+      setPendingProductError(formatApiError(err));
     } finally {
       setProvisioning(false);
     }
@@ -2641,7 +2656,7 @@ export function ReceiptIntakeClient() {
                         </button>
                       ) : null}
                       {feedbackNotice ? (
-                        <span className="vp-ai-assist-notice" role="status">
+                        <span className="vp-ai-assist-notice" role="status" aria-live="polite">
                           {feedbackNotice}
                         </span>
                       ) : null}
@@ -2664,26 +2679,23 @@ export function ReceiptIntakeClient() {
                         const draftLinked = Boolean(catalogChoice?.draftLinked);
                         const hasNearMatches = (row.near_matches?.length ?? 0) > 0;
                         const hasCatalogSuggestion = Boolean(
-                          row.suggested_item_id ||
-                            row.suggested_reference_product_id ||
-                            row.suggested_item_name,
+                          row.suggested_item_id || row.suggested_reference_product_id,
                         );
                         const createdProductName = createdProductByLine[row.line_index] ?? null;
                         const isCreatedNewProduct = createdProductName !== null;
                         // Offer Create until a draft line is linked. Hide when AI already
-                        // points at an org product / SKU (operator can still use Similar).
+                        // points at an org product / SKU unless explicitly flagged as new.
                         const canCreateProduct =
                           !draftLinked &&
                           !isCreatedNewProduct &&
-                          !hasCatalogSuggestion &&
                           (Boolean(row.pending_new_product) ||
-                            (row.kind === "merchandise_item" && !row.suggested_item_id) ||
-                            hasNearMatches ||
-                            Boolean(catalogChoice));
-                        // One Create control: header when no Similar row; else beside Similar chips.
-                        // Keep it rendered (disabled) after creation so the operator sees it was new & created.
-                        const showHeaderCreate = (canCreateProduct || isCreatedNewProduct) && !hasNearMatches;
-                        const showNearCreate = (canCreateProduct || isCreatedNewProduct) && hasNearMatches;
+                            (!hasCatalogSuggestion &&
+                              ((row.kind === "merchandise_item" && !row.suggested_item_id) ||
+                                hasNearMatches ||
+                                Boolean(catalogChoice))));
+                        // Unified Create action inside the line actions bar for both
+                        // extracted lines without near matches and lines with Similar chips.
+                        const showCreateAction = canCreateProduct || isCreatedNewProduct;
                         const upLabel = vote === "up" ? p.receiptAiFeedbackUpSaved : p.receiptAiFeedbackUp;
                         const downLabel =
                           vote === "down" ? p.receiptAiFeedbackDownSaved : p.receiptAiFeedbackDown;
@@ -2721,24 +2733,6 @@ export function ReceiptIntakeClient() {
                                 {p.receiptAiCatalogSelectedUnlinked.replace("{name}", catalogChoice.name)}
                               </span>
                             ) : null}
-                            {showHeaderCreate ? (
-                              <button
-                                type="button"
-                                className="vp-ai-create-chip"
-                                data-created={isCreatedNewProduct ? "true" : undefined}
-                                disabled={isCreatedNewProduct || busy || provisioning || !canProvision}
-                                aria-disabled={isCreatedNewProduct || undefined}
-                                title={
-                                  isCreatedNewProduct
-                                    ? p.receiptAiProductCreatedHint.replace("{name}", createdProductName)
-                                    : p.receiptAiPendingDialogTitle
-                                }
-                                aria-haspopup={isCreatedNewProduct ? undefined : "dialog"}
-                                onClick={isCreatedNewProduct ? undefined : () => openPendingProductDialog(row)}
-                              >
-                                {isCreatedNewProduct ? p.receiptAiProductCreated : p.receiptAiCreateProduct}
-                              </button>
-                            ) : null}
                             {row.requires_medical_compliance_review ? (
                               <span
                                 className="vp-badge-decision"
@@ -2771,39 +2765,66 @@ export function ReceiptIntakeClient() {
                                 {p.receiptAiApplyChip.replace("{name}", row.suggested_item_name)}
                               </button>
                             ) : null}
-                            <span
-                              className="vp-ai-vote-group"
-                              role="group"
-                              aria-label={p.receiptAiFeedbackGroup}
-                              data-voted={vote ?? undefined}
-                            >
-                              <button
-                                type="button"
-                                disabled={busy || !canProvision}
-                                aria-label={upLabel}
-                                aria-pressed={vote === "up"}
-                                aria-busy={busy || undefined}
-                                title={upLabel}
-                                className="vp-ai-vote-btn vp-ai-vote-btn--up"
-                                onClick={() => void submitAiFeedback(row, "up")}
+                            <div className="vp-ai-line-actions">
+                              {showCreateAction ? (
+                                <button
+                                  type="button"
+                                  className="vp-ai-create-chip"
+                                  data-created={isCreatedNewProduct ? "true" : undefined}
+                                  disabled={isCreatedNewProduct || busy || provisioning || !canProvision}
+                                  aria-disabled={isCreatedNewProduct || undefined}
+                                  title={
+                                    isCreatedNewProduct
+                                      ? p.receiptAiProductCreatedHint.replace("{name}", createdProductName)
+                                      : p.receiptAiPendingDialogTitle
+                                  }
+                                  aria-haspopup={isCreatedNewProduct ? undefined : "dialog"}
+                                  onClick={isCreatedNewProduct ? undefined : () => openPendingProductDialog(row)}
+                                >
+                                  {isCreatedNewProduct ? (
+                                    <ApproveIcon className="vp-ai-create-icon" />
+                                  ) : (
+                                    <PlusIcon className="vp-ai-create-icon" />
+                                  )}
+                                  <span className="vp-ai-create-label">
+                                    {isCreatedNewProduct ? p.receiptAiProductCreated : p.receiptAiCreateProduct}
+                                  </span>
+                                </button>
+                              ) : null}
+                              <span
+                                className="vp-ai-vote-group"
+                                role="group"
+                                aria-label={p.receiptAiFeedbackGroup}
+                                data-voted={vote ?? undefined}
                               >
-                                <ThumbUpIcon />
-                                <span className="vp-ai-vote-label">{upLabel}</span>
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy || !canProvision}
-                                aria-label={downLabel}
-                                aria-pressed={vote === "down"}
-                                aria-busy={busy || undefined}
-                                title={downLabel}
-                                className="vp-ai-vote-btn vp-ai-vote-btn--down"
-                                onClick={() => void submitAiFeedback(row, "down")}
-                              >
-                                <ThumbDownIcon />
-                                <span className="vp-ai-vote-label">{downLabel}</span>
-                              </button>
-                            </span>
+                                <button
+                                  type="button"
+                                  disabled={busy || !canProvision}
+                                  aria-label={upLabel}
+                                  aria-pressed={vote === "up"}
+                                  aria-busy={busy || undefined}
+                                  title={upLabel}
+                                  className="vp-ai-vote-btn vp-ai-vote-btn--up"
+                                  onClick={() => void submitAiFeedback(row, "up")}
+                                >
+                                  <ThumbUpIcon />
+                                  <span className="vp-ai-vote-label">{upLabel}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy || !canProvision}
+                                  aria-label={downLabel}
+                                  aria-pressed={vote === "down"}
+                                  aria-busy={busy || undefined}
+                                  title={downLabel}
+                                  className="vp-ai-vote-btn vp-ai-vote-btn--down"
+                                  onClick={() => void submitAiFeedback(row, "down")}
+                                >
+                                  <ThumbDownIcon />
+                                  <span className="vp-ai-vote-label">{downLabel}</span>
+                                </button>
+                              </span>
+                            </div>
                           </div>
                           <p className="font-mono text-ink-muted truncate">{row.raw_text}</p>
                           {vote === "up" ? (
@@ -2851,13 +2872,14 @@ export function ReceiptIntakeClient() {
                                 <button
                                   type="button"
                                   disabled={busy || provisioning || !canProvision}
-                                  className="min-h-8 border border-teal/60 bg-teal-soft/40 px-2.5 py-1 text-teal-deep disabled:opacity-40"
+                                  className="vp-ai-create-chip vp-ai-create-chip--compact"
                                   onClick={() => {
                                     setFeedbackDraft(null);
                                     openPendingProductDialog(row);
                                   }}
                                 >
-                                  {p.receiptAiCreateProduct}
+                                  <PlusIcon className="vp-ai-create-icon" />
+                                  <span className="vp-ai-create-label">{p.receiptAiCreateProduct}</span>
                                 </button>
                               ) : (
                                 <button
@@ -2927,24 +2949,6 @@ export function ReceiptIntakeClient() {
                                   </button>
                                 );
                               })}
-                              {showNearCreate ? (
-                                <button
-                                  type="button"
-                                  className="vp-ai-create-chip"
-                                  data-created={isCreatedNewProduct ? "true" : undefined}
-                                  disabled={isCreatedNewProduct || busy || provisioning || !canProvision}
-                                  aria-disabled={isCreatedNewProduct || undefined}
-                                  title={
-                                    isCreatedNewProduct
-                                      ? p.receiptAiProductCreatedHint.replace("{name}", createdProductName)
-                                      : p.receiptAiPendingDialogTitle
-                                  }
-                                  aria-haspopup={isCreatedNewProduct ? undefined : "dialog"}
-                                  onClick={isCreatedNewProduct ? undefined : () => openPendingProductDialog(row)}
-                                >
-                                  {isCreatedNewProduct ? p.receiptAiProductCreated : p.receiptAiCreateProduct}
-                                </button>
-                              ) : null}
                             </div>
                           ) : null}
                         </li>
@@ -3436,11 +3440,7 @@ export function ReceiptIntakeClient() {
       <DetailDialog
         open={pendingProductRow !== null}
         title={p.receiptAiPendingDialogTitle}
-        onClose={() => {
-          setPendingProductRow(null);
-          setPendingProductEditOpen(false);
-          setPendingProductConfirmed(false);
-        }}
+        onClose={closePendingProductDialog}
         closeLabel={p.receiptIntakeClose}
         wide={pendingProductEditOpen}
       >
@@ -3621,20 +3621,23 @@ export function ReceiptIntakeClient() {
                     </dd>
                   </div>
                 </dl>
-                {pendingUnitsStatus === "error" ? (
-                  <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-                    <span>{p.receiptAiPendingDialogUnitsError}</span>
-                    <button
-                      type="button"
-                      className="min-h-8 border border-line px-2.5 py-1 text-ink hover:border-teal/50 hover:text-teal-deep"
-                      onClick={() => setPendingUnitsRetry((n) => n + 1)}
-                    >
-                      {p.receiptAiPendingDialogUnitsRetry}
-                    </button>
-                  </div>
-                ) : null}
               </div>
             )}
+            {pendingUnitsStatus === "error" && unmatchedIdx !== null ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-2 rounded-sm border border-line/80 bg-surface/40 px-3 py-2 text-sm text-ink-muted"
+              >
+                <span>{p.receiptAiPendingDialogUnitsError}</span>
+                <button
+                  type="button"
+                  className="min-h-8 border border-line px-2.5 py-1 text-ink hover:border-teal/50 hover:text-teal-deep"
+                  onClick={() => setPendingUnitsRetry((n) => n + 1)}
+                >
+                  {p.receiptAiPendingDialogUnitsRetry}
+                </button>
+              </div>
+            ) : null}
             {(pendingProductRow.near_matches?.length ?? 0) > 0 ? (
               <div
                 className="vp-ai-near-group"
@@ -3675,8 +3678,7 @@ export function ReceiptIntakeClient() {
                           near.item_id ?? null,
                         ).then((linked) => {
                           if (linked) {
-                            setPendingProductRow(null);
-                            setPendingProductEditOpen(false);
+                            closePendingProductDialog();
                           }
                         })
                       }
@@ -3714,6 +3716,9 @@ export function ReceiptIntakeClient() {
                 </label>
               </div>
             ) : null}
+            {pendingProductError ? (
+              <ErrorPanel title={pendingProductError.title} guidance={pendingProductError.guidance} />
+            ) : null}
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {unmatchedIdx !== null ? (
                 <button
@@ -3723,7 +3728,7 @@ export function ReceiptIntakeClient() {
                   aria-busy={
                     provisioning || pendingUnitsStatus === "loading" ? true : undefined
                   }
-                  className="min-h-9 border border-teal/60 bg-teal-soft/40 px-3 py-1.5 text-sm text-teal-deep disabled:opacity-40"
+                  className="vp-btn-primary min-h-10 px-4 py-1.5 text-sm font-medium disabled:opacity-40"
                   onClick={() => void createProductFromAiLine(pendingProductRow)}
                 >
                   {provisioning
@@ -3736,30 +3741,17 @@ export function ReceiptIntakeClient() {
               {unmatchedIdx !== null ? (
                 <button
                   type="button"
-                  className="min-h-9 border border-line px-3 py-1.5 text-sm text-ink hover:border-teal/50 hover:text-teal-deep"
+                  className="vp-btn-ghost min-h-10 border border-line px-3 py-1.5 text-sm text-ink"
                   aria-expanded={pendingProductEditOpen}
                   onClick={() => setPendingProductEditOpen((open) => !open)}
                 >
                   {pendingProductEditOpen ? p.receiptAiPendingDialogHideEdit : p.receiptAiPendingDialogEdit}
                 </button>
               ) : null}
-              {pendingUnitsStatus === "error" && unmatchedIdx !== null && pendingProductEditOpen ? (
-                <button
-                  type="button"
-                  className="min-h-9 border border-line px-3 py-1.5 text-sm text-ink-muted hover:text-ink"
-                  onClick={() => setPendingUnitsRetry((n) => n + 1)}
-                >
-                  {p.receiptAiPendingDialogUnitsRetry}
-                </button>
-              ) : null}
               <button
                 type="button"
-                className="min-h-9 border border-line px-3 py-1.5 text-sm text-ink-muted"
-                onClick={() => {
-                  setPendingProductRow(null);
-                  setPendingProductEditOpen(false);
-                  setPendingProductConfirmed(false);
-                }}
+                className="vp-btn-ghost min-h-10 border border-line px-3 py-1.5 text-sm text-ink-muted"
+                onClick={closePendingProductDialog}
               >
                 {p.receiptIntakeClose}
               </button>
