@@ -117,26 +117,25 @@ def _parse_answers(
 
 
 class _KevCircuitBreaker:
-    """Thread-safe circuit breaker with timeout threshold and last-failure tracking."""
+    """Thread-safe circuit breaker with timeout threshold and per-thread failure tracking."""
 
     def __init__(self, *, cooldown_seconds: float, timeout_threshold: int) -> None:
         self._cooldown = cooldown_seconds
         self._timeout_threshold = max(1, timeout_threshold)
         self._lock = threading.Lock()
+        self._local = threading.local()
         self._open_until = 0.0
         self._consecutive_timeouts = 0
-        self._last_failure_reason: str | None = None
 
     @property
     def last_failure_reason(self) -> str | None:
-        """Last failure code observed (``None`` after a successful call)."""
-        with self._lock:
-            return self._last_failure_reason
+        """Last failure code observed on the current thread (``None`` after success)."""
+        reason = getattr(self._local, "last_failure_reason", None)
+        return reason if isinstance(reason, str) else None
 
     def set_failure_reason(self, reason: str | None) -> None:
-        """Record the latest failure code without changing circuit state."""
-        with self._lock:
-            self._last_failure_reason = reason
+        """Record the latest failure code for the current thread without changing circuit state."""
+        self._local.last_failure_reason = reason
 
     def is_open(self) -> bool:
         """Return True while the cooldown window is active."""
@@ -147,7 +146,8 @@ class _KevCircuitBreaker:
         """Open the circuit immediately for hard transport or 5xx errors."""
         with self._lock:
             self._open_until = time.monotonic() + self._cooldown
-            self._last_failure_reason = reason
+            self._consecutive_timeouts = 0
+        self._local.last_failure_reason = reason
         logger.warning("Kev-0.8B circuit breaker opened for %.0fs (%s)", self._cooldown, reason)
 
     def record_timeout(self) -> None:
@@ -155,10 +155,11 @@ class _KevCircuitBreaker:
         with self._lock:
             self._consecutive_timeouts += 1
             count = self._consecutive_timeouts
-            self._last_failure_reason = "kev_timeout"
             should_open = count >= self._timeout_threshold
             if should_open:
                 self._open_until = time.monotonic() + self._cooldown
+                self._consecutive_timeouts = 0
+        self._local.last_failure_reason = "kev_timeout"
         if should_open:
             logger.warning(
                 "Kev-0.8B circuit breaker opened for %.0fs after %d consecutive timeouts",
@@ -218,6 +219,10 @@ class HttpKevDecisionClient:
             try:
                 with urllib.request.urlopen(req, timeout=self._timeout) as resp:
                     return str(resp.read().decode("utf-8"))
+            except UnicodeDecodeError as exc:
+                self._circuit.set_failure_reason("kev_bad_payload")
+                logger.warning("Kev-0.8B returned non-UTF-8 payload; degrading: %s", exc)
+                return None
             except HTTPError as exc:
                 code_reason = f"kev_http_{exc.code}"
                 if exc.code >= 500:

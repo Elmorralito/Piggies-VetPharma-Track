@@ -120,3 +120,30 @@ def test_evaluate_receipt_ai_assist_retries_single_lines_on_batch_timeout() -> N
     assert result.source == "kev-0.8b"
     assert result.lines_evaluated == 2
     assert len(kev.question_counts) == 2
+
+
+def test_evaluate_receipt_ai_assist_stops_early_and_preserves_conn_error() -> None:
+    class _ConnErrorKev:
+        calls = 0
+        last_failure_reason: str | None = None
+
+        def evaluate(self, *, state: str, questions: Mapping[str, object]) -> SystemOneResponse | None:
+            del state, questions
+            self.calls += 1
+            self.last_failure_reason = "kev_conn_error" if self.calls == 1 else "kev_circuit_open"
+            return None
+
+    lines = tuple(
+        ReceiptLineInput(line_index=i, page_number=1, raw_text=f"PREMIX VITAMINICO {i} 10 KG $12.50 BTO")
+        for i in range(6)
+    )
+    kev = _ConnErrorKev()
+    result = evaluate_receipt_ai_assist(
+        decision_model=kev,  # type: ignore[arg-type]
+        receipt_import_id=uuid4(),
+        extracted_lines=lines,
+        candidates=(),
+    )
+    assert result.degraded is True
+    assert result.degraded_reason == "kev_conn_error"
+    assert kev.calls == 1

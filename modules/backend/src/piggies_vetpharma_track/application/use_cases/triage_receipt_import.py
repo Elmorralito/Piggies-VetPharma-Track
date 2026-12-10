@@ -178,6 +178,10 @@ def _evaluate_batched_questions(
             _collect(response)
             continue
         last_failure = _decision_failure_reason(decision_model)
+        if last_failure in {"kev_unconfigured", "kev_conn_error", "kev_circuit_open"} or last_failure.startswith(
+            "kev_http_5"
+        ):
+            break
         if last_failure == "kev_timeout" and len(batch_indexes) > 1:
             for single_idx in batch_indexes:
                 single_questions = _questions_for_lines(batch_questions, {single_idx})
@@ -188,6 +192,8 @@ def _evaluate_batched_questions(
                     _collect(response)
                 else:
                     last_failure = _decision_failure_reason(decision_model)
+                    if last_failure == "kev_circuit_open":
+                        break
     return choice_answers, noul_answers, answered_line_indexes, any_kev, last_failure
 
 
