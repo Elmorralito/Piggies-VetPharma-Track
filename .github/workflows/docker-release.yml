@@ -66,6 +66,7 @@ jobs:
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       pull-requests: write
@@ -128,8 +129,14 @@ jobs:
               --base main \
               --head "${branch}" \
               --title "chore(gitops): bump prod image tag to ${image_tag}" \
-              --body "Updates \`deploy/helm/piggies-vetpharma/values.prod.image.yaml\` to \`${image_tag}\` after publishing \`${TAG}\` to GHCR. After merging, manually sync \`piggies-prod\` in Argo CD (\`https://argocd.lab.papita\`)."
+              --body "Updates \`deploy/helm/piggies-vetpharma/values.prod.image.yaml\` to \`${image_tag}\` after publishing \`${TAG}\` to GHCR. Once CI checks pass, this workflow merges the PR and advances \`release/prod\` so Argo CD auto-syncs \`piggies-prod\`."
           fi
           if [ "${HAS_APP_TOKEN}" = "true" ]; then
-            gh pr merge --auto --squash --delete-branch "${branch}" || true
+            # Wait for required PR checks to register and pass, then squash-merge
+            # without depending on repo-level allow_auto_merge (unavailable on private Free repos).
+            sleep 15
+            gh pr checks "${branch}" --watch --interval 15
+            gh pr merge --squash --delete-branch "${branch}"
+            git fetch origin main
+            git push origin origin/main:refs/heads/release/prod
           fi
