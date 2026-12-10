@@ -73,6 +73,7 @@ jobs:
       - name: Mint GitHub App token
         id: app-token
         if: ${{ vars.GITOPS_APP_ID != '' }}
+        continue-on-error: true
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.GITOPS_APP_ID }}
