@@ -118,3 +118,45 @@ def test_kev_keeps_a_product_row_whose_iva_is_a_column_and_drops_the_tax_summary
     selected = select_receipt_lines_for_triage(lines)
 
     assert [line.line_index for line in selected] == [0]
+
+
+def test_ivanagro_glued_iva_and_row_number_columns_decode_rates_and_totals() -> None:
+    rows = parse_merchandise(
+        (
+            (1, 0, "05-11-61-0001 1 0 193 99.600 99.600 DOBESAN CNE X 20 LT- UNIDAD"),
+            (1, 1, "11-26-58-0230 2 0 196 45.300 22.650 GUANTE LATEX TALLA L CJA X 100 UND (AGH)- UNIDAD"),
+            (1, 2, "09-13-96-0006 2 0 58 335.000 167.500 PIGGYFAST ORAL BTO X 10 KG (PAPILLA)- UNIDAD"),
+            (1, 3, "09-3-101-0005 1 0 010 205.150 205.150 ZUPREVO 40 INY FCO X 100 ML- UNIDAD"),
+            (1, 4, "09-32-93-0002 475 0 191 53.884 113 CHAPETA PORCINA PP X 2 PIEZAS- UNIDAD"),
+        )
+    )
+
+    assert len(rows) == 5
+    assert [row.iva_percent for row in rows] == [
+        Decimal("19"),
+        Decimal("19"),
+        Decimal("5"),
+        Decimal("0"),
+        Decimal("19"),
+    ]
+    assert [row.line_total for row in rows] == [
+        Decimal("99600"),
+        Decimal("45300"),
+        Decimal("335000"),
+        Decimal("205150"),
+        Decimal("53884"),
+    ]
+    assert rows[4].unit_cost == Decimal("113.440000")
+
+
+def test_bioaditivos_row_reads_discount_sku_iva_and_total() -> None:
+    rows = parse_merchandise(((1, 0, "1 FORCERIS X 250 ML (166DS) 2.00 268,965.00 0 % 5098AA 0 % 537,930.00 0 %"),))
+
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.quantity == Decimal("2.00")
+    assert row.unit_cost == Decimal("268965.00")
+    assert row.discount_percent is None
+    assert row.iva_percent == Decimal("0")
+    assert row.line_total == Decimal("537930.00")
+    assert row.supplier_sku == "5098AA"

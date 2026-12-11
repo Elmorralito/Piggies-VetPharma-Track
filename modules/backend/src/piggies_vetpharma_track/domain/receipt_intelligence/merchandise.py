@@ -529,7 +529,6 @@ def parse_merchandise(  # pylint: disable=too-many-locals
         bio = _BIO_LINE.match(raw_text)
         if bio is not None:
             quantity = _parse_amount(bio.group("qty"))
-            unit_cost = _bio_unit(raw_text, bio, quantity)
             description = _clean_name(bio.group("name"))
             if quantity is not None and quantity > 0 and description:
                 parsed.append(
@@ -537,7 +536,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                         page_number=page_number,
                         line_index=line_index,
                         raw_text=raw_text,
-                        row=_Row(description, quantity, unit_cost),
+                        row=_bio_row(raw_text, bio, quantity, description),
                     )
                 )
             continue
@@ -810,6 +809,39 @@ def _tabular_row(
 
 
 _NEXT_MONEY = re.compile(r"\s+(?P<amount>\d{1,3}(?:[.,]\d{3})*[.,]\d{2})\b")
+
+
+_BIO_TAIL_TAX = re.compile(
+    r"^\s*(?P<disc>\d{1,3}(?:[.,]\d+)?)\s*%"
+    r"(?:\s+(?P<sku>[A-Z0-9][A-Z0-9-]{2,}))?"
+    r"\s+(?P<iva>\d{1,3}(?:[.,]\d+)?)\s*%"
+    r"\s+(?P<total>\d[\d.,]*)",
+    re.IGNORECASE,
+)
+
+
+def _bio_row(raw_text: str, bio: re.Match[str], quantity: Decimal, description: str) -> _Row:
+    """Build a ``_Row`` for a ``_BIO_LINE`` match, reading Bioaditivos's trailing ``desc% [SKU] iva% total``."""
+    unit = _bio_unit(raw_text, bio, quantity)
+    tail = _BIO_TAIL_TAX.match(raw_text[bio.end() :])
+    if tail is None or unit is None:
+        return _Row(description, quantity, unit)
+    disc = _parse_amount(tail.group("disc"))
+    iva = _parse_amount(tail.group("iva"))
+    total = _parse_amount(tail.group("total"))
+    discount_percent = disc if disc is not None and 0 < disc <= _MAX_PERCENT_DISCOUNT else None
+    iva_percent = iva if iva is not None and 0 <= iva <= _HUNDRED else None
+    sku = tail.group("sku")
+    net_unit = _net_unit(unit, discount_percent) if discount_percent is not None else unit
+    return _Row(
+        description,
+        quantity,
+        net_unit,
+        supplier_sku=sku,
+        discount_percent=discount_percent,
+        iva_percent=iva_percent,
+        line_total=total,
+    )
 
 
 def _bio_unit(raw_text: str, bio: re.Match[str], quantity: Decimal | None) -> Decimal | None:
@@ -1173,24 +1205,59 @@ def _dense_sku_row(
     amounts = [_column_amount(token) for token in amount_tokens]
     priced = _reconciled_pair(amounts, extra_rates, percents)
     if priced is None:
-        pair = _dense_total_before_unit(amounts, extra_rates)
-        if pair is not None:
-            priced = _Priced(pair[0], pair[1])
+        triple = _dense_total_before_unit(amounts, extra_rates)
+        if triple is not None:
+            priced = _Priced(triple[0], triple[1], total=triple[2])
     if priced is None:
         positive = [value for value in amounts if value is not None and value > 0]
         # Unit == line total implies quantity 1 (common when qty column is buried).
         if len(positive) >= 2 and _close(positive[-2], positive[-1]):
-            priced = _Priced(Decimal("1"), positive[-1])
+            priced = _Priced(Decimal("1"), positive[-1], total=positive[-2])
     if priced is None:
         return None
+    discount_percent = priced.discount_percent
+    iva_percent = priced.iva_percent
+    if discount_percent is None and iva_percent is None and not percents:
+        discount_percent, iva_percent = _ivanagro_discount_and_iva(amount_tokens, amounts)
     return _Row(
         description,
         priced.quantity,
-        _net_unit(priced.unit, priced.discount_percent),
-        discount_percent=priced.discount_percent,
-        iva_percent=priced.iva_percent,
+        _net_unit(priced.unit, discount_percent),
+        discount_percent=discount_percent,
+        iva_percent=iva_percent,
         line_total=priced.total,
     )
+
+
+_IVANAGRO_IVA_PREFIXES = ("19", "8", "5", "0")
+
+
+def _ivanagro_discount_and_iva(
+    amount_tokens: list[str],
+    amounts: list[Decimal | None],
+) -> tuple[Decimal | None, Decimal | None]:
+    """Decode Ivanagro's 5-column leading block: ``qty desc% iva+row# total unit``.
+
+    In Ivanagro's SAP/Facture PDFs, the ``IVA`` column (``0``, ``5``, ``19``) is concatenated with
+    the 1-based row number (``01``, ``53``, ``196``, ``010``, ``191``). Returns ``(discount%, iva%)``.
+    """
+    if len(amount_tokens) != 5:
+        return None, None
+    disc_val = amounts[1]
+    discount_percent = disc_val if disc_val is not None and 0 < disc_val <= _MAX_PERCENT_DISCOUNT else None
+    iva_tok = amount_tokens[2]
+    iva_percent: Decimal | None = None
+    if iva_tok.isdigit():
+        if iva_tok in _IVANAGRO_IVA_PREFIXES:
+            iva_percent = Decimal(iva_tok)
+        else:
+            for prefix in _IVANAGRO_IVA_PREFIXES:
+                if iva_tok.startswith(prefix):
+                    rest = iva_tok[len(prefix) :]
+                    if rest.isdigit() and int(rest) >= 1:
+                        iva_percent = Decimal(prefix)
+                        break
+    return discount_percent, iva_percent
 
 
 def _leading_columns(tokens: list[str]) -> tuple[list[str], tuple[Decimal, ...]]:
@@ -1219,7 +1286,7 @@ def _leading_columns(tokens: list[str]) -> tuple[list[str], tuple[Decimal, ...]]
 def _dense_total_before_unit(
     amounts: list[Decimal | None],
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[Decimal, Decimal] | None:
+) -> tuple[Decimal, Decimal, Decimal] | None:
     """Ivanagro promo rows print ``total unit`` (qty × last = penultimate)."""
     positive = [value for value in amounts if value is not None and value > 0]
     if len(positive) < 3:
@@ -1235,7 +1302,7 @@ def _dense_total_before_unit(
     if len(found) != 1:
         return None
     quantity, unit = found.pop()
-    return quantity, _exact_unit(quantity, unit, total)
+    return quantity, _exact_unit(quantity, unit, total), total
 
 
 def _exact_unit(quantity: Decimal, unit: Decimal, total: Decimal) -> Decimal:
