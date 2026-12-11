@@ -1,10 +1,10 @@
 # GitOps pinned image tags for prod (auto-updated by argo-prod-deploy.yml after docker-release).
 backend:
   image:
-    tag: "1.46.7"
+    tag: "1.47.0"
     pullPolicy: IfNotPresent
 
 frontend:
   image:
-    tag: "1.46.7"
+    tag: "1.47.0"
     pullPolicy: IfNotPresent
