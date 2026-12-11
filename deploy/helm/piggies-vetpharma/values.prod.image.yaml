@@ -1,10 +1,10 @@
-# GitOps pinned image tags for prod (updated via release PRs; never use `latest` under Argo CD).
+# GitOps image tags for prod (always pull latest published tag).
 backend:
   image:
-    tag: "1.45.1"
-    pullPolicy: IfNotPresent
+    tag: "latest"
+    pullPolicy: Always
 
 frontend:
   image:
-    tag: "1.45.2"
-    pullPolicy: IfNotPresent
+    tag: "latest"
+    pullPolicy: Always

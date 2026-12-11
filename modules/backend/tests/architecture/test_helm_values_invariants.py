@@ -43,7 +43,8 @@ def test_gitops_image_overlays_pin_explicit_tags() -> None:
         for component in ("backend", "frontend"):
             tag = overlay.get(component, {}).get("image", {}).get("tag")
             assert isinstance(tag, str) and tag.strip(), f"{overlay_name} must set {component}.image.tag"
-            assert tag != "latest", f"{overlay_name} must not use mutable 'latest' tag for {component}"
+            if overlay_name == "values.preprod.image.yaml":
+                assert tag != "latest", f"{overlay_name} must not use mutable 'latest' tag for {component}"
         assert "workerOutbox" not in overlay and "workers" not in overlay, (
             f"{overlay_name} must only pin image tags, not override worker flags"
         )

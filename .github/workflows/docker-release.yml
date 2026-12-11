@@ -61,15 +61,14 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  gitops-image-bump:
-    name: Open GitOps prod image PR
+  advance-release-prod:
+    name: Advance release/prod branch
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     permissions:
       contents: write
-      pull-requests: write
     steps:
       - name: Mint GitHub App token
         id: app-token
@@ -87,56 +86,7 @@ jobs:
           fetch-depth: 1
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
-      - name: Bump values.prod.image.yaml and open PR
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          HAS_APP_TOKEN: ${{ steps.app-token.outputs.token != '' }}
-          TAG: ${{ github.ref_name }}
+      - name: Fast-forward release/prod to main
         run: |
           set -euo pipefail
-          image_tag="${TAG#v}"
-          if [ -z "${image_tag}" ]; then
-            echo "::error::tag '${TAG}' has no version after stripping v"
-            exit 1
-          fi
-          branch="chore/gitops-prod-${image_tag}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "${branch}"
-          cat > deploy/helm/piggies-vetpharma/values.prod.image.yaml <<EOF
-          # GitOps pinned image tags for prod (updated via release PRs; never use \`latest\` under Argo CD).
-          backend:
-            image:
-              tag: "${image_tag}"
-              pullPolicy: IfNotPresent
-
-          frontend:
-            image:
-              tag: "${image_tag}"
-              pullPolicy: IfNotPresent
-          EOF
-          # Strip leading indentation from heredoc
-          sed -i 's/^          //' deploy/helm/piggies-vetpharma/values.prod.image.yaml
-          if git diff --quiet deploy/helm/piggies-vetpharma/values.prod.image.yaml; then
-            echo "values.prod.image.yaml already pinned to ${image_tag}; skipping PR."
-            exit 0
-          fi
-          git add deploy/helm/piggies-vetpharma/values.prod.image.yaml
-          git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
-          git push -u origin "${branch}" --force-with-lease
-          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
-            gh pr create \
-              --base main \
-              --head "${branch}" \
-              --title "chore(gitops): bump prod image tag to ${image_tag}" \
-              --body "Updates \`deploy/helm/piggies-vetpharma/values.prod.image.yaml\` to \`${image_tag}\` after publishing \`${TAG}\` to GHCR. Once CI checks pass, this workflow merges the PR and advances \`release/prod\` so Argo CD auto-syncs \`piggies-prod\`."
-          fi
-          if [ "${HAS_APP_TOKEN}" = "true" ]; then
-            # Wait for required PR checks to register and pass, then squash-merge
-            # without depending on repo-level allow_auto_merge (unavailable on private Free repos).
-            sleep 15
-            gh pr checks "${branch}" --watch --interval 15
-            gh pr merge --squash --delete-branch "${branch}"
-            git fetch origin main
-            git push origin origin/main:refs/heads/release/prod
-          fi
+          git push origin HEAD:refs/heads/release/prod
