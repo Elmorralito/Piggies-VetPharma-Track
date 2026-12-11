@@ -57,6 +57,8 @@ spec:
               value: {{ .Values.frontend.port | quote }}
             - name: HOSTNAME
               value: "0.0.0.0"
+            - name: RELEASE_TAG
+              value: {{ .Values.frontend.image.tag | quote }}
             {{- with .Values.frontend.publicOrigin }}
             - name: PUBLIC_APP_ORIGIN
               value: {{ . | quote }}

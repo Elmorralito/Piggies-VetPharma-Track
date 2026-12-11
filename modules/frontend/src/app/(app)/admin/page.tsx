@@ -6,6 +6,7 @@ import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
+import { LayersIcon } from "@/components/icons/NavIcons";
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
@@ -261,6 +262,20 @@ function TileSection({
   );
 }
 
+function resolveHealthDisplay(
+  healthStatus: string,
+  readiness: string,
+  labels: { healthHealthy: string; healthDegraded: string; healthUnknown: string },
+): { dotClass: string; label: string } {
+  if (healthStatus === "ok" && readiness !== "not_ready") {
+    return { dotClass: "bg-emerald-500", label: labels.healthHealthy };
+  }
+  if (readiness === "not_ready" || (healthStatus !== "" && healthStatus !== "ok")) {
+    return { dotClass: "bg-danger", label: labels.healthDegraded };
+  }
+  return { dotClass: "bg-ink-placeholder", label: labels.healthUnknown };
+}
+
 function formatApiVersion(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
@@ -320,9 +335,15 @@ export default function AdminConsolePage() {
   const [statusHighlightMode, setStatusHighlightMode] = useState<ProcurementStatusHighlightMode>(
     settings.procurement_status_highlight_mode ?? DEFAULT_PROCUREMENT_STATUS_HIGHLIGHT_MODE,
   );
-  const [platform, setPlatform] = useState<{ api: string; release: string } | "unavailable" | null>(
-    null,
-  );
+  const [platform, setPlatform] = useState<{
+    api: string;
+    frontend: string;
+    backend: string;
+    orchestrator: string;
+    healthStatus: string;
+    readiness: string;
+  } | "unavailable" | null>(null);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const [massUnits, setMassUnits] = useState<{ code: string; name: string }[]>([
     { code: "kg", name: "Kilogram" },
     { code: "g", name: "Gram" },
@@ -402,14 +423,30 @@ export default function AdminConsolePage() {
       setPlatform(null);
       return;
     }
+    if (!versionsOpen) return;
     let cancelled = false;
     void (async () => {
       try {
         const response = await fetch("/api/platform", { credentials: "same-origin" });
         if (!response.ok) throw new Error("platform");
-        const body = (await response.json()) as { api_version?: string; release?: string };
+        const body = (await response.json()) as {
+          api_version?: string;
+          release?: string;
+          backend_version?: string;
+          frontend_version?: string;
+          orchestrator_version?: string;
+          health_status?: string;
+          readiness?: string;
+        };
         if (!cancelled) {
-          setPlatform({ api: body.api_version ?? "", release: body.release ?? "" });
+          setPlatform({
+            api: body.api_version ?? "",
+            frontend: body.frontend_version ?? "",
+            backend: body.backend_version ?? body.release ?? "",
+            orchestrator: body.orchestrator_version ?? "",
+            healthStatus: body.health_status ?? "",
+            readiness: body.readiness ?? "unknown",
+          });
         }
       } catch {
         if (!cancelled) setPlatform("unavailable");
@@ -418,7 +455,7 @@ export default function AdminConsolePage() {
     return () => {
       cancelled = true;
     };
-  }, [auth]);
+  }, [auth, versionsOpen]);
 
   if (!hasTenantAdmin(auth)) {
     return (
@@ -605,50 +642,100 @@ export default function AdminConsolePage() {
             {t.admin.consoleSubtitle}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setVersionsOpen(true)}
+          aria-label={t.admin.platformVersionsButton}
+          title={t.admin.platformVersionsButton}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center self-start rounded-md border border-line bg-surface text-ink-muted shadow-[var(--shadow-soft)] transition-colors hover:border-teal/50 hover:bg-teal-soft/40 hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+        >
+          <LayersIcon className="h-5 w-5" />
+        </button>
+      </header>
+
+      <DetailDialog
+        open={versionsOpen}
+        title={t.admin.platformVersionsTitle}
+        onClose={() => setVersionsOpen(false)}
+        closeLabel={t.common.close}
+      >
         {platform === "unavailable" ? (
-          <p className="max-w-xs shrink-0 rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink-muted" role="note">
+          <p className="text-sm text-ink-muted" role="note">
             {t.admin.versionUnavailable}
           </p>
-        ) : platform ? (
-          <dl
-            className="flex w-full shrink-0 items-stretch self-start overflow-hidden rounded-md border border-line bg-surface sm:w-auto"
-            role="note"
-          >
-            <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-3 py-2">
-              <dt className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-ink">
-                {t.admin.releaseLabel}
-              </dt>
-              <dd className={platform.release ? "code text-sm text-ink" : "text-sm leading-snug text-ink-muted"}>
-                {platform.release || t.admin.releaseUnknown}
-              </dd>
-            </div>
-            <div className="w-px bg-line" aria-hidden="true" />
-            <div className="flex flex-col justify-center gap-0.5 px-3 py-2">
-              <dt className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-teal-deep">
+        ) : platform === null ? (
+          <p className="text-sm text-ink-muted">{t.common.loading}</p>
+        ) : (
+          <dl className="divide-y divide-line/70 rounded-md border border-line/80 bg-surface">
+            {[
+              { label: t.admin.frontendVersionLabel, value: platform.frontend },
+              { label: t.admin.backendVersionLabel, value: platform.backend },
+              { label: t.admin.orchestratorVersionLabel, value: platform.orchestrator },
+            ].map(({ label, value }) => (
+              <div key={label} className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+                <dt className="text-xs font-bold uppercase tracking-[0.04em] text-ink-muted">
+                  {label}
+                </dt>
+                <dd className={value ? "code text-sm text-ink" : "text-sm text-ink-muted"}>
+                  {value || t.admin.releaseUnknown}
+                </dd>
+              </div>
+            ))}
+            <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+              <dt className="text-xs font-bold uppercase tracking-[0.04em] text-teal-deep">
                 {t.admin.apiVersionLabel}
               </dt>
-              <dd>
+              <dd className="flex items-center gap-3">
+                <span className={platform.api ? "code text-sm text-ink" : "text-sm text-ink-muted"}>
+                  {platform.api ? formatApiVersion(platform.api) : t.admin.releaseUnknown}
+                </span>
                 {platform.api ? (
                   <a
                     href="/docs"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="code inline-block text-sm text-teal-deep underline underline-offset-2 hover:text-teal"
+                    className="code inline-flex items-center gap-1 text-sm font-medium text-teal-deep underline underline-offset-2 hover:text-teal"
                     aria-label={t.admin.openApiDocs}
                     title={t.admin.openApiDocs}
                   >
-                    {formatApiVersion(platform.api)}
+                    {t.admin.swaggerLinkLabel}
                   </a>
-                ) : (
-                  <span className="code inline-block text-sm text-ink-placeholder">
-                    {t.admin.releaseUnknown}
-                  </span>
-                )}
+                ) : null}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+              <dt className="text-xs font-bold uppercase tracking-[0.04em] text-ink-muted">
+                {t.admin.healthLabel}
+              </dt>
+              <dd className="flex items-center gap-3">
+                {(() => {
+                  const { dotClass, label } = resolveHealthDisplay(
+                    platform.healthStatus,
+                    platform.readiness,
+                    t.admin,
+                  );
+                  return (
+                    <span className="inline-flex items-center gap-1.5 text-sm text-ink">
+                      <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
+                      <span>{label}</span>
+                    </span>
+                  );
+                })()}
+                <a
+                  href="/api/platform"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="code inline-flex items-center gap-1 text-sm font-medium text-teal-deep underline underline-offset-2 hover:text-teal"
+                  aria-label={t.admin.healthDetailsTitle}
+                  title={t.admin.healthDetailsTitle}
+                >
+                  {t.admin.healthDetailsLink}
+                </a>
               </dd>
             </div>
           </dl>
-        ) : null}
-      </header>
+        )}
+      </DetailDialog>
 
       {error ? <ErrorPanel title={error.title} guidance={error.guidance} /> : null}
       {message ? <p className="vp-success text-sm font-medium">{message}</p> : null}
