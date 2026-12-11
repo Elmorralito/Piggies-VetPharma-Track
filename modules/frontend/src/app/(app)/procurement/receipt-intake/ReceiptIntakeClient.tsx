@@ -479,10 +479,12 @@ export function ReceiptIntakeClient() {
   const [confirmedSackKg, setConfirmedSackKg] = useState<number | null>(null);
   const manualSubtotalRef = useRef("");
   const manualIvaRef = useRef("");
+  const manualDiscountsRef = useRef("");
   const manualPayableRef = useRef("");
   const lineCorrectionsRef = useRef<Record<number, LineCorrectionDraft>>({});
   const [manualSubtotal, setManualSubtotal] = useState("");
   const [manualIva, setManualIva] = useState("");
+  const [manualDiscounts, setManualDiscounts] = useState("");
   const [manualPayable, setManualPayable] = useState("");
   const [lineCorrections, setLineCorrections] = useState<Record<number, LineCorrectionDraft>>({});
   const [showTotalsEditor, setShowTotalsEditor] = useState(false);
@@ -814,22 +816,35 @@ export function ReceiptIntakeClient() {
     merchandise_base: number | null;
     iva: number | null;
     payable: number | null;
+    subtractive: number | null;
   } | null {
     const subRaw = manualSubtotalRef.current.trim();
     const ivaRaw = manualIvaRef.current.trim();
+    const discRaw = manualDiscountsRef.current.trim();
     const payRaw = manualPayableRef.current.trim();
-    if (!subRaw && !ivaRaw && !payRaw) return null;
+    if (!subRaw && !ivaRaw && !discRaw && !payRaw) return null;
     const sub = subRaw ? parseFlexibleNumber(subRaw) : null;
     const iva = ivaRaw ? parseFlexibleNumber(ivaRaw) : null;
+    const disc = discRaw ? parseFlexibleNumber(discRaw) : null;
     const pay = payRaw ? parseFlexibleNumber(payRaw) : null;
-    if ((subRaw && (sub === null || sub < 0)) || (ivaRaw && (iva === null || iva < 0)) || (payRaw && (pay === null || pay < 0))) {
+    if (
+      (subRaw && (sub === null || sub < 0)) ||
+      (ivaRaw && (iva === null || iva < 0)) ||
+      (discRaw && (disc === null || disc < 0)) ||
+      (payRaw && (pay === null || pay < 0))
+    ) {
       return null;
     }
-    return { merchandise_base: sub, iva, payable: pay };
+    return { merchandise_base: sub, iva, payable: pay, subtractive: disc };
   }
 
   function hasInvalidCorrectionInput(): boolean {
-    for (const raw of [manualSubtotalRef.current, manualIvaRef.current, manualPayableRef.current]) {
+    for (const raw of [
+      manualSubtotalRef.current,
+      manualIvaRef.current,
+      manualDiscountsRef.current,
+      manualPayableRef.current,
+    ]) {
       const trimmed = raw.trim();
       if (!trimmed) continue;
       const parsed = parseFlexibleNumber(trimmed);
@@ -877,6 +892,7 @@ export function ReceiptIntakeClient() {
     sackKgRef.current = null;
     manualSubtotalRef.current = "";
     manualIvaRef.current = "";
+    manualDiscountsRef.current = "";
     manualPayableRef.current = "";
     lineCorrectionsRef.current = {};
     checkInputsFor.current = null;
@@ -885,6 +901,7 @@ export function ReceiptIntakeClient() {
     setConfirmedSackKg(null);
     setManualSubtotal("");
     setManualIva("");
+    setManualDiscounts("");
     setManualPayable("");
     setLineCorrections({});
     setShowTotalsEditor(false);
@@ -946,10 +963,12 @@ export function ReceiptIntakeClient() {
     if (!result) return;
     manualSubtotalRef.current = "";
     manualIvaRef.current = "";
+    manualDiscountsRef.current = "";
     manualPayableRef.current = "";
     lineCorrectionsRef.current = {};
     setManualSubtotal("");
     setManualIva("");
+    setManualDiscounts("");
     setManualPayable("");
     setLineCorrections({});
     setCorrectionInputError(null);
@@ -1608,8 +1627,13 @@ export function ReceiptIntakeClient() {
   const draftBlockingCodes = draftOrder?.blocking_codes ?? [];
   const draftReviewCodes = draftOrder?.review_codes ?? [];
   const totalsBlocked = draftBlockingCodes.length > 0;
+  const hasUserCorrections =
+    Boolean(draftOrder?.reconciliation?.used_manual_totals) || hasActiveCorrections();
   const canLoadOrder =
-    result?.state === "needs_review" && isReceiptUploader && !submissionStillBlocked && !totalsBlocked;
+    result?.state === "needs_review" &&
+    isReceiptUploader &&
+    !submissionStillBlocked &&
+    (!totalsBlocked || hasUserCorrections);
   const evidenceReviewable = Boolean(result && canProvision);
   const evidenceSupplierPending =
     evidenceReviewable && Boolean(result && supplierId !== result.supplier_id);
@@ -2664,6 +2688,14 @@ export function ReceiptIntakeClient() {
                         : p.receiptCheckNotRead}
                     </dd>
                   </div>
+                  {Number(draftOrder.reconciliation.printed_subtractive ?? 0) > 0 ? (
+                    <div>
+                      <dt className="text-ink-muted">{p.receiptCheckPrintedDiscounts}</dt>
+                      <dd className="font-mono text-ink tabular-nums">
+                        {unitPriceFormat.format(Number(draftOrder.reconciliation.printed_subtractive))}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt className="text-ink-muted">{p.receiptCheckPrintedPayable}</dt>
                     <dd className="font-mono text-ink tabular-nums">
@@ -2691,7 +2723,7 @@ export function ReceiptIntakeClient() {
                   <div className="space-y-2 border-t border-line pt-2">
                     <p className="font-medium text-ink">{p.receiptCheckManualSectionTitle}</p>
                     <p className="text-ink-muted">{p.receiptCheckManualSectionHelp}</p>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                       <label className="flex flex-col gap-1 text-ink-muted">
                         <span>{p.receiptCheckManualSubtotal}</span>
                         <input
@@ -2730,6 +2762,28 @@ export function ReceiptIntakeClient() {
                           onChange={(event) => {
                             manualIvaRef.current = event.target.value;
                             setManualIva(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onApplyTotalsCorrections();
+                          }}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-ink-muted">
+                        <span>{p.receiptCheckManualDiscounts}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-full px-2 py-1 font-mono text-sm text-ink"
+                          placeholder={
+                            Number(draftOrder.reconciliation.printed_subtractive ?? 0) > 0
+                              ? String(draftOrder.reconciliation.printed_subtractive)
+                              : "0"
+                          }
+                          value={manualDiscounts}
+                          disabled={checkingCorrections || loadingOrder || busy}
+                          onChange={(event) => {
+                            manualDiscountsRef.current = event.target.value;
+                            setManualDiscounts(event.target.value);
                           }}
                           onKeyDown={(event) => {
                             if (event.key === "Enter") void onApplyTotalsCorrections();

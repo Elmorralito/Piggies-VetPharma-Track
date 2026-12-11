@@ -247,6 +247,9 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             total_weight_kg=total_weight_kg,
             confirmed_sack_kg=confirmed_sack_kg,
             manual_totals=manual_totals,
+            has_line_corrections=any(
+                corr.quantity is not None or corr.unit_cost is not None for corr in line_corrections
+            ),
         )
         parsed = checked.lines
         # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
@@ -412,7 +415,7 @@ class _Checked:
     review: tuple[str, ...]
 
 
-def _run_checks(
+def _run_checks(  # pylint: disable=too-many-arguments
     extraction: object | None,
     parsed: tuple[MerchandiseLine, ...],
     matched: Mapping[int, SupplierItemCandidate],
@@ -422,13 +425,14 @@ def _run_checks(
     total_weight_kg: Decimal | None = None,
     confirmed_sack_kg: Decimal | None = None,
     manual_totals: ManualTotalsOverride | None = None,
+    has_line_corrections: bool = False,
 ) -> _Checked:
     """Check the parsed rows against the printed footer.
 
     The stored assembly gates cannot see the lines, so the check runs here. A mismatch stops the order
-    only for feed receipts (``feed_mill`` intake, or rows that read as feed). Other receipts, such as
-    veterinary products, are never stopped by it: the same codes come back as review so the user
-    checks the lines against the invoice before approving.
+    only for feed receipts (``feed_mill`` intake, or rows that read as feed) when the operator has
+    not yet supplied manual totals or line corrections. Once the user corrects the numbers, any
+    remaining mismatch is surfaced as a review item so the draft PO can be loaded and reviewed.
     """
     if not parsed:
         return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
@@ -445,7 +449,8 @@ def _run_checks(
         confirmed_sack_kg=confirmed_sack_kg if enforced else None,
         manual_totals=manual_totals,
     )
-    if enforced:
+    operator_corrected = has_line_corrections or (manual_totals is not None and manual_totals.has_values())
+    if enforced and not operator_corrected:
         return _Checked(check.lines, check, check.mismatches, check.review)
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
 

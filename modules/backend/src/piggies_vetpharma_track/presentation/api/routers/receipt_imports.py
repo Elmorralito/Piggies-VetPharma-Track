@@ -485,6 +485,7 @@ def _manual_totals_override(request: DraftReceiptPurchaseOrderRequestBody) -> Ma
         merchandise_base=request.manual_totals.merchandise_base,
         iva=request.manual_totals.iva,
         payable=request.manual_totals.payable,
+        subtractive=request.manual_totals.subtractive,
     )
     return override if override.has_values() else None
 
@@ -549,6 +550,7 @@ def preview_receipt_purchase_order_with_corrections(
                     ),
                     "iva": str(manual_totals.iva) if manual_totals.iva is not None else None,
                     "payable": str(manual_totals.payable) if manual_totals.payable is not None else None,
+                    "subtractive": str(manual_totals.subtractive) if manual_totals.subtractive is not None else None,
                 }
             ),
             "line_corrections": [
@@ -612,6 +614,7 @@ def draft_receipt_purchase_order(
                     ),
                     "iva": str(manual_totals.iva) if manual_totals.iva is not None else None,
                     "payable": str(manual_totals.payable) if manual_totals.payable is not None else None,
+                    "subtractive": str(manual_totals.subtractive) if manual_totals.subtractive is not None else None,
                 }
             ),
             "line_corrections": [

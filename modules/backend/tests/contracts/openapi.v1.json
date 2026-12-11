@@ -13123,6 +13123,22 @@
               }
             ],
             "title": "Payable"
+          },
+          "subtractive": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtractive"
           }
         },
         "title": "ReceiptManualTotalsInput",

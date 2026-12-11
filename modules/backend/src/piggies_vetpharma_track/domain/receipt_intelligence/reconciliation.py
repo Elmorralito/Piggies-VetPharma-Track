@@ -129,10 +129,16 @@ class ManualTotalsOverride:
     merchandise_base: Decimal | None = None
     iva: Decimal | None = None
     payable: Decimal | None = None
+    subtractive: Decimal | None = None
 
     def has_values(self) -> bool:
         """True when at least one manual total was provided."""
-        return self.merchandise_base is not None or self.iva is not None or self.payable is not None
+        return (
+            self.merchandise_base is not None
+            or self.iva is not None
+            or self.payable is not None
+            or self.subtractive is not None
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,13 +198,15 @@ def apply_manual_totals(
         return printed, False
     return (
         PrintedTotals(
-            merchandise_base=override.merchandise_base,
-            iva=override.iva,
-            payable=override.payable,
+            merchandise_base=(
+                override.merchandise_base if override.merchandise_base is not None else printed.merchandise_base
+            ),
+            iva=override.iva if override.iva is not None else printed.iva,
+            payable=override.payable if override.payable is not None else printed.payable,
             units=printed.units,
             weight_kg=printed.weight_kg,
-            additive=Decimal("0"),
-            subtractive=Decimal("0"),
+            additive=printed.additive,
+            subtractive=override.subtractive if override.subtractive is not None else printed.subtractive,
         ),
         True,
     )
