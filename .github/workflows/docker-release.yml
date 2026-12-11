@@ -75,6 +75,9 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: prod-gitops-bump
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -113,6 +116,7 @@ jobs:
           text = re.sub(r"(?m)^(\s*pullPolicy:\s*).*$", lambda m: f"{m.group(1)}IfNotPresent", text)
           path.write_text(text, encoding="utf-8")
           '
+          git fetch origin main release/prod
           if git diff --quiet deploy/helm/piggies-vetpharma/values.prod.image.yaml; then
             echo "values.prod.image.yaml already pinned to ${image_tag}."
           else
@@ -120,9 +124,15 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add deploy/helm/piggies-vetpharma/values.prod.image.yaml
             git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
-          git push origin HEAD:refs/heads/release/prod
+          if git show-ref --verify --quiet refs/remotes/origin/release/prod; then
+            prod_sha="$(git rev-parse origin/release/prod)"
+            git push origin HEAD:refs/heads/release/prod --force-with-lease="refs/heads/release/prod:${prod_sha}"
+          else
+            git push origin HEAD:refs/heads/release/prod
+          fi
 
   sync-prod-argocd:
     name: Sync Argo CD prod
@@ -130,6 +140,9 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: [self-hosted, papita-argocd-sync]
     timeout-minutes: 15
+    concurrency:
+      group: prod-argocd-sync
+      cancel-in-progress: false
     steps:
       - name: Sync Argo CD application
         env:
@@ -142,10 +155,16 @@ jobs:
             echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
             exit 1
           fi
-          curl -sSL -o /tmp/argocd "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
-          chmod +x /tmp/argocd
-          /tmp/argocd app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure
-          /tmp/argocd app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
+          argocd_bin="$(command -v argocd || true)"
+          if [ -z "${argocd_bin}" ]; then
+            argocd_bin="/tmp/argocd"
+            curl -fsSL --retry 3 --retry-delay 2 -o "${argocd_bin}" "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+            chmod +x "${argocd_bin}"
+          fi
+          # Wait if auto-sync already started when release/prod was updated.
+          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --operation --timeout 180 || true
+          "${argocd_bin}" app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --retry-limit 3
+          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
 
   preprod-image-bump:
     name: Open GitOps preprod image PR
