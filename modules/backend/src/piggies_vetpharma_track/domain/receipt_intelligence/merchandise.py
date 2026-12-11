@@ -138,6 +138,14 @@ _BRACKET_SKU_LEAD = re.compile(
     r"^(?:\d{5,}\s+)?(?:\d{1,4}\.?\s+)?\[(?P<sku>[A-Za-z0-9]{3,12})\]\s+(?P<rest>.+)$",
 )
 _PERCENT_TOKEN = re.compile(r"^\d{1,2}(?:[.,]\d+)?%$")
+# A column that is a percent on its own (``19%``, ``0,00%``). It is read as an IVA or discount column, never an amount.
+_PERCENT_VALUE = re.compile(r"^(?P<value>\d{1,3}(?:[.,]\d+)?)%$")
+# A percent line discount above this is not read as one (the ceiling of ``_MAX_LINE_DISCOUNT``).
+_MAX_PERCENT_DISCOUNT = Decimal("50")
+# Relative tolerance for a row that reconciles only with a percent discount (the loose 1% check is not used there).
+_TAX_TOLERANCE = Decimal("0.001")
+_HUNDRED = Decimal("100")
+_UNIT_PERCENT_PLACES = Decimal("0.01")
 # VAT rate printed right before its IVA column (``5% IVA``). ICA is a municipal tax, not VAT,
 # so it never sets an IVA rate, though its label is still skipped while walking the columns.
 _INLINE_RATE_BEFORE_TAX = re.compile(r"(?P<rate>\d{1,2}(?:[.,]\d+)?)\s*%\s*IVA\b", re.IGNORECASE)
@@ -273,6 +281,11 @@ class MerchandiseLine:  # pylint: disable=too-many-instance-attributes
     production_stage: str | None = None
     # The supplier's own code, printed in brackets before the name (``[031557]``). Matches an item's supplier SKU.
     supplier_sku: str | None = None
+    # Tax and discount columns read from the row. ``unit_cost`` is already net of ``discount_percent`` and ex-IVA.
+    discount_percent: Decimal | None = None
+    iva_percent: Decimal | None = None
+    # The printed line total the row reconciles with: quantity × net unit × (1 + IVA).
+    line_total: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,32 +489,26 @@ def strip_column_header_prefix(text: str) -> str:
     return " ".join(kept) if kept else text
 
 
-def _build_merchandise_line(
-    *,
-    page_number: int,
-    line_index: int,
-    raw_text: str,
-    description: str,
-    quantity: Decimal,
-    unit_cost: Decimal | None,
-    inline_uom: str | None = None,
-    supplier_sku: str | None = None,
-) -> MerchandiseLine:
-    feed = parse_feed_presentation(description, raw_text=raw_text, inline_uom=inline_uom)
+def _build_merchandise_line(*, page_number: int, line_index: int, raw_text: str, row: _Row) -> MerchandiseLine:
+    """Build one row. ``row.unit_cost`` arrives already net of any percent discount and ex-IVA."""
+    feed = parse_feed_presentation(row.description, raw_text=raw_text, inline_uom=row.inline_uom)
     return MerchandiseLine(
         page_number=page_number,
         line_index=line_index,
         raw_text=raw_text,
-        description=description,
-        quantity=quantity,
-        unit_cost=unit_cost,
+        description=row.description,
+        quantity=row.quantity,
+        unit_cost=row.unit_cost,
         uom=feed.uom_code,
         sack_weight=feed.unit_weight,
         sack_weight_uom=feed.unit_weight_uom,
         package_kind=feed.package_kind if feed.package_kind != "unknown" else None,
         feed_signal=feed.feed_signal,
         production_stage=feed.inferred_stage,
-        supplier_sku=supplier_sku,
+        supplier_sku=row.supplier_sku,
+        discount_percent=row.discount_percent,
+        iva_percent=row.iva_percent,
+        line_total=row.line_total,
     )
 
 
@@ -530,9 +537,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                         page_number=page_number,
                         line_index=line_index,
                         raw_text=raw_text,
-                        description=description,
-                        quantity=quantity,
-                        unit_cost=unit_cost,
+                        row=_Row(description, quantity, unit_cost),
                     )
                 )
             continue
@@ -541,16 +546,7 @@ def parse_merchandise(  # pylint: disable=too-many-locals
             row = _tabular_candidate(rows, index, tax_rates) if tabular else None
             if row is not None:
                 parsed.append(
-                    _build_merchandise_line(
-                        page_number=page_number,
-                        line_index=line_index,
-                        raw_text=raw_text,
-                        description=row.description,
-                        quantity=row.quantity,
-                        unit_cost=row.unit_cost,
-                        inline_uom=row.inline_uom,
-                        supplier_sku=row.supplier_sku,
-                    )
+                    _build_merchandise_line(page_number=page_number, line_index=line_index, raw_text=raw_text, row=row)
                 )
             continue
         quantity = _parse_amount(cant.group(1))
@@ -562,22 +558,41 @@ def parse_merchandise(  # pylint: disable=too-many-locals
                 page_number=page_number,
                 line_index=line_index,
                 raw_text=raw_text,
-                description=description,
-                quantity=quantity,
-                unit_cost=_unit_cost_near(rows, index, raw_text, quantity, tax_rates),
+                row=_Row(description, quantity, _unit_cost_near(rows, index, raw_text, quantity, tax_rates)),
             )
         )
     return tuple(parsed)
 
 
 class _Row(NamedTuple):
-    """A row read from one physical line, before it becomes a ``MerchandiseLine``."""
+    """A row read from one physical line, before it becomes a ``MerchandiseLine``.
+
+    ``unit_cost`` is already net of ``discount_percent`` and ex-IVA. ``iva_percent`` and
+    ``line_total`` are the IVA column and printed total the row reconciled with, when known.
+    """
 
     description: str
     quantity: Decimal
-    unit_cost: Decimal
+    unit_cost: Decimal | None
     inline_uom: str | None = None
     supplier_sku: str | None = None
+    discount_percent: Decimal | None = None
+    iva_percent: Decimal | None = None
+    line_total: Decimal | None = None
+
+
+class _Priced(NamedTuple):
+    """A (quantity, unit) pair that reconciles with a printed total, and the tax columns read with it."""
+
+    quantity: Decimal
+    unit: Decimal
+    total: Decimal | None = None
+    discount_percent: Decimal | None = None
+    iva_percent: Decimal | None = None
+
+
+# (discount percent, IVA percent). ``None`` means the row did not print or reconcile that column.
+_TaxReading = tuple[Decimal | None, Decimal | None]
 
 
 def _tabular_candidate(
@@ -589,15 +604,15 @@ def _tabular_candidate(
     raw_text = rows[index][2]
     found: _Row | None = None
     if (coded := _factory_hka_row(raw_text)) is not None:
-        found = _Row(coded[0], coded[1], coded[2], supplier_sku=coded[3])
+        found = coded
     elif (tabular := _tabular_row(raw_text, tax_rates)) is not None:
-        found = _Row(*tabular)
+        found = tabular
     elif (dense := _dense_sku_row(raw_text, tax_rates)) is not None:
-        found = _Row(*dense, supplier_sku=_dense_sku(raw_text))
+        found = dense._replace(supplier_sku=_dense_sku(raw_text))
     elif (alpha := _alpha_sku_row(raw_text, tax_rates)) is not None:
-        found = _Row(*alpha)
+        found = alpha
     elif (bracket := _bracket_sku_row(raw_text, tax_rates)) is not None:
-        found = _Row(*bracket, supplier_sku=_bracket_sku(raw_text))
+        found = bracket
     elif (bio_split := _bio_split_row(rows, index, tax_rates)) is not None:
         found = _Row(*bio_split)
     return found
@@ -785,7 +800,7 @@ def _bio_split_row(
 def _tabular_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal, str | None] | None:
+) -> _Row | None:
     """Index, codes, name, numeric columns (with optional inline UOM). Skip ambiguous rows."""
     match = _ROW_INDEX.match(raw_text.strip())
     if match is None or int(match.group("index")) == 0:
@@ -813,11 +828,12 @@ def _bio_unit(raw_text: str, bio: re.Match[str], quantity: Decimal | None) -> De
     return first
 
 
-def _factory_hka_row(raw_text: str) -> tuple[str, Decimal, Decimal, str] | None:
+def _factory_hka_row(raw_text: str) -> _Row | None:
     """The Factory HKA row. The unit is ex-IVA and the printed total carries the row's tax.
 
     The row is read only when ``qty × unit - discount`` is the total, or the total less the printed tax.
-    The code column is the supplier's own code, returned so the row binds to the item that has it.
+    The code column is the supplier's own code, so the row binds to the item that has it. The IVA
+    column is read only when it is IVA (a ``tax`` label of ``ICA`` is a municipal tax, not VAT).
     """
     match = _FACTORY_HKA_ROW.match(raw_text.strip())
     if match is None:
@@ -838,16 +854,27 @@ def _factory_hka_row(raw_text: str) -> tuple[str, Decimal, Decimal, str] | None:
     if net <= 0 or not (_close(net, total) or _close(net + tax_amount, total)):
         return None
     unit_cost = unit if discount == 0 else (net / quantity).quantize(_EXACT_UNIT_PLACES, ROUND_HALF_UP)
-    return description, quantity, unit_cost, match.group("sku")
+    gross = quantity * unit
+    discount_percent = (discount * _HUNDRED / gross).quantize(_UNIT_PERCENT_PLACES, ROUND_HALF_UP) if discount else None
+    iva_percent = _parse_amount(match.group("rate")) if match.group("tax").upper() == "IVA" else None
+    return _Row(
+        description,
+        quantity,
+        unit_cost,
+        supplier_sku=match.group("sku"),
+        discount_percent=discount_percent,
+        iva_percent=iva_percent,
+        line_total=total,
+    )
 
 
-def _total_before_unit_row(tokens: list[str]) -> tuple[str, Decimal, Decimal, str | None] | None:
+def _total_before_unit_row(tokens: list[str]) -> _Row | None:
     """Nutrifarm: ``NAME qty total unit tax`` (the line total is printed before the unit price).
 
     The quantity, then two adjacent columns that are its total and its unit. Exactly one such triple
     must hold, and it holds without any tax, so a row with other numbers is never guessed.
     """
-    cut, numeric_tokens, inline_uom = _split_trailing_amount_tokens(tokens)
+    cut, numeric_tokens, inline_uom, _percents = _split_trailing_amount_tokens(tokens)
     name_tokens = tokens[:cut]
     while name_tokens and not _LETTERS.search(name_tokens[0]):
         name_tokens.pop(0)
@@ -868,13 +895,13 @@ def _total_before_unit_row(tokens: list[str]) -> tuple[str, Decimal, Decimal, st
     if len(found) != 1:
         return None
     quantity, unit = found.pop()
-    return description, quantity, unit, inline_uom
+    return _Row(description, quantity, unit, inline_uom=inline_uom)
 
 
 def _alpha_sku_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal, str | None] | None:
+) -> _Row | None:
     """Alphanumeric SKU lead: ``IAA38 CATETER … UND 50 … $1,646 … $82,300``."""
     match = _ALPHA_SKU_LEAD.match(raw_text.strip())
     if match is None:
@@ -885,7 +912,7 @@ def _alpha_sku_row(
 def _bracket_sku_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal] | None:
+) -> _Row | None:
     """``[SKU] NAME qty $ unit IVA% $ total`` (Odoo) and ``REF idx. [SKU] NAME qty … total`` (Jasper).
 
     The unit is returned ex-IVA. When the row prints a rate before its IVA column
@@ -903,7 +930,8 @@ def _bracket_sku_row(
     if any(value is None for value in columns):
         return None
     values = [value for value in columns if value is not None]
-    reconciled = _reconcile_bracket_columns(values, extra_rates, _printed_iva_rate(match.group("rest")))
+    printed_rate = _printed_iva_rate(match.group("rest"))
+    reconciled = _reconcile_bracket_columns(values, extra_rates, printed_rate)
     if reconciled is None:
         return None
     qty_at, quantity, unit = reconciled
@@ -913,7 +941,14 @@ def _bracket_sku_row(
     description = _bracket_description(tokens, cut, end, column_tokens[:qty_at])
     if not _is_name(description):
         return None
-    return description, quantity, unit
+    return _Row(
+        description,
+        quantity,
+        unit,
+        supplier_sku=_bracket_sku(raw_text),
+        iva_percent=printed_rate,
+        line_total=values[-1],
+    )
 
 
 def _bracket_name_end(tokens: list[str]) -> int:
@@ -1011,9 +1046,9 @@ def _single_column_pair(
 def _name_qty_unit_from_tokens(
     tokens: list[str],
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal, str | None] | None:
-    """Split trailing money/qty columns from a product name; require one reconciling pair."""
-    cut, numeric_tokens, inline_uom = _split_trailing_amount_tokens(tokens)
+) -> _Row | None:
+    """Split trailing money/qty/percent columns from a product name; require one reconciling pair."""
+    cut, numeric_tokens, inline_uom, percents = _split_trailing_amount_tokens(tokens)
     name_tokens = tokens[:cut]
     while name_tokens and not _LETTERS.search(name_tokens[0]):
         name_tokens.pop(0)
@@ -1021,39 +1056,87 @@ def _name_qty_unit_from_tokens(
     if not _is_name(description):
         return None
     amounts = [_column_amount(token) for token in numeric_tokens]
-    pair = _reconciled_pair(amounts, extra_rates)
-    if pair is None:
+    priced = _reconciled_pair(amounts, extra_rates, percents)
+    if priced is None:
         return None
-    return description, pair[0], pair[1], inline_uom
+    return _Row(
+        description,
+        priced.quantity,
+        _net_unit(priced.unit, priced.discount_percent),
+        inline_uom=inline_uom,
+        discount_percent=priced.discount_percent,
+        iva_percent=priced.iva_percent,
+        line_total=priced.total,
+    )
+
+
+def _net_unit(unit: Decimal, discount_percent: Decimal | None) -> Decimal:
+    """The unit price after a percent line discount, kept to six places like the Factory HKA unit."""
+    if not discount_percent:
+        return unit
+    return (unit * (_HUNDRED - discount_percent) / _HUNDRED).quantize(_EXACT_UNIT_PLACES, ROUND_HALF_UP)
+
+
+def _percent_value(token: str) -> Decimal | None:
+    """The number of a percent column (``19%``, ``0,00%``), or None for any other token."""
+    match = _PERCENT_VALUE.fullmatch(token)
+    return _parse_amount(match.group("value")) if match is not None else None
 
 
 def _split_trailing_amount_tokens(
     tokens: list[str],
-) -> tuple[int, list[str], str | None]:
-    """Walk right→left over qty/price columns; allow one UoM and skip ``$`` / ``%`` crumbs."""
+) -> tuple[int, list[str], str | None, tuple[Decimal, ...]]:
+    """Walk right→left over qty, price, and percent columns; allow one UoM and skip ``$`` crumbs.
+
+    A percent column is ``19%`` or a number followed by a ``%`` sign (``0,00 %``). It is returned
+    apart from the amounts, so a discount or IVA column never becomes a quantity or a unit price.
+    """
     cut = len(tokens)
     numeric_tokens: list[str] = []
+    percents: list[Decimal] = []
     inline_uom: str | None = None
     uom_skips = 0
+    awaiting_percent = False
     while cut:
         tok = tokens[cut - 1]
-        if tok in {"$", "%"}:
+        if tok == "$":
+            cut -= 1
+            continue
+        if tok == "%":
+            awaiting_percent = True
+            cut -= 1
+            continue
+        glued = _percent_value(tok)
+        if glued is not None:
+            percents.append(glued)
             cut -= 1
             continue
         amount_tok = _currency_amount_token(tok)
         if amount_tok is not None:
-            numeric_tokens.append(amount_tok)
+            if awaiting_percent:
+                value = _parse_amount(amount_tok)
+                if value is not None:
+                    percents.append(value)
+                awaiting_percent = False
+            else:
+                numeric_tokens.append(amount_tok)
             cut -= 1
             continue
         folded = _fold(tok)
+        if folded == "IVA":
+            # The IVA column header sits between the rate and the tax amount (``19% IVA 71.400``).
+            cut -= 1
+            continue
         if folded in _COLUMN_UOM_TOKENS and uom_skips < 1:
             inline_uom = _INLINE_UOM_MAP.get(folded, inline_uom)
             uom_skips += 1
+            awaiting_percent = False
             cut -= 1
             continue
         break
     numeric_tokens.reverse()
-    return cut, numeric_tokens, inline_uom
+    percents.reverse()
+    return cut, numeric_tokens, inline_uom, tuple(percents)
 
 
 def _currency_amount_token(token: str) -> str | None:
@@ -1067,32 +1150,70 @@ def _currency_amount_token(token: str) -> str | None:
 def _dense_sku_row(
     raw_text: str,
     extra_rates: tuple[Decimal, ...] = (),
-) -> tuple[str, Decimal, Decimal] | None:
-    """SKU-first OCR row: ``11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL … UNIDAD``."""
+) -> _Row | None:
+    """SKU-first OCR row: ``11-11-136-0007 1 0 02 37.500 37.500 ALCOHOL … UNIDAD``.
+
+    The leading block holds the quantity and price columns, and may hold ``N%`` IVA or discount columns.
+    """
     match = _DENSE_SKU_LEAD.match(raw_text.strip())
     if match is None:
         return None
     tokens = match.group("rest").split()
     cut = 0
-    while cut < len(tokens) and _currency_amount_token(tokens[cut]) is not None:
+    while cut < len(tokens) and (
+        _currency_amount_token(tokens[cut]) is not None or _percent_value(tokens[cut]) is not None or tokens[cut] == "%"
+    ):
         cut += 1
-    if cut < 2:
+    amount_tokens, percents = _leading_columns(tokens[:cut])
+    if len(amount_tokens) < 2:
         return None
     description = _clean_name(" ".join(tokens[cut:]))
     if not _is_name(description):
         return None
-    amounts = [_column_amount(token) for token in tokens[:cut]]
-    pair = _reconciled_pair(amounts, extra_rates)
-    if pair is None:
+    amounts = [_column_amount(token) for token in amount_tokens]
+    priced = _reconciled_pair(amounts, extra_rates, percents)
+    if priced is None:
         pair = _dense_total_before_unit(amounts, extra_rates)
-    if pair is None:
+        if pair is not None:
+            priced = _Priced(pair[0], pair[1])
+    if priced is None:
         positive = [value for value in amounts if value is not None and value > 0]
         # Unit == line total implies quantity 1 (common when qty column is buried).
         if len(positive) >= 2 and _close(positive[-2], positive[-1]):
-            pair = (Decimal("1"), positive[-1])
-    if pair is None:
+            priced = _Priced(Decimal("1"), positive[-1])
+    if priced is None:
         return None
-    return description, pair[0], pair[1]
+    return _Row(
+        description,
+        priced.quantity,
+        _net_unit(priced.unit, priced.discount_percent),
+        discount_percent=priced.discount_percent,
+        iva_percent=priced.iva_percent,
+        line_total=priced.total,
+    )
+
+
+def _leading_columns(tokens: list[str]) -> tuple[list[str], tuple[Decimal, ...]]:
+    """Split a leading numeric block into amount tokens and percent columns. A ``%`` sign closes its number."""
+    amount_tokens: list[str] = []
+    percents: list[Decimal] = []
+    index = 0
+    while index < len(tokens):
+        tok = tokens[index]
+        glued = _percent_value(tok)
+        if glued is not None:
+            percents.append(glued)
+        elif tok == "%":
+            pass
+        elif index + 1 < len(tokens) and tokens[index + 1] == "%" and _currency_amount_token(tok) is not None:
+            value = _parse_amount(_currency_amount_token(tok) or "")
+            if value is not None:
+                percents.append(value)
+            index += 1
+        else:
+            amount_tokens.append(tok)
+        index += 1
+    return amount_tokens, tuple(percents)
 
 
 def _dense_total_before_unit(
@@ -1140,17 +1261,20 @@ def _column_amount(token: str) -> Decimal | None:
 def _reconciled_pair(
     amounts: list[Decimal | None],
     extra_rates: tuple[Decimal, ...],
-) -> tuple[Decimal, Decimal] | None:
+    percents: tuple[Decimal, ...] = (),
+) -> _Priced | None:
     """Unique (quantity, unit) that reconciles with a trailing line total.
 
     Accepts bare product, IVA uplift, peso line-discount, or percent discount
-    against the last amount and, when needed, earlier gross/neto totals.
+    against the last amount and, when needed, earlier gross/neto totals. The row's
+    percent columns are candidate IVA rates and percent discounts; the pair is kept
+    only when a combination of them explains the total. A pair that reconciles with
+    no percent column keeps the readings it always had.
     """
     positive = [value for value in amounts if value is not None and value > 0]
     if len(positive) < 2:
         return None
-    rates = _rates_for_columns(positive, extra_rates)
-    found: set[tuple[Decimal, Decimal]] = set()
+    rates = _rates_for_columns(positive, (*extra_rates, *_iva_candidates(percents)))
     # Prefer the printed line total (last), then earlier gross/neto columns.
     earliest = max(len(positive) - 4, 1)
     for total_at in range(len(positive) - 1, earliest - 1, -1):
@@ -1158,31 +1282,123 @@ def _reconciled_pair(
         columns = positive[:total_at]
         if len(columns) < 2:
             continue
-        for qty_at, quantity in enumerate(columns):
-            if quantity > _MAX_QUANTITY:
-                continue
-            for unit_at in range(qty_at + 1, len(columns)):
-                unit = columns[unit_at]
-                expected = quantity * unit
-                if _reconciles(expected, total, rates):
-                    found.add((quantity, unit))
-                    continue
-                for disc in columns[unit_at + 1 :]:
-                    if disc >= expected:
-                        continue
-                    if (
-                        _close(expected - disc, total)
-                        or 0 < disc <= 50
-                        and _close(
-                            expected * (1 - disc / Decimal("100")),
-                            total,
-                        )
-                    ):
-                        found.add((quantity, unit))
+        found = _pair_readings(columns, total, _discount_candidates(percents), rates)
         if len(found) == 1:
-            return found.pop()
-        found.clear()
+            (quantity, unit), readings = next(iter(found.items()))
+            discount, rate = _preferred_reading(readings)
+            return _Priced(
+                quantity,
+                unit,
+                total,
+                discount,
+                rate if rate is not None else _printed_iva(percents, discount),
+            )
     return None
+
+
+def _pair_readings(
+    columns: list[Decimal],
+    total: Decimal,
+    discounts: tuple[Decimal, ...],
+    rates: tuple[Decimal, ...],
+) -> dict[tuple[Decimal, Decimal], set[_TaxReading]]:
+    """Every (quantity, unit) pair among ``columns`` that reconciles with ``total``, with its readings.
+
+    A pair that reconciles only through a peso or percent discount column, with no tax reading,
+    is recorded with the bare reading ``(None, None)``.
+    """
+    found: dict[tuple[Decimal, Decimal], set[_TaxReading]] = {}
+    for qty_at, quantity in enumerate(columns):
+        if quantity > _MAX_QUANTITY:
+            continue
+        for unit_at in range(qty_at + 1, len(columns)):
+            unit = columns[unit_at]
+            expected = quantity * unit
+            readings = _tax_readings(expected, total, discounts, rates)
+            if readings:
+                found.setdefault((quantity, unit), set()).update(readings)
+                continue
+            if any(_discount_reads(expected, disc, total) for disc in columns[unit_at + 1 :]):
+                found.setdefault((quantity, unit), set()).add((None, None))
+    return found
+
+
+def _discount_reads(expected: Decimal, disc: Decimal, total: Decimal) -> bool:
+    """Whether a peso or percent discount column ``disc`` takes ``expected`` down to ``total``."""
+    if disc >= expected:
+        return False
+    if _close(expected - disc, total):
+        return True
+    return 0 < disc <= _MAX_PERCENT_DISCOUNT and _close(expected * (1 - disc / _HUNDRED), total)
+
+
+def _iva_candidates(percents: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
+    """Percent columns that can be an IVA rate (0 < rate <= 100)."""
+    return tuple(value for value in percents if 0 < value <= _HUNDRED)
+
+
+def _discount_candidates(percents: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
+    """Percent columns that can be a line discount (0 < discount <= the percent ceiling)."""
+    return tuple(dict.fromkeys(value for value in percents if 0 < value <= _MAX_PERCENT_DISCOUNT))
+
+
+def _tax_readings(
+    expected: Decimal,
+    total: Decimal,
+    discounts: tuple[Decimal, ...],
+    rates: tuple[Decimal, ...],
+) -> set[_TaxReading]:
+    """Every (discount, IVA) reading under which ``expected`` reconciles with ``total``.
+
+    With no discount, the bare and IVA-uplift checks are the ones the parser always used. A discount
+    reading is checked against a tighter relative tolerance, since a discount plus an IVA rate could
+    otherwise match a neighbouring total by chance.
+    """
+    readings: set[_TaxReading] = set()
+    if _close(expected, total):
+        readings.add((None, None))
+    for rate in rates:
+        if 0 < rate <= _HUNDRED and _close(expected * (1 + rate / _HUNDRED), total):
+            readings.add((None, rate))
+    for discount in discounts:
+        for iva in (None, *(value for value in rates if 0 < value <= _HUNDRED)):
+            factor = (_HUNDRED - discount) / _HUNDRED * (1 + (iva or Decimal("0")) / _HUNDRED)
+            if _close_tight(expected * factor, total):
+                readings.add((discount, iva))
+    return readings
+
+
+def _preferred_reading(readings: set[_TaxReading]) -> _TaxReading:
+    """The reading that needs the fewest percents (none, then IVA only, then a discount), deterministically."""
+    return min(
+        readings,
+        key=lambda reading: (
+            reading[0] is not None,
+            reading[1] is not None,
+            reading[0] or Decimal("0"),
+            reading[1] or Decimal("0"),
+        ),
+    )
+
+
+def _printed_iva(percents: tuple[Decimal, ...], discount: Decimal | None) -> Decimal | None:
+    """The IVA column of a row whose total did not settle it: the one non-zero percent left (or 0%).
+
+    The discount percent is set aside. A row with two different non-zero percents left has no
+    single IVA column, so none is read.
+    """
+    rest = {value for value in percents if value != discount}
+    if not rest:
+        return None
+    nonzero = {value for value in rest if value > 0}
+    if not nonzero:
+        return Decimal("0")
+    return nonzero.pop() if len(nonzero) == 1 else None
+
+
+def _close_tight(expected: Decimal, actual: Decimal) -> bool:
+    """Within one peso, or within ``_TAX_TOLERANCE`` of the amount, whichever is larger."""
+    return abs(expected - actual) <= max(Decimal("1"), expected.copy_abs() * _TAX_TOLERANCE)
 
 
 def _rates_for_columns(

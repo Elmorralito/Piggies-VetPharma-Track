@@ -23,6 +23,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
     strip_column_header_prefix,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.tax_column import is_tax_column_product, tax_column_instruction
 
 LineKind = Literal[
     "merchandise_item",
@@ -224,7 +225,9 @@ def _has_strong_product_shape(text: str) -> bool:
 
 
 def _is_charge_or_tax_line(text: str) -> bool:
-    """True for freight / tax / discount rows (billable non-merchandise)."""
+    """True for freight / tax / discount rows (billable non-merchandise); not a percent-column product row."""
+    if is_tax_column_product(text):
+        return False
     return bool(_TAX_RE.search(text) or _NON_INVENTORY_RE.search(text) or _DISCOUNT_RE.search(text))
 
 
@@ -740,13 +743,17 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
         )
 
         kind_instructions = (
-            f"Classify invoice line L{line.line_index}. This OCR row was missed by the merchandise "
-            "parser — decide if it is a real product the invoice includes (SKU/qty/price/unit rows "
-            "count as merchandise; PBX/phone, factura number, and buyer/seller legal-name+NIT "
-            "headers are noise)."
-            if line.parser_miss
-            else f"Classify invoice line L{line.line_index}."
-        ) + _feedback_instruction(line_hint)
+            (
+                f"Classify invoice line L{line.line_index}. This OCR row was missed by the merchandise "
+                "parser — decide if it is a real product the invoice includes (SKU/qty/price/unit rows "
+                "count as merchandise; PBX/phone, factura number, and buyer/seller legal-name+NIT "
+                "headers are noise)."
+                if line.parser_miss
+                else f"Classify invoice line L{line.line_index}."
+            )
+            + _feedback_instruction(line_hint)
+            + tax_column_instruction(line.raw_text)
+        )
         questions[f"line_{line.line_index}_kind"] = {
             "type": "choice",
             "instructions": kind_instructions,
@@ -756,7 +763,7 @@ def build_receipt_line_triage_questions(  # pylint: disable=too-many-locals
                     "supplier code, qty, unit price, and pack unit such as BTO/BULTO/SACO/TON/M3/UNIDAD/LT/ML/KG)"
                 ),
                 "non_inventory_charge": "Freight, shipping, handling, or delivery fee (DEC-RI-4)",
-                "tax_or_retention": "VAT, sales tax, or tax withholding row",
+                "tax_or_retention": "VAT, sales tax, or withholding summary (not a product row with an IVA % column)",
                 "discount": "Line or invoice discount",
                 "noise": (
                     "Header/footer boilerplate: page numbers, street addresses, bank/payment "
