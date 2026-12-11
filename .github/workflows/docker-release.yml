@@ -5,11 +5,6 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
-    inputs:
-      preprod_tag:
-        description: "Semver tag for values.preprod.image.yaml (e.g. 1.46.0; blank = latest v* tag)"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -22,7 +17,6 @@ concurrency:
 jobs:
   publish:
     name: Publish ${{ matrix.image }}
-    if: github.event_name == 'push' || inputs.preprod_tag == ''
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -75,6 +69,9 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: prod-gitops-bump
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -91,7 +88,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: main
-          fetch-depth: 1
+          fetch-depth: 0
           token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
 
       - name: Bump values.prod.image.yaml on main
@@ -113,6 +110,7 @@ jobs:
           text = re.sub(r"(?m)^(\s*pullPolicy:\s*).*$", lambda m: f"{m.group(1)}IfNotPresent", text)
           path.write_text(text, encoding="utf-8")
           '
+          git fetch origin main release/prod
           if git diff --quiet deploy/helm/piggies-vetpharma/values.prod.image.yaml; then
             echo "values.prod.image.yaml already pinned to ${image_tag}."
           else
@@ -120,9 +118,15 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add deploy/helm/piggies-vetpharma/values.prod.image.yaml
             git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
-          git push origin HEAD:refs/heads/release/prod
+          if git show-ref --verify --quiet refs/remotes/origin/release/prod; then
+            prod_sha="$(git rev-parse origin/release/prod)"
+            git push origin HEAD:refs/heads/release/prod --force-with-lease="refs/heads/release/prod:${prod_sha}"
+          else
+            git push origin HEAD:refs/heads/release/prod
+          fi
 
   sync-prod-argocd:
     name: Sync Argo CD prod
@@ -130,6 +134,9 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: [self-hosted, papita-argocd-sync]
     timeout-minutes: 15
+    concurrency:
+      group: prod-argocd-sync
+      cancel-in-progress: false
     steps:
       - name: Sync Argo CD application
         env:
@@ -142,74 +149,13 @@ jobs:
             echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
             exit 1
           fi
-          curl -sSL -o /tmp/argocd "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
-          chmod +x /tmp/argocd
-          /tmp/argocd app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure
-          /tmp/argocd app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
-
-  preprod-image-bump:
-    name: Open GitOps preprod image PR
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - name: Mint GitHub App token
-        id: app-token
-        if: ${{ vars.GITOPS_APP_ID != '' }}
-        continue-on-error: true
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.GITOPS_APP_ID }}
-          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
-
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-
-      - name: Bump values.preprod.image.yaml and open PR
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.preprod_tag }}
-        run: |
-          set -euo pipefail
-          raw_tag="${INPUT_TAG}"
-          if [ -z "${raw_tag}" ]; then
-            raw_tag="$(git describe --tags --abbrev=0 --match 'v*')"
+          argocd_bin="$(command -v argocd || true)"
+          if [ -z "${argocd_bin}" ]; then
+            argocd_bin="/tmp/argocd"
+            curl -fsSL --retry 3 --retry-delay 2 -o "${argocd_bin}" "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+            chmod +x "${argocd_bin}"
           fi
-          image_tag="${raw_tag#v}"
-          if ! [[ "${image_tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::preprod requires an explicit semver tag (got '${raw_tag}')"
-            exit 1
-          fi
-          branch="chore/gitops-preprod-${image_tag}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "${branch}"
-          IMAGE_TAG="${image_tag}" python3 -c '
-          import os, pathlib, re
-          path = pathlib.Path("deploy/helm/piggies-vetpharma/values.preprod.image.yaml")
-          tag = os.environ["IMAGE_TAG"]
-          text = path.read_text(encoding="utf-8")
-          updated = re.sub(r"(?m)^(\s*tag:\s*).*$", lambda m: f"{m.group(1)}\"{tag}\"", text)
-          path.write_text(updated, encoding="utf-8")
-          '
-          if git diff --quiet deploy/helm/piggies-vetpharma/values.preprod.image.yaml; then
-            echo "values.preprod.image.yaml already pinned to ${image_tag}; skipping PR."
-            exit 0
-          fi
-          git add deploy/helm/piggies-vetpharma/values.preprod.image.yaml
-          git commit -m "chore(gitops): bump preprod image tag to ${image_tag}"
-          git push -u origin "${branch}" --force-with-lease
-          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
-            gh pr create \
-              --base main \
-              --head "${branch}" \
-              --title "chore(gitops): bump preprod image tag to ${image_tag}" \
-              --body "Updates \`deploy/helm/piggies-vetpharma/values.preprod.image.yaml\` to \`${image_tag}\` (requested via \`workflow_dispatch\`)."
-          fi
+          # Wait if auto-sync already started when release/prod was updated.
+          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --operation --timeout 180 || true
+          "${argocd_bin}" app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --retry-limit 3
+          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
