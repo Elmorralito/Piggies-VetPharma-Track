@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
@@ -68,6 +68,9 @@ _REASON_UNMATCHED = "unmatched"
 _REASON_NO_PRICE = "no_price"
 _REASON_INCLUDED = "included"
 _REASON_STAGED_NEW_PRODUCT = "staged_new_product"
+_ZERO = Decimal("0")
+_HUNDRED = Decimal("100")
+_COST_PLACES = Decimal("0.000001")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,15 +92,20 @@ class DraftReceiptLine:  # pylint: disable=too-many-instance-attributes
     price_note: str | None = None
     # Feed stage the row's name points to (``prebaiting``, ``nursery``, ``sow``). Routes it to the barns running it.
     production_stage: str | None = None
+    # Per-line discount and IVA percentages read from the receipt (0 when absent).
+    discount_percent: Decimal = Decimal("0")
+    iva_percent: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True, slots=True)
 class LineCorrection:
-    """Operator correction to one parsed line's quantity and/or unit cost."""
+    """Operator correction to one parsed line's quantity, unit cost, discount %, and/or IVA %."""
 
     line_index: int
     quantity: Decimal | None = None
     unit_cost: Decimal | None = None
+    discount_percent: Decimal | None = None
+    iva_percent: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -248,7 +256,11 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             confirmed_sack_kg=confirmed_sack_kg,
             manual_totals=manual_totals,
             has_line_corrections=any(
-                corr.quantity is not None or corr.unit_cost is not None for corr in line_corrections
+                corr.quantity is not None
+                or corr.unit_cost is not None
+                or corr.discount_percent is not None
+                or corr.iva_percent is not None
+                for corr in line_corrections
             ),
         )
         parsed = checked.lines
@@ -455,11 +467,21 @@ def _run_checks(  # pylint: disable=too-many-arguments
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
 
 
+def _gross_unit_cost(line: MerchandiseLine) -> Decimal | None:
+    """Recover the pre-discount unit price from a parsed line whose ``unit_cost`` is net of ``discount_percent``."""
+    if line.unit_cost is None:
+        return None
+    old_disc = line.discount_percent or _ZERO
+    if _ZERO < old_disc < _HUNDRED:
+        return line.unit_cost / (Decimal("1") - old_disc / _HUNDRED)
+    return line.unit_cost
+
+
 def _apply_line_corrections(
     parsed: tuple[MerchandiseLine, ...],
     corrections: Sequence[LineCorrection],
 ) -> tuple[MerchandiseLine, ...]:
-    """Apply operator quantity / unit-cost corrections by 0-based line index."""
+    """Apply operator quantity, unit-cost, discount %, and IVA % corrections by 0-based line index."""
     if not corrections or not parsed:
         return parsed
     by_index: dict[int, LineCorrection] = {
@@ -474,8 +496,51 @@ def _apply_line_corrections(
             updated.append(line)
             continue
         next_qty = corr.quantity if corr.quantity is not None and corr.quantity > 0 else line.quantity
-        next_cost = corr.unit_cost if corr.unit_cost is not None and corr.unit_cost >= 0 else line.unit_cost
-        updated.append(replace(line, quantity=next_qty, unit_cost=next_cost))
+        next_disc = (
+            corr.discount_percent
+            if corr.discount_percent is not None and _ZERO <= corr.discount_percent <= _HUNDRED
+            else line.discount_percent
+        )
+        next_iva = (
+            corr.iva_percent
+            if corr.iva_percent is not None and _ZERO <= corr.iva_percent <= _HUNDRED
+            else line.iva_percent
+        )
+        if corr.unit_cost is not None and corr.unit_cost >= 0:
+            if next_disc is not None and next_disc > _ZERO:
+                next_cost: Decimal | None = (corr.unit_cost * (Decimal("1") - next_disc / _HUNDRED)).quantize(
+                    _COST_PLACES,
+                    rounding=ROUND_HALF_UP,
+                )
+            else:
+                next_cost = corr.unit_cost
+        elif corr.discount_percent is not None and _ZERO <= corr.discount_percent <= _HUNDRED:
+            gross = _gross_unit_cost(line)
+            next_cost = (
+                (gross * (Decimal("1") - corr.discount_percent / _HUNDRED)).quantize(
+                    _COST_PLACES,
+                    rounding=ROUND_HALF_UP,
+                )
+                if gross is not None
+                else None
+            )
+        else:
+            next_cost = line.unit_cost
+        next_total = (
+            next_qty * next_cost * (Decimal("1") + (next_iva or _ZERO) / _HUNDRED)
+            if next_cost is not None
+            else line.line_total
+        )
+        updated.append(
+            replace(
+                line,
+                quantity=next_qty,
+                unit_cost=next_cost,
+                discount_percent=next_disc,
+                iva_percent=next_iva,
+                line_total=next_total,
+            )
+        )
     return tuple(updated)
 
 
@@ -643,6 +708,8 @@ def _report(  # pylint: disable=too-many-locals
                 total_weight_kg=weights[index] if index < len(weights) else None,
                 price_note=notes.get(index),
                 production_stage=line.production_stage,
+                discount_percent=line.discount_percent if line.discount_percent is not None else _ZERO,
+                iva_percent=line.iva_percent if line.iva_percent is not None else _ZERO,
             )
         )
     return tuple(rows)

@@ -130,6 +130,10 @@ export type PrefsTableProps<T> = {
   loadingLabel?: ReactNode;
   /** Shown above the table (errors, notices). */
   before?: ReactNode;
+  /** Optional `<tfoot>` content aligned to the visible columns. */
+  renderFooter?: (ctx: { columns: TableColumnDef[]; rows: T[] }) => ReactNode;
+  /** Extra class on the horizontal scroll wrapper. */
+  scrollClassName?: string;
   tableClassName?: string;
   pagination?: PrefsTablePagination | null;
   /** Extra class on ``<th>``; pinned-last defaults to ``text-right``. */
@@ -153,6 +157,8 @@ export function PrefsTable<T>({
   loading = false,
   loadingLabel,
   before,
+  renderFooter,
+  scrollClassName,
   tableClassName,
   pagination = null,
   headerClassName,
@@ -183,7 +189,7 @@ export function PrefsTable<T>({
       ) : null}
       {rows.length > 0 ? (
         <>
-          <div className="vp-prefs-scroll overflow-x-auto">
+          <div className={`vp-prefs-scroll overflow-x-auto ${scrollClassName ?? ""}`.trim()}>
             <table
               className={`vp-prefs-table w-full text-sm vp-list [content-visibility:auto] ${tableClassName ?? ""}`.trim()}
             >
@@ -250,6 +256,9 @@ export function PrefsTable<T>({
                   ))}
                 </tbody>
               )}
+              {renderFooter ? (
+                <tfoot className="vp-prefs-tfoot">{renderFooter({ columns, rows })}</tfoot>
+              ) : null}
             </table>
           </div>
           {pagination ? (

@@ -12685,9 +12685,19 @@
             "title": "Description",
             "type": "string"
           },
+          "discount_percent": {
+            "default": "0",
+            "title": "Discount Percent",
+            "type": "string"
+          },
           "included": {
             "title": "Included",
             "type": "boolean"
+          },
+          "iva_percent": {
+            "default": "0",
+            "title": "Iva Percent",
+            "type": "string"
           },
           "matched_item_id": {
             "anyOf": [
@@ -13066,6 +13076,38 @@
         "additionalProperties": false,
         "description": "Operator correction for one parsed receipt line.",
         "properties": {
+          "discount_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Percent"
+          },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Percent"
+          },
           "line_index": {
             "minimum": 0.0,
             "title": "Line Index",
