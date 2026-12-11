@@ -64,6 +64,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            RELEASE_TAG=${{ steps.meta.outputs.version }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
@@ -133,7 +135,7 @@ jobs:
             raw_tag="$(git describe --tags --abbrev=0 --match 'v*')"
           fi
           image_tag="${raw_tag#v}"
-          if [ -z "${image_tag}" ] || [ "${image_tag}" = "latest" ]; then
+          if ! [[ "${image_tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
             echo "::error::preprod requires an explicit semver tag (got '${raw_tag}')"
             exit 1
           fi
@@ -141,12 +143,12 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "${branch}"
-          python3 -c '
-          import pathlib, re
+          IMAGE_TAG="${image_tag}" python3 -c '
+          import os, pathlib, re
           path = pathlib.Path("deploy/helm/piggies-vetpharma/values.preprod.image.yaml")
-          tag = "'"${image_tag}"'"
+          tag = os.environ["IMAGE_TAG"]
           text = path.read_text(encoding="utf-8")
-          updated = re.sub(r"(?m)^(\s*tag:\s*).*$", rf"\g<1>\"{tag}\"", text)
+          updated = re.sub(r"(?m)^(\s*tag:\s*).*$", lambda m: f"{m.group(1)}\"{tag}\"", text)
           path.write_text(updated, encoding="utf-8")
           '
           if git diff --quiet deploy/helm/piggies-vetpharma/values.preprod.image.yaml; then

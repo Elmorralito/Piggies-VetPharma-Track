@@ -368,3 +368,58 @@ def test_a_footer_that_cannot_be_read_asks_for_review_and_never_a_mismatch() -> 
     assert check.mismatches == ()
     assert check.review == (TOTALS_NOT_PRINTED,)
     assert TOTALS_NOT_RECONCILED not in check.review
+
+
+def test_ivanagro_multi_rate_tax_table_with_trailing_footer_text_sums_all_rates() -> None:
+    footer = (
+        "SUBTOTAL 1,638,884.00",
+        "IVA 26,988.00",
+        "% BASE IVA TOTAL",
+        "0 1.250.000 0 1.250.000 Productos con cadena frio",
+        "5 335.000 16.750 351.750 NOMBRE C.C. Y SELLO",
+        "19 53.884 10.238 64.122",
+    )
+    printed = read_printed_totals(footer)
+
+    assert printed.merchandise_base == Decimal("1638884.00")
+    assert printed.iva == Decimal("26988.00")
+    assert printed.payable == Decimal("1665872")
+
+
+def test_ivanagro_retefuente_is_subtracted_when_reconciling_payable() -> None:
+    footer = (
+        "SUBTOTAL 1,500,000.00",
+        "RETEFUENTE 37,500.00",
+        "IVA 0.00",
+        "TOTAL: 1,462,500.00",
+    )
+    printed = read_printed_totals(footer)
+    lines = (
+        MerchandiseLine(
+            page_number=1,
+            line_index=0,
+            raw_text="",
+            description="MEDICAMENTO",
+            quantity=Decimal("10"),
+            unit_cost=Decimal("150000"),
+        ),
+    )
+
+    check = check_receipt_totals(lines, printed)
+
+    assert printed.subtractive == Decimal("37500.00")
+    assert check.mismatches == ()
+    assert check.reconciliation is not None
+    assert check.reconciliation.money_delta == Decimal("0")
+
+
+def test_tax_table_row_ignores_non_tax_rates_and_small_trailing_rows() -> None:
+    printed = read_printed_totals(
+        (
+            "3 10 0 10 PRODUCTO GENERICO",
+            "5 10 0 10 PRODUCTO PEQUENO",
+        )
+    )
+
+    assert printed.merchandise_base is None
+    assert printed.payable is None

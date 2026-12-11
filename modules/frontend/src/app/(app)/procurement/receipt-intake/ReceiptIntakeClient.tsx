@@ -283,6 +283,53 @@ type PendingProductProposal = {
   status: string;
 };
 
+type ReconciliationSummary = {
+  lines_sum: string;
+  printed_base?: string | null;
+  printed_iva?: string | null;
+  printed_payable?: string | null;
+  printed_additive?: string;
+  printed_subtractive?: string;
+  printed_units?: number | null;
+  lines_units?: string;
+  printed_weight_kg?: string | null;
+  lines_weight_kg?: string | null;
+  money_delta?: string | null;
+  used_manual_totals?: boolean;
+};
+
+type LineCorrectionDraft = {
+  quantity?: string;
+  unitCost?: string;
+};
+
+function parseFlexibleNumber(raw: string): number | null {
+  const cleaned = raw.trim().replace(/[$\s]/g, "");
+  if (!cleaned) return null;
+  if (!/^\d[\d.,]*$/.test(cleaned)) return null;
+  let normalized = cleaned;
+  if (cleaned.includes(",") && cleaned.includes(".")) {
+    normalized =
+      cleaned.lastIndexOf(",") > cleaned.lastIndexOf(".")
+        ? cleaned.replace(/\./g, "").replace(",", ".")
+        : cleaned.replace(/,/g, "");
+  } else if (cleaned.includes(",")) {
+    const parts = cleaned.split(",");
+    const tail = parts[parts.length - 1];
+    normalized =
+      tail.length === 3 && parts.slice(1).every((part) => part.length === 3)
+        ? cleaned.replace(/,/g, "")
+        : cleaned.replace(",", ".");
+  } else if (cleaned.includes(".")) {
+    const parts = cleaned.split(".");
+    if (parts.slice(1).every((part) => part.length === 3)) {
+      normalized = cleaned.replace(/\./g, "");
+    }
+  }
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
 type DraftOrder = {
   purchase_order_id: string | null;
   po_number: string | null;
@@ -297,6 +344,7 @@ type DraftOrder = {
   estimated_iva?: string | null;
   /** Rows with no unit whose weight per unit is about one sack size. Needs the user's confirmation. */
   sack_suggestion?: { sack_weight_kg: string; units: string; weight_kg: string } | null;
+  reconciliation?: ReconciliationSummary | null;
   pending_products?: PendingProductProposal[];
 };
 
@@ -429,6 +477,17 @@ export function ReceiptIntakeClient() {
   const [deliveryWeight, setDeliveryWeight] = useState("");
   const [deliveryWeightUnit, setDeliveryWeightUnit] = useState<DeliveryWeightUnit>("kg");
   const [confirmedSackKg, setConfirmedSackKg] = useState<number | null>(null);
+  const manualSubtotalRef = useRef("");
+  const manualIvaRef = useRef("");
+  const manualPayableRef = useRef("");
+  const lineCorrectionsRef = useRef<Record<number, LineCorrectionDraft>>({});
+  const [manualSubtotal, setManualSubtotal] = useState("");
+  const [manualIva, setManualIva] = useState("");
+  const [manualPayable, setManualPayable] = useState("");
+  const [lineCorrections, setLineCorrections] = useState<Record<number, LineCorrectionDraft>>({});
+  const [showTotalsEditor, setShowTotalsEditor] = useState(false);
+  const [checkingCorrections, setCheckingCorrections] = useState(false);
+  const [correctionInputError, setCorrectionInputError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -751,14 +810,86 @@ export function ReceiptIntakeClient() {
     return query ? `?${query}` : "";
   }
 
+  function buildManualTotalsPayload(): {
+    merchandise_base: number | null;
+    iva: number | null;
+    payable: number | null;
+  } | null {
+    const subRaw = manualSubtotalRef.current.trim();
+    const ivaRaw = manualIvaRef.current.trim();
+    const payRaw = manualPayableRef.current.trim();
+    if (!subRaw && !ivaRaw && !payRaw) return null;
+    const sub = subRaw ? parseFlexibleNumber(subRaw) : null;
+    const iva = ivaRaw ? parseFlexibleNumber(ivaRaw) : null;
+    const pay = payRaw ? parseFlexibleNumber(payRaw) : null;
+    if ((subRaw && (sub === null || sub < 0)) || (ivaRaw && (iva === null || iva < 0)) || (payRaw && (pay === null || pay < 0))) {
+      return null;
+    }
+    return { merchandise_base: sub, iva, payable: pay };
+  }
+
+  function hasInvalidCorrectionInput(): boolean {
+    for (const raw of [manualSubtotalRef.current, manualIvaRef.current, manualPayableRef.current]) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const parsed = parseFlexibleNumber(trimmed);
+      if (parsed === null || parsed < 0) return true;
+    }
+    for (const draft of Object.values(lineCorrectionsRef.current)) {
+      if (draft.quantity !== undefined && draft.quantity.trim() !== "") {
+        const parsedQty = parseFlexibleNumber(draft.quantity);
+        if (parsedQty === null || parsedQty <= 0) return true;
+      }
+      if (draft.unitCost !== undefined && draft.unitCost.trim() !== "") {
+        const parsedCost = parseFlexibleNumber(draft.unitCost);
+        if (parsedCost === null || parsedCost < 0) return true;
+      }
+    }
+    return false;
+  }
+
+  function buildLineCorrectionsPayload(): Array<{
+    line_index: number;
+    quantity: number | null;
+    unit_cost: number | null;
+  }> {
+    const items: Array<{ line_index: number; quantity: number | null; unit_cost: number | null }> = [];
+    for (const [key, draft] of Object.entries(lineCorrectionsRef.current)) {
+      const idx = Number(key);
+      const qtyRaw = (draft.quantity ?? "").trim();
+      const costRaw = (draft.unitCost ?? "").trim();
+      if (!qtyRaw && !costRaw) continue;
+      const qty = qtyRaw ? parseFlexibleNumber(qtyRaw) : null;
+      const cost = costRaw ? parseFlexibleNumber(costRaw) : null;
+      if ((qtyRaw && (qty === null || qty <= 0)) || (costRaw && (cost === null || cost < 0))) continue;
+      items.push({ line_index: idx, quantity: qty, unit_cost: cost });
+    }
+    return items;
+  }
+
+  function hasActiveCorrections(): boolean {
+    return buildManualTotalsPayload() !== null || buildLineCorrectionsPayload().length > 0;
+  }
+
   function resetCheckInputs() {
     weightRef.current = "";
     weightUnitRef.current = "kg";
     sackKgRef.current = null;
+    manualSubtotalRef.current = "";
+    manualIvaRef.current = "";
+    manualPayableRef.current = "";
+    lineCorrectionsRef.current = {};
     checkInputsFor.current = null;
     setDeliveryWeight("");
     setDeliveryWeightUnit("kg");
     setConfirmedSackKg(null);
+    setManualSubtotal("");
+    setManualIva("");
+    setManualPayable("");
+    setLineCorrections({});
+    setShowTotalsEditor(false);
+    setCorrectionInputError(null);
+    setCreatedProductByLine({});
   }
 
   async function loadDraftPreview(importId: string) {
@@ -768,10 +899,78 @@ export function ReceiptIntakeClient() {
       checkInputsFor.current = importId;
     }
     const seq = ++draftSeq.current;
+    const manualTotals = buildManualTotalsPayload();
+    const corrections = buildLineCorrectionsPayload();
+    if (manualTotals !== null || corrections.length > 0) {
+      lastDraftQuery.current = "";
+      const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order/preview`, {
+        method: "POST",
+        idempotencyKey: newIdempotencyKey(),
+        body: {
+          invoice_date: purchaseDate.trim() || null,
+          supplier_invoice_ref: invoiceNumber.trim() || null,
+          total_weight_kg: enteredWeightKg(),
+          confirmed_sack_weight_kg: sackKgRef.current,
+          manual_totals: manualTotals,
+          line_corrections: corrections,
+        },
+      });
+      applyDraft(seq, body, "preview");
+      return;
+    }
     const query = draftQuery();
     lastDraftQuery.current = query;
     const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order${query}`);
     applyDraft(seq, body, "preview");
+  }
+
+  async function onApplyTotalsCorrections() {
+    if (!result) return;
+    if (hasInvalidCorrectionInput()) {
+      setCorrectionInputError(p.receiptCheckManualInvalid);
+      return;
+    }
+    setCorrectionInputError(null);
+    setCheckingCorrections(true);
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setCheckingCorrections(false);
+    }
+  }
+
+  async function onResetTotalsCorrections() {
+    if (!result) return;
+    manualSubtotalRef.current = "";
+    manualIvaRef.current = "";
+    manualPayableRef.current = "";
+    lineCorrectionsRef.current = {};
+    setManualSubtotal("");
+    setManualIva("");
+    setManualPayable("");
+    setLineCorrections({});
+    setCorrectionInputError(null);
+    setCheckingCorrections(true);
+    setError(null);
+    try {
+      await loadDraftPreview(result.id);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setCheckingCorrections(false);
+    }
+  }
+
+  function updateLineCorrection(index: number, field: "quantity" | "unitCost", value: string) {
+    const next: Record<number, LineCorrectionDraft> = {
+      ...lineCorrectionsRef.current,
+      [index]: { ...lineCorrectionsRef.current[index], [field]: value },
+    };
+    lineCorrectionsRef.current = next;
+    setLineCorrections(next);
   }
 
   async function onDeliveryWeightCommit() {
@@ -857,6 +1056,11 @@ export function ReceiptIntakeClient() {
 
   async function loadOrder() {
     if (!result) return;
+    if (hasInvalidCorrectionInput()) {
+      setCorrectionInputError(p.receiptCheckManualInvalid);
+      return;
+    }
+    setCorrectionInputError(null);
     const seq = ++draftSeq.current;
     setLoadingOrder(true);
     setError(null);
@@ -878,6 +1082,8 @@ export function ReceiptIntakeClient() {
           supplier_invoice_ref: invoiceNumber.trim() || null,
           total_weight_kg: enteredWeightKg(),
           confirmed_sack_weight_kg: sackKgRef.current,
+          manual_totals: buildManualTotalsPayload(),
+          line_corrections: buildLineCorrectionsPayload(),
         },
       });
       applyDraft(seq, body, "commit");
@@ -1189,7 +1395,25 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  function findStagedProposalName(row: ReceiptAiLineSuggestion): string | null {
+    const local = createdProductByLine[row.line_index];
+    if (local) return local;
+    const normalizedRowRaw = row.raw_text.trim().replace(/\s+/g, " ");
+    const proposals = draftOrder?.pending_products ?? [];
+    for (const proposal of proposals) {
+      const normalizedProposalRaw = proposal.raw_text.trim().replace(/\s+/g, " ");
+      if (normalizedProposalRaw && normalizedProposalRaw === normalizedRowRaw) {
+        return proposal.name;
+      }
+      if (!normalizedProposalRaw && proposal.line_index === row.line_index) {
+        return proposal.name;
+      }
+    }
+    return null;
+  }
+
   function openPendingProductDialog(row: ReceiptAiLineSuggestion) {
+    if (findStagedProposalName(row) !== null) return;
     const idx = findUnmatchedDraftIndex(row);
     const draftName = idx !== null ? (lineName[idx] ?? draftOrder?.lines[idx]?.description ?? "") : "";
     setPendingProductName(
@@ -1640,6 +1864,8 @@ export function ReceiptIntakeClient() {
         return p.receiptCheckSacksSuggested;
       case "WEIGHT_PER_UNIT_NOT_SACK":
         return p.receiptCheckWeightPerUnitNotSack;
+      case "MANUAL_TOTALS_APPLIED":
+        return p.receiptCheckManualTotalsApplied;
       default:
         return code;
     }
@@ -2391,7 +2617,7 @@ export function ReceiptIntakeClient() {
             {totalsBlocked ? (
               <FocusAlert
                 focusKey={`receipt-totals-blocked:${result.id}:${draftBlockingCodes.join(",")}`}
-                className="vp-callout-warn space-y-1 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
+                className="vp-callout-warn space-y-2 px-2.5 py-2 text-[0.8125rem] leading-snug text-pretty"
               >
                 <p className="font-medium text-[color:var(--warn)]">{p.receiptCheckBlockedTitle}</p>
                 <ul className="list-disc space-y-0.5 pl-4">
@@ -2400,6 +2626,167 @@ export function ReceiptIntakeClient() {
                   ))}
                 </ul>
               </FocusAlert>
+            ) : null}
+            {draftOrder?.reconciliation ? (
+              <div className="space-y-2 border border-line bg-[color:var(--surface-1)] px-3 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium text-ink">{p.receiptCheckSummaryHeading}</p>
+                  {!totalsBlocked ? (
+                    <button
+                      type="button"
+                      className="border border-line px-2 py-1 text-xs text-ink hover:bg-[color:var(--surface-2)]"
+                      onClick={() => setShowTotalsEditor((open) => !open)}
+                    >
+                      {showTotalsEditor ? p.receiptCheckManualToggleClose : p.receiptCheckManualToggleOpen}
+                    </button>
+                  ) : null}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-ink-muted">{p.receiptCheckLinesSum}</dt>
+                    <dd className="font-mono text-ink tabular-nums">
+                      {unitPriceFormat.format(Number(draftOrder.reconciliation.lines_sum))}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted">{p.receiptCheckPrintedBase}</dt>
+                    <dd className="font-mono text-ink tabular-nums">
+                      {draftOrder.reconciliation.printed_base != null
+                        ? unitPriceFormat.format(Number(draftOrder.reconciliation.printed_base))
+                        : p.receiptCheckNotRead}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted">{p.receiptCheckPrintedIva}</dt>
+                    <dd className="font-mono text-ink tabular-nums">
+                      {draftOrder.reconciliation.printed_iva != null
+                        ? unitPriceFormat.format(Number(draftOrder.reconciliation.printed_iva))
+                        : p.receiptCheckNotRead}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-muted">{p.receiptCheckPrintedPayable}</dt>
+                    <dd className="font-mono text-ink tabular-nums">
+                      {draftOrder.reconciliation.printed_payable != null
+                        ? unitPriceFormat.format(Number(draftOrder.reconciliation.printed_payable))
+                        : p.receiptCheckNotRead}
+                    </dd>
+                  </div>
+                  {draftOrder.reconciliation.money_delta != null ? (
+                    <div>
+                      <dt className="text-ink-muted">{p.receiptCheckDifference}</dt>
+                      <dd
+                        className={
+                          Math.round(Number(draftOrder.reconciliation.money_delta)) !== 0
+                            ? "font-mono font-medium text-[color:var(--warn)] tabular-nums"
+                            : "font-mono font-medium text-[color:var(--ok)] tabular-nums"
+                        }
+                      >
+                        {unitPriceFormat.format(Number(draftOrder.reconciliation.money_delta))}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+                {totalsBlocked || showTotalsEditor ? (
+                  <div className="space-y-2 border-t border-line pt-2">
+                    <p className="font-medium text-ink">{p.receiptCheckManualSectionTitle}</p>
+                    <p className="text-ink-muted">{p.receiptCheckManualSectionHelp}</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <label className="flex flex-col gap-1 text-ink-muted">
+                        <span>{p.receiptCheckManualSubtotal}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-full px-2 py-1 font-mono text-sm text-ink"
+                          placeholder={
+                            draftOrder.reconciliation.printed_base != null
+                              ? String(draftOrder.reconciliation.printed_base)
+                              : String(draftOrder.reconciliation.lines_sum)
+                          }
+                          value={manualSubtotal}
+                          disabled={checkingCorrections || loadingOrder || busy}
+                          onChange={(event) => {
+                            manualSubtotalRef.current = event.target.value;
+                            setManualSubtotal(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onApplyTotalsCorrections();
+                          }}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-ink-muted">
+                        <span>{p.receiptCheckManualIva}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-full px-2 py-1 font-mono text-sm text-ink"
+                          placeholder={
+                            draftOrder.reconciliation.printed_iva != null
+                              ? String(draftOrder.reconciliation.printed_iva)
+                              : "0"
+                          }
+                          value={manualIva}
+                          disabled={checkingCorrections || loadingOrder || busy}
+                          onChange={(event) => {
+                            manualIvaRef.current = event.target.value;
+                            setManualIva(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onApplyTotalsCorrections();
+                          }}
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1 text-ink-muted">
+                        <span>{p.receiptCheckManualPayable}</span>
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="vp-input min-h-9 w-full px-2 py-1 font-mono text-sm text-ink"
+                          placeholder={
+                            draftOrder.reconciliation.printed_payable != null
+                              ? String(draftOrder.reconciliation.printed_payable)
+                              : ""
+                          }
+                          value={manualPayable}
+                          disabled={checkingCorrections || loadingOrder || busy}
+                          onChange={(event) => {
+                            manualPayableRef.current = event.target.value;
+                            setManualPayable(event.target.value);
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void onApplyTotalsCorrections();
+                          }}
+                        />
+                      </label>
+                    </div>
+                    {correctionInputError ? (
+                      <p role="alert" className="text-[color:var(--warn)]">
+                        {correctionInputError}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={checkingCorrections || loadingOrder || busy}
+                        className="min-h-9 border border-line bg-[color:var(--surface-2)] px-3 py-1.5 text-xs font-medium text-ink disabled:opacity-40"
+                        onClick={() => void onApplyTotalsCorrections()}
+                      >
+                        {checkingCorrections ? p.receiptIntakeWorking : p.receiptCheckManualApply}
+                      </button>
+                      {hasActiveCorrections() || draftOrder.reconciliation.used_manual_totals ? (
+                        <button
+                          type="button"
+                          disabled={checkingCorrections || loadingOrder || busy}
+                          className="min-h-9 border border-line px-3 py-1.5 text-xs text-ink-muted disabled:opacity-40"
+                          onClick={() => void onResetTotalsCorrections()}
+                        >
+                          {p.receiptCheckManualReset}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             ) : null}
             {draftReviewCodes.length > 0 ? (
               <div
@@ -2585,6 +2972,43 @@ export function ReceiptIntakeClient() {
                           ) : null}
                           <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>{status}</span>
                         </p>
+                        {totalsBlocked || showTotalsEditor || line.reason === "no_price" ? (
+                          <div className="flex flex-wrap items-end gap-2 pt-1">
+                            <label className="flex flex-col gap-0.5 text-ink-muted">
+                              <span>{p.receiptLineEditQuantity}</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label={`${index + 1}. ${p.receiptLineEditQuantity}`}
+                                className="vp-input min-h-8 w-24 px-2 py-1 font-mono text-xs text-ink"
+                                value={lineCorrections[index]?.quantity ?? String(line.quantity)}
+                                disabled={checkingCorrections || loadingOrder || busy}
+                                onChange={(event) => updateLineCorrection(index, "quantity", event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") void onApplyTotalsCorrections();
+                                }}
+                              />
+                            </label>
+                            <label className="flex flex-col gap-0.5 text-ink-muted">
+                              <span>{p.receiptLineEditUnitPrice}</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                aria-label={`${index + 1}. ${p.receiptLineEditUnitPrice}`}
+                                className="vp-input min-h-8 w-36 px-2 py-1 font-mono text-xs text-ink"
+                                value={
+                                  lineCorrections[index]?.unitCost ??
+                                  (line.unit_cost != null ? String(line.unit_cost) : "")
+                                }
+                                disabled={checkingCorrections || loadingOrder || busy}
+                                onChange={(event) => updateLineCorrection(index, "unitCost", event.target.value)}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") void onApplyTotalsCorrections();
+                                }}
+                              />
+                            </label>
+                          </div>
+                        ) : null}
                         {editableInline ? (
                           <>
                             <label className="flex flex-col gap-1">
@@ -2681,8 +3105,11 @@ export function ReceiptIntakeClient() {
                         const hasCatalogSuggestion = Boolean(
                           row.suggested_item_id || row.suggested_reference_product_id,
                         );
-                        const createdProductName = createdProductByLine[row.line_index] ?? null;
+                        const createdProductName = findStagedProposalName(row);
                         const isCreatedNewProduct = createdProductName !== null;
+                        const isPendingDialogForRow =
+                          pendingProductRow?.line_index === row.line_index &&
+                          pendingProductRow?.page_number === row.page_number;
                         // Offer Create until a draft line is linked. Hide when AI already
                         // points at an org product / SKU unless explicitly flagged as new.
                         const canCreateProduct =
@@ -2771,15 +3198,25 @@ export function ReceiptIntakeClient() {
                                   type="button"
                                   className="vp-ai-create-chip"
                                   data-created={isCreatedNewProduct ? "true" : undefined}
-                                  disabled={isCreatedNewProduct || busy || provisioning || !canProvision}
-                                  aria-disabled={isCreatedNewProduct || undefined}
+                                  disabled={
+                                    isCreatedNewProduct ||
+                                    isPendingDialogForRow ||
+                                    busy ||
+                                    provisioning ||
+                                    !canProvision
+                                  }
+                                  aria-disabled={isCreatedNewProduct || isPendingDialogForRow || undefined}
                                   title={
                                     isCreatedNewProduct
                                       ? p.receiptAiProductCreatedHint.replace("{name}", createdProductName)
                                       : p.receiptAiPendingDialogTitle
                                   }
                                   aria-haspopup={isCreatedNewProduct ? undefined : "dialog"}
-                                  onClick={isCreatedNewProduct ? undefined : () => openPendingProductDialog(row)}
+                                  onClick={
+                                    isCreatedNewProduct || isPendingDialogForRow
+                                      ? undefined
+                                      : () => openPendingProductDialog(row)
+                                  }
                                 >
                                   {isCreatedNewProduct ? (
                                     <ApproveIcon className="vp-ai-create-icon" />
@@ -2871,15 +3308,33 @@ export function ReceiptIntakeClient() {
                               {feedbackDraft.reason === "create_product" ? (
                                 <button
                                   type="button"
-                                  disabled={busy || provisioning || !canProvision}
+                                  data-created={isCreatedNewProduct ? "true" : undefined}
+                                  disabled={
+                                    isCreatedNewProduct ||
+                                    isPendingDialogForRow ||
+                                    busy ||
+                                    provisioning ||
+                                    !canProvision
+                                  }
+                                  aria-disabled={isCreatedNewProduct || isPendingDialogForRow || undefined}
                                   className="vp-ai-create-chip vp-ai-create-chip--compact"
-                                  onClick={() => {
-                                    setFeedbackDraft(null);
-                                    openPendingProductDialog(row);
-                                  }}
+                                  onClick={
+                                    isCreatedNewProduct || isPendingDialogForRow
+                                      ? undefined
+                                      : () => {
+                                          setFeedbackDraft(null);
+                                          openPendingProductDialog(row);
+                                        }
+                                  }
                                 >
-                                  <PlusIcon className="vp-ai-create-icon" />
-                                  <span className="vp-ai-create-label">{p.receiptAiCreateProduct}</span>
+                                  {isCreatedNewProduct ? (
+                                    <ApproveIcon className="vp-ai-create-icon" />
+                                  ) : (
+                                    <PlusIcon className="vp-ai-create-icon" />
+                                  )}
+                                  <span className="vp-ai-create-label">
+                                    {isCreatedNewProduct ? p.receiptAiProductCreated : p.receiptAiCreateProduct}
+                                  </span>
                                 </button>
                               ) : (
                                 <button

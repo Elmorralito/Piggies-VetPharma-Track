@@ -477,3 +477,58 @@ export function LayersIcon(props: IconProps) {
     props,
   );
 }
+
+export function BrowserIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 9h18" />
+      <path d="M7 6.5h.01" />
+      <path d="M10 6.5h.01" />
+    </>,
+    props,
+  );
+}
+
+export function ServerIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <rect x="3" y="4" width="18" height="7" rx="1.5" />
+      <rect x="3" y="13" width="18" height="7" rx="1.5" />
+      <path d="M7 7.5h.01" />
+      <path d="M7 16.5h.01" />
+    </>,
+    props,
+  );
+}
+
+export function CodeIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="m8 8-4 4 4 4" />
+      <path d="m16 8 4 4-4 4" />
+      <path d="m13.5 5-3 14" />
+    </>,
+    props,
+  );
+}
+
+export function HeartPulseIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
+    </>,
+    props,
+  );
+}
+
+export function ExternalLinkIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="M14 4h6v6" />
+      <path d="M10 14 20 4" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </>,
+    props,
+  );
+}

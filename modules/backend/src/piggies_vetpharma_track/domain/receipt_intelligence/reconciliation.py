@@ -41,6 +41,7 @@ IVA_NOT_CONFIRMED = "IVA_NOT_CONFIRMED"
 WEIGHT_NOT_VERIFIED = "WEIGHT_NOT_VERIFIED"
 SACKS_SUGGESTED = "SACKS_SUGGESTED"
 WEIGHT_PER_UNIT_NOT_SACK = "WEIGHT_PER_UNIT_NOT_SACK"
+MANUAL_TOTALS_APPLIED = "MANUAL_TOTALS_APPLIED"
 
 # How a row's price was settled when the row itself printed none (or printed it with IVA).
 PRICE_NOTE_FROM_TOTALS = "from_totals"
@@ -66,24 +67,35 @@ _BASE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bTOTAL\s+BRUTO\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bImporte\s+base\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bTOTAL\s+Base\s+Imponible\b" + _SEP + _AMOUNT, re.IGNORECASE),
+    re.compile(r"\bSUBTOTAL\b" + _SEP + _AMOUNT, re.IGNORECASE),
 )
 _PAYABLE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bVR\.?\s*TOTAL\s+FACTURA(?:\s+COP)?\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bTOTAL\s+A\s+PAGAR\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bVALOR\s+TOTAL\b" + _SEP + _AMOUNT, re.IGNORECASE),
+    re.compile(r"(?:^|\s)TOTAL\s*:\s*\$?\s*" + _AMOUNT, re.IGNORECASE),
 )
 # Tax summary row: ``IVA 5,00% 619.220,80`` or ``IVA 5% $ 11.184,14``. Line rows print the rate first
 # (``5% IVA $ …``) and carry no ``%`` after IVA, so they never match here.
 _IVA_SUMMARY = re.compile(r"\bIVA\s+(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%" + _SEP + _AMOUNT, re.IGNORECASE)
+# Standalone footer line ``IVA 10,237.96`` (Ivanagro) when no rate-tagged summary is present.
+_IVA_STANDALONE = re.compile(r"^\s*IVA\b" + _SEP + _AMOUNT + r"\s*$", re.IGNORECASE)
 # The Factory HKA tax summary: ``IVA : 19.00% 420.17 79.83`` is the rate, its base, and its tax.
 _IVA_BASE_TAX = re.compile(
     r"\bIVA\s*:\s*(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%\s+(?P<base>\d[\d.,]*)\s+(?P<tax>\d[\d.,]*)(?![\d.,])",
     re.IGNORECASE,
 )
-# Ivanagro tax table row under ``% BASE IVA TOTAL``: ``19 53.884 10.238 64.122``.
+# Ivanagro tax table row under ``% BASE IVA TOTAL``: ``19 53.884 10.238 64.122``, or with right-column
+# footer text on the same y-coordinate (``0 1.250.000 0 1.250.000 Productos con cadena frio``).
 _TAX_TABLE_ROW = re.compile(
-    r"^\s*(?P<rate>\d{1,2})\s+(?P<base>\d[\d.,]*)\s+(?P<tax>\d[\d.,]*)\s+(?P<total>\d[\d.,]*)\s*$"
+    r"^\s*(?P<rate>\d{1,2}(?:[.,]\d{1,2})?)\s*%?\s+"
+    r"(?P<base>\d[\d.,]*)\s+(?P<tax>\d[\d.,]*)\s+(?P<total>\d[\d.,]*)"
+    r"(?P<trailing>\s+(?![\d.,]).*)?$"
 )
+_KNOWN_TAX_TABLE_RATES: frozenset[Decimal] = frozenset(
+    {Decimal("0"), Decimal("5"), Decimal("8"), Decimal("16"), Decimal("19")}
+)
+_TAX_TRAILING_MIN_BASE = Decimal("100")
 _UNITS = re.compile(r"\bTOTAL\s+UNIDADES\b\s*:?\s*(?P<units>\d+)\b", re.IGNORECASE)
 # ``TOTAL PESO 5.400,00`` or ``PESO TOTAL (KG): 5400``. Printed in kilograms.
 _WEIGHT = re.compile(
@@ -92,7 +104,7 @@ _WEIGHT = re.compile(
 )
 _ADDITIVE = re.compile(r"\b(?:flete|cargos?)\b" + _SEP + _AMOUNT, re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
-    r"\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?)\b" + _SEP + _AMOUNT,
+    r"\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retefuente|reteiva|reteica)\b" + _SEP + _AMOUNT,
     re.IGNORECASE,
 )
 
@@ -108,6 +120,37 @@ class PrintedTotals:  # pylint: disable=too-many-instance-attributes
     weight_kg: Decimal | None = None
     additive: Decimal = Decimal("0")
     subtractive: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True)
+class ManualTotalsOverride:
+    """Operator-entered invoice totals used when the PDF footer was misread or incomplete."""
+
+    merchandise_base: Decimal | None = None
+    iva: Decimal | None = None
+    payable: Decimal | None = None
+
+    def has_values(self) -> bool:
+        """True when at least one manual total was provided."""
+        return self.merchandise_base is not None or self.iva is not None or self.payable is not None
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationSummary:  # pylint: disable=too-many-instance-attributes
+    """Figures compared during reconciliation so the UI can explain any discrepancy."""
+
+    lines_sum: Decimal
+    printed_base: Decimal | None = None
+    printed_iva: Decimal | None = None
+    printed_payable: Decimal | None = None
+    printed_additive: Decimal = Decimal("0")
+    printed_subtractive: Decimal = Decimal("0")
+    printed_units: int | None = None
+    lines_units: Decimal = Decimal("0")
+    printed_weight_kg: Decimal | None = None
+    lines_weight_kg: Decimal | None = None
+    money_delta: Decimal | None = None
+    used_manual_totals: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +180,28 @@ class ReceiptCheck:  # pylint: disable=too-many-instance-attributes
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
     sack_suggestion: SackSuggestion | None = None
+    reconciliation: ReconciliationSummary | None = None
+
+
+def apply_manual_totals(
+    printed: PrintedTotals,
+    override: ManualTotalsOverride | None,
+) -> tuple[PrintedTotals, bool]:
+    """Replace printed money totals with operator-entered figures while keeping units/weight."""
+    if override is None or not override.has_values():
+        return printed, False
+    return (
+        PrintedTotals(
+            merchandise_base=override.merchandise_base,
+            iva=override.iva,
+            payable=override.payable,
+            units=printed.units,
+            weight_kg=printed.weight_kg,
+            additive=Decimal("0"),
+            subtractive=Decimal("0"),
+        ),
+        True,
+    )
 
 
 def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
@@ -173,7 +238,7 @@ def line_weight_kg(line: MerchandiseLine, catalog_sack_kg: Decimal | None = None
     return None if factor is None else line.quantity * factor
 
 
-def check_receipt_totals(
+def check_receipt_totals(  # pylint: disable=too-many-locals
     lines: Sequence[MerchandiseLine],
     printed: PrintedTotals,
     *,
@@ -181,6 +246,7 @@ def check_receipt_totals(
     catalog_sack_kg: Mapping[int, Decimal] | None = None,
     total_weight_kg: Decimal | None = None,
     confirmed_sack_kg: Decimal | None = None,
+    manual_totals: ManualTotalsOverride | None = None,
 ) -> ReceiptCheck:
     """Check the rows against the footer. ``iva_rate`` is the tenant's configured IVA percent.
 
@@ -195,23 +261,34 @@ def check_receipt_totals(
       IVA are brought to ex-IVA, and an unprinted tax is estimated, both flagged for review.
     - A footer that was not printed cannot contradict anything, so the user is asked to review.
     """
+    effective_printed, used_manual_totals = apply_manual_totals(printed, manual_totals)
     work = list(lines if confirmed_sack_kg is None else mark_as_sacks(lines, confirmed_sack_kg))
     notes: dict[int, str] = {}
     review: list[str] = []
     mismatches: list[str] = []
-    _settle_unpriced(work, printed, notes, review)
-    money = _check_money(work, printed, iva_rate)
+    if used_manual_totals:
+        review.append(MANUAL_TOTALS_APPLIED)
+    _settle_unpriced(work, effective_printed, notes, review)
+    money = _check_money(work, effective_printed, iva_rate)
     review.extend(money.review)
     if money.mismatch:
         mismatches.append(TOTALS_NOT_RECONCILED)
     if money.inclusive and iva_rate is not None:
         _take_iva_out(work, iva_rate, notes)
-    if printed.units is not None and sum((line.quantity for line in work), Decimal("0")) != Decimal(printed.units):
+    lines_units = sum((line.quantity for line in work), Decimal("0"))
+    if effective_printed.units is not None and lines_units != Decimal(effective_printed.units):
         mismatches.append(UNITS_NOT_RECONCILED)
     weights = tuple(line_weight_kg(line, (catalog_sack_kg or {}).get(index)) for index, line in enumerate(work))
     total_weight = _total_weight(weights)
-    _check_weight(printed, total_weight, mismatches, review)
+    _check_weight(effective_printed, total_weight, mismatches, review)
     suggestion = _read_sacks(work, total_weight_kg, review) if confirmed_sack_kg is None else None
+    summary = _build_reconciliation_summary(
+        work=work,
+        printed=effective_printed,
+        lines_units=lines_units,
+        total_weight=total_weight,
+        used_manual_totals=used_manual_totals,
+    )
     return ReceiptCheck(
         lines=tuple(work),
         mismatches=tuple(mismatches),
@@ -221,6 +298,32 @@ def check_receipt_totals(
         total_weight_kg=total_weight,
         estimated_iva=money.estimated_iva,
         sack_suggestion=suggestion,
+        reconciliation=summary,
+    )
+
+
+def _build_reconciliation_summary(
+    *,
+    work: Sequence[MerchandiseLine],
+    printed: PrintedTotals,
+    lines_units: Decimal,
+    total_weight: Decimal | None,
+    used_manual_totals: bool,
+) -> ReconciliationSummary:
+    lines_sum = _line_sum(work)
+    return ReconciliationSummary(
+        lines_sum=lines_sum,
+        printed_base=printed.merchandise_base,
+        printed_iva=printed.iva,
+        printed_payable=printed.payable,
+        printed_additive=printed.additive,
+        printed_subtractive=printed.subtractive,
+        printed_units=printed.units,
+        lines_units=lines_units,
+        printed_weight_kg=printed.weight_kg,
+        lines_weight_kg=total_weight,
+        money_delta=_money_delta(lines_sum, printed),
+        used_manual_totals=used_manual_totals,
     )
 
 
@@ -282,6 +385,16 @@ def _has_money_totals(printed: PrintedTotals) -> bool:
 
 def _line_sum(lines: Sequence[MerchandiseLine]) -> Decimal:
     return sum((line.quantity * line.unit_cost for line in lines if line.unit_cost is not None), Decimal("0"))
+
+
+def _money_delta(lines_sum: Decimal, printed: PrintedTotals) -> Decimal | None:
+    """Difference between extracted lines sum and the expected base (or payable when base is absent)."""
+    ref_base = _reference_base(printed)
+    if ref_base is not None:
+        return lines_sum - ref_base
+    if printed.payable is not None:
+        return lines_sum - (printed.payable - printed.additive + printed.subtractive)
+    return None
 
 
 def _reference_base(printed: PrintedTotals) -> Decimal | None:
@@ -406,8 +519,8 @@ def _whole(value: Decimal) -> Decimal:
 
 
 def _first_amount(texts: Sequence[str], patterns: tuple[re.Pattern[str], ...]) -> Decimal | None:
-    for text in texts:
-        for pattern in patterns:
+    for pattern in patterns:
+        for text in texts:
             match = pattern.search(text)
             if match is None:
                 continue
@@ -427,9 +540,9 @@ def _iva_total(texts: Sequence[str]) -> Decimal | None:
                 continue
             rate = Decimal(match.group("rate").replace(",", "."))
             by_rate.setdefault(rate, value)
-    if not by_rate:
-        return None
-    return sum(by_rate.values(), Decimal("0"))
+    if by_rate:
+        return sum(by_rate.values(), Decimal("0"))
+    return _first_amount(texts, (_IVA_STANDALONE,))
 
 
 @dataclass(frozen=True, slots=True)
@@ -466,6 +579,12 @@ def _tax_row(match: re.Match[str], *, with_total: bool) -> _TaxRow | None:
     total = parse_printed_amount(match.group("total")) if with_total else None
     if base is None or tax is None or (with_total and total is None):
         return None
+    if with_total:
+        if rate not in _KNOWN_TAX_TABLE_RATES:
+            return None
+        has_trailing = bool((match.groupdict().get("trailing") or "").strip())
+        if has_trailing and base < _TAX_TRAILING_MIN_BASE and tax == 0:
+            return None
     if abs(base * rate / _HUNDRED - tax) > _TAX_ROW_TOLERANCE:
         return None
     if total is not None and abs(base + tax - total) > _TAX_ROW_TOLERANCE:

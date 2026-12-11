@@ -27,6 +27,9 @@ RUN pip install . \
     && chmod +x /usr/local/bin/docker-entrypoint.sh \
     && chown -R appuser:appuser /app
 
+ARG RELEASE_TAG=""
+ENV RELEASE_TAG=${RELEASE_TAG}
+
 USER 10001
 
 EXPOSE 8000

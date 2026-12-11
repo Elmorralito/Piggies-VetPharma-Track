@@ -298,8 +298,48 @@ class ReceiptDraftLineResponse(BaseModel):
 MAX_DELIVERY_WEIGHT_KG = Decimal("1000000")
 
 
+MAX_RECEIPT_MONEY = Decimal("100000000000")
+
+
+class ReceiptLineCorrectionInput(BaseModel):
+    """Operator correction for one parsed receipt line."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    line_index: int = Field(ge=0)
+    quantity: Decimal | None = Field(default=None, gt=0, le=MAX_DELIVERY_WEIGHT_KG)
+    unit_cost: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+
+
+class ReceiptManualTotalsInput(BaseModel):
+    """Operator-entered invoice totals when the PDF footer could not be read accurately."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    merchandise_base: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+    iva: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+    payable: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+
+
+class ReceiptReconciliationSummaryResponse(BaseModel):
+    """Numbers compared during reconciliation so the UI can show what was read and the exact gap."""
+
+    lines_sum: Decimal
+    printed_base: Decimal | None = None
+    printed_iva: Decimal | None = None
+    printed_payable: Decimal | None = None
+    printed_additive: Decimal = Decimal("0")
+    printed_subtractive: Decimal = Decimal("0")
+    printed_units: int | None = None
+    lines_units: Decimal = Decimal("0")
+    printed_weight_kg: Decimal | None = None
+    lines_weight_kg: Decimal | None = None
+    money_delta: Decimal | None = None
+    used_manual_totals: bool = False
+
+
 class DraftReceiptPurchaseOrderRequestBody(BaseModel):
-    """Optional overrides when opening a draft PO from a receipt."""
+    """Optional overrides when previewing or opening a draft PO from a receipt."""
 
     invoice_date: date | None = None
     supplier_invoice_ref: str | None = Field(default=None, max_length=128)
@@ -307,6 +347,10 @@ class DraftReceiptPurchaseOrderRequestBody(BaseModel):
     total_weight_kg: Decimal | None = Field(default=None, gt=0, le=MAX_DELIVERY_WEIGHT_KG)
     # Sack weight the user confirmed after a suggestion. Rows that show no unit then count in sacks.
     confirmed_sack_weight_kg: Decimal | None = Field(default=None, gt=0, le=1000)
+    # Operator-entered invoice totals when the PDF footer was misread or incomplete.
+    manual_totals: ReceiptManualTotalsInput | None = None
+    # Operator quantity / unit-cost corrections for individual parsed lines.
+    line_corrections: list[ReceiptLineCorrectionInput] = Field(default_factory=list)
 
 
 class SackSuggestionResponse(BaseModel):
@@ -387,6 +431,7 @@ class ReceiptDraftOrderResponse(BaseModel):
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
     sack_suggestion: SackSuggestionResponse | None = None
+    reconciliation: ReceiptReconciliationSummaryResponse | None = None
     pending_products: list[PendingProductProposalResponse] = Field(default_factory=list)
 
 

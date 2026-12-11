@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
+    LineCorrection,
+    _apply_line_corrections,
     _catalog_sack_kg,
     _check_fields,
     _report,
@@ -18,6 +20,10 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     MerchandiseLine,
     SupplierItemCandidate,
+)
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    MANUAL_TOTALS_APPLIED,
+    ManualTotalsOverride,
 )
 
 
@@ -226,3 +232,109 @@ def test_only_feed_receipts_are_checked_for_sacks_and_blocking() -> None:
     assert is_feed_receipt("feed_mill", (plain,)) is True
     assert is_feed_receipt("general", (feed_row,)) is True
     assert is_feed_receipt("general", (plain,)) is False
+
+
+def test_manual_totals_override_unblocks_feed_receipt_and_flags_review() -> None:
+    parsed = (_priced_line(feed=True),)  # 2 x 500 = 1,000
+    blocked = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        parsed,
+        {},
+        intake_context="general",
+        iva_rate=None,
+    )
+    assert blocked.blocking == ("TOTALS_NOT_RECONCILED",)
+    assert blocked.check.reconciliation is not None
+    assert blocked.check.reconciliation.money_delta == Decimal("-200.00")
+
+    corrected = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        parsed,
+        {},
+        intake_context="general",
+        iva_rate=None,
+        manual_totals=ManualTotalsOverride(merchandise_base=Decimal("1000"), iva=Decimal("0"), payable=Decimal("1000")),
+    )
+    assert corrected.blocking == ()
+    assert MANUAL_TOTALS_APPLIED in corrected.review
+    assert corrected.check.reconciliation is not None
+    assert corrected.check.reconciliation.used_manual_totals is True
+    assert corrected.check.reconciliation.money_delta == Decimal("0.00")
+
+
+def test_line_corrections_update_quantity_and_unit_cost_before_reconciliation() -> None:
+    parsed = (_priced_line(feed=True),)  # 2 x 500 = 1,000
+    corrected_lines = _apply_line_corrections(
+        parsed,
+        (LineCorrection(line_index=0, quantity=Decimal("2"), unit_cost=Decimal("600")),),
+    )
+    checked = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        corrected_lines,
+        {},
+        intake_context="feed_mill",
+        iva_rate=None,
+    )
+
+    assert checked.blocking == ()
+    assert checked.check.reconciliation is not None
+    assert checked.check.reconciliation.lines_sum == Decimal("1200")
+    assert checked.check.reconciliation.money_delta == Decimal("0.00")
+
+
+def test_higher_priority_base_label_beats_earlier_subtotal() -> None:
+    from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import read_printed_totals
+
+    printed = read_printed_totals(("SUBTOTAL 250,000.00", "TOTAL BRUTO 1,000,000.00"))
+    assert printed.merchandise_base == Decimal("1000000.00")
+
+
+def test_draft_order_schema_and_response_serialize_reconciliation_and_corrections() -> None:
+    from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
+        DraftReceiptPurchaseOrderResult,
+    )
+    from piggies_vetpharma_track.presentation.api.routers.receipt_imports import (
+        _draft_order_response,
+        _line_corrections,
+        _manual_totals_override,
+    )
+    from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+        DraftReceiptPurchaseOrderRequestBody,
+    )
+
+    body = DraftReceiptPurchaseOrderRequestBody.model_validate(
+        {
+            "manual_totals": {"merchandise_base": "1000", "iva": "0", "payable": "1000"},
+            "line_corrections": [{"line_index": 0, "quantity": "2", "unit_cost": "500"}],
+        }
+    )
+    override = _manual_totals_override(body)
+    corrections = _line_corrections(body)
+    assert override == ManualTotalsOverride(
+        merchandise_base=Decimal("1000"),
+        iva=Decimal("0"),
+        payable=Decimal("1000"),
+    )
+    assert corrections == (LineCorrection(line_index=0, quantity=Decimal("2"), unit_cost=Decimal("500")),)
+
+    checked = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        (_priced_line(feed=True),),
+        {},
+        intake_context="feed_mill",
+        iva_rate=None,
+        manual_totals=override,
+    )
+    response = _draft_order_response(
+        DraftReceiptPurchaseOrderResult(
+            purchase_order_id=None,
+            po_number="abc",
+            created=False,
+            lines=(),
+            **_check_fields(checked),
+        )
+    )
+    assert response.reconciliation is not None
+    assert response.reconciliation.lines_sum == Decimal("1000.00")
+    assert response.reconciliation.used_manual_totals is True
+    assert response.reconciliation.money_delta == Decimal("0.00")

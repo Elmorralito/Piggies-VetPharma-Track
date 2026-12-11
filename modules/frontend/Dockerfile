@@ -14,10 +14,12 @@ RUN npm run build
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
+ARG RELEASE_TAG=""
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
-    HOSTNAME=0.0.0.0
+    HOSTNAME=0.0.0.0 \
+    RELEASE_TAG=${RELEASE_TAG}
 
 RUN addgroup -S -g 10001 appgroup \
     && adduser -S -u 10001 -G appgroup appuser

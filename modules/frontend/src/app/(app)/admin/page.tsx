@@ -6,7 +6,14 @@ import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSelectedBin } from "@/components/AppProviders";
 import { DetailDialog } from "@/components/DetailDialog";
 import { ErrorPanel } from "@/components/ErrorPanel";
-import { LayersIcon } from "@/components/icons/NavIcons";
+import {
+  BrowserIcon,
+  CodeIcon,
+  ExternalLinkIcon,
+  HeartPulseIcon,
+  LayersIcon,
+  ServerIcon,
+} from "@/components/icons/NavIcons";
 import { LOCALES, LOCALE_LABELS, type Locale } from "@/i18n/locales";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import { useLocale, useMessages } from "@/i18n/LocaleProvider";
@@ -266,30 +273,35 @@ function resolveHealthDisplay(
   healthStatus: string,
   readiness: string,
   labels: { healthHealthy: string; healthDegraded: string; healthUnknown: string },
-): { dotClass: string; label: string } {
+): { dotClass: string; pillClass: string; iconClass: string; label: string } {
   if (healthStatus === "ok" && readiness !== "not_ready") {
-    return { dotClass: "bg-emerald-500", label: labels.healthHealthy };
+    return {
+      dotClass: "bg-ok",
+      pillClass: "border-ok/30 bg-ok-soft text-ok",
+      iconClass: "bg-ok-soft text-ok border-ok/25",
+      label: labels.healthHealthy,
+    };
   }
   if (readiness === "not_ready" || (healthStatus !== "" && healthStatus !== "ok")) {
-    return { dotClass: "bg-danger", label: labels.healthDegraded };
+    return {
+      dotClass: "bg-block",
+      pillClass: "border-block/30 bg-block-soft text-block",
+      iconClass: "bg-block-soft text-block border-block/25",
+      label: labels.healthDegraded,
+    };
   }
-  return { dotClass: "bg-ink-placeholder", label: labels.healthUnknown };
+  return {
+    dotClass: "bg-ink-placeholder",
+    pillClass: "border-line bg-surface-sunken text-ink-muted",
+    iconClass: "bg-surface-sunken text-ink-muted border-line/80",
+    label: labels.healthUnknown,
+  };
 }
 
 function formatApiVersion(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
   return /^v\d/i.test(value) ? value : `v${value}`;
-}
-
-function Tile({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return <div className={`vp-tile text-sm h-full ${className}`}>{children}</div>;
 }
 
 export default function AdminConsolePage() {
@@ -666,74 +678,132 @@ export default function AdminConsolePage() {
         ) : platform === null ? (
           <p className="text-sm text-ink-muted">{t.common.loading}</p>
         ) : (
-          <dl className="divide-y divide-line/70 rounded-md border border-line/80 bg-surface">
-            {[
-              { label: t.admin.frontendVersionLabel, value: platform.frontend },
-              { label: t.admin.backendVersionLabel, value: platform.backend },
-              { label: t.admin.orchestratorVersionLabel, value: platform.orchestrator },
-            ].map(({ label, value }) => (
-              <div key={label} className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-                <dt className="text-xs font-bold uppercase tracking-[0.04em] text-ink-muted">
-                  {label}
-                </dt>
-                <dd className={value ? "code text-sm text-ink" : "text-sm text-ink-muted"}>
-                  {value || t.admin.releaseUnknown}
-                </dd>
-              </div>
-            ))}
-            <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-              <dt className="text-xs font-bold uppercase tracking-[0.04em] text-teal-deep">
-                {t.admin.apiVersionLabel}
-              </dt>
-              <dd className="flex items-center gap-3">
-                <span className={platform.api ? "code text-sm text-ink" : "text-sm text-ink-muted"}>
-                  {platform.api ? formatApiVersion(platform.api) : t.admin.releaseUnknown}
+          <div className="space-y-3.5">
+            {(() => {
+              const health = resolveHealthDisplay(
+                platform.healthStatus,
+                platform.readiness,
+                t.admin,
+              );
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line/80 bg-surface px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${health.iconClass}`}
+                      aria-hidden="true"
+                    >
+                      <HeartPulseIcon className="h-4 w-4" />
+                    </span>
+                    <span className="text-xs font-bold uppercase tracking-[0.04em] text-ink-muted">
+                      {t.admin.healthLabel}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${health.pillClass}`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${health.dotClass}`} aria-hidden="true" />
+                      <span>{health.label}</span>
+                    </span>
+                    <a
+                      href="/api/platform"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="code inline-flex min-h-[32px] items-center gap-1.5 rounded-sm border border-teal/35 bg-teal-soft/50 px-2.5 py-1 text-xs font-medium text-teal-deep transition-colors hover:bg-teal hover:text-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                      aria-label={t.admin.healthDetailsTitle}
+                      title={t.admin.healthDetailsTitle}
+                    >
+                      <span>{t.admin.healthDetailsLink}</span>
+                      <ExternalLinkIcon className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {[
+                {
+                  label: t.admin.frontendVersionLabel,
+                  value: platform.frontend,
+                  Icon: BrowserIcon,
+                  iconClass: "border-teal/25 bg-teal-soft/45 text-teal-deep",
+                },
+                {
+                  label: t.admin.backendVersionLabel,
+                  value: platform.backend,
+                  Icon: ServerIcon,
+                  iconClass: "border-line/80 bg-surface-sunken text-ink-muted",
+                },
+                {
+                  label: t.admin.orchestratorVersionLabel,
+                  value: platform.orchestrator,
+                  Icon: LayersIcon,
+                  iconClass: "border-line/80 bg-surface-sunken text-ink-muted",
+                },
+              ].map(({ label, value, Icon, iconClass }) => (
+                <div
+                  key={label}
+                  className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-line/80 bg-surface px-3 py-2.5 sm:flex-col sm:items-start sm:gap-2"
+                >
+                  <dt className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${iconClass}`}
+                      aria-hidden="true"
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                    </span>
+                    <span className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-ink-muted">
+                      {label}
+                    </span>
+                  </dt>
+                  <dd className="max-w-full">
+                    {value ? (
+                      <span className="code inline-block max-w-full break-all rounded-sm border border-line/70 bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink">
+                        {value}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-ink-muted">{t.admin.releaseUnknown}</span>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-teal/30 bg-teal-soft/25 px-3.5 py-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-teal/30 bg-teal-soft text-teal-deep"
+                  aria-hidden="true"
+                >
+                  <CodeIcon className="h-4 w-4" />
+                </span>
+                <span className="text-xs font-bold uppercase tracking-[0.04em] text-teal-deep">
+                  {t.admin.apiVersionLabel}
                 </span>
                 {platform.api ? (
-                  <a
-                    href="/docs"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="code inline-flex items-center gap-1 text-sm font-medium text-teal-deep underline underline-offset-2 hover:text-teal"
-                    aria-label={t.admin.openApiDocs}
-                    title={t.admin.openApiDocs}
-                  >
-                    {t.admin.swaggerLinkLabel}
-                  </a>
-                ) : null}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
-              <dt className="text-xs font-bold uppercase tracking-[0.04em] text-ink-muted">
-                {t.admin.healthLabel}
-              </dt>
-              <dd className="flex items-center gap-3">
-                {(() => {
-                  const { dotClass, label } = resolveHealthDisplay(
-                    platform.healthStatus,
-                    platform.readiness,
-                    t.admin,
-                  );
-                  return (
-                    <span className="inline-flex items-center gap-1.5 text-sm text-ink">
-                      <span className={`h-2 w-2 rounded-full ${dotClass}`} aria-hidden="true" />
-                      <span>{label}</span>
-                    </span>
-                  );
-                })()}
+                  <span className="code inline-block rounded-sm border border-teal/30 bg-surface-raised px-2 py-0.5 text-xs font-medium text-teal-deep">
+                    {formatApiVersion(platform.api)}
+                  </span>
+                ) : (
+                  <span className="text-sm text-ink-muted">{t.admin.releaseUnknown}</span>
+                )}
+              </div>
+              {platform.api ? (
                 <a
-                  href="/api/platform"
+                  href="/docs"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="code inline-flex items-center gap-1 text-sm font-medium text-teal-deep underline underline-offset-2 hover:text-teal"
-                  aria-label={t.admin.healthDetailsTitle}
-                  title={t.admin.healthDetailsTitle}
+                  className="code inline-flex min-h-[32px] items-center gap-1.5 rounded-sm border border-teal bg-teal px-3 py-1 text-xs font-medium text-surface-raised transition-colors hover:border-teal-deep hover:bg-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                  aria-label={t.admin.openApiDocs}
+                  title={t.admin.openApiDocs}
                 >
-                  {t.admin.healthDetailsLink}
+                  <span>{t.admin.swaggerLinkLabel}</span>
+                  <ExternalLinkIcon className="h-3.5 w-3.5" />
                 </a>
-              </dd>
+              ) : null}
             </div>
-          </dl>
+          </div>
         )}
       </DetailDialog>
 

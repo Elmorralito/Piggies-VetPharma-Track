@@ -5143,7 +5143,7 @@
         "type": "object"
       },
       "DraftReceiptPurchaseOrderRequestBody": {
-        "description": "Optional overrides when opening a draft PO from a receipt.",
+        "description": "Optional overrides when previewing or opening a draft PO from a receipt.",
         "properties": {
           "confirmed_sack_weight_kg": {
             "anyOf": [
@@ -5172,6 +5172,23 @@
               }
             ],
             "title": "Invoice Date"
+          },
+          "line_corrections": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptLineCorrectionInput"
+            },
+            "title": "Line Corrections",
+            "type": "array"
+          },
+          "manual_totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptManualTotalsInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "supplier_invoice_ref": {
             "anyOf": [
@@ -12817,6 +12834,16 @@
             ],
             "title": "Purchase Order Id"
           },
+          "reconciliation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptReconciliationSummaryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "review_codes": {
             "items": {
               "type": "string"
@@ -12995,6 +13022,221 @@
           "extraction"
         ],
         "title": "ReceiptImportResponse",
+        "type": "object"
+      },
+      "ReceiptLineCorrectionInput": {
+        "additionalProperties": false,
+        "description": "Operator correction for one parsed receipt line.",
+        "properties": {
+          "line_index": {
+            "minimum": 0.0,
+            "title": "Line Index",
+            "type": "integer"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "line_index"
+        ],
+        "title": "ReceiptLineCorrectionInput",
+        "type": "object"
+      },
+      "ReceiptManualTotalsInput": {
+        "additionalProperties": false,
+        "description": "Operator-entered invoice totals when the PDF footer could not be read accurately.",
+        "properties": {
+          "iva": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva"
+          },
+          "merchandise_base": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Merchandise Base"
+          },
+          "payable": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payable"
+          }
+        },
+        "title": "ReceiptManualTotalsInput",
+        "type": "object"
+      },
+      "ReceiptReconciliationSummaryResponse": {
+        "description": "Numbers compared during reconciliation so the UI can show what was read and the exact gap.",
+        "properties": {
+          "lines_sum": {
+            "title": "Lines Sum",
+            "type": "string"
+          },
+          "lines_units": {
+            "default": "0",
+            "title": "Lines Units",
+            "type": "string"
+          },
+          "lines_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines Weight Kg"
+          },
+          "money_delta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Delta"
+          },
+          "printed_additive": {
+            "default": "0",
+            "title": "Printed Additive",
+            "type": "string"
+          },
+          "printed_base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Base"
+          },
+          "printed_iva": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Iva"
+          },
+          "printed_payable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Payable"
+          },
+          "printed_subtractive": {
+            "default": "0",
+            "title": "Printed Subtractive",
+            "type": "string"
+          },
+          "printed_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Units"
+          },
+          "printed_weight_kg": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printed Weight Kg"
+          },
+          "used_manual_totals": {
+            "default": false,
+            "title": "Used Manual Totals",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lines_sum"
+        ],
+        "title": "ReceiptReconciliationSummaryResponse",
         "type": "object"
       },
       "ReceiptTotalResponse": {
@@ -32358,6 +32600,72 @@
           }
         ],
         "summary": "Draft Receipt Purchase Order",
+        "tags": [
+          "procurement"
+        ]
+      }
+    },
+    "/api/v1/procurement/receipt-imports/{receipt_import_id}/purchase-order/preview": {
+      "post": {
+        "description": "Re-run totals reconciliation with optional manual totals and line corrections. Does not open a PO.",
+        "operationId": "preview_receipt_purchase_order_with_corrections_api_v1_procurement_receipt_imports__receipt_import_id__purchase_order_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "receipt_import_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Receipt Import Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/DraftReceiptPurchaseOrderRequestBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptDraftOrderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Preview Receipt Purchase Order With Corrections",
         "tags": [
           "procurement"
         ]

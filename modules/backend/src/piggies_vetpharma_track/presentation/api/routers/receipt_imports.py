@@ -1,3 +1,4 @@
+# pylint: disable=too-many-lines
 """Receipt-import intake routes. Upload retains evidence and does not receive stock."""
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from piggies_vetpharma_track.application.ports.receipt_intelligence import (
 from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
     DraftReceiptPurchaseOrderHandler,
     DraftReceiptPurchaseOrderResult,
+    LineCorrection,
 )
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentCommand,
@@ -60,6 +62,7 @@ from piggies_vetpharma_track.application.use_cases.triage_receipt_import import 
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.receipt_intelligence.errors import InvalidReceiptPdfError
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import ManualTotalsOverride
 from piggies_vetpharma_track.presentation.api.ai_throttle import require_ai_inference_budget
 from piggies_vetpharma_track.presentation.api.deps import (
     get_attach_receipt_document_handler,
@@ -118,6 +121,7 @@ from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
     ReceiptDraftOrderResponse,
     ReceiptImportListResponse,
     ReceiptImportResponse,
+    ReceiptReconciliationSummaryResponse,
     SackSuggestionResponse,
     StageReceiptPendingProductRequestBody,
     TableSegmentResponse,
@@ -266,6 +270,24 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
                 sack_weight_kg=result.sack_suggestion.sack_weight_kg,
                 units=result.sack_suggestion.units,
                 weight_kg=result.sack_suggestion.weight_kg,
+            )
+        ),
+        reconciliation=(
+            None
+            if result.reconciliation is None
+            else ReceiptReconciliationSummaryResponse(
+                lines_sum=result.reconciliation.lines_sum,
+                printed_base=result.reconciliation.printed_base,
+                printed_iva=result.reconciliation.printed_iva,
+                printed_payable=result.reconciliation.printed_payable,
+                printed_additive=result.reconciliation.printed_additive,
+                printed_subtractive=result.reconciliation.printed_subtractive,
+                printed_units=result.reconciliation.printed_units,
+                lines_units=result.reconciliation.lines_units,
+                printed_weight_kg=result.reconciliation.printed_weight_kg,
+                lines_weight_kg=result.reconciliation.lines_weight_kg,
+                money_delta=result.reconciliation.money_delta,
+                used_manual_totals=result.reconciliation.used_manual_totals,
             )
         ),
         lines=[
@@ -456,6 +478,92 @@ def preview_receipt_purchase_order(
     return _draft_order_response(result)
 
 
+def _manual_totals_override(request: DraftReceiptPurchaseOrderRequestBody) -> ManualTotalsOverride | None:
+    if request.manual_totals is None:
+        return None
+    override = ManualTotalsOverride(
+        merchandise_base=request.manual_totals.merchandise_base,
+        iva=request.manual_totals.iva,
+        payable=request.manual_totals.payable,
+    )
+    return override if override.has_values() else None
+
+
+def _line_corrections(request: DraftReceiptPurchaseOrderRequestBody) -> tuple[LineCorrection, ...]:
+    return tuple(
+        LineCorrection(
+            line_index=item.line_index,
+            quantity=item.quantity,
+            unit_cost=item.unit_cost,
+        )
+        for item in request.line_corrections
+    )
+
+
+@router.post(
+    "/receipt-imports/{receipt_import_id}/purchase-order/preview",
+    response_model=ReceiptDraftOrderResponse,
+)
+def preview_receipt_purchase_order_with_corrections(
+    receipt_import_id: UUID,
+    context: Annotated[AuthContext, Depends(get_auth_context)],
+    handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
+    body: DraftReceiptPurchaseOrderRequestBody | None = None,
+) -> ReceiptDraftOrderResponse | JSONResponse:
+    """Re-run totals reconciliation with optional manual totals and line corrections. Does not open a PO."""
+    request = body or DraftReceiptPurchaseOrderRequestBody()
+    manual_totals = _manual_totals_override(request)
+    corrections = _line_corrections(request)
+
+    def execute() -> tuple[int, ReceiptDraftOrderResponse]:
+        result = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            commit=False,
+            invoice_date=request.invoice_date,
+            supplier_invoice_ref=request.supplier_invoice_ref,
+            total_weight_kg=request.total_weight_kg,
+            confirmed_sack_kg=request.confirmed_sack_weight_kg,
+            manual_totals=manual_totals,
+            line_corrections=corrections,
+        )
+        return status.HTTP_200_OK, _draft_order_response(result)
+
+    return gate.run(
+        payload={
+            "receipt_import_id": str(receipt_import_id),
+            "commit": False,
+            "invoice_date": request.invoice_date.isoformat() if request.invoice_date else None,
+            "supplier_invoice_ref": request.supplier_invoice_ref,
+            "total_weight_kg": str(request.total_weight_kg) if request.total_weight_kg is not None else None,
+            "confirmed_sack_weight_kg": (
+                str(request.confirmed_sack_weight_kg) if request.confirmed_sack_weight_kg is not None else None
+            ),
+            "manual_totals": (
+                None
+                if manual_totals is None
+                else {
+                    "merchandise_base": (
+                        str(manual_totals.merchandise_base) if manual_totals.merchandise_base is not None else None
+                    ),
+                    "iva": str(manual_totals.iva) if manual_totals.iva is not None else None,
+                    "payable": str(manual_totals.payable) if manual_totals.payable is not None else None,
+                }
+            ),
+            "line_corrections": [
+                {
+                    "line_index": corr.line_index,
+                    "quantity": str(corr.quantity) if corr.quantity is not None else None,
+                    "unit_cost": str(corr.unit_cost) if corr.unit_cost is not None else None,
+                }
+                for corr in corrections
+            ],
+        },
+        execute=execute,
+    )
+
+
 @router.post(
     "/receipt-imports/{receipt_import_id}/purchase-order",
     response_model=ReceiptDraftOrderResponse,
@@ -469,6 +577,8 @@ def draft_receipt_purchase_order(
 ) -> ReceiptDraftOrderResponse | JSONResponse:
     """Open one unconfirmed purchase order from parsed lines. Does not receive stock."""
     request = body or DraftReceiptPurchaseOrderRequestBody()
+    manual_totals = _manual_totals_override(request)
+    corrections = _line_corrections(request)
 
     def execute() -> tuple[int, ReceiptDraftOrderResponse]:
         result = handler.handle(
@@ -478,6 +588,8 @@ def draft_receipt_purchase_order(
             supplier_invoice_ref=request.supplier_invoice_ref,
             total_weight_kg=request.total_weight_kg,
             confirmed_sack_kg=request.confirmed_sack_weight_kg,
+            manual_totals=manual_totals,
+            line_corrections=corrections,
         )
         status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
         return status_code, _draft_order_response(result)
@@ -491,6 +603,25 @@ def draft_receipt_purchase_order(
             "confirmed_sack_weight_kg": (
                 str(request.confirmed_sack_weight_kg) if request.confirmed_sack_weight_kg is not None else None
             ),
+            "manual_totals": (
+                None
+                if manual_totals is None
+                else {
+                    "merchandise_base": (
+                        str(manual_totals.merchandise_base) if manual_totals.merchandise_base is not None else None
+                    ),
+                    "iva": str(manual_totals.iva) if manual_totals.iva is not None else None,
+                    "payable": str(manual_totals.payable) if manual_totals.payable is not None else None,
+                }
+            ),
+            "line_corrections": [
+                {
+                    "line_index": corr.line_index,
+                    "quantity": str(corr.quantity) if corr.quantity is not None else None,
+                    "unit_cost": str(corr.unit_cost) if corr.unit_cost is not None else None,
+                }
+                for corr in corrections
+            ],
         },
         execute=execute,
     )

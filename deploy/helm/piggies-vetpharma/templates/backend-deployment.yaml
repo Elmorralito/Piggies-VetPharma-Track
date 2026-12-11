@@ -44,8 +44,10 @@ spec:
           {{- $env := include "piggies.appEnv" (dict "root" . "extra" .Values.backend.env) }}
           {{- $barelyEnv := include "piggies.barelyAiEnv" . }}
           env:
+            {{- if ne .Values.backend.image.tag "latest" }}
             - name: RELEASE_TAG
               value: {{ .Values.backend.image.tag | quote }}
+            {{- end }}
             {{- if or .Values.orchestrator.receiptExtractEnabled .Values.orchestrator.insightsJobsEnabled }}
             {{- if .Values.orchestrator.receiptExtractEnabled }}
             - name: ORCHESTRATOR_RECEIPT_EXTRACT_ENABLED
