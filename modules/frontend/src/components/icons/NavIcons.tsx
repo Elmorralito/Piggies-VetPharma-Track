@@ -466,3 +466,14 @@ export function DeepAnalysisIcon({ className, analyzing = false }: IconProps & {
     </svg>
   );
 }
+
+export function LayersIcon(props: IconProps) {
+  return strokeIcon(
+    <>
+      <path d="m12 3 8 4.5-8 4.5-8-4.5L12 3Z" />
+      <path d="m4 12 8 4.5 8-4.5" />
+      <path d="m4 16.5 8 4.5 8-4.5" />
+    </>,
+    props,
+  );
+}

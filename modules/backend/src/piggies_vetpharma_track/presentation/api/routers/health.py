@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 import os
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -92,6 +93,13 @@ def readiness(
     }
 
 
+def _package_version(package: str) -> str | None:
+    try:
+        return importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
 @router.get("/health")
 def health_summary(
     request: Request,
@@ -100,11 +108,13 @@ def health_summary(
 ) -> dict[str, Any]:
     """Composite health. Public response omits SLI metrics; auth unlocks details."""
     release = os.environ.get("RELEASE_TAG", "").strip()
+    orchestrator_version = os.environ.get("ORCHESTRATOR_VERSION", "").strip() or _package_version("hatchet-sdk")
     base: dict[str, Any] = {
         "status": "ok",
         "service": request.app.title,
         "version": request.app.version,
         "release": release or None,
+        "orchestrator_version": orchestrator_version or None,
     }
     if context is None:
         return base

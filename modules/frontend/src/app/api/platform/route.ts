@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 
 import { backendFetch } from "@/lib/backend";
-import { readSessionToken } from "@/lib/session";
+import { apiOrigin, readSessionToken } from "@/lib/session";
 
 type HealthSummary = {
+  status?: string;
   version?: string;
   release?: string | null;
+  orchestrator_version?: string | null;
 };
 
-/** Release tag and API version for the admin console. Session required; body stays non-sensitive. */
+type ReadinessSummary = {
+  status?: string;
+};
+
+/** Platform component versions, health status, and API version for the admin console. Session required; body stays non-sensitive. */
 export async function GET() {
   const token = await readSessionToken();
   if (!token) {
@@ -18,11 +24,31 @@ export async function GET() {
     );
   }
 
+  const frontendVersion = process.env.RELEASE_TAG?.trim() ?? "";
+
   try {
-    const health = await backendFetch<HealthSummary>("/health", { token });
+    const [health, readiness] = await Promise.all([
+      backendFetch<HealthSummary>("/health", { token }),
+      fetch(`${apiOrigin()}/health/ready`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      })
+        .then(async (res) => {
+          const body = (await res.json().catch(() => ({}))) as ReadinessSummary;
+          return body.status ?? (res.ok ? "ready" : "not_ready");
+        })
+        .catch(() => "unknown"),
+    ]);
+
     return NextResponse.json({
       api_version: health.version ?? "",
       release: health.release ?? "",
+      backend_version: health.release ?? "",
+      frontend_version: frontendVersion,
+      orchestrator_version: health.orchestrator_version ?? "",
+      health_status: health.status ?? "",
+      readiness,
     });
   } catch {
     return NextResponse.json(
