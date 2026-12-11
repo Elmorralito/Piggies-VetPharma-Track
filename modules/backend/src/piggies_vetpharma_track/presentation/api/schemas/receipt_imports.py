@@ -292,6 +292,8 @@ class ReceiptDraftLineResponse(BaseModel):
     total_weight_kg: Decimal | None = None
     price_note: str | None = None
     production_stage: str | None = None
+    discount_percent: Decimal = Decimal("0")
+    iva_percent: Decimal = Decimal("0")
 
 
 # A delivery weighs well under this. The cap keeps a mistyped or hostile value out of the arithmetic.
@@ -299,6 +301,7 @@ MAX_DELIVERY_WEIGHT_KG = Decimal("1000000")
 
 
 MAX_RECEIPT_MONEY = Decimal("100000000000")
+MAX_RECEIPT_PERCENT = Decimal("100")
 
 
 class ReceiptLineCorrectionInput(BaseModel):
@@ -309,6 +312,8 @@ class ReceiptLineCorrectionInput(BaseModel):
     line_index: int = Field(ge=0)
     quantity: Decimal | None = Field(default=None, gt=0, le=MAX_DELIVERY_WEIGHT_KG)
     unit_cost: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+    discount_percent: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_PERCENT)
+    iva_percent: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_PERCENT)
 
 
 class ReceiptManualTotalsInput(BaseModel):

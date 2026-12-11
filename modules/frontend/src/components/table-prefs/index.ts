@@ -69,4 +69,14 @@ export { TableRefreshButton } from "./TableRefreshButton";
 export { TablePagination } from "./TablePagination";
 export { PrefsTable, PrefsTablePanel } from "./PrefsTable";
 export type { PrefsTablePagination, PrefsTablePanelProps, PrefsTableProps } from "./PrefsTable";
+export {
+  CalculatedTotalCell,
+  EditableNumberCell,
+  EditablePrefsTable,
+} from "./EditablePrefsTable";
+export type {
+  CalculatedTotalCellProps,
+  EditableNumberCellProps,
+  EditablePrefsTableProps,
+} from "./EditablePrefsTable";
 export { productTagsFilterColumn, uniqueSortedTags } from "./productTagsColumn";

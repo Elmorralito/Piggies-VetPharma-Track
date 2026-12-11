@@ -179,3 +179,139 @@ def test_small_number_columns_do_not_false_match_one_peso_tolerance() -> None:
     rows = parse_merchandise(((1, 0, "6 VAC006 VACUNA PORCILIS 2 50.000 10 19 107.100"),))
 
     assert all(row.line_total != Decimal("19") for row in rows)
+
+
+def test_ivanagro_feri_1849798_reconciles_global_discount_retefuente_and_mixed_iva() -> None:
+    rows = parse_merchandise(
+        (
+            (1, 0, "03-7-61-0006 1 0 01 63.700 63.700 BUTAZINOL NF INY FCO X 50 ML- UNIDAD"),
+            (1, 1, "05-32-110-0002 1 0 02 139.450 139.450 CALFOSVIT SELENIO INY FCO X 250 ML- UNIDAD"),
+            (1, 2, "05-11-61-0001 1 0 193 99.600 99.600 DOBESAN CNE X 20 LT- UNIDAD"),
+            (1, 3, "04-32-126-0022 1 0 04 167.800 167.800 EDO ATP INY FCO X 250 ML- UNIDAD"),
+            (1, 4, "05-32-26-0011 1 0 05 23.750 23.750 GLUCONATO CALCIO INY FCO X 250 ML (VECOL)- UNIDAD"),
+            (1, 5, "11-26-58-0230 2 0 196 45.300 22.650 GUANTE LATEX TALLA L CJA X 100 UND (AGH)- UNIDAD"),
+            (1, 6, "05-7-42-0011 1 0 07 123.650 123.650 INFLACOR INY FCO X 50 ML- UNIDAD"),
+            (1, 7, "09-13-96-0006 2 0 58 335.000 167.500 PIGGYFAST ORAL BTO X 10 KG (PAPILLA)- UNIDAD"),
+            (1, 8, "05-3-22-0003 2 0 09 59.000 29.500 TRIPEN L.A. INY FCO X 6 MILLONES DE UI- UNIDAD"),
+            (1, 9, "09-3-101-0005 1 0 010 205.150 205.150 ZUPREVO 40 INY FCO X 100 ML- UNIDAD"),
+        )
+    )
+    printed = read_printed_totals(
+        (
+            "SUBTOTAL 1,262,400.00",
+            "DESC %5.00 63,120.00",
+            "RETEFUENTE 29,982.00",
+            "IVA 42,066.95",
+            "TOTAL 1,211,365.00",
+        )
+    )
+
+    check = check_receipt_totals(rows, printed)
+
+    assert len(rows) == 10
+    assert printed.subtractive == Decimal("93102.00")
+    assert printed.payable == Decimal("1211365.00")
+    assert check.mismatches == ()
+
+
+def test_ivanagro_1855802_reconciles_global_discount_and_mixed_iva() -> None:
+    rows = parse_merchandise(
+        (
+            (1, 0, "09-13-96-0006 2 0 51 335.000 167.500 PIGGYFAST ORAL BTO X 10 KG (PAPILLA)- UNIDAD"),
+            (1, 1, "09-26-136-0009 10 0 192 23.500 2.350 CATETER ESPONJA NULIPARA X UND (KUBUS)- UNIDAD"),
+        )
+    )
+    printed = read_printed_totals(
+        (
+            "SUBTOTAL 358,500.00",
+            "DESC %5.00 17,925.00",
+            "RETEFUENTE 0.00",
+            "IVA 20,154.25",
+            "TOTAL 360,729.00",
+        )
+    )
+
+    check = check_receipt_totals(rows, printed)
+
+    assert len(rows) == 2
+    assert [row.iva_percent for row in rows] == [Decimal("5"), Decimal("19")]
+    assert check.mismatches == ()
+
+
+def test_bioaditivos_17774_and_perez_y_cardona_65310_reconcile_cleanly() -> None:
+    bio_rows = parse_merchandise(((1, 0, "1 FORCERIS X 250 ML (166DS) 2.00 268,965.00 0 % 5098AA 0 % 537,930.00 0 %"),))
+    bio_printed = read_printed_totals(("Total Bruto 537,930.00", "IVA 0% 0.00", "Total a Pagar 537,930.00"))
+    assert check_receipt_totals(bio_rows, bio_printed).mismatches == ()
+
+    pyc_rows = parse_merchandise(
+        (
+            (1, 0, "1 100804 1.00 94 GENTAX-100 FCO X 20 ML 60,400.00 IVA 0.00 0.00 60,400.00"),
+            (1, 1, "2 100152 1.00 94 ROUND UP ENVASE X 1 LTS 24,000.00 IVA 0.00 0.00 24,000.00"),
+            (1, 2, "3 120135 1.00 94 FLUMYZIN X 100 CC 87,200.00 IVA 0.00 0.00 87,200.00"),
+            (1, 3, "4 118614 1.00 94 BOLSA DE PLASTICO REUTILIZADO 420.17 IVA 19.00 79.83 500.00"),
+        )
+    )
+    pyc_printed = read_printed_totals(("SUBTOTAL: 172,020.17", "IVA 79.83", "TOTAL: 172,100.00"))
+    assert len(pyc_rows) == 4
+    assert [row.iva_percent for row in pyc_rows] == [
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("0.00"),
+        Decimal("19.00"),
+    ]
+    assert check_receipt_totals(pyc_rows, pyc_printed).mismatches == ()
+
+
+def test_line_corrections_apply_discount_and_iva_percent_and_default_report_to_zero() -> None:
+    from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
+        LineCorrection,
+        _apply_line_corrections,
+        _report,
+    )
+
+    rows = parse_merchandise(((1, 0, "1 FORCERIS X 250 ML (166DS) 2.00 268,965.00 0 % 5098AA 0 % 537,930.00 0 %"),))
+    initial_report = _report(rows, {})
+    assert initial_report[0].discount_percent == Decimal("0")
+    assert initial_report[0].iva_percent == Decimal("0")
+
+    corrected = _apply_line_corrections(
+        rows,
+        (
+            LineCorrection(
+                line_index=0,
+                quantity=Decimal("2"),
+                unit_cost=Decimal("50000"),
+                discount_percent=Decimal("10"),
+                iva_percent=Decimal("19"),
+            ),
+        ),
+    )
+    assert corrected[0].unit_cost == Decimal("45000.000000")
+    assert corrected[0].discount_percent == Decimal("10")
+    assert corrected[0].iva_percent == Decimal("19")
+    assert corrected[0].line_total == Decimal("107100.00000000")
+    corrected_report = _report(corrected, {})
+    assert corrected_report[0].discount_percent == Decimal("10")
+    assert corrected_report[0].iva_percent == Decimal("19")
+
+    # Editing only discount_percent recovers the pre-discount gross unit (50,000) without double-discounting.
+    discount_only = _apply_line_corrections(
+        corrected,
+        (LineCorrection(line_index=0, discount_percent=Decimal("20")),),
+    )
+    assert discount_only[0].unit_cost == Decimal("40000.000000")
+    assert discount_only[0].discount_percent == Decimal("20")
+    assert discount_only[0].iva_percent == Decimal("19")
+    assert discount_only[0].line_total == Decimal("95200.00000000")
+
+    # 100% discount boundary produces 0 net cost and 0 line total.
+    free_line = _apply_line_corrections(
+        corrected,
+        (LineCorrection(line_index=0, discount_percent=Decimal("100")),),
+    )
+    assert free_line[0].unit_cost == Decimal("0.000000")
+    assert free_line[0].line_total == Decimal("0.00000000")
+
+    # Colon-separated abbreviated footer discount also reconciles as subtractive.
+    colon_totals = read_printed_totals(("SUBTOTAL 100,000.00", "DESC 5%: 5,000.00", "TOTAL 95,000.00"))
+    assert colon_totals.subtractive == Decimal("5000.00")

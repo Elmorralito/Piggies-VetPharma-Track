@@ -304,6 +304,8 @@ def _draft_order_response(result: DraftReceiptPurchaseOrderResult) -> ReceiptDra
                 total_weight_kg=line.total_weight_kg,
                 price_note=line.price_note,
                 production_stage=line.production_stage,
+                discount_percent=line.discount_percent,
+                iva_percent=line.iva_percent,
             )
             for line in result.lines
         ],
@@ -496,6 +498,8 @@ def _line_corrections(request: DraftReceiptPurchaseOrderRequestBody) -> tuple[Li
             line_index=item.line_index,
             quantity=item.quantity,
             unit_cost=item.unit_cost,
+            discount_percent=item.discount_percent,
+            iva_percent=item.iva_percent,
         )
         for item in request.line_corrections
     )

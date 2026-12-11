@@ -26,6 +26,9 @@ import {
 import { FormField } from "@/components/FormField";
 import { ModuleTitle } from "@/components/ModuleTitle";
 import {
+  CalculatedTotalCell,
+  EditableNumberCell,
+  EditablePrefsTable,
   PrefsTable,
   PrefsTablePanel,
   productTagsFilterColumn,
@@ -258,6 +261,10 @@ type DraftLine = {
   total_weight_kg?: string | null;
   /** How the price was settled when the row did not print it. */
   price_note?: string | null;
+  /** Per-line discount % read from the receipt (0 when absent). */
+  discount_percent?: string | null;
+  /** Per-line IVA % read from the receipt (0 when absent). */
+  iva_percent?: string | null;
 };
 
 type CatalogProduct = { id: string; code: string; name: string };
@@ -301,7 +308,62 @@ type ReconciliationSummary = {
 type LineCorrectionDraft = {
   quantity?: string;
   unitCost?: string;
+  discountPercent?: string;
+  ivaPercent?: string;
 };
+
+type IndexedDraftLine = {
+  index: number;
+  line: DraftLine;
+};
+
+function normalizePercentInput(raw: string | null | undefined): string {
+  if (raw == null || raw.trim() === "") return "0";
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return "0";
+  return String(Number(parsed.toFixed(4)));
+}
+
+function grossUnitPriceFromLine(line: DraftLine): number | null {
+  if (line.unit_cost == null) return null;
+  const net = Number(line.unit_cost);
+  if (!Number.isFinite(net)) return null;
+  const disc = Number(line.discount_percent ?? 0);
+  if (Number.isFinite(disc) && disc > 0 && disc < 100) {
+    return Math.round((net / (1 - disc / 100)) * 100) / 100;
+  }
+  return net;
+}
+
+function formatEditableDecimal(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "";
+  return String(Number(value.toFixed(4)));
+}
+
+function computeDraftLineTotals(
+  qty: number | null,
+  unit: number | null,
+  discountPct: number | null,
+  ivaPct: number | null,
+): { total: number; netSubtotal: number } | null {
+  if (
+    qty === null ||
+    qty <= 0 ||
+    unit === null ||
+    unit < 0 ||
+    discountPct === null ||
+    discountPct < 0 ||
+    discountPct > 100 ||
+    ivaPct === null ||
+    ivaPct < 0 ||
+    ivaPct > 100
+  ) {
+    return null;
+  }
+  const netSubtotal = qty * unit * (1 - discountPct / 100);
+  const total = netSubtotal * (1 + ivaPct / 100);
+  return { total, netSubtotal };
+}
 
 function parseFlexibleNumber(raw: string): number | null {
   const cleaned = raw.trim().replace(/[$\s]/g, "");
@@ -599,6 +661,82 @@ export function ReceiptIntakeClient() {
   const historyPrefs = useTablePrefs("procurement.receipt-intake.v2", historyColumns, {
     userId: auth.user_id,
   });
+  const draftLineColumns = useMemo<TableColumnDef[]>(
+    () => [
+      { id: "product", label: p.receiptLineProductColumn },
+      { id: "qty", label: p.receiptLineEditQuantity },
+      { id: "unit_price", label: p.receiptLineEditUnitPrice },
+      { id: "discount", label: p.receiptLineEditDiscount },
+      { id: "iva", label: p.receiptLineEditIva },
+      { id: "total", label: p.receiptLineCalculatedTotal },
+    ],
+    [p],
+  );
+  const draftLinesPrefs = useTablePrefs(
+    "procurement.receipt-intake.draft-lines.v1",
+    draftLineColumns,
+    { userId: auth.user_id },
+  );
+  const indexedDraftLines = useMemo<IndexedDraftLine[]>(
+    () => (draftOrder?.lines ?? []).map((line, index) => ({ index, line })),
+    [draftOrder?.lines],
+  );
+  const sortedDraftLines = useMemo(
+    () =>
+      draftLinesPrefs.sortRows(indexedDraftLines, ({ index, line }, columnId) => {
+        const draft = lineCorrections[index];
+        const qty = parseFlexibleNumber(draft?.quantity ?? String(line.quantity));
+        const unit = parseFlexibleNumber(
+          draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(line)),
+        );
+        const disc = parseFlexibleNumber(
+          draft?.discountPercent ?? normalizePercentInput(line.discount_percent),
+        );
+        const iva = parseFlexibleNumber(
+          draft?.ivaPercent ?? normalizePercentInput(line.iva_percent),
+        );
+        switch (columnId) {
+          case "product":
+            return (lineName[index] ?? line.description).toLowerCase();
+          case "qty":
+            return qty ?? -1;
+          case "unit_price":
+            return unit ?? -1;
+          case "discount":
+            return disc ?? -1;
+          case "iva":
+            return iva ?? -1;
+          case "total":
+            return computeDraftLineTotals(qty, unit, disc, iva)?.total ?? -1;
+          default:
+            return index;
+        }
+      }),
+    [draftLinesPrefs, indexedDraftLines, lineCorrections, lineName],
+  );
+  const calculatedDraftGrandTotal = useMemo(() => {
+    let sum = 0;
+    let hasValue = false;
+    for (const { index, line } of indexedDraftLines) {
+      const draft = lineCorrections[index];
+      const qty = parseFlexibleNumber(draft?.quantity ?? String(line.quantity));
+      const unit = parseFlexibleNumber(
+        draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(line)),
+      );
+      const disc = parseFlexibleNumber(
+        draft?.discountPercent ?? normalizePercentInput(line.discount_percent),
+      );
+      const iva = parseFlexibleNumber(
+        draft?.ivaPercent ?? normalizePercentInput(line.iva_percent),
+      );
+      const calc = computeDraftLineTotals(qty, unit, disc, iva);
+      if (calc !== null) {
+        sum += calc.total;
+        hasValue = true;
+      }
+    }
+    return hasValue ? sum : null;
+  }, [indexedDraftLines, lineCorrections]);
   const sortedHistory = useMemo(
     () =>
       historyPrefs.filterAndSortRows(
@@ -859,6 +997,14 @@ export function ReceiptIntakeClient() {
         const parsedCost = parseFlexibleNumber(draft.unitCost);
         if (parsedCost === null || parsedCost < 0) return true;
       }
+      if (draft.discountPercent !== undefined && draft.discountPercent.trim() !== "") {
+        const parsedDiscount = parseFlexibleNumber(draft.discountPercent);
+        if (parsedDiscount === null || parsedDiscount < 0 || parsedDiscount > 100) return true;
+      }
+      if (draft.ivaPercent !== undefined && draft.ivaPercent.trim() !== "") {
+        const parsedIva = parseFlexibleNumber(draft.ivaPercent);
+        if (parsedIva === null || parsedIva < 0 || parsedIva > 100) return true;
+      }
     }
     return false;
   }
@@ -867,17 +1013,42 @@ export function ReceiptIntakeClient() {
     line_index: number;
     quantity: number | null;
     unit_cost: number | null;
+    discount_percent: number | null;
+    iva_percent: number | null;
   }> {
-    const items: Array<{ line_index: number; quantity: number | null; unit_cost: number | null }> = [];
+    const items: Array<{
+      line_index: number;
+      quantity: number | null;
+      unit_cost: number | null;
+      discount_percent: number | null;
+      iva_percent: number | null;
+    }> = [];
     for (const [key, draft] of Object.entries(lineCorrectionsRef.current)) {
       const idx = Number(key);
       const qtyRaw = (draft.quantity ?? "").trim();
       const costRaw = (draft.unitCost ?? "").trim();
-      if (!qtyRaw && !costRaw) continue;
+      const discRaw = (draft.discountPercent ?? "").trim();
+      const ivaRaw = (draft.ivaPercent ?? "").trim();
+      if (!qtyRaw && !costRaw && !discRaw && !ivaRaw) continue;
       const qty = qtyRaw ? parseFlexibleNumber(qtyRaw) : null;
       const cost = costRaw ? parseFlexibleNumber(costRaw) : null;
-      if ((qtyRaw && (qty === null || qty <= 0)) || (costRaw && (cost === null || cost < 0))) continue;
-      items.push({ line_index: idx, quantity: qty, unit_cost: cost });
+      const disc = discRaw ? parseFlexibleNumber(discRaw) : null;
+      const iva = ivaRaw ? parseFlexibleNumber(ivaRaw) : null;
+      if (
+        (qtyRaw && (qty === null || qty <= 0)) ||
+        (costRaw && (cost === null || cost < 0)) ||
+        (discRaw && (disc === null || disc < 0 || disc > 100)) ||
+        (ivaRaw && (iva === null || iva < 0 || iva > 100))
+      ) {
+        continue;
+      }
+      items.push({
+        line_index: idx,
+        quantity: qty,
+        unit_cost: cost,
+        discount_percent: disc,
+        iva_percent: iva,
+      });
     }
     return items;
   }
@@ -983,7 +1154,11 @@ export function ReceiptIntakeClient() {
     }
   }
 
-  function updateLineCorrection(index: number, field: "quantity" | "unitCost", value: string) {
+  function updateLineCorrection(
+    index: number,
+    field: "quantity" | "unitCost" | "discountPercent" | "ivaPercent",
+    value: string,
+  ) {
     const next: Record<number, LineCorrectionDraft> = {
       ...lineCorrectionsRef.current,
       [index]: { ...lineCorrectionsRef.current[index], [field]: value },
@@ -1924,6 +2099,10 @@ export function ReceiptIntakeClient() {
 
   useEffect(() => {
     if (!previewId) return;
+    if (checkInputsFor.current !== previewId) {
+      resetCheckInputs();
+      checkInputsFor.current = previewId;
+    }
     let cancelled = false;
     const seq = ++draftSeq.current;
     const existingNoticeFor = (purchaseOrderId: string) =>
@@ -2954,151 +3133,279 @@ export function ReceiptIntakeClient() {
                     </button>
                   </div>
                 ) : null}
-                <ul className="vp-receipt-draft-list mt-3 flex max-h-[18rem] flex-col gap-2 overflow-y-auto border border-line p-2 lg:max-h-[22rem]">
-                  {draftOrder.lines.map((line, index) => {
-                    const unmatched = line.reason === "unmatched" && canProvision;
-                    // Unmatched draft lines stay editable even when AI assist is shown so
-                    // operators can fix header-glued OCR names and pick/create catalog items.
-                    const editableInline = unmatched;
-                    const lineNeedsWork = line.reason === "unmatched" || line.reason === "no_price";
-                    const status =
-                      line.reason === "included"
-                        ? p.receiptDraftIncluded
-                        : line.reason === "staged_new_product"
-                          ? p.receiptDraftStagedNewProduct
-                          : line.reason === "no_price"
-                            ? p.receiptDraftNoPrice
-                            : p.receiptDraftUnmatched;
-                    return (
-                      <li
-                        key={`${index}-${line.description}-${line.quantity}`}
-                        className={
-                          lineNeedsWork
-                            ? "vp-receipt-draft-line--unmatched space-y-2 text-xs"
-                            : "vp-receipt-draft-line--ok space-y-2 text-xs"
+                <div className="mt-3">
+                  <EditablePrefsTable<IndexedDraftLine>
+                    prefs={draftLinesPrefs}
+                    prefsLabels={t.tablePrefs}
+                    aria-label={p.receiptDraftLines}
+                    title={
+                      <p className="text-xs text-ink-muted">{p.receiptLineFormulaHint}</p>
+                    }
+                    rows={sortedDraftLines}
+                    getRowKey={({ index }) => `${result?.id ?? "draft"}-${index}`}
+                    getRowClassName={({ line }) =>
+                      line.reason === "unmatched" || line.reason === "no_price"
+                        ? "vp-prefs-row--attention"
+                        : undefined
+                    }
+                    headerClassName={(col) =>
+                      col.id === "product" ? "min-w-[16rem]" : "text-right"
+                    }
+                    cellClassName={(col) =>
+                      col.id === "product" ? "align-top" : "text-right whitespace-nowrap"
+                    }
+                    renderCell={(col, { index, line }) => {
+                      const unmatched = line.reason === "unmatched" && canProvision;
+                      const editableInline = unmatched;
+                      const lineNeedsWork = line.reason === "unmatched" || line.reason === "no_price";
+                      const status =
+                        line.reason === "included"
+                          ? p.receiptDraftIncluded
+                          : line.reason === "staged_new_product"
+                            ? p.receiptDraftStagedNewProduct
+                            : line.reason === "no_price"
+                              ? p.receiptDraftNoPrice
+                              : p.receiptDraftUnmatched;
+                      const draft = lineCorrections[index];
+                      const baseQty = String(line.quantity);
+                      const baseUnit = formatEditableDecimal(grossUnitPriceFromLine(line));
+                      const baseDiscount = normalizePercentInput(line.discount_percent);
+                      const baseIva = normalizePercentInput(line.iva_percent);
+
+                      const qtyRaw = draft?.quantity ?? baseQty;
+                      const unitRaw = draft?.unitCost ?? baseUnit;
+                      const discRaw = draft?.discountPercent ?? baseDiscount;
+                      const ivaRaw = draft?.ivaPercent ?? baseIva;
+
+                      const qtyNum = parseFlexibleNumber(qtyRaw);
+                      const unitNum = parseFlexibleNumber(unitRaw);
+                      const discNum = parseFlexibleNumber(discRaw);
+                      const ivaNum = parseFlexibleNumber(ivaRaw);
+
+                      const inputDisabled = checkingCorrections || loadingOrder || busy;
+
+                      switch (col.id) {
+                        case "product":
+                          return (
+                            <div className="min-w-[14rem] space-y-1.5 text-xs">
+                              <div className="flex items-start gap-2">
+                                <span
+                                  className="mt-0.5 shrink-0 font-mono text-ink-muted tabular-nums"
+                                  aria-hidden="true"
+                                >
+                                  {index + 1}.
+                                </span>
+                                <div className="min-w-0 flex-1 space-y-1.5">
+                                  {editableInline ? (
+                                    <input
+                                      type="text"
+                                      maxLength={255}
+                                      aria-label={`${index + 1}. ${p.receiptLineName}`}
+                                      placeholder={p.receiptLineName}
+                                      className="vp-input vp-input--attention min-h-8 w-full px-2 py-1 text-xs font-medium"
+                                      value={lineName[index] ?? line.description}
+                                      disabled={provisioning || busy}
+                                      onChange={(event) =>
+                                        setLineName((current) => ({
+                                          ...current,
+                                          [index]: event.target.value,
+                                        }))
+                                      }
+                                    />
+                                  ) : (
+                                    <p className="text-[0.8125rem] font-medium leading-snug text-ink">
+                                      <span className="sr-only">{index + 1}. </span>
+                                      {line.description}
+                                    </p>
+                                  )}
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>
+                                      {status}
+                                    </span>
+                                    {line.total_weight_kg ? (
+                                      <span className="font-mono text-[0.7rem] text-ink-muted tabular-nums">
+                                        {line.total_weight_kg} kg
+                                      </span>
+                                    ) : null}
+                                    {priceNoteLabel(line.price_note) ? (
+                                      <span className="vp-badge-warn">
+                                        {priceNoteLabel(line.price_note)}
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  {editableInline ? (
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                      <select
+                                        aria-label={`${index + 1}. ${p.receiptLineProduct}`}
+                                        className="vp-input min-h-8 min-w-[11rem] flex-1 px-2 py-1 text-xs"
+                                        value={lineProduct[index] ?? ""}
+                                        disabled={provisioning || busy}
+                                        onChange={(event) =>
+                                          setLineProduct((current) => ({
+                                            ...current,
+                                            [index]: event.target.value,
+                                          }))
+                                        }
+                                      >
+                                        <option value="">{p.receiptLineProductNew}</option>
+                                        {products.map((product) => (
+                                          <option key={product.id} value={product.id}>
+                                            {product.name}
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <button
+                                        type="button"
+                                        disabled={provisioning || busy}
+                                        className="min-h-8 shrink-0 border border-line bg-surface-raised px-2.5 py-1 text-xs font-medium text-ink hover:bg-teal-soft/70 disabled:opacity-40"
+                                        onClick={() => void provisionCatalog(index)}
+                                      >
+                                        {p.receiptLineCreateItem}
+                                      </button>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        case "qty":
+                          return (
+                            <EditableNumberCell
+                              value={qtyRaw}
+                              ariaLabel={`${index + 1}. ${p.receiptLineEditQuantity}`}
+                              widthClassName="w-20"
+                              disabled={inputDisabled}
+                              dirty={draft?.quantity !== undefined && draft.quantity !== baseQty}
+                              invalid={qtyRaw.trim() !== "" && (qtyNum === null || qtyNum <= 0)}
+                              onChange={(val) => updateLineCorrection(index, "quantity", val)}
+                              onCommit={() => void onApplyTotalsCorrections()}
+                            />
+                          );
+                        case "unit_price":
+                          return (
+                            <EditableNumberCell
+                              value={unitRaw}
+                              ariaLabel={`${index + 1}. ${p.receiptLineEditUnitPrice}`}
+                              widthClassName="w-28"
+                              disabled={inputDisabled}
+                              dirty={draft?.unitCost !== undefined && draft.unitCost !== baseUnit}
+                              invalid={unitRaw.trim() !== "" && (unitNum === null || unitNum < 0)}
+                              onChange={(val) => updateLineCorrection(index, "unitCost", val)}
+                              onCommit={() => void onApplyTotalsCorrections()}
+                            />
+                          );
+                        case "discount":
+                          return (
+                            <EditableNumberCell
+                              value={discRaw}
+                              ariaLabel={`${index + 1}. ${p.receiptLineEditDiscount}`}
+                              widthClassName="w-20"
+                              suffix="%"
+                              disabled={inputDisabled}
+                              dirty={
+                                draft?.discountPercent !== undefined &&
+                                draft.discountPercent !== baseDiscount
+                              }
+                              invalid={
+                                discRaw.trim() !== "" &&
+                                (discNum === null || discNum < 0 || discNum > 100)
+                              }
+                              onChange={(val) => updateLineCorrection(index, "discountPercent", val)}
+                              onCommit={() => void onApplyTotalsCorrections()}
+                            />
+                          );
+                        case "iva":
+                          return (
+                            <EditableNumberCell
+                              value={ivaRaw}
+                              ariaLabel={`${index + 1}. ${p.receiptLineEditIva}`}
+                              widthClassName="w-20"
+                              suffix="%"
+                              disabled={inputDisabled}
+                              dirty={
+                                draft?.ivaPercent !== undefined && draft.ivaPercent !== baseIva
+                              }
+                              invalid={
+                                ivaRaw.trim() !== "" &&
+                                (ivaNum === null || ivaNum < 0 || ivaNum > 100)
+                              }
+                              onChange={(val) => updateLineCorrection(index, "ivaPercent", val)}
+                              onCommit={() => void onApplyTotalsCorrections()}
+                            />
+                          );
+                        case "total": {
+                          const calc = computeDraftLineTotals(qtyNum, unitNum, discNum, ivaNum);
+                          return (
+                            <CalculatedTotalCell
+                              formatted={calc !== null ? unitPriceFormat.format(calc.total) : "—"}
+                              muted={calc === null}
+                            />
+                          );
                         }
+                        default:
+                          return null;
+                      }
+                    }}
+                    renderFooter={({ columns }) => {
+                      const totalColIndex = columns.findIndex((c) => c.id === "total");
+                      if (totalColIndex === -1) return null;
+                      const formattedTotal =
+                        calculatedDraftGrandTotal !== null
+                          ? unitPriceFormat.format(calculatedDraftGrandTotal)
+                          : "—";
+                      const trailingSpan = columns.length - totalColIndex - 1;
+                      if (totalColIndex === 0) {
+                        return (
+                          <tr>
+                            <td className="text-right font-mono tabular-nums whitespace-nowrap">
+                              <span className="mr-2 font-sans text-xs font-medium text-ink-muted">
+                                {p.receiptLineSubtotalLabel}
+                              </span>
+                              {formattedTotal}
+                            </td>
+                            {trailingSpan > 0 ? <td colSpan={trailingSpan} /> : null}
+                          </tr>
+                        );
+                      }
+                      return (
+                        <tr>
+                          <td colSpan={totalColIndex} className="text-right text-xs text-ink-muted">
+                            {p.receiptLineSubtotalLabel}
+                          </td>
+                          <td className="text-right font-mono tabular-nums whitespace-nowrap">
+                            {formattedTotal}
+                          </td>
+                          {trailingSpan > 0 ? <td colSpan={trailingSpan} /> : null}
+                        </tr>
+                      );
+                    }}
+                  />
+                  {Object.keys(lineCorrections).length > 0 && !totalsBlocked && !showTotalsEditor ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={checkingCorrections || loadingOrder || busy}
+                        className="min-h-8 bg-ink px-3 py-1 text-xs font-medium text-surface-raised disabled:opacity-40"
+                        onClick={() => void onApplyTotalsCorrections()}
                       >
-                        <div className="flex items-start gap-2">
-                          <span
-                            className="mt-0.5 shrink-0 font-mono text-ink-muted tabular-nums"
-                            aria-hidden="true"
-                          >
-                            {index + 1}.
-                          </span>
-                          <div className="min-w-0 flex-1 space-y-2">
-                        {editableInline ? (
-                          <input
-                            type="text"
-                            maxLength={255}
-                            aria-label={`${index + 1}. ${p.receiptLineName}`}
-                            placeholder={p.receiptLineName}
-                            className="vp-input vp-input--attention min-h-9 w-full px-2 py-1 text-sm font-medium"
-                            value={lineName[index] ?? line.description}
-                            disabled={provisioning || busy}
-                            onChange={(event) =>
-                              setLineName((current) => ({ ...current, [index]: event.target.value }))
-                            }
-                          />
-                        ) : (
-                          <p className="text-sm font-medium">
-                            <span className="sr-only">{index + 1}. </span>
-                            {line.description}
-                          </p>
-                        )}
-                        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ink-muted">
-                          <span>
-                            <span className="font-mono text-ink">{line.quantity}</span> {p.receiptLineQuantityUnit}
-                          </span>
-                          {line.total_weight_kg ? (
-                            <span>
-                              <span className="font-mono text-ink">{line.total_weight_kg} kg</span>{" "}
-                              {p.receiptLineTotalWeight}
-                            </span>
-                          ) : null}
-                          {line.unit_cost ? (
-                            <span>
-                              <span className="font-mono text-ink">{unitPriceFormat.format(Number(line.unit_cost))}</span>{" "}
-                              {p.receiptLineUnitPrice}
-                            </span>
-                          ) : null}
-                          {priceNoteLabel(line.price_note) ? (
-                            <span className="vp-badge-warn">{priceNoteLabel(line.price_note)}</span>
-                          ) : null}
-                          <span className={lineNeedsWork ? "vp-badge-warn" : "vp-badge-ok"}>{status}</span>
-                        </p>
-                        {totalsBlocked || showTotalsEditor || line.reason === "no_price" ? (
-                          <div className="flex flex-wrap items-end gap-2 pt-1">
-                            <label className="flex flex-col gap-0.5 text-ink-muted">
-                              <span>{p.receiptLineEditQuantity}</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                aria-label={`${index + 1}. ${p.receiptLineEditQuantity}`}
-                                className="vp-input min-h-8 w-24 px-2 py-1 font-mono text-xs text-ink"
-                                value={lineCorrections[index]?.quantity ?? String(line.quantity)}
-                                disabled={checkingCorrections || loadingOrder || busy}
-                                onChange={(event) => updateLineCorrection(index, "quantity", event.target.value)}
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") void onApplyTotalsCorrections();
-                                }}
-                              />
-                            </label>
-                            <label className="flex flex-col gap-0.5 text-ink-muted">
-                              <span>{p.receiptLineEditUnitPrice}</span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                aria-label={`${index + 1}. ${p.receiptLineEditUnitPrice}`}
-                                className="vp-input min-h-8 w-36 px-2 py-1 font-mono text-xs text-ink"
-                                value={
-                                  lineCorrections[index]?.unitCost ??
-                                  (line.unit_cost != null ? String(line.unit_cost) : "")
-                                }
-                                disabled={checkingCorrections || loadingOrder || busy}
-                                onChange={(event) => updateLineCorrection(index, "unitCost", event.target.value)}
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") void onApplyTotalsCorrections();
-                                }}
-                              />
-                            </label>
-                          </div>
-                        ) : null}
-                        {editableInline ? (
-                          <>
-                            <label className="flex flex-col gap-1">
-                              <span className="text-ink-muted">{p.receiptLineProduct}</span>
-                              <select
-                                className="vp-input min-h-9 w-full px-2 py-1 text-xs"
-                                value={lineProduct[index] ?? ""}
-                                disabled={provisioning || busy}
-                                onChange={(event) =>
-                                  setLineProduct((current) => ({ ...current, [index]: event.target.value }))
-                                }
-                              >
-                                <option value="">{p.receiptLineProductNew}</option>
-                                {products.map((product) => (
-                                  <option key={product.id} value={product.id}>
-                                    {product.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
-                            <button
-                              type="button"
-                              disabled={provisioning || busy}
-                              className="min-h-9 w-full border border-line px-3 py-1.5 text-xs disabled:opacity-40"
-                              onClick={() => void provisionCatalog(index)}
-                            >
-                              {p.receiptLineCreateItem}
-                            </button>
-                          </>
-                        ) : null}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                        {checkingCorrections ? p.receiptIntakeWorking : p.receiptCheckManualApply}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={checkingCorrections || loadingOrder || busy}
+                        className="min-h-8 border border-line bg-surface-raised px-2.5 py-1 text-xs text-ink hover:bg-teal-soft/70 disabled:opacity-40"
+                        onClick={() => void onResetTotalsCorrections()}
+                      >
+                        {p.receiptCheckManualReset}
+                      </button>
+                      {correctionInputError ? (
+                        <span role="alert" className="text-xs text-[color:var(--block)]">
+                          {correctionInputError}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
               </div>
             ) : null}
             {result.extraction?.lines?.length ? (

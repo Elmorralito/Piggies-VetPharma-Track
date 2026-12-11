@@ -74,6 +74,7 @@ _PAYABLE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\bTOTAL\s+A\s+PAGAR\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"\bVALOR\s+TOTAL\b" + _SEP + _AMOUNT, re.IGNORECASE),
     re.compile(r"(?:^|\s)TOTAL\s*:\s*\$?\s*" + _AMOUNT, re.IGNORECASE),
+    re.compile(r"^\s*TOTAL\s+\$?\s*" + _AMOUNT + r"\s*$", re.IGNORECASE),
 )
 # Tax summary row: ``IVA 5,00% 619.220,80`` or ``IVA 5% $ 11.184,14``. Line rows print the rate first
 # (``5% IVA $ …``) and carry no ``%`` after IVA, so they never match here.
@@ -104,7 +105,10 @@ _WEIGHT = re.compile(
 )
 _ADDITIVE = re.compile(r"\b(?:flete|cargos?)\b" + _SEP + _AMOUNT, re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
-    r"\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retefuente|reteiva|reteica)\b" + _SEP + _AMOUNT,
+    r"(?:\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retefuente|reteiva|reteica)\b"
+    + _SEP
+    + r"|\bdesc\.?\s*(?:%\s*\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}(?:[.,]\d{1,2})?\s*%)(?::\s*|\s+)\$?\s*)"
+    + _AMOUNT,
     re.IGNORECASE,
 )
 
@@ -444,6 +448,21 @@ def _settle_unpriced(
         review.append(PRICE_FROM_TOTALS)
 
 
+def _line_iva_sum(lines: Sequence[MerchandiseLine]) -> Decimal | None:
+    """Total IVA implied by per-line ``iva_percent`` columns, or ``None`` when no row carries one."""
+    has_iva = any(line.iva_percent is not None for line in lines)
+    if not has_iva:
+        return None
+    return sum(
+        (
+            line.quantity * line.unit_cost * ((line.iva_percent or _ZERO) / _HUNDRED)
+            for line in lines
+            if line.unit_cost is not None
+        ),
+        _ZERO,
+    )
+
+
 def _check_money(lines: Sequence[MerchandiseLine], printed: PrintedTotals, iva_rate: Decimal | None) -> _Money:
     """Rows against the printed base and payable. Returns what to report, not what to do."""
     unpriced = any(line.unit_cost is None for line in lines)
@@ -465,7 +484,14 @@ def _check_money(lines: Sequence[MerchandiseLine], printed: PrintedTotals, iva_r
     basis = base if base is not None else line_sum
     if printed.payable is None:
         return _money_without_payable(inclusive, line_sum, base)
-    return _money_against_payable(printed, basis, rate, base_printed=base is not None, inclusive=inclusive)
+    return _money_against_payable(
+        printed,
+        basis,
+        rate,
+        base_printed=base is not None,
+        inclusive=inclusive,
+        lines_iva=_line_iva_sum(lines),
+    )
 
 
 def _money_without_payable(inclusive: bool, line_sum: Decimal, base: Decimal | None) -> _Money:
@@ -474,13 +500,14 @@ def _money_without_payable(inclusive: bool, line_sum: Decimal, base: Decimal | N
     return _Money()
 
 
-def _money_against_payable(
+def _money_against_payable(  # pylint: disable=too-many-arguments
     printed: PrintedTotals,
     basis: Decimal,
     rate: Decimal | None,
     *,
     base_printed: bool,
     inclusive: bool,
+    lines_iva: Decimal | None = None,
 ) -> _Money:
     payable = printed.payable
     if payable is None:
@@ -489,8 +516,10 @@ def _money_against_payable(
     if printed.iva is not None:
         explained = _whole(basis + printed.iva + adjustment) == _whole(payable)
         return _Money(mismatch=not explained, inclusive=inclusive)
-    if not inclusive and _whole(basis + adjustment) == _whole(payable):
-        return _Money()
+    if (not inclusive and _whole(basis + adjustment) == _whole(payable)) or (
+        lines_iva is not None and _whole(basis + lines_iva + adjustment) == _whole(payable)
+    ):
+        return _Money(inclusive=inclusive)
     if rate is not None and _whole(basis * (1 + rate / _HUNDRED) + adjustment) == _whole(payable):
         return _Money(review=(IVA_ESTIMATED,), inclusive=inclusive, estimated_iva=basis * rate / _HUNDRED)
     if base_printed:

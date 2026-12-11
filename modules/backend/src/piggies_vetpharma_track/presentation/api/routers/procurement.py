@@ -511,6 +511,8 @@ def review_purchase_order_receipt(
                 included=line.included,
                 reason=line.reason,
                 production_stage=line.production_stage,
+                discount_percent=line.discount_percent,
+                iva_percent=line.iva_percent,
             )
             for line in result.lines
         ],
