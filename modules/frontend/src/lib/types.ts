@@ -223,6 +223,7 @@ export type InventoryItem = {
   supplier_id?: string | null;
   unit_price?: string | null;
   currency?: string | null;
+  iva_percent?: string | null;
   reference_product_id?: string | null;
   sack_weight?: string | null;
   bulk_density?: string | null;

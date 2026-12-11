@@ -160,3 +160,22 @@ def test_bioaditivos_row_reads_discount_sku_iva_and_total() -> None:
     assert row.iva_percent == Decimal("0")
     assert row.line_total == Decimal("537930.00")
     assert row.supplier_sku == "5098AA"
+
+
+def test_ivanagro_row_with_nonzero_line_discount_reconciles_net_unit() -> None:
+    rows = parse_merchandise(((1, 0, "05-11-61-0001 2 10 193 90.000 50.000 DOBESAN CNE X 20 LT- UNIDAD"),))
+
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.quantity == Decimal("2")
+    assert row.unit_cost == Decimal("45000.000000")
+    assert row.discount_percent == Decimal("10")
+    assert row.iva_percent == Decimal("19")
+    assert row.line_total == Decimal("90000")
+
+
+def test_small_number_columns_do_not_false_match_one_peso_tolerance() -> None:
+    # 2 * 10 = 20 must not match 19 under the 1-peso rounding floor (reserved for totals >= 100).
+    rows = parse_merchandise(((1, 0, "6 VAC006 VACUNA PORCILIS 2 50.000 10 19 107.100"),))
+
+    assert all(row.line_total != Decimal("19") for row in rows)

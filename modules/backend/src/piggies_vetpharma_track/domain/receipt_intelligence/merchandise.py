@@ -300,6 +300,7 @@ class SupplierItemCandidate:  # pylint: disable=too-many-instance-attributes
     bulk_density: Decimal | None = None
     reference_product_id: UUID | None = None
     supplier_sku: str | None = None
+    iva_percent: Decimal | None = None
 
 
 def parse_invoice_date(lines: tuple[str, ...]) -> date | None:  # pylint: disable=too-many-return-statements
@@ -1287,7 +1288,7 @@ def _dense_total_before_unit(
     amounts: list[Decimal | None],
     extra_rates: tuple[Decimal, ...] = (),
 ) -> tuple[Decimal, Decimal, Decimal] | None:
-    """Ivanagro promo rows print ``total unit`` (qty × last = penultimate)."""
+    """Ivanagro promo rows print ``total unit`` (qty × last = penultimate, optionally after ``desc%``)."""
     positive = [value for value in amounts if value is not None and value > 0]
     if len(positive) < 3:
         return None
@@ -1299,6 +1300,16 @@ def _dense_total_before_unit(
             continue
         if _reconciles(quantity * unit, total, rates):
             found.add((quantity, unit))
+    if not found and len(amounts) == 5:
+        qty, disc = amounts[0], amounts[1]
+        if (
+            qty is not None
+            and 0 < qty <= _MAX_QUANTITY
+            and disc is not None
+            and 0 < disc <= _MAX_PERCENT_DISCOUNT
+            and _close_tight(qty * unit * (_HUNDRED - disc) / _HUNDRED, total)
+        ):
+            return qty, unit, total
     if len(found) != 1:
         return None
     quantity, unit = found.pop()
@@ -1615,7 +1626,10 @@ def _unit_cost(
 
 
 def _close(expected: Decimal, actual: Decimal) -> bool:
-    return abs(expected - actual) <= max(Decimal("1"), expected.copy_abs() * Decimal("0.01"))
+    """True when ``actual`` is within 1% of ``expected``, with a 1-peso rounding floor for totals >= 100."""
+    abs_expected = expected.copy_abs()
+    floor = Decimal("1") if abs_expected >= _HUNDRED else Decimal("0")
+    return abs(expected - actual) <= max(floor, abs_expected * Decimal("0.01"))
 
 
 def _money_amounts(raw_text: str) -> list[Decimal]:
