@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { backendFetch } from "@/lib/backend";
+import { normalizeReleaseTag, resolveLatestGithubReleaseTag } from "@/lib/releaseTag";
 import { apiOrigin, readSessionToken } from "@/lib/session";
 
 type HealthSummary = {
@@ -24,7 +25,7 @@ export async function GET() {
     );
   }
 
-  const frontendVersion = process.env.RELEASE_TAG?.trim() ?? "";
+  const envFrontendVersion = normalizeReleaseTag(process.env.RELEASE_TAG);
 
   try {
     const [health, readiness] = await Promise.all([
@@ -41,10 +42,16 @@ export async function GET() {
         .catch(() => "unknown"),
     ]);
 
+    const envBackendVersion = normalizeReleaseTag(health.release);
+    const latestTag =
+      !envFrontendVersion || !envBackendVersion ? await resolveLatestGithubReleaseTag() : "";
+    const frontendVersion = envFrontendVersion || latestTag;
+    const backendVersion = envBackendVersion || latestTag;
+
     return NextResponse.json({
       api_version: health.version ?? "",
-      release: health.release ?? "",
-      backend_version: health.release ?? "",
+      release: backendVersion,
+      backend_version: backendVersion,
       frontend_version: frontendVersion,
       orchestrator_version: health.orchestrator_version ?? "",
       health_status: health.status ?? "",

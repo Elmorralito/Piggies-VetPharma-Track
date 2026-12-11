@@ -678,7 +678,7 @@ export default function AdminConsolePage() {
         ) : platform === null ? (
           <p className="text-sm text-ink-muted">{t.common.loading}</p>
         ) : (
-          <div className="space-y-3.5">
+          <div className="space-y-3">
             {(() => {
               const health = resolveHealthDisplay(
                 platform.healthStatus,
@@ -687,7 +687,7 @@ export default function AdminConsolePage() {
               );
               return (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line/80 bg-surface px-3.5 py-2.5">
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <span
                       className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${health.iconClass}`}
                       aria-hidden="true"
@@ -700,7 +700,7 @@ export default function AdminConsolePage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${health.pillClass}`}
+                      className={`inline-flex min-h-[30px] items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${health.pillClass}`}
                     >
                       <span className={`h-2 w-2 rounded-full ${health.dotClass}`} aria-hidden="true" />
                       <span>{health.label}</span>
@@ -709,7 +709,7 @@ export default function AdminConsolePage() {
                       href="/api/platform"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="code inline-flex min-h-[32px] items-center gap-1.5 rounded-sm border border-teal/35 bg-teal-soft/50 px-2.5 py-1 text-xs font-medium text-teal-deep transition-colors hover:bg-teal hover:text-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                      className="code inline-flex min-h-[30px] items-center gap-1.5 rounded-sm border border-line-strong/60 bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-ink transition-colors hover:border-teal hover:bg-teal-soft/50 hover:text-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
                       aria-label={t.admin.healthDetailsTitle}
                       title={t.admin.healthDetailsTitle}
                     >
@@ -721,7 +721,7 @@ export default function AdminConsolePage() {
               );
             })()}
 
-            <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <dl className="divide-y divide-line/70 rounded-md border border-line/80 bg-surface">
               {[
                 {
                   label: t.admin.frontendVersionLabel,
@@ -744,22 +744,22 @@ export default function AdminConsolePage() {
               ].map(({ label, value, Icon, iconClass }) => (
                 <div
                   key={label}
-                  className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-line/80 bg-surface px-3 py-2.5 sm:flex-col sm:items-start sm:gap-2"
+                  className="flex items-center justify-between gap-4 px-3.5 py-2.5"
                 >
-                  <dt className="flex items-center gap-2">
+                  <dt className="flex min-w-0 items-center gap-2.5">
                     <span
                       className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${iconClass}`}
                       aria-hidden="true"
                     >
                       <Icon className="h-3.5 w-3.5" />
                     </span>
-                    <span className="text-[0.6875rem] font-bold uppercase tracking-[0.04em] text-ink-muted">
+                    <span className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
                       {label}
                     </span>
                   </dt>
-                  <dd className="max-w-full">
+                  <dd className="shrink-0">
                     {value ? (
-                      <span className="code inline-block max-w-full break-all rounded-sm border border-line/70 bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink">
+                      <span className="code inline-block rounded-sm border border-line/80 bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink">
                         {value}
                       </span>
                     ) : (
@@ -768,41 +768,43 @@ export default function AdminConsolePage() {
                   </dd>
                 </div>
               ))}
-            </dl>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-teal/30 bg-teal-soft/25 px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-teal/30 bg-teal-soft text-teal-deep"
-                  aria-hidden="true"
-                >
-                  <CodeIcon className="h-4 w-4" />
-                </span>
-                <span className="text-xs font-bold uppercase tracking-[0.04em] text-teal-deep">
-                  {t.admin.apiVersionLabel}
-                </span>
-                {platform.api ? (
-                  <span className="code inline-block rounded-sm border border-teal/30 bg-surface-raised px-2 py-0.5 text-xs font-medium text-teal-deep">
-                    {formatApiVersion(platform.api)}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="flex min-w-0 items-center gap-2.5">
+                  <span
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-teal/30 bg-teal-soft/60 text-teal-deep"
+                    aria-hidden="true"
+                  >
+                    <CodeIcon className="h-3.5 w-3.5" />
                   </span>
-                ) : (
-                  <span className="text-sm text-ink-muted">{t.admin.releaseUnknown}</span>
-                )}
+                  <span className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-muted">
+                    {t.admin.apiVersionLabel}
+                  </span>
+                </dt>
+                <dd className="flex shrink-0 items-center gap-2">
+                  {platform.api ? (
+                    <>
+                      <span className="code inline-block rounded-sm border border-line/80 bg-surface-raised px-2 py-0.5 text-xs font-medium text-ink">
+                        {formatApiVersion(platform.api)}
+                      </span>
+                      <a
+                        href="/docs"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="code inline-flex min-h-[30px] items-center gap-1.5 rounded-sm border border-teal bg-teal px-2.5 py-0.5 text-xs font-medium text-surface-raised transition-colors hover:border-teal-deep hover:bg-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
+                        aria-label={t.admin.openApiDocs}
+                        title={t.admin.openApiDocs}
+                      >
+                        <span>{t.admin.swaggerLinkLabel}</span>
+                        <ExternalLinkIcon className="h-3.5 w-3.5" />
+                      </a>
+                    </>
+                  ) : (
+                    <span className="text-xs text-ink-muted">{t.admin.releaseUnknown}</span>
+                  )}
+                </dd>
               </div>
-              {platform.api ? (
-                <a
-                  href="/docs"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="code inline-flex min-h-[32px] items-center gap-1.5 rounded-sm border border-teal bg-teal px-3 py-1 text-xs font-medium text-surface-raised transition-colors hover:border-teal-deep hover:bg-teal-deep focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal"
-                  aria-label={t.admin.openApiDocs}
-                  title={t.admin.openApiDocs}
-                >
-                  <span>{t.admin.swaggerLinkLabel}</span>
-                  <ExternalLinkIcon className="h-3.5 w-3.5" />
-                </a>
-              ) : null}
-            </div>
+            </dl>
           </div>
         )}
       </DetailDialog>

@@ -107,7 +107,8 @@ def health_summary(
     context: Annotated[AuthContext | None, Depends(get_optional_auth_context)],
 ) -> dict[str, Any]:
     """Composite health. Public response omits SLI metrics; auth unlocks details."""
-    release = os.environ.get("RELEASE_TAG", "").strip()
+    raw_release = os.environ.get("RELEASE_TAG", "").strip()
+    release = "" if raw_release.lower() == "latest" else raw_release
     orchestrator_version = os.environ.get("ORCHESTRATOR_VERSION", "").strip() or _package_version("hatchet-sdk")
     base: dict[str, Any] = {
         "status": "ok",
