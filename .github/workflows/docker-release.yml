@@ -124,7 +124,14 @@ jobs:
           fi
           git push origin HEAD:refs/heads/release/prod
 
-      - name: Sync Argo CD application (optional)
+  sync-prod-argocd:
+    name: Sync Argo CD prod
+    needs: deploy-prod-argocd
+    if: github.ref_type == 'tag'
+    runs-on: [self-hosted, papita-argocd-sync]
+    timeout-minutes: 15
+    steps:
+      - name: Sync Argo CD application
         env:
           ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
           ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
@@ -132,13 +139,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${ARGOCD_SERVER}" ] || [ -z "${ARGOCD_AUTH_TOKEN}" ]; then
-            echo "ARGOCD_SERVER/ARGOCD_AUTH_TOKEN not set; Argo CD automated sync on release/prod will roll out the update."
-            exit 0
+            echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
+            exit 1
           fi
           curl -sSL -o /tmp/argocd "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
           chmod +x /tmp/argocd
-          /tmp/argocd app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web
-          /tmp/argocd app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --health --timeout 600
+          /tmp/argocd app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure
+          /tmp/argocd app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
 
   preprod-image-bump:
     name: Open GitOps preprod image PR
