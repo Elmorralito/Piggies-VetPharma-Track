@@ -342,6 +342,7 @@ class ProvisionReceiptCatalogHandler:
                             currency=_RECEIPT_CURRENCY if priced[index].unit_cost is not None else None,
                             sack_weight=resolved_sack_wt,
                             supplier_sku=line.supplier_sku,
+                            iva_percent=line.iva_percent,
                             created_by_user_id=context.user_id,
                         ),
                     )
@@ -353,13 +354,15 @@ class ProvisionReceiptCatalogHandler:
                         and product.item_class == ITEM_CLASS_FEED_INGREDIENT
                     )
                     learn_sku = line.supplier_sku is not None and not existing_item.supplier_sku
-                    if learn_sack or learn_sku:
+                    learn_iva = line.iva_percent is not None and existing_item.iva_percent is None
+                    if learn_sack or learn_sku or learn_iva:
                         self._catalog.update_item(
                             tenant_id=context.tenant_id,
                             item_id=existing_item.id,
                             request=UpdateInventoryItemRequest(
                                 sack_weight=resolved_sack_wt if learn_sack else None,
                                 supplier_sku=line.supplier_sku if learn_sku else None,
+                                iva_percent=line.iva_percent if learn_iva else None,
                             ),
                         )
                     items_reused += 1

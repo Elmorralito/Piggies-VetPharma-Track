@@ -45,6 +45,7 @@ from piggies_vetpharma_track.domain.catalog.errors import (
     InvalidCatalogPriceError,
     InvalidFeedAttributesError,
     InvalidItemClassError,
+    InvalidIvaPercentError,
     InvalidProductTagsError,
     InvalidStageApplicabilityError,
     InvalidStorageConditionError,
@@ -287,6 +288,17 @@ def _parse_item_price(*, unit_price: Decimal | None, currency: str | None) -> tu
     return unit_price, normalized_currency
 
 
+def _parse_iva_percent(iva_percent: Decimal | None) -> Decimal | None:
+    """Return the supplier's IVA percent for an item, or None when not printed.
+
+    Raises:
+        InvalidIvaPercentError: When the value is outside 0..100.
+    """
+    if iva_percent is not None and not Decimal("0") <= iva_percent <= Decimal("100"):
+        raise InvalidIvaPercentError(details={"iva_percent": str(iva_percent)})
+    return iva_percent
+
+
 def _parse_feed_sack_weight(*, item_class: str, sack_weight: Decimal | None) -> Decimal | None:
     if sack_weight is None:
         return None
@@ -425,6 +437,7 @@ def _to_summary(
         supplier_id=row.supplier_id,
         unit_price=row.unit_price,
         currency=row.currency,
+        iva_percent=row.iva_percent,
         reference_product_id=row.reference_product_id,
         sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
         bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
@@ -470,6 +483,7 @@ def _to_detail(
         supplier_id=row.supplier_id,
         unit_price=row.unit_price,
         currency=row.currency,
+        iva_percent=row.iva_percent,
         reference_product_id=row.reference_product_id,
         tags=tags,
         created_at=row.created_at,
@@ -1159,6 +1173,7 @@ class SqlAlchemyCatalogRepository:
             supplier_id=request.supplier_id,
             unit_price=unit_price,
             currency=currency,
+            iva_percent=_parse_iva_percent(request.iva_percent),
             reference_product_id=product.id,
             created_by_user_id=request.created_by_user_id,
         )
@@ -1234,6 +1249,10 @@ class SqlAlchemyCatalogRepository:
                 unit_price=request.unit_price,
                 currency=request.currency,
             )
+        if request.clear_iva_percent:
+            row.iva_percent = None
+        elif request.iva_percent is not None:
+            row.iva_percent = _parse_iva_percent(request.iva_percent)
         if request.is_active is not None:
             row.is_active = request.is_active
             row.deleted_at = None if request.is_active else (row.deleted_at or datetime.now(tz=UTC))

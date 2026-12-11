@@ -3801,6 +3801,22 @@
             ],
             "title": "Currency"
           },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Percent"
+          },
           "name": {
             "anyOf": [
               {
@@ -7605,6 +7621,17 @@
             "title": "Item Class",
             "type": "string"
           },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Percent"
+          },
           "medical": {
             "anyOf": [
               {
@@ -7843,6 +7870,17 @@
           "item_class": {
             "title": "Item Class",
             "type": "string"
+          },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Percent"
           },
           "name": {
             "title": "Name",
@@ -17604,6 +17642,11 @@
         "additionalProperties": false,
         "description": "PATCH /api/v1/items/{id} \u2014 mutable attributes on an inventory item.",
         "properties": {
+          "clear_iva_percent": {
+            "default": false,
+            "title": "Clear Iva Percent",
+            "type": "boolean"
+          },
           "clear_presentation": {
             "default": false,
             "title": "Clear Presentation",
@@ -17647,6 +17690,22 @@
               }
             ],
             "title": "Is Active"
+          },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iva Percent"
           },
           "name": {
             "anyOf": [

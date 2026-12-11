@@ -29,6 +29,7 @@ class InventoryItemSummary:
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    iva_percent: Decimal | None = None
     reference_product_id: UUID | None = None
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
@@ -71,6 +72,7 @@ class InventoryItemDetail:
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    iva_percent: Decimal | None = None
     reference_product_id: UUID | None = None
     tags: tuple[str, ...] = ()
     created_at: datetime | None = None
@@ -92,6 +94,7 @@ class CreateInventoryItemRequest:
     unit_price: Decimal | None = None
     currency: str | None = None
     sack_weight: Decimal | None = None
+    iva_percent: Decimal | None = None
     created_by_user_id: UUID | None = None
 
 
@@ -107,6 +110,8 @@ class UpdateInventoryItemRequest:
     unit_price: Decimal | None = None
     currency: str | None = None
     clear_price: bool = False
+    iva_percent: Decimal | None = None
+    clear_iva_percent: bool = False
     sack_weight: Decimal | None = None
     clear_sack_weight: bool = False
     is_active: bool | None = None

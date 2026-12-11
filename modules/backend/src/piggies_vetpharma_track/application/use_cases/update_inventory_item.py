@@ -33,6 +33,8 @@ class UpdateInventoryItemCommand:  # pylint: disable=too-many-instance-attribute
     unit_price: Decimal | None = None
     currency: str | None = None
     clear_price: bool = False
+    iva_percent: Decimal | None = None
+    clear_iva_percent: bool = False
     sack_weight: Decimal | None = None
     clear_sack_weight: bool = False
     is_active: bool | None = None
@@ -77,6 +79,8 @@ class UpdateInventoryItemHandler:
                     unit_price=command.unit_price,
                     currency=currency,
                     clear_price=command.clear_price,
+                    iva_percent=command.iva_percent,
+                    clear_iva_percent=command.clear_iva_percent,
                     sack_weight=command.sack_weight,
                     clear_sack_weight=command.clear_sack_weight,
                     is_active=command.is_active,

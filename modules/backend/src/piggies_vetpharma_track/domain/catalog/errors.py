@@ -165,6 +165,20 @@ class InvalidCatalogPriceError(CatalogDomainError):
         super().__init__(message, details=details)
 
 
+class InvalidIvaPercentError(CatalogDomainError):
+    """iva_percent must be a percentage between 0 and 100 (inclusive)."""
+
+    error_code = "INVALID_IVA_PERCENT"
+
+    def __init__(
+        self,
+        message: str = "iva_percent must be between 0 and 100",
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, details=details)
+
+
 class ReferenceProductNotFoundError(CatalogDomainError):
     """class ReferenceProductNotFoundError."""
 
