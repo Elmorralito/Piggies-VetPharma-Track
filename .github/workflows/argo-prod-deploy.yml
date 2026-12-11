@@ -132,8 +132,10 @@ jobs:
           fi
           argocd_bin="$(command -v argocd || true)"
           if [ -z "${argocd_bin}" ]; then
+            # Pin CLI to the lab server version (papita-terraform-proxmox-lab Argo CD v3.6.4).
             argocd_bin="/tmp/argocd"
-            curl -fsSL --retry 3 --retry-delay 2 -o "${argocd_bin}" "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+            curl -fsSL --retry 3 --retry-delay 2 -o "${argocd_bin}" \
+              "https://github.com/argoproj/argo-cd/releases/download/v3.6.4/argocd-linux-amd64"
             chmod +x "${argocd_bin}"
           fi
           echo "Syncing ${ARGOCD_APP} after image pin ${IMAGE_TAG:-unknown}"
