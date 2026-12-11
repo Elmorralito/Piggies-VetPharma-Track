@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
@@ -56,7 +56,9 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    ManualTotalsOverride,
     ReceiptCheck,
+    ReconciliationSummary,
     SackSuggestion,
     check_receipt_totals,
     read_printed_totals,
@@ -90,6 +92,15 @@ class DraftReceiptLine:  # pylint: disable=too-many-instance-attributes
 
 
 @dataclass(frozen=True, slots=True)
+class LineCorrection:
+    """Operator correction to one parsed line's quantity and/or unit cost."""
+
+    line_index: int
+    quantity: Decimal | None = None
+    unit_cost: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attributes
     """Draft order for a receipt, or a parse report when no order was opened.
 
@@ -107,6 +118,7 @@ class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attr
     total_weight_kg: Decimal | None = None
     estimated_iva: Decimal | None = None
     sack_suggestion: SackSuggestion | None = None
+    reconciliation: ReconciliationSummary | None = None
     pending_products: tuple[PendingProductProposalSnapshot, ...] = ()
 
 
@@ -134,7 +146,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         self._uploader = uploader
         self._settings = settings
 
-    def handle(  # pylint: disable=too-many-locals
+    def handle(  # pylint: disable=too-many-locals,too-many-arguments
         self,
         *,
         context: AuthContext,
@@ -144,6 +156,8 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         supplier_invoice_ref: str | None = None,
         total_weight_kg: Decimal | None = None,
         confirmed_sack_kg: Decimal | None = None,
+        manual_totals: ManualTotalsOverride | None = None,
+        line_corrections: Sequence[LineCorrection] = (),
     ) -> DraftReceiptPurchaseOrderResult:
         """Parse the latest extraction and, when ``commit`` is set, open one draft order.
 
@@ -164,10 +178,13 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         )
         if commit and context.user_id != snapshot.created_by_user_id:
             raise ReceiptOrderUploaderError()
-        parsed = _parsed_lines(
-            snapshot.extraction.lines if snapshot.extraction is not None else (),
-            tax_rates=_tax_rates(self._settings, context.tenant_id),
-            line_names=snapshot.line_names,
+        parsed = _apply_line_corrections(
+            _parsed_lines(
+                snapshot.extraction.lines if snapshot.extraction is not None else (),
+                tax_rates=_tax_rates(self._settings, context.tenant_id),
+                line_names=snapshot.line_names,
+            ),
+            line_corrections,
         )
         parsed_invoice_date = parse_invoice_date(
             tuple(line.raw_text for line in snapshot.extraction.lines) if snapshot.extraction is not None else ()
@@ -189,6 +206,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 iva_rate=iva_rate,
                 total_weight_kg=total_weight_kg,
                 confirmed_sack_kg=confirmed_sack_kg,
+                manual_totals=manual_totals,
             )
             return DraftReceiptPurchaseOrderResult(
                 None,
@@ -228,6 +246,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             iva_rate=iva_rate,
             total_weight_kg=total_weight_kg,
             confirmed_sack_kg=confirmed_sack_kg,
+            manual_totals=manual_totals,
         )
         parsed = checked.lines
         # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
@@ -402,6 +421,7 @@ def _run_checks(
     iva_rate: Decimal | None,
     total_weight_kg: Decimal | None = None,
     confirmed_sack_kg: Decimal | None = None,
+    manual_totals: ManualTotalsOverride | None = None,
 ) -> _Checked:
     """Check the parsed rows against the printed footer.
 
@@ -423,10 +443,35 @@ def _run_checks(
         # The delivery weight and the sack confirmation only mean something for feed.
         total_weight_kg=total_weight_kg if enforced else None,
         confirmed_sack_kg=confirmed_sack_kg if enforced else None,
+        manual_totals=manual_totals,
     )
     if enforced:
         return _Checked(check.lines, check, check.mismatches, check.review)
     return _Checked(check.lines, check, (), (*check.mismatches, *check.review))
+
+
+def _apply_line_corrections(
+    parsed: tuple[MerchandiseLine, ...],
+    corrections: Sequence[LineCorrection],
+) -> tuple[MerchandiseLine, ...]:
+    """Apply operator quantity / unit-cost corrections by 0-based line index."""
+    if not corrections or not parsed:
+        return parsed
+    by_index: dict[int, LineCorrection] = {
+        corr.line_index: corr for corr in corrections if 0 <= corr.line_index < len(parsed)
+    }
+    if not by_index:
+        return parsed
+    updated: list[MerchandiseLine] = []
+    for idx, line in enumerate(parsed):
+        corr = by_index.get(idx)
+        if corr is None:
+            updated.append(line)
+            continue
+        next_qty = corr.quantity if corr.quantity is not None and corr.quantity > 0 else line.quantity
+        next_cost = corr.unit_cost if corr.unit_cost is not None and corr.unit_cost >= 0 else line.unit_cost
+        updated.append(replace(line, quantity=next_qty, unit_cost=next_cost))
+    return tuple(updated)
 
 
 def is_feed_receipt(intake_context: str, parsed: tuple[MerchandiseLine, ...]) -> bool:
@@ -442,6 +487,7 @@ def _check_fields(checked: _Checked) -> dict[str, Any]:
         "total_weight_kg": checked.check.total_weight_kg,
         "estimated_iva": checked.check.estimated_iva,
         "sack_suggestion": checked.check.sack_suggestion,
+        "reconciliation": checked.check.reconciliation,
     }
 
 
