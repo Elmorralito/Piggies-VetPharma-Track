@@ -35,6 +35,7 @@
     "playwright.config.ts",
     "src/lib/oauth-transaction.test.ts",
     "src/lib/auth-http.origin.test.ts",
+    "src/lib/releaseTag.test.ts",
     "src/lib/monthCuts.test.ts",
     "src/lib/balanceAggregate.test.ts",
     "src/lib/tabularDownload.test.ts",
