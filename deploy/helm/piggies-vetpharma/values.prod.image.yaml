@@ -1,10 +1,10 @@
 # GitOps pinned image tags for prod (auto-updated by docker-release.yml on v* tags).
 backend:
   image:
-    tag: "1.46.0"
+    tag: "1.46.2"
     pullPolicy: IfNotPresent
 
 frontend:
   image:
-    tag: "1.46.0"
+    tag: "1.46.2"
     pullPolicy: IfNotPresent
