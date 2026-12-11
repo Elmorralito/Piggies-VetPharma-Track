@@ -889,6 +889,7 @@ export function ReceiptIntakeClient() {
     setLineCorrections({});
     setShowTotalsEditor(false);
     setCorrectionInputError(null);
+    setCreatedProductByLine({});
   }
 
   async function loadDraftPreview(importId: string) {
@@ -1393,7 +1394,25 @@ export function ReceiptIntakeClient() {
     }
   }
 
+  function findStagedProposalName(row: ReceiptAiLineSuggestion): string | null {
+    const local = createdProductByLine[row.line_index];
+    if (local) return local;
+    const normalizedRowRaw = row.raw_text.trim().replace(/\s+/g, " ");
+    const proposals = draftOrder?.pending_products ?? [];
+    for (const proposal of proposals) {
+      const normalizedProposalRaw = proposal.raw_text.trim().replace(/\s+/g, " ");
+      if (normalizedProposalRaw && normalizedProposalRaw === normalizedRowRaw) {
+        return proposal.name;
+      }
+      if (!normalizedProposalRaw && proposal.line_index === row.line_index) {
+        return proposal.name;
+      }
+    }
+    return null;
+  }
+
   function openPendingProductDialog(row: ReceiptAiLineSuggestion) {
+    if (findStagedProposalName(row) !== null) return;
     const idx = findUnmatchedDraftIndex(row);
     const draftName = idx !== null ? (lineName[idx] ?? draftOrder?.lines[idx]?.description ?? "") : "";
     setPendingProductName(
@@ -3085,8 +3104,11 @@ export function ReceiptIntakeClient() {
                         const hasCatalogSuggestion = Boolean(
                           row.suggested_item_id || row.suggested_reference_product_id,
                         );
-                        const createdProductName = createdProductByLine[row.line_index] ?? null;
+                        const createdProductName = findStagedProposalName(row);
                         const isCreatedNewProduct = createdProductName !== null;
+                        const isPendingDialogForRow =
+                          pendingProductRow?.line_index === row.line_index &&
+                          pendingProductRow?.page_number === row.page_number;
                         // Offer Create until a draft line is linked. Hide when AI already
                         // points at an org product / SKU unless explicitly flagged as new.
                         const canCreateProduct =
@@ -3175,15 +3197,25 @@ export function ReceiptIntakeClient() {
                                   type="button"
                                   className="vp-ai-create-chip"
                                   data-created={isCreatedNewProduct ? "true" : undefined}
-                                  disabled={isCreatedNewProduct || busy || provisioning || !canProvision}
-                                  aria-disabled={isCreatedNewProduct || undefined}
+                                  disabled={
+                                    isCreatedNewProduct ||
+                                    isPendingDialogForRow ||
+                                    busy ||
+                                    provisioning ||
+                                    !canProvision
+                                  }
+                                  aria-disabled={isCreatedNewProduct || isPendingDialogForRow || undefined}
                                   title={
                                     isCreatedNewProduct
                                       ? p.receiptAiProductCreatedHint.replace("{name}", createdProductName)
                                       : p.receiptAiPendingDialogTitle
                                   }
                                   aria-haspopup={isCreatedNewProduct ? undefined : "dialog"}
-                                  onClick={isCreatedNewProduct ? undefined : () => openPendingProductDialog(row)}
+                                  onClick={
+                                    isCreatedNewProduct || isPendingDialogForRow
+                                      ? undefined
+                                      : () => openPendingProductDialog(row)
+                                  }
                                 >
                                   {isCreatedNewProduct ? (
                                     <ApproveIcon className="vp-ai-create-icon" />
@@ -3275,15 +3307,33 @@ export function ReceiptIntakeClient() {
                               {feedbackDraft.reason === "create_product" ? (
                                 <button
                                   type="button"
-                                  disabled={busy || provisioning || !canProvision}
+                                  data-created={isCreatedNewProduct ? "true" : undefined}
+                                  disabled={
+                                    isCreatedNewProduct ||
+                                    isPendingDialogForRow ||
+                                    busy ||
+                                    provisioning ||
+                                    !canProvision
+                                  }
+                                  aria-disabled={isCreatedNewProduct || isPendingDialogForRow || undefined}
                                   className="vp-ai-create-chip vp-ai-create-chip--compact"
-                                  onClick={() => {
-                                    setFeedbackDraft(null);
-                                    openPendingProductDialog(row);
-                                  }}
+                                  onClick={
+                                    isCreatedNewProduct || isPendingDialogForRow
+                                      ? undefined
+                                      : () => {
+                                          setFeedbackDraft(null);
+                                          openPendingProductDialog(row);
+                                        }
+                                  }
                                 >
-                                  <PlusIcon className="vp-ai-create-icon" />
-                                  <span className="vp-ai-create-label">{p.receiptAiCreateProduct}</span>
+                                  {isCreatedNewProduct ? (
+                                    <ApproveIcon className="vp-ai-create-icon" />
+                                  ) : (
+                                    <PlusIcon className="vp-ai-create-icon" />
+                                  )}
+                                  <span className="vp-ai-create-label">
+                                    {isCreatedNewProduct ? p.receiptAiProductCreated : p.receiptAiCreateProduct}
+                                  </span>
                                 </button>
                               ) : (
                                 <button
