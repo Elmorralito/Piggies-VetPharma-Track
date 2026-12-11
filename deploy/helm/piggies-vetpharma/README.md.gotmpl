@@ -9,14 +9,14 @@
 Umbrella release for backend + frontend on Papita `k8s-ha`.
 
 - Manifest: [`.papita/helm.yaml`](../../../.papita/helm.yaml)
-- Production GitOps: managed by **Argo CD** (`piggies-prod` Application in `papita-terraform-proxmox-lab`), stacking `values.yaml` + `values.public.yaml` + `values.prod.image.yaml` (manual sync). Push-based prod `helm upgrade` workflows are retired — never run `deploy-helm.sh` against prod.
+- Production GitOps: managed by **Argo CD** (`piggies-prod` Application in `papita-terraform-proxmox-lab`), stacking `values.yaml` + `values.public.yaml` + `values.prod.image.yaml`. After `docker-release.yml` publishes a `v*` tag, `argo-prod-deploy.yml` bumps the image pin and syncs Argo CD. Push-based prod `helm upgrade` workflows are retired — never run `deploy-helm.sh` against prod.
 - DB: **misc-core** LXC `172.16.20.10` — create Secret `piggies-vetpharma-app` before upgrade
 
 ## Image tags
 
 `docker-release.yml` publishes immutable semver tags for every git tag (`v1.0.0` → `1.0.0`, `1.0`, `latest`, `v1.0.0`).
 
-- **Production (Argo CD):** Pinned to explicit immutable semver tags in `values.prod.image.yaml` (updated via release PRs; never use `latest` under Argo CD, which only rolls pods when the rendered pod spec changes).
+- **Production (Argo CD):** Pinned to explicit immutable semver tags in `values.prod.image.yaml` (updated by `argo-prod-deploy.yml` after image publish; never use `latest` under Argo CD, which only rolls pods when the rendered pod spec changes).
 - **Chart default (`values.yaml`):** Defaults backend/frontend to GHCR **`latest`** (`pullPolicy: Always`) for ad-hoc local rendering.
 
 ## Private GHCR pull
@@ -40,7 +40,7 @@ helm template piggies-vetpharma deploy/helm/piggies-vetpharma -f deploy/helm/pig
 
 Local validation (lint + kubeconform on both value sets): `pre-commit run helm-validate --all-files`.
 
-Production deploys happen via **Argo CD** (`argocd app diff piggies-prod` → manual sync) after merging a release PR that updates `values.prod.image.yaml`.
+Production deploys happen via **Argo CD** after `argo-prod-deploy.yml` updates `values.prod.image.yaml` (or a manual pin/resync). Use `argocd app diff piggies-prod` before an emergency manual sync.
 
 Local Compose (not Helm): `./deploy/scripts/deploy-dev.sh up --build`.
 

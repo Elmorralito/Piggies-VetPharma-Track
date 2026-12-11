@@ -39,11 +39,27 @@ jobs:
       - name: Pin branch to triggering commit
         run: git reset --hard "${GITHUB_SHA}"
 
+      # argo-prod-deploy pushes chore(gitops): bumps to main; that must not
+      # fail (or re-enter) Semantic Release. Skip cleanly; do not weaken the
+      # green-PR gate for real feature/fix merges.
+      - name: Skip gitops-only pushes
+        id: skip
+        run: |
+          set -euo pipefail
+          subject="$(git log -1 --pretty=%s "${GITHUB_SHA}")"
+          if /bin/bash .github/scripts/is_gitops_only_subject.sh "${subject}"; then
+            echo "skip=true" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Skipping Semantic Release for gitops commit: ${subject}"
+          else
+            echo "skip=false" >> "${GITHUB_OUTPUT}"
+          fi
+
       # Unittests / QC / Frontend Quality no longer re-run on main. Refuse to
       # tag unless the associated merged PR is green in aggregate AND every
       # individual check (including required Unittests, QC, Frontend, Branch
       # sync) concluded success.
       - name: Require merged PR checks were green
+        if: steps.skip.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: /bin/bash .github/scripts/assert_merged_pr_checks_green.sh
@@ -51,6 +67,7 @@ jobs:
       # Major bumps are manual; automated releases on >=1.x are capped at minor.
       - name: Cap automated bump at minor
         id: bump
+        if: steps.skip.outputs.skip != 'true'
         env:
           PSR: python-semantic-release==10.7.0
         run: |
@@ -66,6 +83,7 @@ jobs:
 
       - name: Semantic release (tag only)
         id: release
+        if: steps.skip.outputs.skip != 'true'
         uses: python-semantic-release/python-semantic-release@b700dbeb1f431a0fcc30a79f3f0869407fe07278 # v10.7.0
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -80,7 +98,7 @@ jobs:
       # Tags pushed with GITHUB_TOKEN do not fire docker-release.yml's
       # `on: push: tags` trigger. Dispatch it explicitly at the new tag ref.
       - name: Trigger docker-release
-        if: steps.release.outputs.released == 'true'
+        if: steps.skip.outputs.skip != 'true' && steps.release.outputs.released == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.release.outputs.tag }}
@@ -95,11 +113,14 @@ jobs:
 
       - name: Summary
         env:
+          SKIP: ${{ steps.skip.outputs.skip }}
           RELEASED: ${{ steps.release.outputs.released }}
           TAG: ${{ steps.release.outputs.tag }}
           PREVIOUS: ${{ steps.release.outputs.previous_version }}
         run: |
-          if [ "${RELEASED}" = "true" ]; then
+          if [ "${SKIP}" = "true" ]; then
+            echo "Skipped Semantic Release (gitops-only push to main)." >> "${GITHUB_STEP_SUMMARY}"
+          elif [ "${RELEASED}" = "true" ]; then
             echo "Released ${TAG} (previous: v${PREVIOUS})" >> "${GITHUB_STEP_SUMMARY}"
             echo "Dispatched docker-release.yml at ${TAG}" >> "${GITHUB_STEP_SUMMARY}"
           else

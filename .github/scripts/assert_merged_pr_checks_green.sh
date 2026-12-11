@@ -19,6 +19,7 @@
 #
 # Exit 0 only when the rollup is SUCCESS, every check/status is success, and
 # all required jobs are present. Exit 1 otherwise (no tag published).
+# Special case: subjects matching is_gitops_only_subject.sh exit 0 (skip gate).
 
 set -euo pipefail
 
@@ -62,6 +63,13 @@ if [[ "${PR_COUNT}" -eq 0 ]]; then
     PR_NUMBER_FALLBACK="${BASH_REMATCH[1]}"
   fi
   if [[ -z "${PR_NUMBER_FALLBACK}" ]]; then
+    # argo-prod-deploy.yml pushes chore(gitops): image pins directly to main.
+    # Those must not fail the release gate; Semantic Release skips them too.
+    SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    if /bin/bash "${SCRIPT_DIR}/is_gitops_only_subject.sh" "${SUBJECT}"; then
+      echo "::notice::Gitops-only commit on main (${SUBJECT}); skipping PR gate (no release tag)."
+      exit 0
+    fi
     echo "::error::No pull request associated with ${SHA}."
     echo "Direct pushes to main cannot publish a release tag; merge via a green PR."
     exit 1
