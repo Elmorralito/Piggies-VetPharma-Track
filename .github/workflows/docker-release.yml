@@ -5,6 +5,11 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      preprod_tag:
+        description: "Semver tag for values.preprod.image.yaml (e.g. 1.46.0; blank = latest v* tag)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +22,7 @@ concurrency:
 jobs:
   publish:
     name: Publish ${{ matrix.image }}
+    if: github.event_name == 'push' || inputs.preprod_tag == ''
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -90,3 +96,70 @@ jobs:
         run: |
           set -euo pipefail
           git push origin HEAD:refs/heads/release/prod
+
+  preprod-image-bump:
+    name: Open GitOps preprod image PR
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Mint GitHub App token
+        id: app-token
+        if: ${{ vars.GITOPS_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.GITOPS_APP_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+
+      - name: Checkout main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+
+      - name: Bump values.preprod.image.yaml and open PR
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.preprod_tag }}
+        run: |
+          set -euo pipefail
+          raw_tag="${INPUT_TAG}"
+          if [ -z "${raw_tag}" ]; then
+            raw_tag="$(git describe --tags --abbrev=0 --match 'v*')"
+          fi
+          image_tag="${raw_tag#v}"
+          if [ -z "${image_tag}" ] || [ "${image_tag}" = "latest" ]; then
+            echo "::error::preprod requires an explicit semver tag (got '${raw_tag}')"
+            exit 1
+          fi
+          branch="chore/gitops-preprod-${image_tag}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${branch}"
+          python3 -c '
+          import pathlib, re
+          path = pathlib.Path("deploy/helm/piggies-vetpharma/values.preprod.image.yaml")
+          tag = "'"${image_tag}"'"
+          text = path.read_text(encoding="utf-8")
+          updated = re.sub(r"(?m)^(\s*tag:\s*).*$", rf"\g<1>\"{tag}\"", text)
+          path.write_text(updated, encoding="utf-8")
+          '
+          if git diff --quiet deploy/helm/piggies-vetpharma/values.preprod.image.yaml; then
+            echo "values.preprod.image.yaml already pinned to ${image_tag}; skipping PR."
+            exit 0
+          fi
+          git add deploy/helm/piggies-vetpharma/values.preprod.image.yaml
+          git commit -m "chore(gitops): bump preprod image tag to ${image_tag}"
+          git push -u origin "${branch}" --force-with-lease
+          if ! gh pr list --head "${branch}" --state open --json number --jq '.[0].number' | grep -q '[0-9]'; then
+            gh pr create \
+              --base main \
+              --head "${branch}" \
+              --title "chore(gitops): bump preprod image tag to ${image_tag}" \
+              --body "Updates \`deploy/helm/piggies-vetpharma/values.preprod.image.yaml\` to \`${image_tag}\` (requested via \`workflow_dispatch\`)."
+          fi
