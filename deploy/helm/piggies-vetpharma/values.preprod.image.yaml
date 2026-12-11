@@ -1,10 +1,10 @@
 # GitOps pinned image tags for preprod (auto-updated by CI; never use `latest` under Argo CD).
 backend:
   image:
-    tag: "1.46.1"
+    tag: "1.46.2"
     pullPolicy: IfNotPresent
 
 frontend:
   image:
-    tag: "1.46.1"
+    tag: "1.46.2"
     pullPolicy: IfNotPresent
