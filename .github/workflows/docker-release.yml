@@ -122,8 +122,9 @@ jobs:
             git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
             git push origin HEAD:main
           fi
+          git push origin HEAD:refs/heads/release/prod
 
-      - name: Sync Argo CD application
+      - name: Sync Argo CD application (optional)
         env:
           ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
           ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
@@ -131,8 +132,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${ARGOCD_SERVER}" ] || [ -z "${ARGOCD_AUTH_TOKEN}" ]; then
-            echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
-            exit 1
+            echo "ARGOCD_SERVER/ARGOCD_AUTH_TOKEN not set; Argo CD automated sync on release/prod will roll out the update."
+            exit 0
           fi
           curl -sSL -o /tmp/argocd "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
           chmod +x /tmp/argocd
