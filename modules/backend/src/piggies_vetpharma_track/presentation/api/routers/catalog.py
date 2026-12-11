@@ -134,6 +134,7 @@ def _detail_response(item: InventoryItemDetail) -> InventoryItemDetailResponse:
         supplier_id=item.supplier_id,
         unit_price=item.unit_price,
         currency=item.currency,
+        iva_percent=item.iva_percent,
         reference_product_id=item.reference_product_id,
         tags=list(item.tags),
         created_at=item.created_at,
@@ -349,6 +350,7 @@ def list_inventory_items(  # pylint: disable=too-many-positional-arguments
                 supplier_id=item.supplier_id,
                 unit_price=item.unit_price,
                 currency=item.currency,
+                iva_percent=item.iva_percent,
                 reference_product_id=item.reference_product_id,
                 sack_weight=item.sack_weight,
                 bulk_density=item.bulk_density,
@@ -403,6 +405,7 @@ def create_inventory_item(
                 unit_price=body.unit_price,
                 currency=body.currency,
                 sack_weight=body.sack_weight,
+                iva_percent=body.iva_percent,
             ),
         )
         return status.HTTP_201_CREATED, _detail_response(result)
@@ -433,6 +436,8 @@ def update_inventory_item(
                 unit_price=body.unit_price,
                 currency=body.currency,
                 clear_price=body.clear_price,
+                iva_percent=body.iva_percent,
+                clear_iva_percent=body.clear_iva_percent,
                 sack_weight=body.sack_weight,
                 clear_sack_weight=body.clear_sack_weight,
                 is_active=body.is_active,

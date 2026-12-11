@@ -684,6 +684,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 sack_weight=row.feed_ingredient.sack_weight if row.feed_ingredient is not None else None,
                 bulk_density=row.reference_product.bulk_density if row.reference_product is not None else None,
                 supplier_sku=row.supplier_sku,
+                iva_percent=row.iva_percent,
             )
             for row in rows
         )

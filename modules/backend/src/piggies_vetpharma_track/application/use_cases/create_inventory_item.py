@@ -33,6 +33,7 @@ class CreateInventoryItemCommand:  # pylint: disable=too-many-instance-attribute
     unit_price: Decimal | None = None
     currency: str | None = None
     sack_weight: Decimal | None = None
+    iva_percent: Decimal | None = None
 
 
 class CreateInventoryItemHandler:
@@ -74,6 +75,7 @@ class CreateInventoryItemHandler:
                     unit_price=command.unit_price,
                     currency=currency,
                     sack_weight=command.sack_weight,
+                    iva_percent=command.iva_percent,
                     created_by_user_id=context.user_id,
                 ),
             )

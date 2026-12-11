@@ -260,6 +260,10 @@ class InventoryItem(TimestampMixin, Base):
             name="unit_price_non_negative",
         ),
         CheckConstraint(
+            "iva_percent IS NULL OR (iva_percent >= 0 AND iva_percent <= 100)",
+            name="iva_percent_range",
+        ),
+        CheckConstraint(
             "currency IS NULL OR (char_length(currency) = 3 AND currency = upper(currency))",
             name="currency_iso4217",
         ),
@@ -317,6 +321,7 @@ class InventoryItem(TimestampMixin, Base):
     supplier_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     unit_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 6), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    iva_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     reference_product_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

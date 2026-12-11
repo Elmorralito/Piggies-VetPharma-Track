@@ -130,6 +130,7 @@ class CreateInventoryItemRequestBody(BaseModel):
     unit_price: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     sack_weight: Decimal | None = Field(default=None, gt=0)
+    iva_percent: Decimal | None = Field(default=None, ge=0, le=100)
 
     @model_validator(mode="after")
     def normalize_and_validate(self) -> CreateInventoryItemRequestBody:
@@ -161,6 +162,8 @@ class UpdateInventoryItemRequestBody(BaseModel):
     unit_price: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
     clear_price: bool = False
+    iva_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    clear_iva_percent: bool = False
     sack_weight: Decimal | None = Field(default=None, gt=0)
     clear_sack_weight: bool = False
     is_active: bool | None = None
@@ -187,6 +190,8 @@ class UpdateInventoryItemRequestBody(BaseModel):
                 self.clear_supplier_sku,
                 self.unit_price is not None,
                 self.clear_price,
+                self.iva_percent is not None,
+                self.clear_iva_percent,
                 self.sack_weight is not None,
                 self.clear_sack_weight,
                 self.is_active is not None,
@@ -264,6 +269,7 @@ class InventoryItemResponse(BaseModel):
     supplier_id: UUID | None = None
     unit_price: Decimal | None = None
     currency: str | None = None
+    iva_percent: Decimal | None = None
     reference_product_id: UUID | None = None
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None

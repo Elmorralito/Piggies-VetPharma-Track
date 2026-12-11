@@ -200,6 +200,7 @@ class SupplierCatalogCandidateRow:  # pylint: disable=too-many-instance-attribut
     sack_weight: Decimal | None = None
     bulk_density: Decimal | None = None
     supplier_sku: str | None = None
+    iva_percent: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
