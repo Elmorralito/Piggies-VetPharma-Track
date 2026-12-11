@@ -69,35 +69,28 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  advance-release-prod:
-    name: Advance release/prod branch
+  deploy-prod-argocd:
+    name: Trigger Argo CD prod sync
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
     steps:
-      - name: Mint GitHub App token
-        id: app-token
-        if: ${{ vars.GITOPS_APP_ID != '' }}
-        continue-on-error: true
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.GITOPS_APP_ID }}
-          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
-
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 1
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-
-      - name: Fast-forward release/prod to main
+      - name: Sync Argo CD application
+        env:
+          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
+          ARGOCD_APP: ${{ vars.ARGOCD_PROD_APP || 'piggies-prod' }}
         run: |
           set -euo pipefail
-          git push origin HEAD:refs/heads/release/prod
+          if [ -z "${ARGOCD_SERVER}" ] || [ -z "${ARGOCD_AUTH_TOKEN}" ]; then
+            echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
+            exit 1
+          fi
+          curl -sSL -o /tmp/argocd "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
+          chmod +x /tmp/argocd
+          /tmp/argocd app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web
+          /tmp/argocd app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --health --timeout 600
 
   preprod-image-bump:
     name: Open GitOps preprod image PR
