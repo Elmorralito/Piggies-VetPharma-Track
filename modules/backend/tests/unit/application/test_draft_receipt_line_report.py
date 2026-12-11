@@ -338,3 +338,83 @@ def test_draft_order_schema_and_response_serialize_reconciliation_and_correction
     assert response.reconciliation.lines_sum == Decimal("1000.00")
     assert response.reconciliation.used_manual_totals is True
     assert response.reconciliation.money_delta == Decimal("0.00")
+
+
+def test_manual_totals_subtractive_discount_and_partial_override_unblock_receipt() -> None:
+    parsed = (
+        MerchandiseLine(
+            page_number=1,
+            line_index=0,
+            raw_text="Producto veterinario 1 1.262.400,00 1.262.400,00",
+            description="Producto veterinario",
+            quantity=Decimal("1"),
+            unit_cost=Decimal("1262400"),
+            feed_signal=True,
+        ),
+    )
+    extraction = _extraction("SUBTOTAL 1.262.400,00", "IVA 42.067,00", "VALOR TOTAL 1.211.365,00")
+
+    blocked = _run_checks(
+        extraction,
+        parsed,
+        {},
+        intake_context="general",
+        iva_rate=None,
+    )
+    assert blocked.blocking == ("TOTALS_NOT_RECONCILED",)
+
+    # Partial override: only discounts/retentions (63,120 + 29,982 = 93,102) entered;
+    # printed subtotal, IVA, and payable are preserved.
+    unblocked = _run_checks(
+        extraction,
+        parsed,
+        {},
+        intake_context="general",
+        iva_rate=None,
+        manual_totals=ManualTotalsOverride(subtractive=Decimal("93102")),
+    )
+    assert unblocked.blocking == ()
+    assert MANUAL_TOTALS_APPLIED in unblocked.review
+    assert unblocked.check.reconciliation is not None
+    assert unblocked.check.reconciliation.used_manual_totals is True
+    assert unblocked.check.reconciliation.printed_base == Decimal("1262400.00")
+    assert unblocked.check.reconciliation.printed_iva == Decimal("42067.00")
+    assert unblocked.check.reconciliation.printed_subtractive == Decimal("93102")
+    assert unblocked.check.reconciliation.printed_payable == Decimal("1211365.00")
+    assert unblocked.check.reconciliation.money_delta == Decimal("0.00")
+
+
+def test_manual_totals_schema_accepts_subtractive() -> None:
+    from piggies_vetpharma_track.presentation.api.routers.receipt_imports import _manual_totals_override
+    from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import (
+        DraftReceiptPurchaseOrderRequestBody,
+    )
+
+    body = DraftReceiptPurchaseOrderRequestBody.model_validate({"manual_totals": {"subtractive": "93102"}})
+    assert _manual_totals_override(body) == ManualTotalsOverride(subtractive=Decimal("93102"))
+
+
+def test_operator_corrections_move_remaining_mismatch_to_review_to_allow_po_load() -> None:
+    parsed = (_priced_line(feed=True),)  # 2 x 500 = 1,000
+    checked_manual = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        parsed,
+        {},
+        intake_context="feed_mill",
+        iva_rate=None,
+        manual_totals=ManualTotalsOverride(merchandise_base=Decimal("1100"), payable=Decimal("1100")),
+    )
+    assert checked_manual.blocking == ()
+    assert "TOTALS_NOT_RECONCILED" in checked_manual.review
+    assert MANUAL_TOTALS_APPLIED in checked_manual.review
+
+    checked_line = _run_checks(
+        _extraction("TOTAL BRUTO 1.200,00"),
+        parsed,
+        {},
+        intake_context="feed_mill",
+        iva_rate=None,
+        has_line_corrections=True,
+    )
+    assert checked_line.blocking == ()
+    assert "TOTALS_NOT_RECONCILED" in checked_line.review

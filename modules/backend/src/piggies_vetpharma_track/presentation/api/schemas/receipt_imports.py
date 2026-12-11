@@ -319,6 +319,7 @@ class ReceiptManualTotalsInput(BaseModel):
     merchandise_base: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
     iva: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
     payable: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
+    subtractive: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_MONEY)
 
 
 class ReceiptReconciliationSummaryResponse(BaseModel):
