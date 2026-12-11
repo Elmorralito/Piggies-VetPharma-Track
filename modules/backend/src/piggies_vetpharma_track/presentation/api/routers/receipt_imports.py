@@ -508,22 +508,60 @@ def preview_receipt_purchase_order_with_corrections(
     receipt_import_id: UUID,
     context: Annotated[AuthContext, Depends(get_auth_context)],
     handler: Annotated[DraftReceiptPurchaseOrderHandler, Depends(get_draft_receipt_purchase_order_handler)],
+    gate: Annotated[IdempotencyGate, Depends(get_idempotency_gate)],
     body: DraftReceiptPurchaseOrderRequestBody | None = None,
-) -> ReceiptDraftOrderResponse:
+) -> ReceiptDraftOrderResponse | JSONResponse:
     """Re-run totals reconciliation with optional manual totals and line corrections. Does not open a PO."""
     request = body or DraftReceiptPurchaseOrderRequestBody()
-    result = handler.handle(
-        context=context,
-        receipt_import_id=receipt_import_id,
-        commit=False,
-        invoice_date=request.invoice_date,
-        supplier_invoice_ref=request.supplier_invoice_ref,
-        total_weight_kg=request.total_weight_kg,
-        confirmed_sack_kg=request.confirmed_sack_weight_kg,
-        manual_totals=_manual_totals_override(request),
-        line_corrections=_line_corrections(request),
+    manual_totals = _manual_totals_override(request)
+    corrections = _line_corrections(request)
+
+    def execute() -> tuple[int, ReceiptDraftOrderResponse]:
+        result = handler.handle(
+            context=context,
+            receipt_import_id=receipt_import_id,
+            commit=False,
+            invoice_date=request.invoice_date,
+            supplier_invoice_ref=request.supplier_invoice_ref,
+            total_weight_kg=request.total_weight_kg,
+            confirmed_sack_kg=request.confirmed_sack_weight_kg,
+            manual_totals=manual_totals,
+            line_corrections=corrections,
+        )
+        return status.HTTP_200_OK, _draft_order_response(result)
+
+    return gate.run(
+        payload={
+            "receipt_import_id": str(receipt_import_id),
+            "commit": False,
+            "invoice_date": request.invoice_date.isoformat() if request.invoice_date else None,
+            "supplier_invoice_ref": request.supplier_invoice_ref,
+            "total_weight_kg": str(request.total_weight_kg) if request.total_weight_kg is not None else None,
+            "confirmed_sack_weight_kg": (
+                str(request.confirmed_sack_weight_kg) if request.confirmed_sack_weight_kg is not None else None
+            ),
+            "manual_totals": (
+                None
+                if manual_totals is None
+                else {
+                    "merchandise_base": (
+                        str(manual_totals.merchandise_base) if manual_totals.merchandise_base is not None else None
+                    ),
+                    "iva": str(manual_totals.iva) if manual_totals.iva is not None else None,
+                    "payable": str(manual_totals.payable) if manual_totals.payable is not None else None,
+                }
+            ),
+            "line_corrections": [
+                {
+                    "line_index": corr.line_index,
+                    "quantity": str(corr.quantity) if corr.quantity is not None else None,
+                    "unit_cost": str(corr.unit_cost) if corr.unit_cost is not None else None,
+                }
+                for corr in corrections
+            ],
+        },
+        execute=execute,
     )
-    return _draft_order_response(result)
 
 
 @router.post(

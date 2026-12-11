@@ -905,6 +905,7 @@ export function ReceiptIntakeClient() {
       lastDraftQuery.current = "";
       const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order/preview`, {
         method: "POST",
+        idempotencyKey: newIdempotencyKey(),
         body: {
           invoice_date: purchaseDate.trim() || null,
           supplier_invoice_ref: invoiceNumber.trim() || null,
