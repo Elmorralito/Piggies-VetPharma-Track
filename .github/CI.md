@@ -26,10 +26,10 @@ GitHub Actions and local hooks for **piggies_vetpharma_track**.
 | Branch sync with main | `branch-sync.yml`        | All PRs                                                | Fail if head is behind `origin/main`                                                      |
 | Frontend Quality      | `frontend-quality.yml`   | All PRs; manual                                        | ESLint, tsc, unit, Next build, Playwright smoke (not re-run on `main` push)               |
 | Papita Helm (fixture) | `papita-helm.yml`        | PR/push on `.papita/helm.yaml` + `deploy/helm/**`      | Hub `reusable-helm` lint/template (no cluster)                                            |
-| Papita Helm deploy    | `papita-helm-deploy.yml` | After `docker-release` on a `v*` tag; manual           | Runs `deploy/scripts/deploy-helm.sh` → hub upgrade (Environment `papita-lab-helm`)        |
 | Checkov IaC Scan      | `checkov.yml`            | PR + push `main` on Helm / Dockerfile / checkov config | checkov pre-commit hook (manual stage) vs `deploy/helm/.checkov.baseline`                 |
 | Semantic Release      | `release.yml`            | Push `main` (every merge); manual                      | Gate: merged PR rollup + every check green, then Conventional Commits → `vX.Y.Z` tag      |
-| Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR                                              |
+| Publish images        | `docker-release.yml`     | Push `v*` tag; manual                                  | Build + push backend/frontend images to GHCR; then dispatch Argo CD prod deploy           |
+| Argo CD prod deploy   | `argo-prod-deploy.yml`   | After `docker-release` on a `v*` tag; manual           | Bump `values.prod.image.yaml` + `release/prod`, sync Argo CD (`piggies-prod`)             |
 
 Gitleaks, CodeQL, and Trivy are temporarily disabled because Code Scanning / required Action permissions are not available on the current GitHub plan. Re-enable their `pull_request` / `push` / `schedule` triggers when those features are available.
 
@@ -76,7 +76,18 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 
 ## Releases
 
-`release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`. After a successful tag it dispatches `docker-release.yml` at that tag.
+`release.yml` runs [python-semantic-release](https://python-semantic-release.readthedocs.io/) in **tag-only** mode (config: `[tool.semantic_release]` in `pyproject.toml`). It tags the merged `main` commit and creates a GitHub Release; it does not commit version bumps or a changelog back to `main`.
+
+**Release chain (tag → images → Argo CD):**
+
+```text
+Semantic Release (tag only)
+        ▼  workflow_dispatch at the new tag
+Publish container images (docker-release.yml)
+        ▼  workflow_dispatch at the same tag (after GHCR publish)
+Argo CD prod deploy (argo-prod-deploy.yml)
+        ▼  bump values.prod.image.yaml + release/prod, then argocd app sync
+```
 
 **Main push gate:** Unittests Python, Code Quality Control, and Frontend Quality do **not** re-run on `push` to `main`. Before tagging, `release.yml` runs [`.github/scripts/assert_merged_pr_checks_green.sh`](scripts/assert_merged_pr_checks_green.sh):
 
@@ -85,7 +96,7 @@ KUBERNETES_VERSION=1.31.0 pre-commit run helm-validate --all-files  # pin schema
 3. Require **every** GraphQL rollup context on the PR head to be green (`CheckRun` completed+success, `StatusContext` success). Uses GraphQL only (`checks:read`); Checks REST `check-runs` 403s for `GITHUB_TOKEN` even with `checks:write`.
 4. Require these jobs to be present and green: Unittests Python, Code Quality Control, Frontend Quality, Branch sync (`Not behind main`).
 
-If any step fails, **no release tag is published**. Direct pushes to `main` cannot release. The next green PR merge re-runs the release job and can tag any pending `fix`/`feat` commits since the last tag (including work that landed via a direct push). `skip-quality` on a PR skips Unittests/QC/Frontend and therefore also blocks the release gate. Weekly scheduled / manual Unittests and QC remain available; Frontend Quality is manual-only outside PRs.
+If any step fails, **no release tag is published**. Direct pushes to `main` cannot release — except `chore(gitops): …` commits from `argo-prod-deploy.yml`, which Semantic Release **skips cleanly** (exit 0) so the bot image-pin push does not fail the release workflow. The next green PR merge re-runs the release job and can tag any pending `fix`/`feat` commits since the last tag. `skip-quality` on a PR skips Unittests/QC/Frontend and therefore also blocks the release gate. Weekly scheduled / manual Unittests and QC remain available; Frontend Quality is manual-only outside PRs.
 
 Automation only bumps **minor** and **patch**. Major versions are bumped manually (file versions + an annotated `vN.0.0` tag on `main`). The first automated release after `v0.1.0` is `v1.0.0` (`allow_zero_version = false`), matching the manual 1.0.0 file bump.
 
@@ -98,7 +109,7 @@ Automation only bumps **minor** and **patch**. Major versions are bumped manuall
 
 The tag is pushed with `GITHUB_TOKEN` (`contents: write`). Tags created by `GITHUB_TOKEN` do not fire other workflows' `push` triggers, so after a successful release the job explicitly `workflow_dispatch`es `docker-release.yml` at the new tag ref (`actions: write`). Manual `v*` tag pushes still trigger `docker-release.yml` via `on: push: tags` as before.
 
-When that image publish runs on a tag, `docker-release.yml` then `workflow_dispatch`es `papita-helm-deploy.yml` at the same tag, with `image_tag` set to the version (`v` stripped) and `hub_event` `papita-helm-upgrade`. The deploy job still uses Environment `papita-lab-helm`, so a protected environment waits for approval before the hub upgrade. A manual run of `docker-release.yml` from a branch does not deploy. A manual `papita-helm-deploy` run can still pin another tag.
+When image publish succeeds on a tag, `docker-release.yml` `workflow_dispatch`es `argo-prod-deploy.yml` at the same tag. That workflow bumps `deploy/helm/piggies-vetpharma/values.prod.image.yaml` on `main`, fast-forwards `release/prod`, then syncs the Argo CD app (`vars.ARGOCD_PROD_APP`, default `piggies-prod`) on the self-hosted `papita-argocd-sync` runner. A manual `docker-release` run from a branch does **not** deploy. Manual `argo-prod-deploy` (from a `v*` tag ref, or with `image_tag` input) can still pin/resync. Push-based `papita-helm-deploy.yml` is retired for prod.
 
 Dry run locally: `pipx run python-semantic-release==10.7.0 --noop version --print`.
 
@@ -118,19 +129,15 @@ git fetch origin main
 
 ### Deploy scripts
 
-| Script                                                                      | Purpose                                                                                  |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [`deploy/scripts/deploy-dev.sh`](../deploy/scripts/deploy-dev.sh)           | Local Compose stack (`up` / `down` / `logs` / `wait`)                                    |
-| [`deploy/scripts/deploy-helm.sh`](../deploy/scripts/deploy-helm.sh)         | Dispatch Helm upgrade/template to Papita hub (used by `papita-helm-deploy.yml`)          |
-| [`deploy/scripts/post-helm-smoke.sh`](../deploy/scripts/post-helm-smoke.sh) | Post-upgrade smoke (hub `reusable-helm` + manual); OpenAPI #203 + edge/in-cluster health |
+| Script                                                                      | Purpose                                                           |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`deploy/scripts/deploy-dev.sh`](../deploy/scripts/deploy-dev.sh)           | Local Compose stack (`up` / `down` / `logs` / `wait`)             |
+| [`deploy/scripts/post-helm-smoke.sh`](../deploy/scripts/post-helm-smoke.sh) | Post-upgrade smoke helpers; OpenAPI #203 + edge/in-cluster health |
 
 ```bash
 ./deploy/scripts/deploy-dev.sh up --build
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --ref main
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --image-tag 1.12.0 --ref v1.12.0
-PAPITA_HUB_DISPATCH_TOKEN=… ./deploy/scripts/deploy-helm.sh --dry-run
-# Actions: papita-helm-deploy uses Environment papita-lab-helm var PAPITA_HELM_IMAGE_TAG
-# (default latest). Pass workflow input image_tag only to override (rollback/pin).
+# Prod pin + Argo sync: Actions → "Argo CD prod deploy" (v* tag ref or image_tag input)
+/bin/bash .github/scripts/test_is_gitops_only_subject.sh
 ```
 
 ## Toolchain pins

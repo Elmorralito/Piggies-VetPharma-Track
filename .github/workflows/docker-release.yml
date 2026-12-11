@@ -1,3 +1,4 @@
+---
 name: Publish container images
 
 on:
@@ -63,99 +64,27 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  deploy-prod-argocd:
-    name: Bump prod Helm tag & sync Argo CD
+  # Images must exist in GHCR before Argo CD rolls pods. GITHUB_TOKEN-created
+  # tags / nested workflow_dispatch need an explicit handoff.
+  trigger-argo-prod:
+    name: Trigger Argo CD prod deploy
     needs: publish
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    concurrency:
-      group: prod-gitops-bump
-      cancel-in-progress: false
     permissions:
-      contents: write
+      actions: write
+      contents: read
     steps:
-      - name: Mint GitHub App token
-        id: app-token
-        if: ${{ vars.GITOPS_APP_ID != '' }}
-        continue-on-error: true
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.GITOPS_APP_ID }}
-          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
-
-      - name: Checkout main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
-
-      - name: Bump values.prod.image.yaml on main
+      - name: Dispatch argo-prod-deploy
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          image_tag="${TAG_NAME#v}"
-          if ! [[ "${image_tag}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::prod requires an explicit semver tag (got '${TAG_NAME}')"
+          if [ -z "${TAG}" ]; then
+            echo "::error::tag ref name is empty"
             exit 1
           fi
-          IMAGE_TAG="${image_tag}" python3 -c '
-          import os, pathlib, re
-          path = pathlib.Path("deploy/helm/piggies-vetpharma/values.prod.image.yaml")
-          tag = os.environ["IMAGE_TAG"]
-          text = path.read_text(encoding="utf-8")
-          text = re.sub(r"(?m)^(\s*tag:\s*).*$", lambda m: f"{m.group(1)}\"{tag}\"", text)
-          text = re.sub(r"(?m)^(\s*pullPolicy:\s*).*$", lambda m: f"{m.group(1)}IfNotPresent", text)
-          path.write_text(text, encoding="utf-8")
-          '
-          git fetch origin main release/prod
-          if git diff --quiet deploy/helm/piggies-vetpharma/values.prod.image.yaml; then
-            echo "values.prod.image.yaml already pinned to ${image_tag}."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add deploy/helm/piggies-vetpharma/values.prod.image.yaml
-            git commit -m "chore(gitops): bump prod image tag to ${image_tag}"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
-          if git show-ref --verify --quiet refs/remotes/origin/release/prod; then
-            prod_sha="$(git rev-parse origin/release/prod)"
-            git push origin HEAD:refs/heads/release/prod --force-with-lease="refs/heads/release/prod:${prod_sha}"
-          else
-            git push origin HEAD:refs/heads/release/prod
-          fi
-
-  sync-prod-argocd:
-    name: Sync Argo CD prod
-    needs: deploy-prod-argocd
-    if: github.ref_type == 'tag'
-    runs-on: [self-hosted, papita-argocd-sync]
-    timeout-minutes: 15
-    concurrency:
-      group: prod-argocd-sync
-      cancel-in-progress: false
-    steps:
-      - name: Sync Argo CD application
-        env:
-          ARGOCD_SERVER: ${{ secrets.ARGOCD_SERVER }}
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_AUTH_TOKEN }}
-          ARGOCD_APP: ${{ vars.ARGOCD_PROD_APP || 'piggies-prod' }}
-        run: |
-          set -euo pipefail
-          if [ -z "${ARGOCD_SERVER}" ] || [ -z "${ARGOCD_AUTH_TOKEN}" ]; then
-            echo "::error::ARGOCD_SERVER and ARGOCD_AUTH_TOKEN secrets must be configured to trigger Argo CD sync."
-            exit 1
-          fi
-          argocd_bin="$(command -v argocd || true)"
-          if [ -z "${argocd_bin}" ]; then
-            argocd_bin="/tmp/argocd"
-            curl -fsSL --retry 3 --retry-delay 2 -o "${argocd_bin}" "https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64"
-            chmod +x "${argocd_bin}"
-          fi
-          # Wait if auto-sync already started when release/prod was updated.
-          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --operation --timeout 180 || true
-          "${argocd_bin}" app sync "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --retry-limit 3
-          "${argocd_bin}" app wait "${ARGOCD_APP}" --server "${ARGOCD_SERVER}" --auth-token "${ARGOCD_AUTH_TOKEN}" --grpc-web --insecure --health --timeout 600
+          echo "Dispatching argo-prod-deploy.yml for ${TAG}"
+          gh workflow run argo-prod-deploy.yml --repo "${GITHUB_REPOSITORY}" --ref "${TAG}"
+          echo "Dispatched argo-prod-deploy.yml at ${TAG}" >> "${GITHUB_STEP_SUMMARY}"

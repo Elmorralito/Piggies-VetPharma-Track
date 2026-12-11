@@ -1,4 +1,4 @@
-# GitOps pinned image tags for prod (auto-updated by docker-release.yml on v* tags).
+# GitOps pinned image tags for prod (auto-updated by argo-prod-deploy.yml after docker-release).
 backend:
   image:
     tag: "1.46.5"
