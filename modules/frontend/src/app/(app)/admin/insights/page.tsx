@@ -889,7 +889,7 @@ export default function AdminInsightsPage() {
             >
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.insightsOverrideKey}</span>
-                <Select
+                <Select keepOrder
                   className={fieldClass}
                   value={overrideKey}
                   disabled={busy}
@@ -908,7 +908,7 @@ export default function AdminInsightsPage() {
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.insightsOverrideLevel}</span>
-                <Select
+                <Select keepOrder
                   className={fieldClass}
                   value={overrideLevel}
                   disabled={busy}

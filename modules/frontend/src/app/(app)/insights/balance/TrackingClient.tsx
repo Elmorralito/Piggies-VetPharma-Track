@@ -1241,7 +1241,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
           <label className="vp-insights-filters__field">
             <span>{tt.periodLabel}</span>
-            <Select
+            <Select keepOrder
               className={selectClass}
               value={period}
               onChange={(e) => setPeriod(e.target.value as Period)}
@@ -1400,7 +1400,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
             <label className="vp-insights-filters__field">
               <span>{t.admin.trackingGranularityLabel}</span>
-              <Select
+              <Select keepOrder
                 className={selectClass}
                 value={trackingGranularity}
                 onChange={(event) => setTrackingGranularity(event.target.value as TrackingGranularity)}

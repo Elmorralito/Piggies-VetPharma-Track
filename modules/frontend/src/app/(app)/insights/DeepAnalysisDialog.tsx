@@ -392,7 +392,7 @@ export function DeepAnalysisForm({
           </label>
           <label className="min-w-0 space-y-1 sm:w-44">
             <span className="block font-medium">{copy.scenarioBasis}</span>
-            <Select
+            <Select keepOrder
               className={fieldClass}
               value={coverBasis}
               onChange={(e) => setCoverBasis(e.target.value)}
@@ -422,7 +422,7 @@ export function DeepAnalysisForm({
               <span className="block font-medium">
                 {admin.trackingGranularityLabel}
               </span>
-              <Select
+              <Select keepOrder
                 className={fieldClass}
                 value={trackingGranularity}
                 onChange={(e) =>

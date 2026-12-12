@@ -14,6 +14,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { filterOptions, orderOptions } from "@/lib/selectOptions";
+
 export type SelectChangeEvent = {
   target: { value: string; name: string };
   currentTarget: { value: string; name: string };
@@ -67,9 +69,6 @@ function collect(children: ReactNode, out: Opt[]): void {
   });
 }
 
-const norm = (s: string) =>
-  s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
 /** Drop-in searchable replacement for native <select>; options sort A–Z by label. */
 export function Select({
   name = "",
@@ -104,21 +103,11 @@ export function Select({
   const current = value !== undefined ? String(value) : (inner ?? declared[0]?.value ?? "");
 
   const options = useMemo(() => {
-    const all = declared;
-    // Pin placeholder (empty value) options first; sort the rest by label.
-    const pinned = all.filter((o) => o.value === "");
-    const rest = all.filter((o) => o.value !== "");
-    if (!keepOrder) {
-      rest.sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }));
-    }
-    return [...pinned, ...rest];
+    return orderOptions(declared, keepOrder);
   }, [declared, keepOrder]);
 
   const selected = options.find((o) => o.value === current);
-  const shown = useMemo(() => {
-    const q = norm(query.trim());
-    return q ? options.filter((o) => norm(o.label).includes(q)) : options;
-  }, [options, query]);
+  const shown = useMemo(() => filterOptions(options, query), [options, query]);
 
   // Popup is portaled with fixed positioning so scroll containers/dialogs never clip it.
   useLayoutEffect(() => {
