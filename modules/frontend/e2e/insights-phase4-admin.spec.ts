@@ -189,9 +189,9 @@ test.describe("Insights Phase 4 admin", () => {
     await expect(page.getByRole("heading", { name: "Insights configuration" })).toBeVisible();
 
     await page.locator("#overrides [role=combobox]").first().click();
-    await page.locator('[role=option]').filter({ hasText: /cover_min_days/ }).first().click();
+    await page.locator('[role=option][data-value="cover_min_days"]').first().click();
     await page.locator("#overrides [role=combobox]").nth(1).click();
-    await page.locator('[role=option]').filter({ hasText: /site/ }).first().click();
+    await page.locator('[role=option][data-value="site"]').first().click();
     await page.getByLabel("Subject").fill(SITE_ID);
     await page.getByLabel("Value", { exact: true }).fill("21");
     await page.getByRole("button", { name: "Add override" }).click();

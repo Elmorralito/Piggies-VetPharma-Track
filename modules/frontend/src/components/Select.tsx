@@ -91,7 +91,13 @@ export function Select({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
-  const [rect, setRect] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [rect, setRect] = useState<{
+    top?: number;
+    bottom?: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
 
   const declared = useMemo(() => {
     const all: Opt[] = [];
@@ -114,7 +120,17 @@ export function Select({
     if (!open) return;
     const place = () => {
       const r = rootRef.current?.getBoundingClientRect();
-      if (r) setRect({ top: r.bottom + 4, left: r.left, width: r.width });
+      if (!r) return;
+      const spaceBelow = window.innerHeight - r.bottom - 8;
+      const spaceAbove = r.top - 8;
+      const openAbove = spaceBelow < 180 && spaceAbove > spaceBelow;
+      setRect({
+        top: openAbove ? undefined : r.bottom + 4,
+        bottom: openAbove ? window.innerHeight - r.top + 4 : undefined,
+        left: Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8)),
+        width: r.width,
+        maxHeight: Math.min(240, Math.max(80, openAbove ? spaceAbove : spaceBelow)),
+      });
     };
     place();
     window.addEventListener("resize", place);
@@ -213,7 +229,14 @@ export function Select({
         ? createPortal(
         <ul
           ref={listRef}
-          style={{ position: "fixed", top: rect.top, left: rect.left, minWidth: rect.width }}
+          style={{
+            position: "fixed",
+            top: rect.top,
+            bottom: rect.bottom,
+            left: rect.left,
+            minWidth: rect.width,
+            maxHeight: rect.maxHeight,
+          }}
           id={listId}
           role="listbox"
           className="z-[1000] max-h-60 overflow-auto border border-line bg-surface-raised text-sm text-ink shadow-lg"
@@ -225,6 +248,7 @@ export function Select({
               <li
                 key={`${o.value}-${i}`}
                 role="option"
+                data-value={o.value}
                 aria-selected={o.value === current}
                 aria-disabled={o.disabled}
                 onMouseDown={(e) => {
