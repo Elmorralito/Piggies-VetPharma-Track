@@ -136,6 +136,17 @@ def test_ivanagro_row_unit_is_the_row_total_over_quantity_and_keeps_the_code() -
     assert line.supplier_sku == "09-32-93-0002"
 
 
+def test_ivanagro_row_with_unit_pushed_after_long_description() -> None:
+    row = "09-26-58-0006 36 0 193 127.800 CATETER POSTCERVICAL ESPUMA GRANDE X UND (KUBUS)- 3.550"
+    lines = parse_merchandise(_rows((row,)))
+
+    assert len(lines) == 1
+    assert lines[0].quantity == Decimal("36")
+    assert lines[0].unit_cost == Decimal("3.55") or lines[0].unit_cost == Decimal("3550")
+    assert lines[0].quantity * lines[0].unit_cost == Decimal("127800")
+    assert lines[0].iva_percent == Decimal("19")
+
+
 def test_ivanagro_number_is_the_digits_with_the_prefix_of_the_printed_range() -> None:
     result = assemble((PageText(page_number=1, text="\n".join(IVANAGRO_PAGE)),))
 

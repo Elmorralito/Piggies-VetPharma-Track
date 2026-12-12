@@ -105,9 +105,10 @@ _WEIGHT = re.compile(
 )
 _ADDITIVE = re.compile(r"\b(?:flete|cargos?)\b" + _SEP + _AMOUNT, re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
-    r"(?:\b(?:descuentos?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retefuente|reteiva|reteica)\b"
+    r"(?:\bdesc\.?\s*(?:%\s*\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}(?:[.,]\d{1,2})?\s*%)(?::\s*|\s+)\$?\s*"
+    r"|\b(?:descuentos?|desc\.?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retenciones|retefuente|reteiva|reteica)\b"
     + _SEP
-    + r"|\bdesc\.?\s*(?:%\s*\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}(?:[.,]\d{1,2})?\s*%)(?::\s*|\s+)\$?\s*)"
+    + r")"
     + _AMOUNT,
     re.IGNORECASE,
 )
