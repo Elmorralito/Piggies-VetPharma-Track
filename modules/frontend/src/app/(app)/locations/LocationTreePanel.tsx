@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AuditStamp } from "@/components/AuditStamp";
@@ -1065,7 +1067,7 @@ export function LocationTreePanel({
                   label={t.locations.country}
                   description={t.locations.siteCountryHelp}
                 >
-                  <select
+                  <Select
                     name="country_code"
                     required
                     className="w-full border border-line px-2.5 py-2"
@@ -1079,13 +1081,13 @@ export function LocationTreePanel({
                         {countryLabel(country)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={t.locations.timezone}
                   description={t.locations.siteTimezoneHelp}
                 >
-                  <select
+                  <Select
                     name="timezone"
                     required
                     disabled={!editCountry || saving}
@@ -1102,13 +1104,13 @@ export function LocationTreePanel({
                         {timezoneLabel(tz)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={t.locations.productionStage}
                   description={t.locations.productionStageHelp}
                 >
-                  <select
+                  <Select
                     name="production_stage_id"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.site.production_stage_id ?? ""}
@@ -1120,13 +1122,13 @@ export function LocationTreePanel({
                         {stageLabel(stage, locale)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={t.locations.feedStorageMode}
                   description={t.locations.feedStorageModeHelp}
                 >
-                  <select
+                  <Select
                     name="feed_storage_mode"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.site.feed_storage_mode ?? "both"}
@@ -1135,7 +1137,7 @@ export function LocationTreePanel({
                     <option value="both">{t.locations.feedStorageModeOptions.both}</option>
                     <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
                     <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
-                  </select>
+                  </Select>
                 </FormField>
               </>
             ) : null}
@@ -1159,7 +1161,7 @@ export function LocationTreePanel({
                   label={t.locations.productionStage}
                   description={t.locations.productionStageHelp}
                 >
-                  <select
+                  <Select
                     name="production_stage_id"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.barn.production_stage_id ?? ""}
@@ -1171,13 +1173,13 @@ export function LocationTreePanel({
                         {stageLabel(stage, locale)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={t.locations.feedStorageMode}
                   description={t.locations.feedStorageModeHelp}
                 >
-                  <select
+                  <Select
                     name="feed_storage_mode"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.barn.feed_storage_mode ?? ""}
@@ -1187,7 +1189,7 @@ export function LocationTreePanel({
                     <option value="both">{t.locations.feedStorageModeOptions.both}</option>
                     <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
                     <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
-                  </select>
+                  </Select>
                 </FormField>
               </>
             ) : null}
@@ -1208,7 +1210,7 @@ export function LocationTreePanel({
                   label={t.locations.productionStage}
                   description={t.locations.productionStageHelp}
                 >
-                  <select
+                  <Select
                     name="production_stage_id"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.pen.production_stage_id ?? ""}
@@ -1220,7 +1222,7 @@ export function LocationTreePanel({
                         {stageLabel(stage, locale)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
               </>
             ) : null}
@@ -1241,7 +1243,7 @@ export function LocationTreePanel({
                   label={t.locations.productionStage}
                   description={t.locations.productionStageHelp}
                 >
-                  <select
+                  <Select
                     name="production_stage_id"
                     className="w-full border border-line px-2.5 py-2"
                     defaultValue={editTarget.bin.production_stage_id ?? ""}
@@ -1253,10 +1255,10 @@ export function LocationTreePanel({
                         {stageLabel(stage, locale)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
-                  <select
+                  <Select
                     name="storage_kind"
                     className="w-full border border-line px-2.5 py-2"
                     value={editBinKind}
@@ -1266,7 +1268,7 @@ export function LocationTreePanel({
                     <option value="general">{t.locations.storageKindOptions.general}</option>
                     <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
                     <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={t.locations.capacityQuantity}
@@ -1288,7 +1290,7 @@ export function LocationTreePanel({
                   }
                 >
                   {editBinKind === "hopper" ? (
-                    <select
+                    <Select
                       name="capacity_uom"
                       required
                       defaultValue={editTarget.bin.capacity_uom ?? ""}
@@ -1303,7 +1305,7 @@ export function LocationTreePanel({
                             {u.code} ({u.type_code}) — {u.name}
                           </option>
                         ))}
-                    </select>
+                    </Select>
                   ) : (
                     <input
                       name="capacity_uom"

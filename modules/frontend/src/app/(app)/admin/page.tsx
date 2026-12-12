@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -852,7 +854,7 @@ export default function AdminConsolePage() {
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <label className="vp-tile text-sm h-full block">
             <span className="font-medium">{t.admin.defaultLocaleLabel}</span>
-            <select
+            <Select
               className="mt-2 w-full border border-line px-2.5 py-2"
               value={settings.default_locale}
               disabled={busy}
@@ -863,7 +865,7 @@ export default function AdminConsolePage() {
                   {LOCALE_LABELS[locale]}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-ink-muted mt-1 block">{t.admin.defaultLocaleHelp}</span>
           </label>
           <label className="vp-tile text-sm h-full block">
@@ -895,7 +897,7 @@ export default function AdminConsolePage() {
           </label>
           <label className="vp-tile text-sm h-full block">
             <span className="font-medium">{t.admin.feedWeightUomLabel}</span>
-            <select
+            <Select
               className="mt-2 w-full border border-line px-2.5 py-2"
               value={settings.feed_weight_uom ?? "kg"}
               disabled={busy}
@@ -906,7 +908,7 @@ export default function AdminConsolePage() {
                   {u.code} — {u.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="text-ink-muted mt-1 block">{t.admin.feedWeightUomHelp}</span>
           </label>
         </div>
@@ -1151,7 +1153,7 @@ export default function AdminConsolePage() {
               </div>
               <label className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <span className="font-medium">{t.admin.procurementStatusHighlightMode}</span>
-                <select
+                <Select
                   className="vp-input min-h-9 min-w-[14rem] px-2 text-sm"
                   value={statusHighlightMode}
                   disabled={busy}
@@ -1164,7 +1166,7 @@ export default function AdminConsolePage() {
                       {t.admin.procurementStatusHighlightOption[mode]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <div>
                 <p className="text-xs font-medium text-ink-muted uppercase tracking-wide">
@@ -1185,7 +1187,7 @@ export default function AdminConsolePage() {
                       />
                       <span className="text-sm font-medium">{t.procurement.poStatus[status]}</span>
                     </span>
-                    <select
+                    <Select
                       className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
                       value={poStatusTones[status]}
                       disabled={busy}
@@ -1199,7 +1201,7 @@ export default function AdminConsolePage() {
                           {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </li>
                 ))}
               </ul>
@@ -1227,7 +1229,7 @@ export default function AdminConsolePage() {
                         {t.ledger.auditFields[field] ?? field}
                       </span>
                     </span>
-                    <select
+                    <Select
                       className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
                       value={auditFieldTones[field]}
                       disabled={busy}
@@ -1241,7 +1243,7 @@ export default function AdminConsolePage() {
                           {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </li>
                 ))}
               </ul>
@@ -1270,7 +1272,7 @@ export default function AdminConsolePage() {
                       <span className="sr-only">
                         {t.procurement[RECEIPT_STATE_LABEL_KEY[state]]}
                       </span>
-                      <select
+                      <Select
                         className="vp-input min-h-9 min-w-[11rem] px-2 text-sm"
                         value={statusTones[state]}
                         disabled={busy}
@@ -1284,7 +1286,7 @@ export default function AdminConsolePage() {
                             {t.admin[RECEIPT_TONE_LABEL_KEY[tone]]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </label>
                   </li>
                 ))}

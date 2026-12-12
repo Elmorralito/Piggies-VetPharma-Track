@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -164,7 +166,7 @@ export default function FeedStoragePage() {
         <div className="flex flex-wrap gap-4">
           <label className="space-y-1 text-sm min-w-[12rem]">
             <span className="block font-medium">{fs.siteFilter}</span>
-            <select
+            <Select
               value={siteId}
               onChange={(e) => {
                 setSiteId(e.target.value);
@@ -177,11 +179,11 @@ export default function FeedStoragePage() {
                   {s.code} — {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="space-y-1 text-sm min-w-[12rem]">
             <span className="block font-medium">{fs.barnFilter}</span>
-            <select
+            <Select
               value={barnId}
               onChange={(e) => setBarnId(e.target.value)}
               className="vp-input w-full min-h-10 px-2.5 py-2 text-sm"
@@ -194,7 +196,7 @@ export default function FeedStoragePage() {
                     {b.code} — {b.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </label>
         </div>
         <div className="text-sm">

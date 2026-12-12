@@ -43,7 +43,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.assembly import (
     BLOCKING_CODES,
     INVOICE_NUMBER_MISSING,
 )
-from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptOrderUploaderError
+from piggies_vetpharma_track.domain.receipt_intelligence.errors import (
+    ReceiptManualLineItemError,
+    ReceiptOrderUploaderError,
+)
 from piggies_vetpharma_track.domain.receipt_intelligence.import_state import (
     STATE_NEEDS_REVIEW,
     STATE_PENDING_APPROVAL,
@@ -109,6 +112,18 @@ class LineCorrection:
 
 
 @dataclass(frozen=True, slots=True)
+class ManualReceiptLine:
+    """Operator-added line for a product omitted from PDF extraction or parsing."""
+
+    quantity: Decimal
+    unit_cost: Decimal
+    item_id: UUID | None = None
+    description: str = ""
+    discount_percent: Decimal = Decimal("0")
+    iva_percent: Decimal = Decimal("0")
+
+
+@dataclass(frozen=True, slots=True)
 class DraftReceiptPurchaseOrderResult:  # pylint: disable=too-many-instance-attributes
     """Draft order for a receipt, or a parse report when no order was opened.
 
@@ -166,6 +181,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         confirmed_sack_kg: Decimal | None = None,
         manual_totals: ManualTotalsOverride | None = None,
         line_corrections: Sequence[LineCorrection] = (),
+        manual_lines: Sequence[ManualReceiptLine] = (),
     ) -> DraftReceiptPurchaseOrderResult:
         """Parse the latest extraction and, when ``commit`` is set, open one draft order.
 
@@ -245,7 +261,8 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 supplier_id=snapshot.supplier_id,
             )
         )
-        matched = _match(parsed, candidates)
+        parsed, manual_matched = _append_manual_lines(parsed, manual_lines, candidates)
+        matched = {**_match(parsed, candidates), **manual_matched}
         checked = _run_checks(
             snapshot.extraction,
             parsed,
@@ -255,7 +272,8 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
             total_weight_kg=total_weight_kg,
             confirmed_sack_kg=confirmed_sack_kg,
             manual_totals=manual_totals,
-            has_line_corrections=any(
+            has_line_corrections=bool(manual_lines)
+            or any(
                 corr.quantity is not None
                 or corr.unit_cost is not None
                 or corr.discount_percent is not None
@@ -542,6 +560,54 @@ def _apply_line_corrections(
             )
         )
     return tuple(updated)
+
+
+def _append_manual_lines(
+    parsed: tuple[MerchandiseLine, ...],
+    manual_lines: Sequence[ManualReceiptLine],
+    candidates: tuple[SupplierItemCandidate, ...],
+) -> tuple[tuple[MerchandiseLine, ...], dict[int, SupplierItemCandidate]]:
+    """Append operator-added lines after parsed rows, validating any ``item_id`` against ``candidates``."""
+    if not manual_lines:
+        return parsed, {}
+    by_id = {cand.item_id: cand for cand in candidates}
+    appended = list(parsed)
+    manual_matched: dict[int, SupplierItemCandidate] = {}
+    for entry in manual_lines:
+        cand: SupplierItemCandidate | None = None
+        if entry.item_id is not None:
+            cand = by_id.get(entry.item_id)
+            if cand is None:
+                raise ReceiptManualLineItemError(str(entry.item_id))
+        disc = entry.discount_percent if _ZERO <= entry.discount_percent <= _HUNDRED else _ZERO
+        iva = entry.iva_percent if _ZERO <= entry.iva_percent <= _HUNDRED else _ZERO
+        net_cost = (
+            (entry.unit_cost * (Decimal("1") - disc / _HUNDRED)).quantize(_COST_PLACES, rounding=ROUND_HALF_UP)
+            if disc > _ZERO
+            else entry.unit_cost
+        )
+        line_total = entry.quantity * net_cost * (Decimal("1") + iva / _HUNDRED)
+        desc = (entry.description.strip() or (cand.name if cand is not None else "")).upper()
+        idx = len(appended)
+        appended.append(
+            MerchandiseLine(
+                page_number=0,
+                line_index=idx,
+                raw_text=desc,
+                description=desc,
+                quantity=entry.quantity,
+                unit_cost=net_cost,
+                uom=cand.base_uom if cand is not None else None,
+                sack_weight=cand.sack_weight if cand is not None else None,
+                feed_signal=cand.item_class == ITEM_CLASS_FEED_INGREDIENT if cand is not None else False,
+                discount_percent=disc,
+                iva_percent=iva,
+                line_total=line_total,
+            )
+        )
+        if cand is not None:
+            manual_matched[idx] = cand
+    return tuple(appended), manual_matched
 
 
 def is_feed_receipt(intake_context: str, parsed: tuple[MerchandiseLine, ...]) -> bool:

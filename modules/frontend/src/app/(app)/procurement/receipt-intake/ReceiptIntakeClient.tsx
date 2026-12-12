@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
@@ -312,10 +314,19 @@ type LineCorrectionDraft = {
   ivaPercent?: string;
 };
 
-type IndexedDraftLine = {
-  index: number;
-  line: DraftLine;
+type ManualLineDraft = {
+  id: string;
+  itemId: string;
+  description: string;
+  quantity: string;
+  unitCost: string;
+  discountPercent: string;
+  ivaPercent: string;
 };
+
+type IndexedDraftLine =
+  | { kind: "parsed"; key: string; index: number; line: DraftLine }
+  | { kind: "manual"; key: string; index: number; manual: ManualLineDraft };
 
 function normalizePercentInput(raw: string | null | undefined): string {
   if (raw == null || raw.trim() === "") return "0";
@@ -549,6 +560,10 @@ export function ReceiptIntakeClient() {
   const [manualDiscounts, setManualDiscounts] = useState("");
   const [manualPayable, setManualPayable] = useState("");
   const [lineCorrections, setLineCorrections] = useState<Record<number, LineCorrectionDraft>>({});
+  const [manualLines, setManualLines] = useState<ManualLineDraft[]>([]);
+  const manualLinesRef = useRef<ManualLineDraft[]>([]);
+  const submittedManualCountRef = useRef(0);
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
   const [showTotalsEditor, setShowTotalsEditor] = useState(false);
   const [checkingCorrections, setCheckingCorrections] = useState(false);
   const [correctionInputError, setCorrectionInputError] = useState<string | null>(null);
@@ -677,27 +692,67 @@ export function ReceiptIntakeClient() {
     draftLineColumns,
     { userId: auth.user_id },
   );
-  const indexedDraftLines = useMemo<IndexedDraftLine[]>(
-    () => (draftOrder?.lines ?? []).map((line, index) => ({ index, line })),
-    [draftOrder?.lines],
+  const supplierCatalogItems = useMemo(
+    () =>
+      result
+        ? inventoryItems.filter(
+            (item) => item.supplier_id === result.supplier_id && item.is_active !== false,
+          )
+        : [],
+    [inventoryItems, result],
   );
+  const parsedDraftLines = useMemo(() => {
+    const all = draftOrder?.lines ?? [];
+    const trailingManual = submittedManualCountRef.current;
+    if (trailingManual > 0 && trailingManual <= all.length) {
+      return all.slice(0, all.length - trailingManual);
+    }
+    return all;
+  }, [draftOrder?.lines]);
+  const indexedDraftLines = useMemo<IndexedDraftLine[]>(() => {
+    const base: IndexedDraftLine[] = parsedDraftLines.map((line, index) => ({
+      kind: "parsed",
+      key: `${result?.id ?? "draft"}-${index}`,
+      index,
+      line,
+    }));
+    const added: IndexedDraftLine[] = manualLines.map((manual, offset) => ({
+      kind: "manual",
+      key: `manual-${manual.id}`,
+      index: parsedDraftLines.length + offset,
+      manual,
+    }));
+    return [...base, ...added];
+  }, [manualLines, parsedDraftLines, result?.id]);
   const sortedDraftLines = useMemo(
     () =>
-      draftLinesPrefs.sortRows(indexedDraftLines, ({ index, line }, columnId) => {
-        const draft = lineCorrections[index];
-        const qty = parseFlexibleNumber(draft?.quantity ?? String(line.quantity));
+      draftLinesPrefs.sortRows(indexedDraftLines, (row, columnId) => {
+        const isManual = row.kind === "manual";
+        const draft = !isManual ? lineCorrections[row.index] : undefined;
+        const qty = parseFlexibleNumber(
+          isManual ? row.manual.quantity : (draft?.quantity ?? String(row.line.quantity)),
+        );
         const unit = parseFlexibleNumber(
-          draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(line)),
+          isManual
+            ? row.manual.unitCost
+            : (draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(row.line))),
         );
         const disc = parseFlexibleNumber(
-          draft?.discountPercent ?? normalizePercentInput(line.discount_percent),
+          isManual
+            ? row.manual.discountPercent
+            : (draft?.discountPercent ?? normalizePercentInput(row.line.discount_percent)),
         );
         const iva = parseFlexibleNumber(
-          draft?.ivaPercent ?? normalizePercentInput(line.iva_percent),
+          isManual
+            ? row.manual.ivaPercent
+            : (draft?.ivaPercent ?? normalizePercentInput(row.line.iva_percent)),
         );
+        const label = isManual
+          ? row.manual.description
+          : (lineName[row.index] ?? row.line.description);
         switch (columnId) {
           case "product":
-            return (lineName[index] ?? line.description).toLowerCase();
+            return label.toLowerCase();
           case "qty":
             return qty ?? -1;
           case "unit_price":
@@ -709,7 +764,7 @@ export function ReceiptIntakeClient() {
           case "total":
             return computeDraftLineTotals(qty, unit, disc, iva)?.total ?? -1;
           default:
-            return index;
+            return row.index;
         }
       }),
     [draftLinesPrefs, indexedDraftLines, lineCorrections, lineName],
@@ -717,17 +772,26 @@ export function ReceiptIntakeClient() {
   const calculatedDraftGrandTotal = useMemo(() => {
     let sum = 0;
     let hasValue = false;
-    for (const { index, line } of indexedDraftLines) {
-      const draft = lineCorrections[index];
-      const qty = parseFlexibleNumber(draft?.quantity ?? String(line.quantity));
+    for (const row of indexedDraftLines) {
+      const isManual = row.kind === "manual";
+      const draft = !isManual ? lineCorrections[row.index] : undefined;
+      const qty = parseFlexibleNumber(
+        isManual ? row.manual.quantity : (draft?.quantity ?? String(row.line.quantity)),
+      );
       const unit = parseFlexibleNumber(
-        draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(line)),
+        isManual
+          ? row.manual.unitCost
+          : (draft?.unitCost ?? formatEditableDecimal(grossUnitPriceFromLine(row.line))),
       );
       const disc = parseFlexibleNumber(
-        draft?.discountPercent ?? normalizePercentInput(line.discount_percent),
+        isManual
+          ? row.manual.discountPercent
+          : (draft?.discountPercent ?? normalizePercentInput(row.line.discount_percent)),
       );
       const iva = parseFlexibleNumber(
-        draft?.ivaPercent ?? normalizePercentInput(line.iva_percent),
+        isManual
+          ? row.manual.ivaPercent
+          : (draft?.ivaPercent ?? normalizePercentInput(row.line.iva_percent)),
       );
       const calc = computeDraftLineTotals(qty, unit, disc, iva);
       if (calc !== null) {
@@ -1006,7 +1070,64 @@ export function ReceiptIntakeClient() {
         if (parsedIva === null || parsedIva < 0 || parsedIva > 100) return true;
       }
     }
+    for (const manual of manualLinesRef.current) {
+      if (!manual.itemId && !manual.description.trim()) return true;
+      const qty = parseFlexibleNumber(manual.quantity);
+      const cost = parseFlexibleNumber(manual.unitCost);
+      const disc = parseFlexibleNumber(manual.discountPercent);
+      const iva = parseFlexibleNumber(manual.ivaPercent);
+      if (
+        qty === null ||
+        qty <= 0 ||
+        cost === null ||
+        cost < 0 ||
+        disc === null ||
+        disc < 0 ||
+        disc > 100 ||
+        iva === null ||
+        iva < 0 ||
+        iva > 100
+      ) {
+        return true;
+      }
+    }
     return false;
+  }
+
+  function buildManualLinesPayload(): Array<{
+    item_id: string | null;
+    description: string;
+    quantity: number;
+    unit_cost: number;
+    discount_percent: number;
+    iva_percent: number;
+  }> {
+    const items: Array<{
+      item_id: string | null;
+      description: string;
+      quantity: number;
+      unit_cost: number;
+      discount_percent: number;
+      iva_percent: number;
+    }> = [];
+    for (const manual of manualLinesRef.current) {
+      const qty = parseFlexibleNumber(manual.quantity);
+      const cost = parseFlexibleNumber(manual.unitCost);
+      const disc = parseFlexibleNumber(manual.discountPercent) ?? 0;
+      const iva = parseFlexibleNumber(manual.ivaPercent) ?? 0;
+      if (!manual.itemId && !manual.description.trim()) continue;
+      if (qty === null || qty <= 0 || cost === null || cost < 0) continue;
+      if (disc < 0 || disc > 100 || iva < 0 || iva > 100) continue;
+      items.push({
+        item_id: manual.itemId || null,
+        description: manual.description.trim(),
+        quantity: qty,
+        unit_cost: cost,
+        discount_percent: disc,
+        iva_percent: iva,
+      });
+    }
+    return items;
   }
 
   function buildLineCorrectionsPayload(): Array<{
@@ -1054,7 +1175,11 @@ export function ReceiptIntakeClient() {
   }
 
   function hasActiveCorrections(): boolean {
-    return buildManualTotalsPayload() !== null || buildLineCorrectionsPayload().length > 0;
+    return (
+      buildManualTotalsPayload() !== null ||
+      buildLineCorrectionsPayload().length > 0 ||
+      buildManualLinesPayload().length > 0
+    );
   }
 
   function resetCheckInputs() {
@@ -1066,6 +1191,8 @@ export function ReceiptIntakeClient() {
     manualDiscountsRef.current = "";
     manualPayableRef.current = "";
     lineCorrectionsRef.current = {};
+    manualLinesRef.current = [];
+    submittedManualCountRef.current = 0;
     checkInputsFor.current = null;
     setDeliveryWeight("");
     setDeliveryWeightUnit("kg");
@@ -1075,6 +1202,7 @@ export function ReceiptIntakeClient() {
     setManualDiscounts("");
     setManualPayable("");
     setLineCorrections({});
+    setManualLines([]);
     setShowTotalsEditor(false);
     setCorrectionInputError(null);
     setCreatedProductByLine({});
@@ -1089,7 +1217,8 @@ export function ReceiptIntakeClient() {
     const seq = ++draftSeq.current;
     const manualTotals = buildManualTotalsPayload();
     const corrections = buildLineCorrectionsPayload();
-    if (manualTotals !== null || corrections.length > 0) {
+    const manualPayload = buildManualLinesPayload();
+    if (manualTotals !== null || corrections.length > 0 || manualPayload.length > 0) {
       lastDraftQuery.current = "";
       const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order/preview`, {
         method: "POST",
@@ -1101,11 +1230,14 @@ export function ReceiptIntakeClient() {
           confirmed_sack_weight_kg: sackKgRef.current,
           manual_totals: manualTotals,
           line_corrections: corrections,
+          manual_lines: manualPayload,
         },
       });
+      submittedManualCountRef.current = manualPayload.length;
       applyDraft(seq, body, "preview");
       return;
     }
+    submittedManualCountRef.current = 0;
     const query = draftQuery();
     lastDraftQuery.current = query;
     const body = await apiFetch<DraftOrder>(`procurement/receipt-imports/${importId}/purchase-order${query}`);
@@ -1137,11 +1269,14 @@ export function ReceiptIntakeClient() {
     manualDiscountsRef.current = "";
     manualPayableRef.current = "";
     lineCorrectionsRef.current = {};
+    manualLinesRef.current = [];
+    submittedManualCountRef.current = 0;
     setManualSubtotal("");
     setManualIva("");
     setManualDiscounts("");
     setManualPayable("");
     setLineCorrections({});
+    setManualLines([]);
     setCorrectionInputError(null);
     setCheckingCorrections(true);
     setError(null);
@@ -1165,6 +1300,35 @@ export function ReceiptIntakeClient() {
     };
     lineCorrectionsRef.current = next;
     setLineCorrections(next);
+  }
+
+  function addManualLine() {
+    const next: ManualLineDraft[] = [
+      ...manualLinesRef.current,
+      {
+        id: newIdempotencyKey(),
+        itemId: "",
+        description: "",
+        quantity: "1",
+        unitCost: "",
+        discountPercent: "0",
+        ivaPercent: "0",
+      },
+    ];
+    manualLinesRef.current = next;
+    setManualLines(next);
+  }
+
+  function updateManualLine(id: string, patch: Partial<Omit<ManualLineDraft, "id">>) {
+    const next = manualLinesRef.current.map((row) => (row.id === id ? { ...row, ...patch } : row));
+    manualLinesRef.current = next;
+    setManualLines(next);
+  }
+
+  function removeManualLine(id: string) {
+    const next = manualLinesRef.current.filter((row) => row.id !== id);
+    manualLinesRef.current = next;
+    setManualLines(next);
   }
 
   async function onDeliveryWeightCommit() {
@@ -1278,6 +1442,7 @@ export function ReceiptIntakeClient() {
           confirmed_sack_weight_kg: sackKgRef.current,
           manual_totals: buildManualTotalsPayload(),
           line_corrections: buildLineCorrectionsPayload(),
+          manual_lines: buildManualLinesPayload(),
         },
       });
       applyDraft(seq, body, "commit");
@@ -1954,6 +2119,7 @@ export function ReceiptIntakeClient() {
     ])
       .then(([historyBody, inventory, poList, tagsBody]) => {
         setHistory(historyBody.items);
+        setInventoryItems(inventory);
         const itemById: Record<string, InventoryItem> = {};
         for (const item of inventory) itemById[item.id] = item;
         const tagsByPo = new Map<string, string[]>();
@@ -2532,7 +2698,7 @@ export function ReceiptIntakeClient() {
         className="grid w-full min-w-0 gap-x-4 gap-y-5 vp-panel sm:grid-cols-2 lg:grid-cols-3"
       >
         <FormField label={p.receiptIntakeSupplier} description={p.receiptIntakeSupplierHelp}>
-          <select
+          <Select
             required
             value={supplierId}
             onChange={(event) => setSupplierId(event.target.value)}
@@ -2544,10 +2710,10 @@ export function ReceiptIntakeClient() {
                 {supplier.code} — {supplier.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={p.receiptIntakeSite} description={p.receiptIntakeSiteHelp}>
-          <select
+          <Select
             required
             value={siteId}
             onChange={(event) => setSiteId(event.target.value)}
@@ -2559,10 +2725,10 @@ export function ReceiptIntakeClient() {
                 {locationLabel(site)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={p.receiptIntakeBarn} description={p.receiptIntakeBarnHelp}>
-          <select
+          <Select
             required
             value={barnId}
             onChange={(event) => setBarnId(event.target.value)}
@@ -2574,7 +2740,7 @@ export function ReceiptIntakeClient() {
                 {locationLabel(barn)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <div className="sm:col-span-2 lg:col-span-3">
           <FormField label={p.receiptIntakePdf} description={p.receiptIntakePdfHelp}>
@@ -2627,7 +2793,7 @@ export function ReceiptIntakeClient() {
               </div>
               {evidenceReviewable ? (
                 <span className="mt-1 flex flex-wrap items-center gap-2">
-                  <select
+                  <Select
                     value={supplierId}
                     disabled={changingSupplier || cancelling}
                     onChange={(event) => setSupplierId(event.target.value)}
@@ -2638,7 +2804,7 @@ export function ReceiptIntakeClient() {
                         {supplier.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <button
                     type="button"
                     disabled={changingSupplier || cancelling || supplierId === result.supplier_id}
@@ -2663,7 +2829,7 @@ export function ReceiptIntakeClient() {
               </div>
               {evidenceReviewable ? (
                 <span className="mt-1 flex flex-col gap-2">
-                  <select
+                  <Select
                     value={siteId}
                     disabled={changingDestination || changingSupplier || cancelling}
                     onChange={(event) => {
@@ -2678,9 +2844,9 @@ export function ReceiptIntakeClient() {
                         {locationLabel(site)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <span className="flex flex-wrap items-center gap-2">
-                    <select
+                    <Select
                       value={barnId}
                       disabled={changingDestination || changingSupplier || cancelling || !siteId}
                       onChange={(event) => setBarnId(event.target.value)}
@@ -2692,7 +2858,7 @@ export function ReceiptIntakeClient() {
                           {locationLabel(barn)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     <button
                       type="button"
                       disabled={
@@ -3042,7 +3208,11 @@ export function ReceiptIntakeClient() {
                 ) : null}
               </div>
             ) : null}
-            {draftOrder?.lines.length ? (
+            {draftOrder &&
+            (draftOrder.lines.length > 0 ||
+              manualLines.length > 0 ||
+              (!draftOrder.purchase_order_id &&
+                (result.state === "needs_review" || result.state === "pending_approval"))) ? (
               <div>
                 <p className="font-medium">{p.receiptDraftLines}</p>
                 {draftOrder.total_weight_kg ? (
@@ -3068,7 +3238,7 @@ export function ReceiptIntakeClient() {
                             if (event.key === "Enter") void onDeliveryWeightCommit();
                           }}
                         />
-                        <select
+                        <Select
                           className="vp-input min-h-9 w-20 px-2 py-1 text-sm"
                           value={deliveryWeightUnit}
                           disabled={loadingOrder || busy || provisioning}
@@ -3081,7 +3251,7 @@ export function ReceiptIntakeClient() {
                           <option value="kg">kg</option>
                           <option value="lb">lb</option>
                           <option value="ton">ton</option>
-                        </select>
+                        </Select>
                       </span>
                     </label>
                     {deliveryWeight.trim() !== "" &&
@@ -3141,10 +3311,25 @@ export function ReceiptIntakeClient() {
                     title={
                       <p className="text-xs text-ink-muted">{p.receiptLineFormulaHint}</p>
                     }
+                    toolbarEnd={
+                      !draftOrder?.purchase_order_id &&
+                      (result.state === "needs_review" || result.state === "pending_approval") ? (
+                        <button
+                          type="button"
+                          disabled={checkingCorrections || loadingOrder || busy || provisioning}
+                          className="inline-flex min-h-8 items-center gap-1.5 border border-line bg-surface-raised px-2.5 py-1 text-xs font-medium text-ink hover:bg-teal-soft/70 disabled:opacity-40"
+                          onClick={addManualLine}
+                        >
+                          <PlusIcon className="size-3.5" aria-hidden="true" />
+                          {p.receiptLineAddMissing}
+                        </button>
+                      ) : null
+                    }
                     rows={sortedDraftLines}
-                    getRowKey={({ index }) => `${result?.id ?? "draft"}-${index}`}
-                    getRowClassName={({ line }) =>
-                      line.reason === "unmatched" || line.reason === "no_price"
+                    getRowKey={(row) => row.key}
+                    getRowClassName={(row) =>
+                      row.kind === "parsed" &&
+                      (row.line.reason === "unmatched" || row.line.reason === "no_price")
                         ? "vp-prefs-row--attention"
                         : undefined
                     }
@@ -3154,7 +3339,179 @@ export function ReceiptIntakeClient() {
                     cellClassName={(col) =>
                       col.id === "product" ? "align-top" : "text-right whitespace-nowrap"
                     }
-                    renderCell={(col, { index, line }) => {
+                    renderCell={(col, row) => {
+                      const inputDisabled = checkingCorrections || loadingOrder || busy;
+                      if (row.kind === "manual") {
+                        const { index, manual } = row;
+                        const qtyNum = parseFlexibleNumber(manual.quantity);
+                        const unitNum = parseFlexibleNumber(manual.unitCost);
+                        const discNum = parseFlexibleNumber(manual.discountPercent);
+                        const ivaNum = parseFlexibleNumber(manual.ivaPercent);
+                        const missingProduct = !manual.itemId && !manual.description.trim();
+                        switch (col.id) {
+                          case "product":
+                            return (
+                              <div className="min-w-[14rem] space-y-1.5 text-xs">
+                                <div className="flex items-start gap-2">
+                                  <span
+                                    className="mt-0.5 shrink-0 font-mono text-ink-muted tabular-nums"
+                                    aria-hidden="true"
+                                  >
+                                    {index + 1}.
+                                  </span>
+                                  <div className="min-w-0 flex-1 space-y-1.5">
+                                    <Select
+                                      aria-label={`${index + 1}. ${p.receiptLineManualItemSelect}`}
+                                      className="vp-input min-h-8 w-full px-2 py-1 text-xs"
+                                      value={manual.itemId}
+                                      disabled={inputDisabled}
+                                      onChange={(event) => {
+                                        const chosenId = event.target.value;
+                                        const chosen = supplierCatalogItems.find(
+                                          (item) => item.id === chosenId,
+                                        );
+                                        updateManualLine(manual.id, {
+                                          itemId: chosenId,
+                                          description: chosen ? chosen.name : manual.description,
+                                          ivaPercent:
+                                            chosen?.iva_percent != null
+                                              ? normalizePercentInput(chosen.iva_percent)
+                                              : manual.ivaPercent,
+                                        });
+                                      }}
+                                    >
+                                      <option value="">{p.receiptLineManualCustomOption}</option>
+                                      {supplierCatalogItems.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                          {item.name}
+                                        </option>
+                                      ))}
+                                    </Select>
+                                    {!manual.itemId ? (
+                                      <input
+                                        type="text"
+                                        maxLength={255}
+                                        aria-label={`${index + 1}. ${p.receiptLineName}`}
+                                        placeholder={p.receiptLineName}
+                                        className={`vp-input min-h-8 w-full px-2 py-1 text-xs font-medium ${
+                                          missingProduct ? "vp-input--attention" : ""
+                                        }`.trim()}
+                                        value={manual.description}
+                                        disabled={inputDisabled}
+                                        onChange={(event) =>
+                                          updateManualLine(manual.id, {
+                                            description: event.target.value,
+                                          })
+                                        }
+                                      />
+                                    ) : null}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="vp-badge-warn">
+                                        {p.receiptLineManualBadge}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        aria-label={`${index + 1}. ${p.receiptLineRemoveManual}`}
+                                        disabled={inputDisabled}
+                                        className="inline-flex items-center gap-1 text-[0.7rem] text-ink-muted hover:text-[color:var(--block)] disabled:opacity-40"
+                                        onClick={() => removeManualLine(manual.id)}
+                                      >
+                                        <TrashIcon className="size-3" aria-hidden="true" />
+                                        {p.receiptLineRemoveManual}
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          case "qty":
+                            return (
+                              <EditableNumberCell
+                                value={manual.quantity}
+                                ariaLabel={`${index + 1}. ${p.receiptLineEditQuantity}`}
+                                widthClassName="w-20"
+                                disabled={inputDisabled}
+                                dirty
+                                invalid={qtyNum === null || qtyNum <= 0}
+                                onChange={(val) =>
+                                  updateManualLine(manual.id, { quantity: val })
+                                }
+                                onCommit={() => void onApplyTotalsCorrections()}
+                              />
+                            );
+                          case "unit_price":
+                            return (
+                              <EditableNumberCell
+                                value={manual.unitCost}
+                                ariaLabel={`${index + 1}. ${p.receiptLineEditUnitPrice}`}
+                                widthClassName="w-28"
+                                disabled={inputDisabled}
+                                dirty={manual.unitCost.trim() !== ""}
+                                invalid={
+                                  manual.unitCost.trim() === "" ||
+                                  unitNum === null ||
+                                  unitNum < 0
+                                }
+                                onChange={(val) =>
+                                  updateManualLine(manual.id, { unitCost: val })
+                                }
+                                onCommit={() => void onApplyTotalsCorrections()}
+                              />
+                            );
+                          case "discount":
+                            return (
+                              <EditableNumberCell
+                                value={manual.discountPercent}
+                                ariaLabel={`${index + 1}. ${p.receiptLineEditDiscount}`}
+                                widthClassName="w-20"
+                                suffix="%"
+                                disabled={inputDisabled}
+                                dirty={manual.discountPercent !== "0"}
+                                invalid={discNum === null || discNum < 0 || discNum > 100}
+                                onChange={(val) =>
+                                  updateManualLine(manual.id, { discountPercent: val })
+                                }
+                                onCommit={() => void onApplyTotalsCorrections()}
+                              />
+                            );
+                          case "iva":
+                            return (
+                              <EditableNumberCell
+                                value={manual.ivaPercent}
+                                ariaLabel={`${index + 1}. ${p.receiptLineEditIva}`}
+                                widthClassName="w-20"
+                                suffix="%"
+                                disabled={inputDisabled}
+                                dirty={manual.ivaPercent !== "0"}
+                                invalid={ivaNum === null || ivaNum < 0 || ivaNum > 100}
+                                onChange={(val) =>
+                                  updateManualLine(manual.id, { ivaPercent: val })
+                                }
+                                onCommit={() => void onApplyTotalsCorrections()}
+                              />
+                            );
+                          case "total": {
+                            const calc = computeDraftLineTotals(
+                              qtyNum,
+                              unitNum,
+                              discNum,
+                              ivaNum,
+                            );
+                            return (
+                              <CalculatedTotalCell
+                                formatted={
+                                  calc !== null ? unitPriceFormat.format(calc.total) : "—"
+                                }
+                                muted={calc === null}
+                              />
+                            );
+                          }
+                          default:
+                            return null;
+                        }
+                      }
+
+                      const { index, line } = row;
                       const unmatched = line.reason === "unmatched" && canProvision;
                       const editableInline = unmatched;
                       const lineNeedsWork = line.reason === "unmatched" || line.reason === "no_price";
@@ -3181,8 +3538,6 @@ export function ReceiptIntakeClient() {
                       const unitNum = parseFlexibleNumber(unitRaw);
                       const discNum = parseFlexibleNumber(discRaw);
                       const ivaNum = parseFlexibleNumber(ivaRaw);
-
-                      const inputDisabled = checkingCorrections || loadingOrder || busy;
 
                       switch (col.id) {
                         case "product":
@@ -3235,7 +3590,7 @@ export function ReceiptIntakeClient() {
                                   </div>
                                   {editableInline ? (
                                     <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                                      <select
+                                      <Select
                                         aria-label={`${index + 1}. ${p.receiptLineProduct}`}
                                         className="vp-input min-h-8 min-w-[11rem] flex-1 px-2 py-1 text-xs"
                                         value={lineProduct[index] ?? ""}
@@ -3253,7 +3608,7 @@ export function ReceiptIntakeClient() {
                                             {product.name}
                                           </option>
                                         ))}
-                                      </select>
+                                      </Select>
                                       <button
                                         type="button"
                                         disabled={provisioning || busy}
@@ -3380,7 +3735,9 @@ export function ReceiptIntakeClient() {
                       );
                     }}
                   />
-                  {Object.keys(lineCorrections).length > 0 && !totalsBlocked && !showTotalsEditor ? (
+                  {(Object.keys(lineCorrections).length > 0 || manualLines.length > 0) &&
+                  !totalsBlocked &&
+                  !showTotalsEditor ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -3645,7 +4002,7 @@ export function ReceiptIntakeClient() {
                             <div className="vp-ai-feedback-draft">
                               <label className="flex min-w-0 flex-1 items-center gap-2">
                                 <span className="shrink-0 text-ink-muted">{p.receiptAiFeedbackReasonLabel}</span>
-                                <select
+                                <Select
                                   className="min-h-8 min-w-0 flex-1 border border-line bg-surface px-2 py-1"
                                   value={feedbackDraft.reason}
                                   onChange={(ev) =>
@@ -3664,7 +4021,7 @@ export function ReceiptIntakeClient() {
                                     </option>
                                   ) : null}
                                   <option value="other">{p.receiptAiFeedbackReasonOther}</option>
-                                </select>
+                                </Select>
                               </label>
                               {feedbackDraft.reason === "create_product" ? (
                                 <button
@@ -4191,7 +4548,7 @@ export function ReceiptIntakeClient() {
                       <div className="vp-ai-feedback-draft">
                         <label className="flex min-w-0 flex-1 items-center gap-2">
                           <span className="shrink-0 text-ink-muted">{p.receiptAiFeedbackReasonLabel}</span>
-                          <select
+                          <Select
                             className="min-h-8 min-w-0 flex-1 border border-line bg-surface px-2 py-1"
                             value={detachedFeedbackDraft.reason}
                             disabled={rowBusy}
@@ -4208,7 +4565,7 @@ export function ReceiptIntakeClient() {
                             </option>
                             <option value="wrong_catalog">{p.receiptAiFeedbackReasonCatalog}</option>
                             <option value="other">{p.receiptAiFeedbackReasonOther}</option>
-                          </select>
+                          </Select>
                         </label>
                         <button
                           type="button"
@@ -4303,7 +4660,7 @@ export function ReceiptIntakeClient() {
                   />
                 </FormField>
                 <FormField label={cat.classColumn} description={cat.itemClassHelp}>
-                  <select
+                  <Select
                     value={pendingItemClass}
                     className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                     onChange={(event) => setPendingItemClass(event.target.value)}
@@ -4312,10 +4669,10 @@ export function ReceiptIntakeClient() {
                     <option value="feed_ingredient">{cat.itemClassFeedIngredient}</option>
                     <option value="supervised_supply">{cat.itemClassSupervisedSupply}</option>
                     <option value="medical_product">{cat.itemClassMedicalProduct}</option>
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField label={cat.baseUomPlaceholder} description={cat.baseUomHelp}>
-                  <select
+                  <Select
                     value={pendingBaseUom}
                     disabled={pendingUnits.length === 0}
                     className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm disabled:opacity-60"
@@ -4329,7 +4686,7 @@ export function ReceiptIntakeClient() {
                         {unit.code} ({unit.type_code}) — {unit.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 {pendingItemClass === "feed_ingredient" ? (
                   <>
@@ -4398,7 +4755,7 @@ export function ReceiptIntakeClient() {
                       />
                     </FormField>
                     <FormField label={cat.storageCondition} description={cat.storageConditionHelp}>
-                      <select
+                      <Select
                         value={pendingStorageCondition}
                         className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                         onChange={(event) => setPendingStorageCondition(event.target.value)}
@@ -4406,7 +4763,7 @@ export function ReceiptIntakeClient() {
                         <option value="ambient">{cat.storageAmbient}</option>
                         <option value="refrigerated">{cat.storageRefrigerated}</option>
                         <option value="frozen">{cat.storageFrozen}</option>
-                      </select>
+                      </Select>
                     </FormField>
                   </>
                 ) : null}

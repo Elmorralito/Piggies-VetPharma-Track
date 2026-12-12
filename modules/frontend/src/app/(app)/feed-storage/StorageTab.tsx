@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
@@ -340,7 +342,7 @@ export function StorageTab({
           </header>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <FormField label={fs.transferSourceBin}>
-              <select
+              <Select
                 required
                 value={sourceBinId}
                 onChange={(e) => setSourceBinId(e.target.value)}
@@ -351,10 +353,10 @@ export function StorageTab({
                     {b.bin_code} — {b.bin_name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={fs.transferItem}>
-              <select
+              <Select
                 required
                 value={itemId}
                 onChange={(e) => setItemId(e.target.value)}
@@ -365,10 +367,10 @@ export function StorageTab({
                     {item.item_code} — {item.item_name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={fs.transferLot}>
-              <select
+              <Select
                 required
                 value={lotId}
                 disabled={lotsLoading || lots.length === 0}
@@ -381,10 +383,10 @@ export function StorageTab({
                     {l.lot_code} ({formatFeedQty(l.quantity_on_hand)} {selectedItem?.base_uom ?? "kg"})
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={fs.transferDestBin}>
-              <select
+              <Select
                 required
                 value={destBinId}
                 onChange={(e) => setDestBinId(e.target.value)}
@@ -396,7 +398,7 @@ export function StorageTab({
                     {b.hopper_level?.capacity_uom ? ` (${b.hopper_level.capacity_uom})` : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={fs.consumeQty}>
               <input
@@ -410,7 +412,7 @@ export function StorageTab({
               />
             </FormField>
             <FormField label={fs.consumeUom}>
-              <select
+              <Select
                 required
                 value={uom}
                 onChange={(e) => setUom(e.target.value)}
@@ -421,7 +423,7 @@ export function StorageTab({
                     {u.code} — {u.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
           </div>
           <FeedWeightPreview quantity={qty} enteredUom={uom} item={selectedItem} />

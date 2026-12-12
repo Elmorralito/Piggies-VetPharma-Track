@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -173,7 +175,7 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
               </p>
               <label className="block space-y-1 text-sm">
                 <span className="text-ink-muted text-xs">{labels.pageSizeLabel}</span>
-                <select
+                <Select
                   className="w-full border border-line px-2 py-1.5 bg-surface-raised"
                   value={prefs.pageSize}
                   onChange={(event) =>
@@ -185,7 +187,7 @@ export function TablePrefsControl({ prefs, labels, className }: TablePrefsContro
                       {size}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </section>
           </div>

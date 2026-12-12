@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { selectFilterValues } from "./filterRows";
@@ -80,7 +82,7 @@ function TypedFilterInput({
   if (dataType === "boolean") {
     const val = filter?.type === "boolean" ? filter.value : "";
     return (
-      <select
+      <Select
         aria-label={column.label}
         className="w-full border border-line bg-surface-raised px-2 py-1.5 text-sm text-ink"
         value={val}
@@ -96,7 +98,7 @@ function TypedFilterInput({
         <option value="">{labels.filterAll}</option>
         <option value="true">{labels.filterYes}</option>
         <option value="false">{labels.filterNo}</option>
-      </select>
+      </Select>
     );
   }
 

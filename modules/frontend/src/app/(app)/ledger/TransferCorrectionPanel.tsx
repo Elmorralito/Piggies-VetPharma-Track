@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 
@@ -260,7 +262,7 @@ export default function TransferCorrectionPanel() {
           {selected.can_edit_header ? (
             <>
               <FormField label={lg.transferDestBin}>
-                <select
+                <Select
                   value={destBinId}
                   onChange={(e) => setDestBinId(e.target.value)}
                   className="w-full border border-line px-2 py-1.5"
@@ -270,7 +272,7 @@ export default function TransferCorrectionPanel() {
                       {bin.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </FormField>
               <FormField
                 label={lg.transferQuantity}

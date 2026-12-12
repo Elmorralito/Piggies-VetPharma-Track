@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useMemo, useState } from "react";
 
 import { DetailDialog } from "@/components/DetailDialog";
@@ -274,7 +276,7 @@ export function DeepAnalysisForm({
       >
         <label className="col-span-2 min-w-0 space-y-1 sm:w-52">
           <span className="block font-medium">{copy.site}</span>
-          <select
+          <Select
             className={fieldClass}
             value={siteId}
             onChange={(e) => {
@@ -288,11 +290,11 @@ export function DeepAnalysisForm({
                 {site.code} · {site.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="col-span-2 min-w-0 space-y-1 sm:w-52">
           <span className="block font-medium">{copy.barn}</span>
-          <select
+          <Select
             className={fieldClass}
             value={barnId}
             onChange={(e) => setBarnId(e.target.value)}
@@ -303,11 +305,11 @@ export function DeepAnalysisForm({
                 {barn.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="col-span-2 min-w-0 space-y-1 sm:w-44">
           <span className="block font-medium">{copy.stage}</span>
-          <select
+          <Select
             className={fieldClass}
             value={stageId}
             onChange={(e) => setStageId(e.target.value)}
@@ -318,11 +320,11 @@ export function DeepAnalysisForm({
                 {stage.code} · {stageLabel(stage, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="col-span-2 min-w-0 space-y-1 sm:w-52">
           <span className="block font-medium">{copy.cutLabel}</span>
-          <select
+          <Select
             className={fieldClass}
             value={cutOfRange(from, to, new Date())}
             onChange={(event) => {
@@ -338,7 +340,7 @@ export function DeepAnalysisForm({
                 {cut.key} · {cut.open ? copy.cutOpen : copy.cutClosed}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="min-w-0 space-y-1 sm:w-36">
           <span className="block font-medium">{copy.from}</span>
@@ -390,7 +392,7 @@ export function DeepAnalysisForm({
           </label>
           <label className="min-w-0 space-y-1 sm:w-44">
             <span className="block font-medium">{copy.scenarioBasis}</span>
-            <select
+            <Select
               className={fieldClass}
               value={coverBasis}
               onChange={(e) => setCoverBasis(e.target.value)}
@@ -399,7 +401,7 @@ export function DeepAnalysisForm({
               <option value="trailing">{copy.scenarioBasisTrailing}</option>
               <option value="window">{copy.scenarioBasisWindow}</option>
               <option value="policy">{copy.scenarioBasisPolicy}</option>
-            </select>
+            </Select>
           </label>
         </section>
       ) : null}
@@ -420,7 +422,7 @@ export function DeepAnalysisForm({
               <span className="block font-medium">
                 {admin.trackingGranularityLabel}
               </span>
-              <select
+              <Select
                 className={fieldClass}
                 value={trackingGranularity}
                 onChange={(e) =>
@@ -429,7 +431,7 @@ export function DeepAnalysisForm({
               >
                 <option value="month">{admin.trackingMonth}</option>
                 <option value="week">{admin.trackingWeek}</option>
-              </select>
+              </Select>
             </label>
             <label className="space-y-1">
               <span className="block font-medium">
@@ -449,7 +451,7 @@ export function DeepAnalysisForm({
               <span className="block font-medium">
                 {admin.trackingToleranceModeLabel}
               </span>
-              <select
+              <Select
                 className={fieldClass}
                 value={trackingMode}
                 onChange={(e) =>
@@ -458,7 +460,7 @@ export function DeepAnalysisForm({
               >
                 <option value="percent">{admin.trackingModePercent}</option>
                 <option value="stddev">{admin.trackingModeStddev}</option>
-              </select>
+              </Select>
             </label>
             <label className="space-y-1">
               <span className="block font-medium">

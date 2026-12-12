@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -287,7 +289,7 @@ export default function LocationsPage() {
           />
         </FormField>
         <FormField label={t.locations.country} description={t.locations.siteCountryHelp}>
-          <select
+          <Select
             name="country_code"
             required
             className="w-full border border-line px-2.5 py-2"
@@ -300,10 +302,10 @@ export default function LocationsPage() {
                 {countryLabel(country)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.locations.timezone} description={t.locations.siteTimezoneHelp}>
-          <select
+          <Select
             name="timezone"
             required
             disabled={!siteCountryCode}
@@ -316,24 +318,24 @@ export default function LocationsPage() {
                 {timezoneLabel(tz)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
-          <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+          <Select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
             <option value="">{t.locations.productionStageNone}</option>
             {stages.map((stage) => (
               <option key={stage.id} value={stage.id}>
                 {stageLabel(stage, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.locations.feedStorageMode} description={t.locations.feedStorageModeHelp}>
-          <select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="both">
+          <Select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="both">
             <option value="both">{t.locations.feedStorageModeOptions.both}</option>
             <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
             <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
-          </select>
+          </Select>
         </FormField>
         <CustomCodeField />
         <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
@@ -344,7 +346,7 @@ export default function LocationsPage() {
       <form onSubmit={createBarn} className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 vp-panel items-end">
         <p className="sm:col-span-2 xl:col-span-4 font-medium">{t.locations.createBarn}</p>
         <FormField label={t.locations.parentSiteId} description={t.locations.barnSiteHelp}>
-          <select
+          <Select
             name="parent_id"
             required
             className="w-full border border-line px-2.5 py-2"
@@ -359,7 +361,7 @@ export default function LocationsPage() {
                 {locationLabel(site)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.locations.nameAsCode} description={t.locations.barnNameHelp}>
           <input
@@ -371,22 +373,22 @@ export default function LocationsPage() {
           />
         </FormField>
         <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
-          <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+          <Select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
             <option value="">{t.locations.productionStageInherit}</option>
             {stages.map((stage) => (
               <option key={stage.id} value={stage.id}>
                 {stageLabel(stage, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.locations.feedStorageMode} description={t.locations.feedStorageModeHelp}>
-          <select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="">
+          <Select name="feed_storage_mode" className="w-full border border-line px-2.5 py-2" defaultValue="">
             <option value="">{t.locations.feedStorageModeInherit}</option>
             <option value="both">{t.locations.feedStorageModeOptions.both}</option>
             <option value="sacks">{t.locations.feedStorageModeOptions.sacks}</option>
             <option value="hoppers">{t.locations.feedStorageModeOptions.hoppers}</option>
-          </select>
+          </Select>
         </FormField>
         <CustomCodeField />
         <button type="submit" className="vp-btn-primary px-3 py-2 h-[42px]">
@@ -402,7 +404,7 @@ export default function LocationsPage() {
           >
             <p className="sm:col-span-2 xl:col-span-5 font-medium">{t.locations.createPen}</p>
             <FormField label={t.locations.parentBarnId} description={t.locations.penBarnHelp}>
-              <select
+              <Select
                 name="parent_id"
                 required
                 className="w-full border border-line px-2.5 py-2"
@@ -417,7 +419,7 @@ export default function LocationsPage() {
                     {barn.siteLabel} · {locationLabel(barn)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <CustomCodeField />
             <FormField label={t.locations.name} description={t.locations.penNameHelp}>
@@ -429,17 +431,17 @@ export default function LocationsPage() {
               />
             </FormField>
             <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
-              <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+              <Select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
                 <option value="">{t.locations.productionStageInherit}</option>
                 {stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
                     {stageLabel(stage, locale)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
-              <select
+              <Select
                 name="storage_kind"
                 className="w-full border border-line px-2.5 py-2"
                 value={createBinKind}
@@ -448,7 +450,7 @@ export default function LocationsPage() {
                 <option value="general">{t.locations.storageKindOptions.general}</option>
                 <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
                 <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
-              </select>
+              </Select>
             </FormField>
             {createBinKind === "hopper" ? (
               <>
@@ -461,7 +463,7 @@ export default function LocationsPage() {
                   />
                 </FormField>
                 <FormField label={t.locations.capacityUom} description={t.locations.hopperUnitImmutableHint}>
-                  <select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
+                  <Select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
                     <option value="">{t.common.select}</option>
                     {uomUnits
                       .filter((u) => u.type_code === "mass" || u.type_code === "volume")
@@ -470,7 +472,7 @@ export default function LocationsPage() {
                           {u.code} ({u.type_code}) — {u.name}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </FormField>
               </>
             ) : null}
@@ -484,7 +486,7 @@ export default function LocationsPage() {
           >
             <p className="sm:col-span-2 xl:col-span-5 font-medium">{t.locations.createBin}</p>
             <FormField label={t.locations.parentPenId} description={t.locations.binPenHelp}>
-              <select
+              <Select
                 name="parent_id"
                 required
                 className="w-full border border-line px-2.5 py-2"
@@ -499,7 +501,7 @@ export default function LocationsPage() {
                     {pen.barnLabel} · {locationLabel(pen)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <CustomCodeField />
             <FormField label={t.locations.name} description={t.locations.binNameHelp}>
@@ -511,17 +513,17 @@ export default function LocationsPage() {
               />
             </FormField>
             <FormField label={t.locations.productionStage} description={t.locations.productionStageHelp}>
-              <select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
+              <Select name="production_stage_id" className="w-full border border-line px-2.5 py-2" defaultValue="">
                 <option value="">{t.locations.productionStageInherit}</option>
                 {stages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
                     {stageLabel(stage, locale)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={t.locations.storageKind} description={t.locations.storageKindHelp}>
-              <select
+              <Select
                 name="storage_kind"
                 className="w-full border border-line px-2.5 py-2"
                 value={createBinKind}
@@ -530,7 +532,7 @@ export default function LocationsPage() {
                 <option value="general">{t.locations.storageKindOptions.general}</option>
                 <option value="sack_storage">{t.locations.storageKindOptions.sack_storage}</option>
                 <option value="hopper">{t.locations.storageKindOptions.hopper}</option>
-              </select>
+              </Select>
             </FormField>
             {createBinKind === "hopper" ? (
               <>
@@ -543,7 +545,7 @@ export default function LocationsPage() {
                   />
                 </FormField>
                 <FormField label={t.locations.capacityUom} description={t.locations.hopperUnitImmutableHint}>
-                  <select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
+                  <Select name="capacity_uom" required className="w-full border border-line px-2.5 py-2" defaultValue="">
                     <option value="">{t.common.select}</option>
                     {uomUnits
                       .filter((u) => u.type_code === "mass" || u.type_code === "volume")
@@ -552,7 +554,7 @@ export default function LocationsPage() {
                           {u.code} ({u.type_code}) — {u.name}
                         </option>
                       ))}
-                  </select>
+                  </Select>
                 </FormField>
               </>
             ) : null}

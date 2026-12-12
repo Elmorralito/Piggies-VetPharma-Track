@@ -315,3 +315,61 @@ def test_line_corrections_apply_discount_and_iva_percent_and_default_report_to_z
     # Colon-separated abbreviated footer discount also reconciles as subtractive.
     colon_totals = read_printed_totals(("SUBTOTAL 100,000.00", "DESC 5%: 5,000.00", "TOTAL 95,000.00"))
     assert colon_totals.subtractive == Decimal("5000.00")
+
+
+def test_manual_lines_append_to_parsed_rows_reconcile_totals_and_reject_foreign_item() -> None:
+    from uuid import uuid4
+
+    import pytest
+
+    from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order import (
+        ManualReceiptLine,
+        _append_manual_lines,
+        _report,
+    )
+    from piggies_vetpharma_track.domain.receipt_intelligence.errors import ReceiptManualLineItemError
+    from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import SupplierItemCandidate
+
+    parsed = parse_merchandise(((1, 0, "1 VIT001 VITAMINA AD3E UND 1 50.000 0% 50.000"),))
+    printed = read_printed_totals(("SUBTOTAL 140.000", "IVA 19,00% 17.100", "VALOR TOTAL 157.100"))
+    assert check_receipt_totals(parsed, printed).mismatches == ("TOTALS_NOT_RECONCILED",)
+
+    item_id = uuid4()
+    cand = SupplierItemCandidate(
+        item_id=item_id,
+        name="VACUNA PORCILIS PRRS",
+        base_uom="ea",
+        item_class="medical_product",
+    )
+    combined, manual_matched = _append_manual_lines(
+        parsed,
+        (
+            ManualReceiptLine(
+                item_id=item_id,
+                quantity=Decimal("2"),
+                unit_cost=Decimal("50000"),
+                discount_percent=Decimal("10"),
+                iva_percent=Decimal("19"),
+            ),
+        ),
+        (cand,),
+    )
+    assert len(combined) == 2
+    assert combined[1].description == "VACUNA PORCILIS PRRS"
+    assert combined[1].unit_cost == Decimal("45000.000000")
+    assert combined[1].discount_percent == Decimal("10")
+    assert combined[1].iva_percent == Decimal("19")
+    assert manual_matched[1] == cand
+    assert check_receipt_totals(combined, printed).mismatches == ()
+
+    report = _report(combined, manual_matched)
+    assert report[1].included is True
+    assert report[1].matched_item_id == item_id
+
+    foreign_id = uuid4()
+    with pytest.raises(ReceiptManualLineItemError):
+        _append_manual_lines(
+            parsed,
+            (ManualReceiptLine(item_id=foreign_id, quantity=Decimal("1"), unit_cost=Decimal("1000")),),
+            (cand,),
+        )

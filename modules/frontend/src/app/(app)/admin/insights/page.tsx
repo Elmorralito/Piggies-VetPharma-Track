@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import {
   FormEvent,
@@ -607,7 +609,7 @@ export default function AdminInsightsPage() {
               </div>
               <div className="vp-insights-admin__setting-control">
                 {row.kind === "bool" || row.kind === "choice" ? (
-                  <select
+                  <Select
                     className={fieldClass}
                     value={draft}
                     aria-label={heading}
@@ -625,7 +627,7 @@ export default function AdminInsightsPage() {
                         </option>
                       ))
                     )}
-                  </select>
+                  </Select>
                 ) : row.kind === "choice_set" ? (
                   choiceSetOptions.length === 0 ? (
                     <p className="text-sm text-ink-muted m-0">{a.insightsAlertMetricsUnavailable}</p>
@@ -811,7 +813,7 @@ export default function AdminInsightsPage() {
             <div className="vp-insights-admin__form vp-insights-admin__form--2">
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.trackingGranularityLabel}</span>
-                <select
+                <Select
                   className={fieldClass}
                   value={granularity}
                   onChange={(event) =>
@@ -822,7 +824,7 @@ export default function AdminInsightsPage() {
                 >
                   <option value="month">{a.trackingMonth}</option>
                   <option value="week">{a.trackingWeek}</option>
-                </select>
+                </Select>
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.trackingLookbackLabel}</span>
@@ -837,7 +839,7 @@ export default function AdminInsightsPage() {
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.trackingToleranceModeLabel}</span>
-                <select
+                <Select
                   className={fieldClass}
                   value={tolMode}
                   onChange={(event) =>
@@ -848,7 +850,7 @@ export default function AdminInsightsPage() {
                 >
                   <option value="percent">{a.trackingModePercent}</option>
                   <option value="stddev">{a.trackingModeStddev}</option>
-                </select>
+                </Select>
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.trackingToleranceValueLabel}</span>
@@ -887,7 +889,7 @@ export default function AdminInsightsPage() {
             >
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.insightsOverrideKey}</span>
-                <select
+                <Select
                   className={fieldClass}
                   value={overrideKey}
                   disabled={busy}
@@ -902,11 +904,11 @@ export default function AdminInsightsPage() {
                       {settingHeading(row.description, row.key)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="space-y-1 text-sm">
                 <span className="font-medium">{a.insightsOverrideLevel}</span>
-                <select
+                <Select
                   className={fieldClass}
                   value={overrideLevel}
                   disabled={busy}
@@ -917,7 +919,7 @@ export default function AdminInsightsPage() {
                       {level}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="space-y-1 text-sm sm:col-span-2">
                 <span className="font-medium">{a.insightsOverrideSubject}</span>
@@ -954,7 +956,7 @@ export default function AdminInsightsPage() {
             <label className="block space-y-1 text-sm">
               <span className="font-medium">{a.insightsScopePerson}</span>
               {users.length > 0 ? (
-                <select
+                <Select
                   className={fieldClass}
                   value={scopeUserId}
                   disabled={busy}
@@ -966,7 +968,7 @@ export default function AdminInsightsPage() {
                       {user.display_name || user.email}
                     </option>
                   ))}
-                </select>
+                </Select>
               ) : (
                 <input
                   className={fieldClass}
@@ -984,7 +986,7 @@ export default function AdminInsightsPage() {
               <>
                 <label className="block space-y-1 text-sm">
                   <span className="font-medium">{a.insightsScopeMode}</span>
-                  <select
+                  <Select
                     className={fieldClass}
                     value={scopeMode}
                     disabled={busy}
@@ -999,7 +1001,7 @@ export default function AdminInsightsPage() {
                             : a.insightsScopeModeRestricted}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 {scopeMode === "restricted" ? (
                   <div className="space-y-2">
@@ -1021,7 +1023,7 @@ export default function AdminInsightsPage() {
                       ))}
                     </ul>
                     <div className="grid gap-2 sm:grid-cols-3">
-                      <select
+                      <Select
                         className={fieldClass}
                         value={ruleDimension}
                         onChange={(event) => setRuleDimension(event.target.value)}
@@ -1031,7 +1033,7 @@ export default function AdminInsightsPage() {
                             {dimension}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       <input
                         className={fieldClass}
                         value={ruleValue}

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
@@ -123,7 +125,7 @@ export function ControlTab({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <label className="text-sm font-medium">{fs.controlWindowLabel}</label>
-        <select
+        <Select
           value={String(windowDays)}
           onChange={(e) => onWindowDaysChange(Number(e.target.value))}
           className="vp-input min-h-9 px-2.5 py-1 text-sm"
@@ -133,7 +135,7 @@ export function ControlTab({
               {fs.controlWindowDays.replace("{days}", String(days))}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       <section className="vp-panel space-y-3">
@@ -279,7 +281,7 @@ export function ControlTab({
         </header>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label={fs.countBin}>
-            <select
+            <Select
               required
               value={countBinId}
               onChange={(e) => setCountBinId(e.target.value)}
@@ -290,10 +292,10 @@ export function ControlTab({
                   {b.bin_code} — {b.bin_name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={fs.countItem}>
-            <select
+            <Select
               required
               value={countItemId}
               onChange={(e) => setCountItemId(e.target.value)}
@@ -304,7 +306,7 @@ export function ControlTab({
                   {i.code} — {i.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={fs.countQty}>
             <input
@@ -318,7 +320,7 @@ export function ControlTab({
             />
           </FormField>
           <FormField label={fs.countUom}>
-            <select
+            <Select
               required
               value={countUom}
               onChange={(e) => setCountUom(e.target.value)}
@@ -329,7 +331,7 @@ export function ControlTab({
                   {u.code} — {u.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
         </div>
         <FeedWeightPreview quantity={countQty} enteredUom={countUom} item={selectedItem} />

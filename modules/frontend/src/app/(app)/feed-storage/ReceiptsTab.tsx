@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -288,7 +290,7 @@ export function ReceiptsTab({
         </header>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label={fs.receiptsSupplier}>
-            <select
+            <Select
               required
               value={supplierId}
               onChange={(e) => setSupplierId(e.target.value)}
@@ -300,10 +302,10 @@ export function ReceiptsTab({
                   {s.code} — {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={fs.barnFilter}>
-            <select
+            <Select
               required
               value={uploadBarnId}
               onChange={(e) => setUploadBarnId(e.target.value)}
@@ -314,10 +316,10 @@ export function ReceiptsTab({
                   {b.code} — {b.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={fs.receiptsDestBin}>
-            <select
+            <Select
               value={uploadBinId}
               onChange={(e) => setUploadBinId(e.target.value)}
               className="vp-input w-full min-h-10 px-2.5 py-2 text-sm"
@@ -330,7 +332,7 @@ export function ReceiptsTab({
                     {bin.code} — {bin.name} ({bin.storage_kind ?? "general"})
                   </option>
                 ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={fs.receiptsPdfFile}>
             <input
@@ -392,7 +394,7 @@ export function ReceiptsTab({
                             </p>
                           </div>
                           <FormField label={fs.receiptsReceiveBin}>
-                            <select
+                            <Select
                               value={draft.binId}
                               onChange={(e) =>
                                 setReceiveDrafts((prev) => ({
@@ -407,7 +409,7 @@ export function ReceiptsTab({
                                   {barn.code}/{bin.code} ({bin.storage_kind ?? "general"})
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                             {stage ? <p className="mt-1 text-xs text-ink-muted">{stageHint(stage, draft.binId)}</p> : null}
                           </FormField>
                           <FormField label={fs.receiptsReceiveQty}>
@@ -426,7 +428,7 @@ export function ReceiptsTab({
                             />
                           </FormField>
                           <FormField label={fs.receiptsReceiveUom}>
-                            <select
+                            <Select
                               value={effectiveUom}
                               onChange={(e) =>
                                 setReceiveDrafts((prev) => ({
@@ -441,7 +443,7 @@ export function ReceiptsTab({
                                   {u.code}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           </FormField>
                           <FormField label={fs.receiptsLotCode}>
                             <input

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -143,7 +145,7 @@ export default function AdminAccessRequestsPage() {
               <input name="admin_label" className="w-full border border-line px-2.5 py-2" />
             </FormField>
             <FormField label={t.admin.accessRequestRole} description={t.admin.accessRequestRoleHelp}>
-              <select
+              <Select
                 name="role_code"
                 required
                 value={roleCode}
@@ -155,14 +157,14 @@ export default function AdminAccessRequestsPage() {
                     {siteRoleLabel(t.admin, code)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField
               label={t.admin.accessRequestSite}
               description={t.admin.grantSiteHelp}
               className="sm:col-span-2"
             >
-              <select
+              <Select
                 name="site_id"
                 required
                 value={siteId}
@@ -175,7 +177,7 @@ export default function AdminAccessRequestsPage() {
                     {site.code} — {site.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField
               label={t.admin.accessRequestNote}

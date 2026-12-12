@@ -152,6 +152,14 @@ type CapturedPreviewPayload = {
     discount_percent: number | null;
     iva_percent: number | null;
   }>;
+  manual_lines?: Array<{
+    item_id: string | null;
+    description: string;
+    quantity: number;
+    unit_cost: number;
+    discount_percent: number;
+    iva_percent: number;
+  }>;
 };
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? "http://127.0.0.1:3000";
@@ -190,7 +198,25 @@ async function setupReceiptIntakeMocks(context: BrowserContext, page: Page) {
       json: { items: [{ id: SUPPLIER_ID, name: "Inversiones El Rebaño S.A.S." }] },
     }),
   );
-  await page.route("**/api/proxy/items**", (route) => route.fulfill({ json: { items: [] } }));
+  await page.route("**/api/proxy/items**", (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: "66666666-6666-4666-8666-666666666669",
+            reference_product_id: "77777777-7777-4777-8777-777777777779",
+            supplier_id: SUPPLIER_ID,
+            code: "CAT-01",
+            name: "DOBESAN CNE X 20 LT",
+            base_uom: "ea",
+            item_class: "supply",
+            is_active: true,
+            iva_percent: "19",
+          },
+        ],
+      },
+    }),
+  );
   await page.route("**/api/proxy/products/tags**", (route) => route.fulfill({ json: { tags: [] } }));
   await page.route("**/api/proxy/products**", (route) => route.fulfill({ json: { items: [] } }));
   await page.route("**/api/proxy/uom/units**", (route) => route.fulfill({ json: { items: [] } }));
@@ -234,12 +260,25 @@ async function setupReceiptIntakeMocks(context: BrowserContext, page: Page) {
             discount_percent: "0",
             iva_percent: "19",
           },
+          ...(body.manual_lines ?? []).map((manual) => ({
+            description: manual.description,
+            quantity: String(manual.quantity),
+            unit_cost: String(manual.unit_cost),
+            matched_item_id: manual.item_id,
+            included: Boolean(manual.item_id),
+            reason: manual.item_id ? "included" : "unmatched",
+            discount_percent: String(manual.discount_percent),
+            iva_percent: String(manual.iva_percent),
+          })),
         ],
       },
     });
   });
   await page.route(`**/api/proxy/procurement/receipt-imports/${IMPORT_ID}`, (route) =>
     route.fulfill({ json: RECEIPT_IMPORT }),
+  );
+  await page.route("**/api/proxy/procurement/receipt-imports?*", (route) =>
+    route.fulfill({ json: { items: [RECEIPT_IMPORT] } }),
   );
   await page.route("**/api/proxy/procurement/receipt-imports", (route) =>
     route.fulfill({ json: { items: [RECEIPT_IMPORT] } }),
@@ -329,5 +368,36 @@ test.describe("Receipt Intake EditablePrefsTable", () => {
       cells.reduce((acc, td) => acc + Number(td.getAttribute("colspan") ?? "1"), 0),
     );
     expect(tfootColspanSum).toBe(6);
+
+    // Add a missing product row manually, pick supplier catalog item (auto-fills IVA 19%), and verify live total.
+    await tableRegion.getByRole("button", { name: "Add missing product" }).click();
+    await expect(rows).toHaveCount(4);
+
+    const row4Select = table.getByRole("combobox", { name: "4. Supplier catalog item (optional)" });
+    await row4Select.fill("DOBESAN");
+    await page.getByRole("option", { name: "DOBESAN CNE X 20 LT" }).click();
+    await expect(table.getByRole("textbox", { name: "4. IVA (%)" })).toHaveValue("19");
+
+    await table.getByRole("textbox", { name: "4. Qty" }).fill("2");
+    await table.getByRole("textbox", { name: "4. Unit price (COP)" }).fill("10000");
+    await expect(rows.nth(3).locator(".vp-editable-total__value")).toContainText("23,800");
+
+    // Submit preview and verify manual_lines payload includes the added item.
+    await page.getByRole("button", { name: "Apply & re-check totals" }).click();
+    await expect.poll(() => previewPayloads.length).toBe(2);
+    expect(previewPayloads[1].manual_lines).toEqual([
+      {
+        item_id: "66666666-6666-4666-8666-666666666669",
+        description: "DOBESAN CNE X 20 LT",
+        quantity: 2,
+        unit_cost: 10000,
+        discount_percent: 0,
+        iva_percent: 19,
+      },
+    ]);
+
+    // Remove the manual row and verify row count returns to 3.
+    await table.getByRole("button", { name: "4. Remove added product" }).click();
+    await expect(rows).toHaveCount(3);
   });
 });
