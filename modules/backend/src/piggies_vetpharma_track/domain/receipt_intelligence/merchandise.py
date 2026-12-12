@@ -1200,7 +1200,8 @@ def _dense_sku_row(
     amount_tokens, percents = _leading_columns(tokens[:cut])
     if len(amount_tokens) < 2:
         return None
-    description = _clean_name(" ".join(tokens[cut:]))
+    amount_tokens, desc_tokens = _with_trailing_unit(amount_tokens, tokens[cut:], extra_rates)
+    description = _clean_name(" ".join(desc_tokens))
     if not _is_name(description):
         return None
     amounts = [_column_amount(token) for token in amount_tokens]
@@ -1228,6 +1229,20 @@ def _dense_sku_row(
         iva_percent=iva_percent,
         line_total=priced.total,
     )
+
+
+def _with_trailing_unit(
+    amount_tokens: list[str],
+    desc_tokens: list[str],
+    extra_rates: tuple[Decimal, ...],
+) -> tuple[list[str], list[str]]:
+    """Recover a trailing unit price pushed past a long Ivanagro item description."""
+    if len(amount_tokens) == 4 and len(desc_tokens) >= 2 and _currency_amount_token(desc_tokens[-1]) is not None:
+        candidate_tokens = [*amount_tokens, desc_tokens[-1]]
+        candidate_amounts = [_column_amount(token) for token in candidate_tokens]
+        if _dense_total_before_unit(candidate_amounts, extra_rates) is not None:
+            return candidate_tokens, desc_tokens[:-1]
+    return amount_tokens, desc_tokens
 
 
 _IVANAGRO_IVA_PREFIXES = ("19", "8", "5", "0")

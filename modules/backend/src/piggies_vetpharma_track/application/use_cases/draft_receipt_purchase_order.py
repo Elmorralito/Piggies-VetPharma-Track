@@ -445,6 +445,18 @@ class _Checked:
     review: tuple[str, ...]
 
 
+def _printed_totals(extraction: object | None) -> Any:
+    """Read printed totals from both ``extraction.lines`` and ``extraction.totals``."""
+    rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
+    extracted_totals = (getattr(extraction, "totals", ()) or ()) if extraction is not None else ()
+    total_lines = (
+        f"{getattr(total, 'label', '')} {getattr(total, 'amount_text', '')}".strip()
+        for total in extracted_totals
+        if getattr(total, "amount_text", "")
+    )
+    return read_printed_totals([*(str(getattr(row, "raw_text", "")) for row in rows), *total_lines])
+
+
 def _run_checks(  # pylint: disable=too-many-arguments
     extraction: object | None,
     parsed: tuple[MerchandiseLine, ...],
@@ -466,8 +478,7 @@ def _run_checks(  # pylint: disable=too-many-arguments
     """
     if not parsed:
         return _Checked(parsed, ReceiptCheck(lines=parsed), (), ())
-    rows = (getattr(extraction, "lines", ()) or ()) if extraction is not None else ()
-    printed = read_printed_totals(str(getattr(row, "raw_text", "")) for row in rows)
+    printed = _printed_totals(extraction)
     enforced = is_feed_receipt(intake_context, parsed)
     check = check_receipt_totals(
         parsed,

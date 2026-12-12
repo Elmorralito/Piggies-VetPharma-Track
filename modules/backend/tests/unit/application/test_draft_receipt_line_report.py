@@ -418,3 +418,28 @@ def test_operator_corrections_move_remaining_mismatch_to_review_to_allow_po_load
     )
     assert checked_line.blocking == ()
     assert "TOTALS_NOT_RECONCILED" in checked_line.review
+
+
+def test_run_checks_reads_extracted_totals_when_footer_lines_were_moved() -> None:
+    """Extracted totals from assembly reconcile even when line_fragments contain no footer text."""
+    extraction = SimpleNamespace(
+        lines=(SimpleNamespace(page_number=1, line_index=0, raw_text="1 PRODUCTO 2 500"),),
+        totals=(
+            SimpleNamespace(label="subtotal", amount_text="1,000.00"),
+            SimpleNamespace(label="retenciones", amount_text="25.00"),
+            SimpleNamespace(label="total", amount_text="975.00"),
+        ),
+    )
+    checked = _run_checks(
+        extraction,
+        (_priced_line(feed=False),),
+        {},
+        intake_context="pharmacy",
+        iva_rate=None,
+    )
+    assert checked.check.mismatches == ()
+    assert checked.check.review == ()
+    assert checked.check.reconciliation is not None
+    assert checked.check.reconciliation.printed_base == Decimal("1000.00")
+    assert checked.check.reconciliation.printed_subtractive == Decimal("25.00")
+    assert checked.check.reconciliation.printed_payable == Decimal("975.00")

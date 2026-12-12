@@ -117,3 +117,57 @@ TOTAL
     # Flat 19% on merchandise would be ~213,047 — must not appear.
     assert "213" not in iva.amount_text
     assert all(total.amount_text != "213,047.00" for total in result.totals)
+
+
+def test_ivanagro_midline_footer_with_discount_and_retefuente() -> None:
+    """Right-column SUBTOTAL/DESC/RETEFUENTE/TOTAL sharing y-rows with left-column prose all extract."""
+    text = """
+FACTURA ELECTRONICA DE VENTA No: 1857300
+DESDE FERI 1850001 HASTA 2000000
+# CODIGO DESCRIPCIÓN CANTIDAD DESC% VALOR UNITARIO IVA TOTAL
+5 09-12-20-0007 PORCILIS GLASSER INY FCO X 50 ML 7 0 78.750 0 551.250
+SON:UN MILLÓN SETECIENTOS TRES MIL VEINTINUEVE PESOS ******** SUBTOTAL 1,817,050.00
+OBSERVACIONES: RECLAMAN A LAS 4:00PM. DESC %5.00 90,852.50
+AUTORIZACION NUMERACION FACTURACION RETEFUENTE 43,154.94
+IVA 19,986.58
+FACTURA POR MANDATO IVANAGRO S.A. TOTAL 1,703,029.00
+"""
+    result = assemble((PageText(page_number=1, text=text),))
+
+    assert _by_label(result.totals, "subtotal")[0].amount_text == "1,817,050.00"
+    assert _by_label(result.totals, "desc")[0].amount_text == "90,852.50"
+    assert _by_label(result.totals, "retefuente")[0].amount_text == "43,154.94"
+    assert _by_label(result.totals, "iva")[0].amount_text == "19,986.58"
+    finals = _by_label(result.totals, "total")
+    assert len(finals) == 1
+    assert finals[0].amount_text == "1,703,029.00"
+    assert finals[0].scope == SCOPE_FINAL_PAYABLE
+
+
+def test_trailing_total_attaches_prior_amount_and_extracts_venta_and_amer_ids() -> None:
+    """Trailing ``TOTAL`` attaches prior-line amount; ``VENTA No.`` and ``AMER`` IDs extract."""
+    amer_text = """
+FACTURA ELECTRONICA
+CUNDINAMARCA AMER15600
+DESDE AMER15468 HASTA AMER20000
+1,703,029.00
+RUTA: TRANSPORTADOR: GUIA: TOTAL
+"""
+    amer_result = assemble((PageText(page_number=1, text=amer_text),))
+    assert amer_result.invoice_numbers == ("AMER15600",)
+    finals = _by_label(amer_result.totals, "total")
+    assert len(finals) == 1
+    assert finals[0].amount_text == "1,703,029.00"
+
+    agralba_result = assemble((PageText(page_number=1, text="VENTA No. 3 - 87984\nValor total 100.00"),))
+    assert agralba_result.invoice_numbers == ("387984",)
+
+    agropic_result = assemble(
+        (
+            PageText(
+                page_number=1,
+                text="FACTURA ELECTRONICA\nFE14094\ndesde: FE10001 hasta: FE15000\nValor total 82,300",
+            ),
+        )
+    )
+    assert agropic_result.invoice_numbers == ("FE14094",)

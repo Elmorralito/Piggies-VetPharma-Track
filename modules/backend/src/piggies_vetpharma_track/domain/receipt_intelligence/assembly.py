@@ -71,22 +71,27 @@ _NRO_DOC = re.compile(
     r"\bnro\.?\s*doc(?:umento)?\.?\s*:?\s*(?:([A-Za-z]{1,12})\s*-?\s*)?(\d{4,})\b",
     re.IGNORECASE,
 )
+# ``VENTA No. 3 - 87984`` when ``FACTURA ELECTRONICA DE`` wrapped onto the previous line.
+_VENTA_NO = re.compile(
+    r"\bVENTA\s+No\.?\s*:?\s*([A-Za-z0-9]{1,12})\s*-\s*(\d{4,})\b",
+    re.IGNORECASE,
+)
 _RANGE_LINE = re.compile(r"rango\s+autorizado", re.IGNORECASE)
 # DIAN numbering range printed in the footer: ``NUMERACION DEL No. E300001 AL E1000000``.
 _DIAN_NUMBERING_RANGE = re.compile(
     r"NUMERACI[OÓ]N\s+DEL\s+No\.?\s*([A-Za-z]{1,3})(\d{4,})\s+AL\s+([A-Za-z]{1,3})(\d{4,})",
     re.IGNORECASE,
 )
-# ``DESDE FERI 1850001 HASTA 2000000``: a numbering range whose upper end may omit the prefix.
+# ``DESDE FERI 1850001 HASTA 2000000`` or ``desde: FE10001 hasta: FE15000``: a numbering range.
 _DIAN_DESDE_HASTA = re.compile(
-    r"\bDESDE\s+([A-Za-z]{1,6})\s*-*\s*(\d{4,})\s+HASTA\s+(?:([A-Za-z]{1,6})\s*-*\s*)?(\d{4,})\b",
+    r"\bDESDE\s*:?\s*([A-Za-z]{1,6})\s*-*\s*(\d{4,})\s+HASTA\s*:?\s*(?:([A-Za-z]{1,6})\s*-*\s*)?(\d{4,})\b",
     re.IGNORECASE,
 )
 # ``FACTURA ELECTRONICA DE VENTA No: 1855804``: digits only, the prefix is the one of the printed range.
 _BARE_DIGITS_NUMBER = re.compile(r"\bNo\.?\s*:?\s*(\d{4,})\b", re.IGNORECASE)
-_SALES_INVOICE_HEADING = re.compile(r"FACTURA\s+ELECTR[OÓ]NICA\s+DE\s+VENTA", re.IGNORECASE)
-# A bare prefix+digits token (for example ``E678191``) that is not glued to other text.
-_BARE_PREFIXED_NUMBER = re.compile(r"(?<![\w.-])([A-Za-z]{1,3})(\d{4,})(?![\w-])")
+_SALES_INVOICE_HEADING = re.compile(r"FACTURA\s+ELECTR[OÓ]NICA(?:\s+DE\s+VENTA)?", re.IGNORECASE)
+# A bare prefix+digits token (for example ``E678191`` or ``AMER15600``) that is not glued to other text.
+_BARE_PREFIXED_NUMBER = re.compile(r"(?<![\w.-])([A-Za-z]{1,6})(\d{4,})(?![\w-])")
 # A range printed on its own line (``E300001 AL E1000000``). Its endpoints are never invoices.
 _RANGE_ENDPOINT_LINE = re.compile(r"^\s*[A-Za-z]{1,3}\d{4,}\s+AL\s+[A-Za-z]{1,3}\d{4,}\b", re.IGNORECASE)
 _HEADING_WINDOW_LINES = 3
@@ -97,7 +102,8 @@ _FINAL_TOTAL = re.compile(r"valor\s+total|total\s+a\s+pagar", re.IGNORECASE)
 # are not promoted to document totals. Optional valor/total/suma prefix for adjustments.
 _TOTAL_LABEL = (
     r"(?:valor\s+total|total\s+a\s+pagar|subtotal(?:\s+p[aá]gina)?|total\s+bruto|total|"
-    r"(?:(?:valor|total|suma)\s+)?(?:iva|retenci[oó]n|descuento|flete|cargo)(?:es|s)?)"
+    r"(?:(?:valor|total|suma)\s+)?"
+    r"(?:iva|retenci[oó]n|retefuente|reteiva|reteica|descuento|desc\.?|flete|cargo)(?:es|s)?)"
 )
 _TOTAL_LINE = re.compile(rf"^\s*(?P<label>{_TOTAL_LABEL})\b", re.IGNORECASE)
 # Amount printed before the label on the same line (column OCR / prior wrap merge).
@@ -105,8 +111,20 @@ _AMOUNT_THEN_LABEL = re.compile(
     rf"(?P<amount>\d[\d.,]*)\s+(?P<label>{_TOTAL_LABEL})\s*$",
     re.IGNORECASE,
 )
-_AMOUNT_LEAD = re.compile(r"^(?:\s|:|=|\(=\)|\$|COP\b|\d+(?:[.,]\d+)?\s*%)*", re.IGNORECASE)
+_AMOUNT_LEAD = re.compile(r"^(?:\s|:|=|\(=\)|\$|COP\b|%\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*%)*", re.IGNORECASE)
 _AMOUNT_TOKEN = re.compile(r"\d[\d.,]*(?![\w-])")
+# Footer label + amount sitting to the right of left-column prose (e.g. ``SON:... SUBTOTAL 1,817,050.00``).
+_TRAILING_TOTAL_LABEL = (
+    r"(?:subtotal(?:\s+p[aá]gina)?|total\s+bruto|total|"
+    r"retefuente|reteiva|reteica|descuento(?:s)?|desc\.?)"
+)
+_TRAILING_LABEL_AMOUNT = re.compile(
+    rf"(?:^|\s)(?P<label>{_TRAILING_TOTAL_LABEL})\b"
+    rf"(?P<tail>(?:\s|:|=|\(=\)|\$|COP\b|%\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*%)*\s*\d[\d.,]*(?![\w-]))\s*$",
+    re.IGNORECASE,
+)
+# Footer label at the end of a line with no amount on the same line (amount sits on the line above/below).
+_TRAILING_LABEL_ONLY = re.compile(rf"(?:^|\s)(?P<label>{_TRAILING_TOTAL_LABEL})\s*$", re.IGNORECASE)
 _MAX_UNGROUPED_DIGITS = 7
 _HEADER_TOKENS: tuple[tuple[str, str], ...] = (
     ("CÓDIGO", "CODIGO"),
@@ -484,13 +502,9 @@ def _lines_and_totals(
             following = physical[cursor + 1] if cursor + 1 < len(physical) else ""
             total = _total_component(page.page_number, line)
             if total is not None:
-                if not total.amount_text and _AMOUNT_ONLY.fullmatch(following.strip()):
-                    total = replace(total, amount_text=following.strip())
-                    cursor += 1
-                elif not total.amount_text and _is_label_only(line):
-                    prior_amount = _trailing_amount(previous)
-                    if prior_amount:
-                        total = replace(total, amount_text=prior_amount)
+                total, extra_step = _resolve_adjacent_total_amount(total, line, previous, following)
+                cursor += extra_step
+            if total is not None:
                 if total.scope == SCOPE_ADJUSTMENT and not total.amount_text.strip():
                     # Prose / header hits with no amount are noise (e.g. "Responsable de IVA").
                     cursor += 1
@@ -517,6 +531,30 @@ def _lines_and_totals(
     return tuple(fragments), _finalize_totals(tuple(totals))
 
 
+def _resolve_adjacent_total_amount(
+    total: TotalComponent,
+    line: str,
+    previous: str,
+    following: str,
+) -> tuple[TotalComponent | None, int]:
+    """Attach an adjacent amount line when ``total`` carried none; drop bare trailing headers."""
+    from_trailing_only = not total.amount_text and _TOTAL_LINE.match(line) is None
+    step = 0
+    if not total.amount_text and _AMOUNT_ONLY.fullmatch(following.strip()):
+        total = replace(total, amount_text=following.strip())
+        step = 1
+    elif not total.amount_text and from_trailing_only:
+        if _AMOUNT_ONLY.fullmatch(previous.strip()):
+            total = replace(total, amount_text=previous.strip())
+    elif not total.amount_text and _is_label_only(line):
+        prior_amount = _trailing_amount(previous)
+        if prior_amount:
+            total = replace(total, amount_text=prior_amount)
+    if from_trailing_only and not total.amount_text.strip():
+        return None, 0
+    return total, step
+
+
 def _total_component(page_number: int, line: str) -> TotalComponent | None:
     """A line-leading total label. The amount is the one printed right after it.
 
@@ -539,15 +577,32 @@ def _total_component(page_number: int, line: str) -> TotalComponent | None:
             amount_text=_amount_after(tail),
         )
     trailing = _AMOUNT_THEN_LABEL.search(line)
-    if trailing is None:
+    if trailing is not None:
+        label = _normalize_total_label(trailing.group("label"))
+        return TotalComponent(
+            page_number=page_number,
+            label=label,
+            scope=_scope(label),
+            amount_text=trailing.group("amount").rstrip(".,"),
+        )
+    return _trailing_total_component(page_number, line)
+
+
+def _trailing_total_component(page_number: int, line: str) -> TotalComponent | None:
+    """Right-column total label at end of line (with inline or adjacent-line amount)."""
+    midline = _TRAILING_LABEL_AMOUNT.search(line)
+    if midline is not None:
+        tail = midline.group("tail")
+        amount_text = "" if _is_tax_matrix_tail(tail) else _amount_after(tail)
+        if not amount_text:
+            return None
+        label = _normalize_total_label(midline.group("label"))
+        return TotalComponent(page_number=page_number, label=label, scope=_scope(label), amount_text=amount_text)
+    trailing_label = _TRAILING_LABEL_ONLY.search(line)
+    if trailing_label is None:
         return None
-    label = _normalize_total_label(trailing.group("label"))
-    return TotalComponent(
-        page_number=page_number,
-        label=label,
-        scope=_scope(label),
-        amount_text=trailing.group("amount").rstrip(".,"),
-    )
+    label = _normalize_total_label(trailing_label.group("label"))
+    return TotalComponent(page_number=page_number, label=label, scope=_scope(label), amount_text="")
 
 
 def _is_label_only(line: str) -> bool:
@@ -653,7 +708,14 @@ def _invoice_ids(text: str) -> tuple[str, ...]:
     if _RANGE_LINE.search(text):
         return ()
     found: list[str] = []
-    for pattern in (_LABELED_INVOICE, _PREFIXED_INVOICE, _PREFIXED_INVOICE_COMPACT, _NUMERO_FACTURA, _NRO_DOC):
+    for pattern in (
+        _LABELED_INVOICE,
+        _PREFIXED_INVOICE,
+        _PREFIXED_INVOICE_COMPACT,
+        _NUMERO_FACTURA,
+        _NRO_DOC,
+        _VENTA_NO,
+    ):
         for match in pattern.finditer(text):
             prefix = (match.group(1) or "").upper()
             digits = match.group(2)
