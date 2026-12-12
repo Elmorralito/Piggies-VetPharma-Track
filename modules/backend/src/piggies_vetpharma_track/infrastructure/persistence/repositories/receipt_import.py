@@ -94,6 +94,8 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.procurement
     _line_qty_received,
 )
 
+_OPEN_ORDER_STATES: frozenset[str] = frozenset({STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL, STATE_APPROVED_FOR_APPLY})
+
 
 def _duplicate_details(
     session: Session,
@@ -442,11 +444,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
             return self._advance_to_approved(row)
         if order_status == "open" and row.state == STATE_NEEDS_REVIEW:
             row.state = STATE_PENDING_APPROVAL
-        elif order_status == "cancelled" and row.state in {
-            STATE_NEEDS_REVIEW,
-            STATE_PENDING_APPROVAL,
-            STATE_APPROVED_FOR_APPLY,
-        }:
+        elif order_status == "cancelled" and row.state in _OPEN_ORDER_STATES:
             row.state = STATE_CANCELLED_BY_APPROVER
         else:
             return False
@@ -542,7 +540,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
                 ReceiptImport.id == import_id,
             )
         )
-        if row is None or row.state == STATE_CANCELLED_BY_APPROVER:
+        if row is None or row.state not in _OPEN_ORDER_STATES:
             return
         assert_transition(row.state, STATE_CANCELLED_BY_APPROVER)
         row.state = STATE_CANCELLED_BY_APPROVER
@@ -850,7 +848,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         )
         if row is None:
             raise ReceiptImportNotFoundError()
-        if row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
+        if row.state not in _OPEN_ORDER_STATES:
             raise ReceiptImportStateConflictError(
                 "The supplier can be changed while the receipt is in review or pending approval",
                 details={"state": row.state},
@@ -925,7 +923,7 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
         )
         if row is None:
             raise ReceiptImportNotFoundError()
-        if row.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
+        if row.state not in _OPEN_ORDER_STATES:
             raise ReceiptImportStateConflictError(
                 "The site can be changed while the receipt is in review or pending approval",
                 details={"state": row.state},
@@ -969,9 +967,9 @@ class SqlAlchemyReceiptImportRepository:  # pylint: disable=too-many-public-meth
     def _release_unconfirmed_order(self, tenant_id: UUID, sha256: str, *, state: str) -> None:
         """Cancel the draft order opened from this PDF. A confirmed order stops the removal."""
         po = self._order_for_sha(tenant_id, sha256)
-        if po is None:
+        if po is None or po.cancelled_at is not None:
             return
-        if po.confirmed_at is not None or po.cancelled_at is not None:
+        if po.confirmed_at is not None:
             raise ReceiptImportStateConflictError(
                 "Receipt import already has a purchase order",
                 details={"state": state, "purchase_order_id": str(po.id)},
