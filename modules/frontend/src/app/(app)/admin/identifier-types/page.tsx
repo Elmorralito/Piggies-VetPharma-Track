@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -207,7 +209,7 @@ export default function AdminIdentifierTypesPage() {
         </div>
         <label className="block text-sm">
           <span className="text-ink-muted">{a.identifierDataType}</span>
-          <select
+          <Select
             name="data_type"
             defaultValue="alphanumeric"
             className="vp-input mt-1 w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
@@ -215,7 +217,7 @@ export default function AdminIdentifierTypesPage() {
             <option value="alphanumeric">{a.identifierDataTypeAlphanumeric}</option>
             <option value="numeric">{a.identifierDataTypeNumeric}</option>
             <option value="numeric_check_digit">{a.identifierDataTypeCheckDigit}</option>
-          </select>
+          </Select>
           <span className="mt-1 block text-ink-muted">{a.identifierDataTypeHelp}</span>
         </label>
         <button type="submit" className="vp-btn-primary px-4 py-2 text-sm min-h-11">

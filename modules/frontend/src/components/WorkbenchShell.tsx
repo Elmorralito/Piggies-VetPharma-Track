@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -888,7 +890,7 @@ export function WorkbenchShell({
             >
               <label className="flex flex-col gap-1.5 text-[10px] tracking-[0.14em] text-surface-raised/55 pt-2.5">
                 {t.locationPickerSite}
-                <select
+                <Select
                   value={draftSiteId}
                   onChange={(event) => selectSite(event.target.value)}
                   className="border border-surface-raised/25 bg-ink px-2.5 py-1.5 text-sm text-surface-raised tracking-normal rounded-sm"
@@ -899,12 +901,12 @@ export function WorkbenchShell({
                       {locationLabel(site)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               <label className="flex flex-col gap-1.5 text-[10px] tracking-[0.14em] text-surface-raised/55 pt-2.5">
                 {t.locationPickerBarn}
-                <select
+                <Select
                   value={draftBarnId}
                   disabled={!draftSite}
                   onChange={(event) => selectBarn(event.target.value)}
@@ -917,14 +919,14 @@ export function WorkbenchShell({
                       {!firstActiveBin(barn) ? ` (${t.locationPickerNoStorage})` : ""}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
 
               {advanced ? (
                 <>
                   <label className="flex flex-col gap-1.5 text-[10px] tracking-[0.14em] text-surface-raised/55 pt-2.5">
                     {t.locationPickerPen}
-                    <select
+                    <Select
                       value={draftPenId}
                       disabled={!draftBarn}
                       onChange={(event) => selectPen(event.target.value)}
@@ -936,11 +938,11 @@ export function WorkbenchShell({
                           {locationLabel(pen)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <label className="flex flex-col gap-1.5 text-[10px] tracking-[0.14em] text-surface-raised/55 pt-2.5">
                     {t.locationPickerBin}
-                    <select
+                    <Select
                       value={draftBinId}
                       disabled={!draftPen}
                       onChange={(event) => selectBin(event.target.value)}
@@ -952,7 +954,7 @@ export function WorkbenchShell({
                           {locationLabel(bin)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                   <p className="sm:col-span-2 lg:col-span-4 text-xs text-surface-raised/60 pt-1">
                     {t.locationPickerAdvancedHint}

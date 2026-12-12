@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { enabledLanguages } from "@/data/reference";
 import {
   LANGUAGE_TO_LOCALE,
@@ -54,7 +56,7 @@ export function LanguageSwitcher({ className, compact = false, boxClass = "h-9 w
             {currentOption.title}
           </span>
         ) : null}
-        <select
+        <Select
           value={locale}
           onChange={(event) => setLocale(event.target.value as Locale)}
           className="absolute inset-0 cursor-pointer opacity-0"
@@ -70,7 +72,7 @@ export function LanguageSwitcher({ className, compact = false, boxClass = "h-9 w
               </option>
             );
           })}
-        </select>
+        </Select>
       </label>
     );
   }
@@ -78,7 +80,7 @@ export function LanguageSwitcher({ className, compact = false, boxClass = "h-9 w
   return (
     <label className={`flex flex-col gap-1.5 text-xs text-ink-muted ${className ?? ""}`}>
       <span className="tracking-wide">{messages.language}</span>
-      <select
+      <Select
         value={locale}
         onChange={(event) => setLocale(event.target.value as Locale)}
         className="vp-input min-h-11 border border-line bg-surface-raised px-2.5 py-1.5 text-sm text-ink rounded-sm"
@@ -95,7 +97,7 @@ export function LanguageSwitcher({ className, compact = false, boxClass = "h-9 w
             </option>
           );
         })}
-      </select>
+      </Select>
     </label>
   );
 }

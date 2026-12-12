@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -490,7 +492,7 @@ export default function ConsumePage() {
                       ) : null}
                     </div>
                     <FormField label={c.item} description={c.itemHelp}>
-                      <select
+                      <Select
                         required
                         value={line.item_id}
                         onChange={(e) => updateLine(line.key, { item_id: e.target.value })}
@@ -513,12 +515,12 @@ export default function ConsumePage() {
                               {item.code} — {item.name}
                             </option>
                           ))}
-                      </select>
+                      </Select>
                     </FormField>
                     {!fefoEnabled ? (
                       <div className="space-y-1">
                         <FormField label={m.lotLabel} description={m.lotSelectHelp}>
-                          <select
+                          <Select
                             required
                             value={line.lot_id}
                             onChange={(e) => updateLine(line.key, { lot_id: e.target.value })}
@@ -533,7 +535,7 @@ export default function ConsumePage() {
                                 {formatLotLabel(lot, m)}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </FormField>
                         {line.item_id && !line.lotsLoading && line.lots.length === 0 ? (
                           <p className="text-xs text-block text-pretty">{m.noLotsPrefix}</p>
@@ -571,7 +573,7 @@ export default function ConsumePage() {
                             );
                           }
                           return (
-                            <select
+                            <Select
                               required
                               value={line.quantity_uom}
                               onChange={(e) =>
@@ -585,7 +587,7 @@ export default function ConsumePage() {
                                   {unit.code} — {unit.name}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
                           );
                         })()}
                       </FormField>
@@ -598,7 +600,7 @@ export default function ConsumePage() {
                     {vfdNeeded ? (
                       <div className="space-y-1 border-t border-line/50 pt-3">
                         <FormField label={m.vfdLabel} description={m.vfdSelectHelp}>
-                          <select
+                          <Select
                             required
                             value={line.vfd_id}
                             onChange={(e) => updateLine(line.key, { vfd_id: e.target.value })}
@@ -610,7 +612,7 @@ export default function ConsumePage() {
                                 {vfd.authorization_code} v{vfd.version}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </FormField>
                         {vfds.length === 0 ? (
                           <p className="text-xs text-block text-pretty">

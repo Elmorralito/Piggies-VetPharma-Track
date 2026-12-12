@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -1719,7 +1721,7 @@ export default function CatalogClient() {
             />
           </FormField>
           <FormField label={cat.classColumn} description={cat.itemClassHelp}>
-            <select
+            <Select
               value={itemClass}
               onChange={(e) => setItemClass(e.target.value)}
               className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
@@ -1728,10 +1730,10 @@ export default function CatalogClient() {
               <option value="feed_ingredient">{cat.itemClassFeedIngredient}</option>
               <option value="supervised_supply">{cat.itemClassSupervisedSupply}</option>
               <option value="medical_product">{cat.itemClassMedicalProduct}</option>
-            </select>
+            </Select>
           </FormField>
           <FormField label={cat.baseUomPlaceholder} description={cat.baseUomHelp}>
-            <select
+            <Select
               name="base_uom"
               required
               value={createBaseUom}
@@ -1745,7 +1747,7 @@ export default function CatalogClient() {
                   {unit.code} ({unit.type_code}) — {unit.name}
                 </option>
               ))}
-            </select>
+            </Select>
             {units.length === 0 ? (
               <p className="text-sm text-ink-muted">
                 {cat.baseUomEmptyHint}{" "}
@@ -1756,14 +1758,14 @@ export default function CatalogClient() {
             ) : null}
           </FormField>
           <FormField label={cat.stageApplicability} description={cat.stageApplicabilityHelp}>
-            <select name="stage_applicability" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
+            <Select name="stage_applicability" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
               <option value="">{c.optional}</option>
               {stages.map((stage) => (
                 <option key={stage.id} value={stage.code}>
                   {stageLabel(stage, locale)}
                 </option>
               ))}
-            </select>
+            </Select>
             {hasTenantAdmin(auth) ? (
               <p className="text-sm text-ink-muted">
                 <Link href="/admin/production-stages" className="text-teal underline underline-offset-2">
@@ -1873,11 +1875,11 @@ export default function CatalogClient() {
               />
             </FormField>
             <FormField label={cat.storageCondition} description={cat.storageConditionHelp}>
-              <select name="storage_condition" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="ambient">
+              <Select keepOrder name="storage_condition" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="ambient">
                 <option value="ambient">{cat.storageAmbient}</option>
                 <option value="refrigerated">{cat.storageRefrigerated}</option>
                 <option value="frozen">{cat.storageFrozen}</option>
-              </select>
+              </Select>
             </FormField>
             <FormField label={cat.controlledScheduleOptional} description={cat.controlledScheduleHelp}>
               <input
@@ -1915,7 +1917,7 @@ export default function CatalogClient() {
         </div>
         <div className="grid sm:grid-cols-2 gap-4">
           <FormField label={cat.referenceProduct} description={cat.referenceProductHelp}>
-            <select
+            <Select
               name="reference_product_id"
               required
               value={itemReferenceProductId}
@@ -1928,7 +1930,7 @@ export default function CatalogClient() {
                   {p.code} — {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <PresentationQuantityField
             key={itemReferenceProductId || "none"}
@@ -1938,14 +1940,14 @@ export default function CatalogClient() {
             placeholder={cat.presentationPlaceholder}
           />
           <FormField label={cat.supplier} description={cat.supplierHelp}>
-            <select name="supplier_id" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
+            <Select name="supplier_id" className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm" defaultValue="">
               <option value="">{cat.supplierOptional}</option>
               {suppliers.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
             {suppliers.length === 0 ? (
               <p className="text-sm text-ink-muted">
                 {cat.noSuppliersHint}{" "}
@@ -2032,7 +2034,7 @@ export default function CatalogClient() {
             className="vp-input min-h-10 w-full sm:w-56 px-2.5 py-1.5 text-sm"
           />
           <div className="flex items-center gap-1.5">
-            <select
+            <Select
               aria-label={cat.tagFilterLabel}
               value={tagFilter}
               onChange={(event) =>
@@ -2053,7 +2055,7 @@ export default function CatalogClient() {
                   {tag}
                 </option>
               ))}
-            </select>
+            </Select>
             {tagFilter ? (
               <button
                 type="button"
@@ -2325,7 +2327,7 @@ export default function CatalogClient() {
                                 label={cat.stageApplicability}
                                 description={cat.stageApplicabilityHelp}
                               >
-                                <select
+                                <Select
                                   name="stage_applicability"
                                   className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                   defaultValue={product.stage_applicability ?? ""}
@@ -2342,7 +2344,7 @@ export default function CatalogClient() {
                                       {product.stage_applicability}
                                     </option>
                                   ) : null}
-                                </select>
+                                </Select>
                               </FormField>
                               <div className="sm:col-span-2">
                                 <ProductTagsField
@@ -2471,7 +2473,7 @@ export default function CatalogClient() {
                                     label={cat.storageCondition}
                                     description={cat.storageConditionHelp}
                                   >
-                                    <select
+                                    <Select keepOrder
                                       name="storage_condition"
                                       className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
                                       defaultValue={product.medical?.storage_condition ?? "ambient"}
@@ -2479,7 +2481,7 @@ export default function CatalogClient() {
                                       <option value="ambient">{cat.storageAmbient}</option>
                                       <option value="refrigerated">{cat.storageRefrigerated}</option>
                                       <option value="frozen">{cat.storageFrozen}</option>
-                                    </select>
+                                    </Select>
                                   </FormField>
                                   <FormField
                                     label={cat.controlledScheduleOptional}

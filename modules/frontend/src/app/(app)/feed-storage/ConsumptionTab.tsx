@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 import { FeedWeightPreview } from "@/components/FeedWeightPreview";
@@ -150,7 +152,7 @@ export function ConsumptionTab({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <FormField label={fs.consumeBin}>
-          <select
+          <Select
             required
             value={binId}
             onChange={(e) => setBinId(e.target.value)}
@@ -161,11 +163,11 @@ export function ConsumptionTab({
                 {b.bin_code} — {b.bin_name} ({b.storage_kind})
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
 
         <FormField label={fs.consumeItem}>
-          <select
+          <Select
             required
             value={itemId}
             onChange={(e) => setItemId(e.target.value)}
@@ -176,7 +178,7 @@ export function ConsumptionTab({
                 {i.code} — {i.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
 
         <FormField label={fs.consumeQty}>
@@ -192,7 +194,7 @@ export function ConsumptionTab({
         </FormField>
 
         <FormField label={fs.consumeUom}>
-          <select
+          <Select
             required
             value={uom}
             onChange={(e) => setUom(e.target.value)}
@@ -203,12 +205,12 @@ export function ConsumptionTab({
                 {u.code} — {u.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
 
         {!fefoEnabled ? (
           <FormField label={fs.consumeLot}>
-            <select
+            <Select
               required
               value={lotId}
               onChange={(e) => setLotId(e.target.value)}
@@ -219,7 +221,7 @@ export function ConsumptionTab({
                   {l.lot_code} ({l.quantity_on_hand})
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
         ) : null}
       </div>

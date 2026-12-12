@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -1239,18 +1241,18 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
           <label className="vp-insights-filters__field">
             <span>{tt.periodLabel}</span>
-            <select
+            <Select keepOrder
               className={selectClass}
               value={period}
               onChange={(e) => setPeriod(e.target.value as Period)}
             >
               <option value="current">{tt.periodCurrent}</option>
               <option value="previous">{tt.periodPrevious}</option>
-            </select>
+            </Select>
           </label>
           <label className="vp-insights-filters__field">
             <span>{tt.siteLabel}</span>
-            <select
+            <Select
               className={selectClass}
               value={siteId}
               onChange={(e) => setSiteId(e.target.value)}
@@ -1261,11 +1263,11 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                   {site.code} · {site.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="vp-insights-filters__field">
             <span>{t.catalog.tags}</span>
-            <select
+            <Select
               className={selectClass}
               value={tagFilter}
               onChange={(event) => {
@@ -1286,11 +1288,11 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                   {tag}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="vp-insights-filters__field">
             <span>{tt.itemLabel}</span>
-            <select
+            <Select
               className={selectClass}
               value={filterItemId}
               onChange={(e) => setItemFilter(e.target.value)}
@@ -1303,12 +1305,12 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                   {item.code} · {item.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           {caps.tableMetrics.length > 0 ? (
             <label className="vp-insights-filters__field">
               <span>{tt.metricLabel}</span>
-              <select
+              <Select
                 className={selectClass}
                 value={metricFilter}
                 onChange={(e) => setMetricFilter(e.target.value as MetricFilter)}
@@ -1328,7 +1330,7 @@ export default function TrackingClient({ embedded = false, framed = false, archi
                 {caps.tableMetrics.includes("consumption_purchase_ratio") ? (
                   <option value="consumption_purchase_ratio">{tt.metricRatio}</option>
                 ) : null}
-              </select>
+              </Select>
             </label>
           ) : null}
           </div>
@@ -1398,14 +1400,14 @@ export default function TrackingClient({ embedded = false, framed = false, archi
           <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
             <label className="vp-insights-filters__field">
               <span>{t.admin.trackingGranularityLabel}</span>
-              <select
+              <Select keepOrder
                 className={selectClass}
                 value={trackingGranularity}
                 onChange={(event) => setTrackingGranularity(event.target.value as TrackingGranularity)}
               >
                 <option value="month">{t.admin.trackingMonth}</option>
                 <option value="week">{t.admin.trackingWeek}</option>
-              </select>
+              </Select>
             </label>
             <label className="vp-insights-filters__field">
               <span>{t.admin.trackingLookbackLabel}</span>
@@ -1421,14 +1423,14 @@ export default function TrackingClient({ embedded = false, framed = false, archi
             </label>
             <label className="vp-insights-filters__field">
               <span>{t.admin.trackingToleranceModeLabel}</span>
-              <select
+              <Select
                 className={selectClass}
                 value={trackingMode}
                 onChange={(event) => setTrackingMode(event.target.value as TrackingToleranceMode)}
               >
                 <option value="percent">{t.admin.trackingModePercent}</option>
                 <option value="stddev">{t.admin.trackingModeStddev}</option>
-              </select>
+              </Select>
             </label>
             <label className="vp-insights-filters__field">
               <span>{t.admin.trackingToleranceValueLabel}</span>

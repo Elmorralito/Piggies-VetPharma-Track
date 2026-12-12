@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormField } from "@/components/FormField";
 import { PlusIcon } from "@/components/icons/NavIcons";
 import { useMessages } from "@/i18n/LocaleProvider";
@@ -75,7 +77,7 @@ export function LocaleNameAddOns({
                   description={a.localeNameAddPrompt}
                   controlId={selectId}
                 >
-                  <select
+                  <Select
                     id={selectId}
                     value={row.locale}
                     disabled={locked}
@@ -91,7 +93,7 @@ export function LocaleNameAddOns({
                         {LOCALE_LABELS[loc]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </FormField>
                 <FormField
                   label={a.localeNameValue}

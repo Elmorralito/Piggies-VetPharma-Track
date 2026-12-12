@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useId, useState } from "react";
 
 import { ErrorPanel } from "@/components/ErrorPanel";
@@ -320,7 +322,7 @@ export default function AdminUomPage() {
       <form onSubmit={(event) => void createUnit(event)} className="space-y-4 vp-panel">
         <p className="font-semibold tracking-tight">{a.uomCreateUnit}</p>
         <FormField label={a.uomSelectType} description={a.uomSelectTypeHelp}>
-          <select
+          <Select
             name="type_id"
             required
             className="vp-input w-full min-h-11 px-2.5 py-2 text-base sm:text-sm"
@@ -331,7 +333,7 @@ export default function AdminUomPage() {
                 {type.code} — {uomDisplayName(type, locale)}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <div className="grid sm:grid-cols-2 gap-3">
           <FormField label={a.uomUnitCode} description={a.uomUnitCodeHelp}>

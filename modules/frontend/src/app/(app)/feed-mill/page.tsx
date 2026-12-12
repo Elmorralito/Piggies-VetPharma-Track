@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -140,12 +142,12 @@ export default function FeedMillPage() {
           <input name="target_stage" required placeholder={fm.targetStage} className="w-full border border-line px-2.5 py-2" />
         </FormField>
         <FormField label={fm.feedIngredient} description={fm.feedIngredientHelp}>
-          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{fm.feedIngredient}</option>
             {items.map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={fm.pctInclusion} description={fm.pctInclusionHelp}>
           <input name="pct_inclusion" required defaultValue="100" placeholder={fm.pctInclusion} className="w-full border border-line px-2.5 py-2" />
@@ -156,12 +158,12 @@ export default function FeedMillPage() {
       <form onSubmit={createBatch} className="grid sm:grid-cols-2 gap-4 vp-panel">
         <p className="sm:col-span-2 font-medium">{fm.recordBatch}</p>
         <FormField label={fm.rationOption} description={fm.rationSelectHelp}>
-          <select name="ration_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="ration_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{fm.rationOption}</option>
             {rations.map((r) => (
               <option key={r.id} value={r.id}>{r.name} v{r.version}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={fm.millLotCode} description={fm.millLotCodeHelp}>
           <input name="lot_code" placeholder={c.lotCodeOptional} className="w-full border border-line px-2 py-2 code" />

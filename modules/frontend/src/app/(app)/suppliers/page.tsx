@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 
@@ -134,7 +136,7 @@ function IdentifierTypeField({
   const options = types.filter((type) => type.is_active || type.id === value);
   return (
     <FormField label={s.identifierType} description={s.identifierTypeHelp}>
-      <select
+      <Select
         value={value}
         className="w-full border border-line px-2.5 py-2"
         onChange={(event) => onChange(event.target.value)}
@@ -145,7 +147,7 @@ function IdentifierTypeField({
             {type.code} — {identifierTypeDisplayName(type, locale)}
           </option>
         ))}
-      </select>
+      </Select>
     </FormField>
   );
 }

@@ -24,6 +24,7 @@ from piggies_vetpharma_track.application.use_cases.draft_receipt_purchase_order 
     DraftReceiptPurchaseOrderHandler,
     DraftReceiptPurchaseOrderResult,
     LineCorrection,
+    ManualReceiptLine,
 )
 from piggies_vetpharma_track.application.use_cases.manage_receipt_imports import (
     AttachReceiptDocumentCommand,
@@ -505,6 +506,20 @@ def _line_corrections(request: DraftReceiptPurchaseOrderRequestBody) -> tuple[Li
     )
 
 
+def _manual_lines(request: DraftReceiptPurchaseOrderRequestBody) -> tuple[ManualReceiptLine, ...]:
+    return tuple(
+        ManualReceiptLine(
+            item_id=item.item_id,
+            description=item.description,
+            quantity=item.quantity,
+            unit_cost=item.unit_cost,
+            discount_percent=item.discount_percent,
+            iva_percent=item.iva_percent,
+        )
+        for item in request.manual_lines
+    )
+
+
 @router.post(
     "/receipt-imports/{receipt_import_id}/purchase-order/preview",
     response_model=ReceiptDraftOrderResponse,
@@ -520,6 +535,7 @@ def preview_receipt_purchase_order_with_corrections(
     request = body or DraftReceiptPurchaseOrderRequestBody()
     manual_totals = _manual_totals_override(request)
     corrections = _line_corrections(request)
+    manual_lines = _manual_lines(request)
 
     def execute() -> tuple[int, ReceiptDraftOrderResponse]:
         result = handler.handle(
@@ -532,6 +548,7 @@ def preview_receipt_purchase_order_with_corrections(
             confirmed_sack_kg=request.confirmed_sack_weight_kg,
             manual_totals=manual_totals,
             line_corrections=corrections,
+            manual_lines=manual_lines,
         )
         return status.HTTP_200_OK, _draft_order_response(result)
 
@@ -562,8 +579,21 @@ def preview_receipt_purchase_order_with_corrections(
                     "line_index": corr.line_index,
                     "quantity": str(corr.quantity) if corr.quantity is not None else None,
                     "unit_cost": str(corr.unit_cost) if corr.unit_cost is not None else None,
+                    "discount_percent": str(corr.discount_percent) if corr.discount_percent is not None else None,
+                    "iva_percent": str(corr.iva_percent) if corr.iva_percent is not None else None,
                 }
                 for corr in corrections
+            ],
+            "manual_lines": [
+                {
+                    "item_id": str(line.item_id) if line.item_id is not None else None,
+                    "description": line.description,
+                    "quantity": str(line.quantity),
+                    "unit_cost": str(line.unit_cost),
+                    "discount_percent": str(line.discount_percent),
+                    "iva_percent": str(line.iva_percent),
+                }
+                for line in manual_lines
             ],
         },
         execute=execute,
@@ -585,6 +615,7 @@ def draft_receipt_purchase_order(
     request = body or DraftReceiptPurchaseOrderRequestBody()
     manual_totals = _manual_totals_override(request)
     corrections = _line_corrections(request)
+    manual_lines = _manual_lines(request)
 
     def execute() -> tuple[int, ReceiptDraftOrderResponse]:
         result = handler.handle(
@@ -596,6 +627,7 @@ def draft_receipt_purchase_order(
             confirmed_sack_kg=request.confirmed_sack_weight_kg,
             manual_totals=manual_totals,
             line_corrections=corrections,
+            manual_lines=manual_lines,
         )
         status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
         return status_code, _draft_order_response(result)
@@ -626,8 +658,21 @@ def draft_receipt_purchase_order(
                     "line_index": corr.line_index,
                     "quantity": str(corr.quantity) if corr.quantity is not None else None,
                     "unit_cost": str(corr.unit_cost) if corr.unit_cost is not None else None,
+                    "discount_percent": str(corr.discount_percent) if corr.discount_percent is not None else None,
+                    "iva_percent": str(corr.iva_percent) if corr.iva_percent is not None else None,
                 }
                 for corr in corrections
+            ],
+            "manual_lines": [
+                {
+                    "item_id": str(line.item_id) if line.item_id is not None else None,
+                    "description": line.description,
+                    "quantity": str(line.quantity),
+                    "unit_cost": str(line.unit_cost),
+                    "discount_percent": str(line.discount_percent),
+                    "iva_percent": str(line.iva_percent),
+                }
+                for line in manual_lines
             ],
         },
         execute=execute,

@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, Fragment, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -720,14 +722,14 @@ export default function AdminUsersPage() {
         </div>
         <FormField label={t.admin.userId} description={t.admin.grantUserHelp}>
           {users.length > 0 ? (
-            <select name="user_id" required className="w-full border border-line px-2.5 py-2">
+            <Select name="user_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{t.admin.userId}</option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.admin_label} — {u.email}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
             <input
               name="user_id"
@@ -738,23 +740,23 @@ export default function AdminUsersPage() {
           )}
         </FormField>
         <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
-          <select name="role_code" required className="w-full border border-line px-2.5 py-2">
+          <Select name="role_code" required className="w-full border border-line px-2.5 py-2">
             {(roles.length > 0 ? roles : FALLBACK_ROLES).map((role) => (
               <option key={role.code} value={role.code}>
                 {role.name} ({role.code})
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
-          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="site_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{t.admin.site}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.code} — {s.name}
               </option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <button type="submit" className="vp-btn-primary px-4 py-2">
           {t.admin.assign}

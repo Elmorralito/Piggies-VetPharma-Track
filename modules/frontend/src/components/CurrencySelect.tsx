@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { currencies, currencyLabel } from "@/data/reference";
 
 type Props = {
@@ -25,7 +27,7 @@ export function CurrencySelect({
   emptyLabel,
 }: Props) {
   return (
-    <select
+    <Select
       name={name}
       {...(value !== undefined ? { value } : { defaultValue })}
       onChange={onChange ? (event) => onChange(event.target.value) : undefined}
@@ -39,6 +41,6 @@ export function CurrencySelect({
           {currencyLabel(currency)}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

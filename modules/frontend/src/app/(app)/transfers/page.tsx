@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -451,31 +453,31 @@ export default function TransfersPage() {
 
       <form key={`${seed.item}-${seed.sourceSite}-${seed.destSite}-${items.length}-${bins.length}`} onSubmit={initiate} className="grid sm:grid-cols-2 gap-4 vp-panel">
         <FormField label={c.item} description={c.itemHelp}>
-          <select name="item_id" required defaultValue={seed.item} className="w-full border border-line px-2.5 py-2">
+          <Select name="item_id" required defaultValue={seed.item} className="w-full border border-line px-2.5 py-2">
             <option value="">{c.item}</option>
             {items.map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={tr.lotIdPlaceholder} description={tr.lotIdHelp}>
           <input name="lot_id" required placeholder={tr.lotIdPlaceholder} className="w-full border border-line px-2.5 py-2 code text-xs" />
         </FormField>
         <FormField label={tr.sourceBin} description={tr.sourceBinHelp}>
-          <select name="source_bin_id" defaultValue={seedSource} className="w-full border border-line px-2.5 py-2">
+          <Select name="source_bin_id" defaultValue={seedSource} className="w-full border border-line px-2.5 py-2">
             <option value="">{tr.sourceBin}</option>
             {bins.map((b) => (
               <option key={b.id} value={b.id}>{b.label}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={tr.destinationBin} description={tr.destinationBinHelp}>
-          <select name="destination_bin_id" required defaultValue={seedDestination} className="w-full border border-line px-2.5 py-2">
+          <Select name="destination_bin_id" required defaultValue={seedDestination} className="w-full border border-line px-2.5 py-2">
             <option value="">{tr.destinationBin}</option>
             {bins.map((b) => (
               <option key={b.id} value={b.id}>{b.label}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={c.quantity} description={c.quantityHelp}>
           <input name="quantity" required placeholder={c.quantity} className="w-full border border-line px-2.5 py-2" />

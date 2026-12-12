@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -174,12 +176,12 @@ export default function CompliancePage() {
       <form onSubmit={createGroup} className="grid sm:grid-cols-4 gap-4 vp-panel">
         <p className="sm:col-span-4 font-medium">{cp.animalGroup}</p>
         <FormField label={c.site} description={cp.animalGroupSiteHelp}>
-          <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="site_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{c.site}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <CustomCodeField />
         <FormField label={c.name} description={c.nameHelp}>
@@ -194,7 +196,7 @@ export default function CompliancePage() {
           <input name="authorization_code" required placeholder={cp.authorizationCode} className="w-full border border-line px-2 py-2 code" />
         </FormField>
         <FormField label={cp.medicalItem} description={cp.medicalItemHelp}>
-          <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="item_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{cp.medicalItem}</option>
             {items
               .filter(
@@ -204,15 +206,15 @@ export default function CompliancePage() {
               .map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={cp.animalGroupOption} description={cp.animalGroupHelp}>
-          <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
+          <Select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
             <option value="">{cp.animalGroupOption}</option>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>{g.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={cp.doseLimit} description={cp.doseLimitHelp}>
           <input name="dose_limit" required placeholder={cp.doseLimit} className="w-full border border-line px-2.5 py-2" />
@@ -257,20 +259,20 @@ export default function CompliancePage() {
         <form onSubmit={loadClearance} className="vp-panel space-y-4">
           <p className="font-medium">{cp.withdrawalClearance}</p>
           <FormField label={cp.animalGroupOption} description={cp.clearanceGroupHelp}>
-            <select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
+            <Select name="animal_group_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{cp.animalGroupOption}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={c.item} description={cp.clearanceItemHelp}>
-            <select name="item_id" required className="w-full border border-line px-2.5 py-2">
+            <Select name="item_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{c.item}</option>
               {items.map((i) => (
                 <option key={i.id} value={i.id}>{i.name}</option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <button type="submit" className="vp-btn-primary px-3 py-2">{cp.compute}</button>
           {clearance ? <pre className="text-xs overflow-auto max-h-48">{clearance}</pre> : null}

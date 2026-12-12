@@ -5196,6 +5196,13 @@
             "title": "Line Corrections",
             "type": "array"
           },
+          "manual_lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptManualLineInput"
+            },
+            "title": "Manual Lines",
+            "type": "array"
+          },
           "manual_totals": {
             "anyOf": [
               {
@@ -13150,6 +13157,90 @@
           "line_index"
         ],
         "title": "ReceiptLineCorrectionInput",
+        "type": "object"
+      },
+      "ReceiptManualLineInput": {
+        "additionalProperties": false,
+        "description": "Operator-added product line for merchandise omitted from PDF extraction or parsing.",
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 255,
+            "title": "Description",
+            "type": "string"
+          },
+          "discount_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Discount Percent"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "iva_percent": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Iva Percent"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit_cost": {
+            "anyOf": [
+              {
+                "maximum": 100000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Cost"
+          }
+        },
+        "required": [
+          "quantity",
+          "unit_cost"
+        ],
+        "title": "ReceiptManualLineInput",
         "type": "object"
       },
       "ReceiptManualTotalsInput": {

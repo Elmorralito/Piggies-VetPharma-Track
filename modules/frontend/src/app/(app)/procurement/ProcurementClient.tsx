@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -214,7 +216,7 @@ function OrderDetail({
         <OrderFact label={p.destinationSite}>
           {po.status === "DRAFT" && !po.cancelled_at ? (
             <span className="mt-1 flex flex-wrap items-center gap-2">
-              <select
+              <Select
                 value={siteDraft}
                 disabled={changingSite || approving}
                 aria-label={p.destinationSite}
@@ -226,7 +228,7 @@ function OrderDetail({
                     {locationLabel(site)}
                   </option>
                 ))}
-              </select>
+              </Select>
               <button
                 type="button"
                 className="min-h-8 border border-line px-2 py-1 text-xs disabled:opacity-40"
@@ -1593,7 +1595,7 @@ export default function ProcurementClient() {
               </p>
             </FormField>
             <FormField label={p.productOption} description={p.productHelp}>
-              <select
+              <Select
                 name="reference_product_id"
                 required
                 value={requestProductId}
@@ -1606,7 +1608,7 @@ export default function ProcurementClient() {
                     {productOptionLabel(product)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={p.qtyRequestedPlaceholder} description={p.qtyRequestedHelp}>
               <input
@@ -1642,7 +1644,7 @@ export default function ProcurementClient() {
             <div className="px-4 py-3 border-b border-line flex flex-wrap gap-3 items-center justify-between">
               <p className="font-medium">{p.requestInbox}</p>
               <FormField label={p.filterStatus} description={p.filterStatus} className="min-w-[12rem]">
-                <select
+                <Select keepOrder
                   value={requestFilter}
                   onChange={(e) => setRequestFilter(e.target.value as RequestFilter)}
                   className="w-full border border-line px-2.5 py-1.5 text-sm"
@@ -1651,7 +1653,7 @@ export default function ProcurementClient() {
                   <option value="draft">{p.filterDraft}</option>
                   <option value="approved">{p.filterApproved}</option>
                   <option value="closed">{p.filterClosed}</option>
-                </select>
+                </Select>
               </FormField>
             </div>
             <ul className="divide-y divide-line">
@@ -1733,7 +1735,7 @@ export default function ProcurementClient() {
                     >
                       <p className="sm:col-span-2 font-medium">{p.convertTitle}</p>
                       <FormField label={p.supplierOption} description={p.supplierHelp}>
-                        <select
+                        <Select
                           name="supplier_id"
                           required
                           value={convertSupplierId}
@@ -1746,7 +1748,7 @@ export default function ProcurementClient() {
                               {s.code} — {s.name}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </FormField>
                       <FormField label={p.poNumberPlaceholder} description={p.poNumberHelp}>
                         <input
@@ -1793,7 +1795,7 @@ export default function ProcurementClient() {
                                   : p.convertItemHelp
                               }
                             >
-                              <select
+                              <Select
                                 required
                                 disabled={!convertSupplierId}
                                 value={convertItemByLine[line.line_number] ?? ""}
@@ -1814,7 +1816,7 @@ export default function ProcurementClient() {
                                     {item.supplier_id === convertSupplierId ? ` · ${p.suggestedItem}` : ""}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             </FormField>
                             <FormField
                               label={`${p.unitCostPlaceholder} · L${line.line_number}`}
@@ -1852,14 +1854,14 @@ export default function ProcurementClient() {
           <form onSubmit={createPo} className="grid sm:grid-cols-2 gap-4 vp-panel">
             <p className="sm:col-span-2 font-medium">{p.createPo}</p>
             <FormField label={p.supplierOption} description={p.supplierHelp}>
-              <select name="supplier_id" required className="w-full border border-line px-2.5 py-2">
+              <Select name="supplier_id" required className="w-full border border-line px-2.5 py-2">
                 <option value="">{p.supplierOption}</option>
                 {suppliers.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.code} — {s.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               {suppliers.length === 0 ? (
                 <p className="text-xs text-ink-muted mt-1.5">
                   {p.noSuppliersHint}{" "}
@@ -1932,7 +1934,7 @@ export default function ProcurementClient() {
                     <div className="grid sm:grid-cols-2 gap-3">
                       <div className="sm:col-span-2">
                         <FormField label={c.item} description={c.itemHelp}>
-                          <select
+                          <Select
                             name={`po_line_item_${index}`}
                             required
                             value={line.item_id}
@@ -1947,7 +1949,7 @@ export default function ProcurementClient() {
                                 {itemOptionLabel(i)}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </FormField>
                       </div>
                       <FormField label={p.qtyOrderedPlaceholder} description={p.qtyOrderedHelp}>
@@ -2223,7 +2225,7 @@ export default function ProcurementClient() {
               description={p.confirmedPoLineHelp}
               className="sm:col-span-2"
             >
-              <select
+              <Select
                 name="purchase_order_line_id"
                 required
                 disabled={receiveHydrating || receivableLines.length === 0}
@@ -2241,7 +2243,7 @@ export default function ProcurementClient() {
                     {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={c.quantity} description={c.quantityHelp}>
               <input

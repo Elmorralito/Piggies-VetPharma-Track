@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -322,7 +324,7 @@ export default function GrantsPage() {
             />
           </FormField>
           <FormField label={t.admin.roleCode} description={t.admin.grantRoleHelp}>
-            <select name="role_code" required className="w-full border border-line px-2.5 py-2">
+            <Select name="role_code" required className="w-full border border-line px-2.5 py-2">
               {(roles.length > 0 ? roles : FALLBACK_ROLES)
                 .filter((role) => role.code !== ROLE_TENANT_ADMIN || codes.has("inventory_manager"))
                 .map((role) => (
@@ -330,17 +332,17 @@ export default function GrantsPage() {
                     {role.name} ({role.code})
                   </option>
                 ))}
-            </select>
+            </Select>
           </FormField>
           <FormField label={t.admin.site} description={t.admin.grantSiteHelp}>
-            <select name="site_id" required className="w-full border border-line px-2.5 py-2">
+            <Select name="site_id" required className="w-full border border-line px-2.5 py-2">
               <option value="">{t.admin.site}</option>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.code} — {s.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </FormField>
           <button type="submit" className="vp-btn-primary px-4 py-2">
             {t.admin.assign}

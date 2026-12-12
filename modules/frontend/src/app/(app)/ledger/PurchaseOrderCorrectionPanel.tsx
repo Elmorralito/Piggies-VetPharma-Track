@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import { FormEvent, useEffect, useId, useRef, useState } from "react";
 
 import { useSelectedBin } from "@/components/AppProviders";
@@ -423,7 +425,7 @@ export default function PurchaseOrderCorrectionPanel({
           ) : null}
           <dl className="grid gap-3 sm:grid-cols-2">
             <FormField label={p.destinationSite}>
-              <select
+              <Select
                 value={siteId}
                 onChange={(event) => setSiteId(event.target.value)}
                 disabled={isSoftDeleted}
@@ -434,13 +436,13 @@ export default function PurchaseOrderCorrectionPanel({
                     {locationLabel(site)}
                   </option>
                 ))}
-              </select>
+              </Select>
               {selected.receipt_backed && siteId !== selected.destination_site_id ? (
                 <p className="text-xs text-amber-800 mt-1.5">{lg.poSiteChangeReceiptWarning}</p>
               ) : null}
             </FormField>
             <FormField label={p.supplierOption}>
-              <select
+              <Select
                 value={supplierId}
                 onChange={(event) => setSupplierId(event.target.value)}
                 disabled={isSoftDeleted}
@@ -451,7 +453,7 @@ export default function PurchaseOrderCorrectionPanel({
                     {supplier.code} — {supplier.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </FormField>
             <FormField label={p.supplierInvoiceRef}>
               <input
@@ -523,7 +525,7 @@ export default function PurchaseOrderCorrectionPanel({
                       </p>
                       {line.can_substitute_item && !cancelled ? (
                         <FormField label={lg.poLineItemLabel} description={lg.poLineItemHelp}>
-                          <select
+                          <Select
                             value={draft.item_id}
                             onChange={(e) =>
                               setLineDrafts((prev) => ({
@@ -543,7 +545,7 @@ export default function PurchaseOrderCorrectionPanel({
                                 {item.code} — {item.name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </FormField>
                       ) : null}
                       {line.can_adjust_qty && !cancelled ? (

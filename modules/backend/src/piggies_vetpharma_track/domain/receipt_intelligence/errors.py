@@ -139,3 +139,15 @@ class ReceiptImportStateConflictError(ReceiptIntelligenceError):
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message, details=details)
+
+
+class ReceiptManualLineItemError(ReceiptIntelligenceError):
+    """A manually added receipt line references an item outside the receipt's supplier catalog."""
+
+    error_code = "RECEIPT_MANUAL_LINE_ITEM_INVALID"
+
+    def __init__(self, item_id: str) -> None:
+        super().__init__(
+            "Manual receipt line item must belong to the receipt's active supplier catalog",
+            details={"item_id": item_id},
+        )

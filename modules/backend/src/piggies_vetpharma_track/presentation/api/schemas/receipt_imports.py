@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from piggies_vetpharma_track.domain.receipt_intelligence.pdf_document import (
     MAX_RECEIPT_FILENAME_LENGTH,
@@ -316,6 +316,25 @@ class ReceiptLineCorrectionInput(BaseModel):
     iva_percent: Decimal | None = Field(default=None, ge=0, le=MAX_RECEIPT_PERCENT)
 
 
+class ReceiptManualLineInput(BaseModel):
+    """Operator-added product line for merchandise omitted from PDF extraction or parsing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: UUID | None = None
+    description: str = Field(default="", max_length=255)
+    quantity: Decimal = Field(gt=0, le=MAX_DELIVERY_WEIGHT_KG)
+    unit_cost: Decimal = Field(ge=0, le=MAX_RECEIPT_MONEY)
+    discount_percent: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_RECEIPT_PERCENT)
+    iva_percent: Decimal = Field(default=Decimal("0"), ge=0, le=MAX_RECEIPT_PERCENT)
+
+    @model_validator(mode="after")
+    def _require_item_or_description(self) -> ReceiptManualLineInput:
+        if self.item_id is None and not self.description.strip():
+            raise ValueError("Either item_id or a non-empty description is required")
+        return self
+
+
 class ReceiptManualTotalsInput(BaseModel):
     """Operator-entered invoice totals when the PDF footer could not be read accurately."""
 
@@ -357,6 +376,8 @@ class DraftReceiptPurchaseOrderRequestBody(BaseModel):
     manual_totals: ReceiptManualTotalsInput | None = None
     # Operator quantity / unit-cost corrections for individual parsed lines.
     line_corrections: list[ReceiptLineCorrectionInput] = Field(default_factory=list)
+    # Operator-added lines for products missing from PDF extraction or parsing.
+    manual_lines: list[ReceiptManualLineInput] = Field(default_factory=list)
 
 
 class SackSuggestionResponse(BaseModel):

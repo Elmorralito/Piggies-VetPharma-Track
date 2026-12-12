@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -180,7 +182,7 @@ function CutFields({
     <>
       <label className="vp-insights-filters__field">
         <span>{copy.cutLabel}</span>
-        <select
+        <Select
           value={today ? cutOfRange(from, to, today) : ""}
           disabled={!today}
           onChange={(event) => {
@@ -199,7 +201,7 @@ function CutFields({
               {cut.open ? copy.cutOpen : copy.cutClosed}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       <label className="vp-insights-filters__field">
         <span>{copy.from}</span>
@@ -878,7 +880,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             ) : null}
             <label className="vp-insights-scope__views">
               <span className="sr-only">{copy.savedViews}</span>
-              <select
+              <Select
                 className={fieldClass}
                 value={activeViewId}
                 disabled={views.length === 0}
@@ -898,7 +900,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       : view.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
         {filtersOpen ? (
@@ -917,7 +919,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             <div className="vp-insights-filters__row vp-insights-filters__row--place">
               <label className="vp-insights-filters__field">
                 <span>{copy.site}</span>
-                <select
+                <Select
                   name="site_id"
                   defaultValue={searchParams.get("site_id") ?? ""}
                   className={fieldClass}
@@ -928,11 +930,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {site.code} · {site.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="vp-insights-filters__field">
                 <span>{copy.barn}</span>
-                <select
+                <Select
                   name="barn_id"
                   defaultValue={searchParams.get("barn_id") ?? ""}
                   className={fieldClass}
@@ -943,11 +945,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {barn.label}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="vp-insights-filters__field">
                 <span>{copy.stage}</span>
-                <select
+                <Select
                   name="stage_id"
                   defaultValue={searchParams.get("stage_id") ?? ""}
                   className={fieldClass}
@@ -958,7 +960,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {stage.code} · {stageLabel(stage, locale)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
             </div>
           </fieldset>
@@ -970,7 +972,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
             <div className="vp-insights-filters__row vp-insights-filters__row--catalog">
               <label className="vp-insights-filters__field">
                 <span>{copy.itemClass}</span>
-                <select
+                <Select
                   name="item_class"
                   defaultValue={searchParams.get("item_class") ?? ""}
                   className={fieldClass}
@@ -981,11 +983,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {cat[key]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="vp-insights-filters__field">
                 <span>{copy.product}</span>
-                <select
+                <Select
                   name="item_id"
                   defaultValue={searchParams.get("item_id") ?? ""}
                   className={fieldClass}
@@ -996,11 +998,11 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {item.code} · {item.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="vp-insights-filters__field">
                 <span>{copy.supplier}</span>
-                <select
+                <Select
                   name="supplier_id"
                   defaultValue={searchParams.get("supplier_id") ?? ""}
                   className={fieldClass}
@@ -1011,12 +1013,12 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {supplier.code} · {supplier.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               {groupChoices.length > 0 ? (
                 <label className="vp-insights-filters__field">
                   <span>{copy.groupBy}</span>
-                  <select
+                  <Select
                     name="group_by"
                     defaultValue={
                       groupChoices.includes(groupValue) ? groupValue : ""
@@ -1029,7 +1031,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                         {groupLabel[choice]}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
               ) : null}
             </div>
@@ -1052,7 +1054,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
               />
               <label className="vp-insights-filters__field">
                 <span>{copy.bucket}</span>
-                <select
+                <Select
                   name="bucket"
                   defaultValue={searchParams.get("bucket") ?? ""}
                   className={fieldClass}
@@ -1063,7 +1065,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                       {copy.buckets[bucket]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label className="vp-insights-filters__field">
                 <span>{copy.currency}</span>
@@ -1120,7 +1122,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                 </label>
                 <label className="vp-insights-filters__field">
                   <span>{copy.scenarioBasis}</span>
-                  <select
+                  <Select
                     name="cover_basis"
                     defaultValue={searchParams.get("cover_basis") ?? ""}
                     className={fieldClass}
@@ -1135,7 +1137,7 @@ export function InsightsFrame({ children }: { children: ReactNode }) {
                     <option value="stock_policy">
                       {copy.scenarioBasisPolicy}
                     </option>
-                  </select>
+                  </Select>
                 </label>
               </div>
               {canConfigure && scenarioActive ? (

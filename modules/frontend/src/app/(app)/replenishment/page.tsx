@@ -1,5 +1,7 @@
 "use client";
 
+
+import { Select } from "@/components/Select";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 
@@ -219,7 +221,7 @@ export default function ReplenishmentPage() {
       <form key={`${seedItem}-${items.length}`} onSubmit={upsertPolicy} className="grid sm:grid-cols-2 gap-4 vp-panel">
         <p className="sm:col-span-2 font-medium">{r.stockPolicyTitle}</p>
         <FormField label={c.item} description={c.itemHelp}>
-          <select
+          <Select
             name="item_id"
             required
             defaultValue={seedItem}
@@ -229,7 +231,7 @@ export default function ReplenishmentPage() {
             {items.map((i) => (
               <option key={i.id} value={i.id}>{i.name}</option>
             ))}
-          </select>
+          </Select>
         </FormField>
         <FormField label={c.uom} description={c.uomHelp}>
           <input name="quantity_uom" required placeholder={c.uom} className="w-full border border-line px-2.5 py-2" />
