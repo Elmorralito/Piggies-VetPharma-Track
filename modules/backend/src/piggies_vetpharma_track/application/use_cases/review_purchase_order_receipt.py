@@ -114,6 +114,10 @@ class ReviewPurchaseOrderReceiptHandler:
             matched,
             intake_context=snapshot.intake_context,
             iva_rate=_tenant_iva_rate(self._settings, context.tenant_id),
+            total_formula=self._orders.get_supplier_receipt_total_formula(
+                tenant_id=context.tenant_id,
+                supplier_id=snapshot.supplier_id,
+            ),
         )
         report = _report(checked.lines, matched, checked.check)
         totals = tuple(

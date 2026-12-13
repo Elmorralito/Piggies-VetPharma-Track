@@ -12,6 +12,16 @@ from piggies_vetpharma_track.presentation.api.schemas.optional_code import Optio
 from piggies_vetpharma_track.presentation.api.schemas.receipt_imports import PendingProductProposalResponse
 
 
+class ReceiptTotalFormulaPayload(BaseModel):
+    """Per-supplier sign coefficients for receipt total calculation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    discount_sign: int = Field(default=-1, ge=-1, le=1)
+    retention_sign: int = Field(default=-1, ge=-1, le=1)
+    iva_sign: int = Field(default=1, ge=-1, le=1)
+
+
 class SupplierContactBody(BaseModel):
     """One optional supplier contact. Every field may be omitted."""
 
@@ -35,6 +45,7 @@ class CreateSupplierRequestBody(BaseModel):
     identifier_type_id: UUID | None = None
     industry: str | None = Field(default=None, max_length=128)
     contacts: list[SupplierContactBody] = Field(default_factory=list, max_length=20)
+    receipt_total_formula: ReceiptTotalFormulaPayload = Field(default_factory=ReceiptTotalFormulaPayload)
 
 
 class SupplierContactResponse(BaseModel):
@@ -68,6 +79,7 @@ class SupplierResponse(BaseModel):
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    receipt_total_formula: ReceiptTotalFormulaPayload = Field(default_factory=ReceiptTotalFormulaPayload)
 
 
 class SupplierIdentifierTypeOption(BaseModel):
@@ -155,6 +167,7 @@ class UpdateSupplierRequestBody(BaseModel):
     identifier_type_id: UUID | None = None
     industry: str | None = Field(default=None, max_length=128)
     contacts: list[SupplierContactBody] | None = Field(default=None, max_length=20)
+    receipt_total_formula: ReceiptTotalFormulaPayload | None = None
 
 
 class UpdatePurchaseOrderRequestBody(BaseModel):
@@ -224,6 +237,7 @@ class PurchaseOrderSummaryResponse(BaseModel):
     invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    receipt_total_formula: ReceiptTotalFormulaPayload = Field(default_factory=ReceiptTotalFormulaPayload)
     receipt_filename: str | None = None
     line_count: int = 0
     lines: list[PurchaseOrderLineResponse] | None = None
@@ -248,6 +262,7 @@ class PurchaseOrderDetailResponse(BaseModel):
     invoice_date: date | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    receipt_total_formula: ReceiptTotalFormulaPayload = Field(default_factory=ReceiptTotalFormulaPayload)
     pending_products: list[PendingProductProposalResponse] = Field(default_factory=list)
 
 

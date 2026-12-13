@@ -59,8 +59,10 @@ from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import (
     parse_merchandise,
 )
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    DEFAULT_TOTAL_FORMULA,
     ManualTotalsOverride,
     ReceiptCheck,
+    ReceiptTotalFormula,
     ReconciliationSummary,
     SackSuggestion,
     check_receipt_totals,
@@ -169,7 +171,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
         self._uploader = uploader
         self._settings = settings
 
-    def handle(  # pylint: disable=too-many-locals,too-many-arguments
+    def handle(  # pylint: disable=too-many-locals,too-many-arguments,too-many-statements
         self,
         *,
         context: AuthContext,
@@ -221,6 +223,10 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 invoice_number=manual_invoice,
             )
         iva_rate = _tenant_iva_rate(self._settings, context.tenant_id)
+        total_formula = self._orders.get_supplier_receipt_total_formula(
+            tenant_id=context.tenant_id,
+            supplier_id=snapshot.supplier_id,
+        )
         if snapshot.document is None or snapshot.state not in {STATE_NEEDS_REVIEW, STATE_PENDING_APPROVAL}:
             unopened = _run_checks(
                 snapshot.extraction,
@@ -231,6 +237,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 total_weight_kg=total_weight_kg,
                 confirmed_sack_kg=confirmed_sack_kg,
                 manual_totals=manual_totals,
+                total_formula=total_formula,
             )
             return DraftReceiptPurchaseOrderResult(
                 None,
@@ -280,6 +287,7 @@ class DraftReceiptPurchaseOrderHandler:  # pylint: disable=too-many-instance-att
                 or corr.iva_percent is not None
                 for corr in line_corrections
             ),
+            total_formula=total_formula,
         )
         parsed = checked.lines
         # Document-level assembly blocks and totals mismatches still gate opening/confirming a PO, but
@@ -468,6 +476,7 @@ def _run_checks(  # pylint: disable=too-many-arguments
     confirmed_sack_kg: Decimal | None = None,
     manual_totals: ManualTotalsOverride | None = None,
     has_line_corrections: bool = False,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
 ) -> _Checked:
     """Check the parsed rows against the printed footer.
 
@@ -489,6 +498,7 @@ def _run_checks(  # pylint: disable=too-many-arguments
         total_weight_kg=total_weight_kg if enforced else None,
         confirmed_sack_kg=confirmed_sack_kg if enforced else None,
         manual_totals=manual_totals,
+        total_formula=total_formula,
     )
     operator_corrected = has_line_corrections or (manual_totals is not None and manual_totals.has_values())
     if enforced and not operator_corrected:

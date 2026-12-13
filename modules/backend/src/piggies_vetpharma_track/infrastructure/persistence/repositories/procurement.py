@@ -53,6 +53,10 @@ from piggies_vetpharma_track.domain.procurement.purchase_order import (
     derive_line_receiving_status,
     derive_po_header_status,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    DEFAULT_TOTAL_FORMULA,
+    ReceiptTotalFormula,
+)
 from piggies_vetpharma_track.infrastructure.persistence.author_lookup import author_of, load_authors
 from piggies_vetpharma_track.infrastructure.persistence.models.catalog import InventoryItem
 from piggies_vetpharma_track.infrastructure.persistence.models.custom_code import EntityCustomCode
@@ -135,6 +139,11 @@ def _supplier_snapshot(
         created_at=row.created_at,
         author_email=None if author is None else author[0],
         author_display_name=None if author is None else author[1],
+        receipt_total_formula=ReceiptTotalFormula(
+            discount_sign=row.receipt_discount_sign,
+            retention_sign=row.receipt_retention_sign,
+            iva_sign=row.receipt_iva_sign,
+        ),
     )
 
 
@@ -494,6 +503,9 @@ class SqlAlchemyProcurementRepository:
             identifier_type_id=None if kind is None else kind.id,
             is_active=True,
             created_by_user_id=request.created_by_user_id,
+            receipt_discount_sign=request.receipt_total_formula.discount_sign,
+            receipt_retention_sign=request.receipt_total_formula.retention_sign,
+            receipt_iva_sign=request.receipt_total_formula.iva_sign,
         )
         row.identifier_type = kind
         self._require_number_format(row)
@@ -548,9 +560,38 @@ class SqlAlchemyProcurementRepository:
                 row.deleted_at = None
             elif row.deleted_at is None:
                 row.deleted_at = datetime.now(tz=UTC)
+        if request.receipt_total_formula is not None:
+            row.receipt_discount_sign = request.receipt_total_formula.discount_sign
+            row.receipt_retention_sign = request.receipt_total_formula.retention_sign
+            row.receipt_iva_sign = request.receipt_total_formula.iva_sign
         self._session.flush()
         authors = load_authors(self._session, tenant_id=tenant_id, user_ids=[row.created_by_user_id])
         return _supplier_snapshot(row, include_profile=True, authors=authors)
+
+    def get_supplier_receipt_total_formula(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> ReceiptTotalFormula:
+        """Return the supplier's configured receipt total formula, or the default when missing."""
+        row = self._session.execute(
+            select(
+                Supplier.receipt_discount_sign,
+                Supplier.receipt_retention_sign,
+                Supplier.receipt_iva_sign,
+            ).where(
+                Supplier.tenant_id == tenant_id,
+                Supplier.id == supplier_id,
+            )
+        ).first()
+        if row is None:
+            return DEFAULT_TOTAL_FORMULA
+        return ReceiptTotalFormula(
+            discount_sign=row.receipt_discount_sign,
+            retention_sign=row.receipt_retention_sign,
+            iva_sign=row.receipt_iva_sign,
+        )
 
     def delete_supplier(self, *, tenant_id: UUID, supplier_id: UUID) -> None:
         """Hard-delete a supplier that has no items, orders, or receipt imports."""

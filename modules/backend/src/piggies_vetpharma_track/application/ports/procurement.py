@@ -12,6 +12,10 @@ from typing import Protocol
 from uuid import UUID
 
 from piggies_vetpharma_track.application.ports.pagination import PageRequest, PageResult
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    DEFAULT_TOTAL_FORMULA,
+    ReceiptTotalFormula,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +59,7 @@ class SupplierSnapshot:
     created_at: datetime | None = None
     author_email: str | None = None
     author_display_name: str | None = None
+    receipt_total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +73,7 @@ class CreateSupplierRequest:
     industry: str | None = None
     contacts: tuple[SupplierContactRecord, ...] = ()
     identifier_type_id: UUID | None = None
+    receipt_total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +96,7 @@ class UpdateSupplierRequest:
     contacts: tuple[SupplierContactRecord, ...] | None = None
     identifier_type_id: UUID | None = None
     set_identifier_type: bool = False
+    receipt_total_formula: ReceiptTotalFormula | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,3 +352,10 @@ class ProcurementRepository(Protocol):
         purchase_order_id: UUID,
         cancelled_at: datetime,
     ) -> PurchaseOrderDetail: ...
+
+    def get_supplier_receipt_total_formula(
+        self,
+        *,
+        tenant_id: UUID,
+        supplier_id: UUID,
+    ) -> ReceiptTotalFormula: ...

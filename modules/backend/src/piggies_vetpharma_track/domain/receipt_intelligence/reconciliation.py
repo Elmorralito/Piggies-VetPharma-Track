@@ -104,14 +104,52 @@ _WEIGHT = re.compile(
     re.IGNORECASE,
 )
 _ADDITIVE = re.compile(r"\b(?:flete|cargos?)\b" + _SEP + _AMOUNT, re.IGNORECASE)
-_SUBTRACTIVE = re.compile(
+_DISCOUNT = re.compile(
     r"(?:\bdesc\.?\s*(?:%\s*\d{1,2}(?:[.,]\d{1,2})?|\d{1,2}(?:[.,]\d{1,2})?\s*%)(?::\s*|\s+)\$?\s*"
-    r"|\b(?:descuentos?|desc\.?|retenci[oó]n(?:\s+en\s+la\s+fuente)?|retenciones|retefuente|reteiva|reteica)\b"
-    + _SEP
-    + r")"
-    + _AMOUNT,
+    r"|\b(?:descuentos?|desc\.?)\b" + _SEP + r")" + _AMOUNT,
     re.IGNORECASE,
 )
+_RETENTION = re.compile(
+    r"\b(?:retenci[oó]n(?:\s+en\s+la\s+fuente)?|retenciones|retefuente|reteiva|reteica)\b" + _SEP + _AMOUNT,
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ReceiptTotalFormula:
+    """Per-supplier sign coefficients for how a receipt total is computed.
+
+    ``total = subtotal + discount_sign*discount + retention_sign*retention + iva_sign*iva``.
+
+    Each sign is ``-1`` (subtract), ``0`` (ignore), or ``1`` (add).
+    Default: ``total = Subtotal - total_discount_value - retention + total_IVA``.
+    """
+
+    discount_sign: int = -1
+    retention_sign: int = -1
+    iva_sign: int = 1
+
+    def __post_init__(self) -> None:
+        for name, val in (
+            ("discount_sign", self.discount_sign),
+            ("retention_sign", self.retention_sign),
+            ("iva_sign", self.iva_sign),
+        ):
+            if val not in (-1, 0, 1):
+                raise ValueError(f"{name} must be -1, 0, or 1; got {val}")
+
+    def net_adjustment(self, printed: PrintedTotals) -> Decimal:
+        """Combined adjustment (additive charges plus signed discount and retention)."""
+        if printed.discount == 0 and printed.retention == 0 and printed.subtractive != 0:
+            return printed.additive + Decimal(self.discount_sign) * printed.subtractive
+        return (
+            printed.additive
+            + Decimal(self.discount_sign) * printed.discount
+            + Decimal(self.retention_sign) * printed.retention
+        )
+
+
+DEFAULT_TOTAL_FORMULA = ReceiptTotalFormula()
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,6 +163,8 @@ class PrintedTotals:  # pylint: disable=too-many-instance-attributes
     weight_kg: Decimal | None = None
     additive: Decimal = Decimal("0")
     subtractive: Decimal = Decimal("0")
+    discount: Decimal = Decimal("0")
+    retention: Decimal = Decimal("0")
 
 
 @dataclass(frozen=True, slots=True)
@@ -220,7 +260,7 @@ def apply_manual_totals(
 def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
     """Footer components found in the document's line text. Pages may be passed in any order."""
     texts = tuple(lines)
-    additive, subtractive = _adjustments(texts)
+    additive, discount, retention = _adjustments(texts)
     rows = _tax_rows(texts)
     return PrintedTotals(
         merchandise_base=_either(_first_amount(texts, _BASE_PATTERNS), _sum_rows(rows, "base")),
@@ -229,7 +269,9 @@ def read_printed_totals(lines: Iterable[str]) -> PrintedTotals:
         units=_printed_units(texts),
         weight_kg=_first_amount(texts, (_WEIGHT,)),
         additive=additive,
-        subtractive=subtractive,
+        subtractive=discount + retention,
+        discount=discount,
+        retention=retention,
     )
 
 
@@ -260,6 +302,7 @@ def check_receipt_totals(  # pylint: disable=too-many-locals
     total_weight_kg: Decimal | None = None,
     confirmed_sack_kg: Decimal | None = None,
     manual_totals: ManualTotalsOverride | None = None,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
 ) -> ReceiptCheck:
     """Check the rows against the footer. ``iva_rate`` is the tenant's configured IVA percent.
 
@@ -281,8 +324,8 @@ def check_receipt_totals(  # pylint: disable=too-many-locals
     mismatches: list[str] = []
     if used_manual_totals:
         review.append(MANUAL_TOTALS_APPLIED)
-    _settle_unpriced(work, effective_printed, notes, review)
-    money = _check_money(work, effective_printed, iva_rate)
+    _settle_unpriced(work, effective_printed, notes, review, total_formula=total_formula)
+    money = _check_money(work, effective_printed, iva_rate, total_formula=total_formula)
     review.extend(money.review)
     if money.mismatch:
         mismatches.append(TOTALS_NOT_RECONCILED)
@@ -301,6 +344,7 @@ def check_receipt_totals(  # pylint: disable=too-many-locals
         lines_units=lines_units,
         total_weight=total_weight,
         used_manual_totals=used_manual_totals,
+        total_formula=total_formula,
     )
     return ReceiptCheck(
         lines=tuple(work),
@@ -315,13 +359,14 @@ def check_receipt_totals(  # pylint: disable=too-many-locals
     )
 
 
-def _build_reconciliation_summary(
+def _build_reconciliation_summary(  # pylint: disable=too-many-arguments
     *,
     work: Sequence[MerchandiseLine],
     printed: PrintedTotals,
     lines_units: Decimal,
     total_weight: Decimal | None,
     used_manual_totals: bool,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
 ) -> ReconciliationSummary:
     lines_sum = _line_sum(work)
     return ReconciliationSummary(
@@ -335,7 +380,7 @@ def _build_reconciliation_summary(
         lines_units=lines_units,
         printed_weight_kg=printed.weight_kg,
         lines_weight_kg=total_weight,
-        money_delta=_money_delta(lines_sum, printed),
+        money_delta=_money_delta(lines_sum, printed, total_formula=total_formula),
         used_manual_totals=used_manual_totals,
     )
 
@@ -400,22 +445,31 @@ def _line_sum(lines: Sequence[MerchandiseLine]) -> Decimal:
     return sum((line.quantity * line.unit_cost for line in lines if line.unit_cost is not None), Decimal("0"))
 
 
-def _money_delta(lines_sum: Decimal, printed: PrintedTotals) -> Decimal | None:
+def _money_delta(
+    lines_sum: Decimal,
+    printed: PrintedTotals,
+    *,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
+) -> Decimal | None:
     """Difference between extracted lines sum and the expected base (or payable when base is absent)."""
-    ref_base = _reference_base(printed)
+    ref_base = _reference_base(printed, total_formula=total_formula)
     if ref_base is not None:
         return lines_sum - ref_base
     if printed.payable is not None:
-        return lines_sum - (printed.payable - printed.additive + printed.subtractive)
+        return lines_sum - (printed.payable - total_formula.net_adjustment(printed))
     return None
 
 
-def _reference_base(printed: PrintedTotals) -> Decimal | None:
+def _reference_base(
+    printed: PrintedTotals,
+    *,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
+) -> Decimal | None:
     """The merchandise base the footer implies: the printed base, else payable less tax and charges."""
     if printed.merchandise_base is not None:
         return printed.merchandise_base
     if printed.payable is not None and printed.iva is not None:
-        return printed.payable - printed.iva - printed.additive + printed.subtractive
+        return printed.payable - Decimal(total_formula.iva_sign) * printed.iva - total_formula.net_adjustment(printed)
     return None
 
 
@@ -424,6 +478,8 @@ def _settle_unpriced(
     printed: PrintedTotals,
     notes: dict[int, str],
     review: list[str],
+    *,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
 ) -> None:
     """Give a row with no price one, only when the footer proves it.
 
@@ -432,7 +488,7 @@ def _settle_unpriced(
     row's price is the remainder ÷ quantity (the price is given at the end).
     """
     unpriced = [index for index, line in enumerate(work) if line.unit_cost is None]
-    base = _reference_base(printed)
+    base = _reference_base(printed, total_formula=total_formula)
     if not unpriced or base is None:
         return
     remainder = base - _line_sum(work)
@@ -464,7 +520,13 @@ def _line_iva_sum(lines: Sequence[MerchandiseLine]) -> Decimal | None:
     )
 
 
-def _check_money(lines: Sequence[MerchandiseLine], printed: PrintedTotals, iva_rate: Decimal | None) -> _Money:
+def _check_money(
+    lines: Sequence[MerchandiseLine],
+    printed: PrintedTotals,
+    iva_rate: Decimal | None,
+    *,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
+) -> _Money:
     """Rows against the printed base and payable. Returns what to report, not what to do."""
     unpriced = any(line.unit_cost is None for line in lines)
     if not _has_money_totals(printed):
@@ -492,6 +554,7 @@ def _check_money(lines: Sequence[MerchandiseLine], printed: PrintedTotals, iva_r
         base_printed=base is not None,
         inclusive=inclusive,
         lines_iva=_line_iva_sum(lines),
+        total_formula=total_formula,
     )
 
 
@@ -509,19 +572,25 @@ def _money_against_payable(  # pylint: disable=too-many-arguments
     base_printed: bool,
     inclusive: bool,
     lines_iva: Decimal | None = None,
+    total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA,
 ) -> _Money:
     payable = printed.payable
     if payable is None:
         return _Money(inclusive=inclusive)
-    adjustment = printed.additive - printed.subtractive
+    adjustment = total_formula.net_adjustment(printed)
+    iva_sign = Decimal(total_formula.iva_sign)
     if printed.iva is not None:
-        explained = _whole(basis + printed.iva + adjustment) == _whole(payable)
+        explained = _whole(basis + iva_sign * printed.iva + adjustment) == _whole(payable)
         return _Money(mismatch=not explained, inclusive=inclusive)
     if (not inclusive and _whole(basis + adjustment) == _whole(payable)) or (
-        lines_iva is not None and _whole(basis + lines_iva + adjustment) == _whole(payable)
+        lines_iva is not None and _whole(basis + iva_sign * lines_iva + adjustment) == _whole(payable)
     ):
         return _Money(inclusive=inclusive)
-    if rate is not None and _whole(basis * (1 + rate / _HUNDRED) + adjustment) == _whole(payable):
+    if (
+        rate is not None
+        and total_formula.iva_sign != 0
+        and _whole(basis + iva_sign * (basis * rate / _HUNDRED) + adjustment) == _whole(payable)
+    ):
         return _Money(review=(IVA_ESTIMATED,), inclusive=inclusive, estimated_iva=basis * rate / _HUNDRED)
     if base_printed:
         # The rows explain the printed base. The payable differs by a tax the document did not print.
@@ -649,13 +718,14 @@ def _printed_units(texts: Sequence[str]) -> int | None:
     return None
 
 
-def _adjustments(texts: Sequence[str]) -> tuple[Decimal, Decimal]:
-    """Freight and charges (added) and discounts and retentions (subtracted), each printed value once."""
+def _adjustments(texts: Sequence[str]) -> tuple[Decimal, Decimal, Decimal]:
+    """Freight/charges (added), discounts, and retentions, each printed value once per kind."""
     additive = Decimal("0")
-    subtractive = Decimal("0")
+    discount = Decimal("0")
+    retention = Decimal("0")
     seen: set[tuple[str, Decimal]] = set()
     for text in texts:
-        for kind, pattern in (("add", _ADDITIVE), ("sub", _SUBTRACTIVE)):
+        for kind, pattern in (("add", _ADDITIVE), ("disc", _DISCOUNT), ("ret", _RETENTION)):
             for match in pattern.finditer(text):
                 value = parse_printed_amount(match.group("amount"))
                 if value is None or (kind, value) in seen:
@@ -663,6 +733,8 @@ def _adjustments(texts: Sequence[str]) -> tuple[Decimal, Decimal]:
                 seen.add((kind, value))
                 if kind == "add":
                     additive += value
+                elif kind == "disc":
+                    discount += value
                 else:
-                    subtractive += value
-    return additive, subtractive
+                    retention += value
+    return additive, discount, retention
