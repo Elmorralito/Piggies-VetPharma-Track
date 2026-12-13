@@ -55,6 +55,7 @@ from piggies_vetpharma_track.application.use_cases.review_purchase_order_receipt
 )
 from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.domain.procurement.event_dating import is_receipt_backed_po_number
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import ReceiptTotalFormula
 from piggies_vetpharma_track.infrastructure.persistence.repositories.receipt_import import (
     SqlAlchemyReceiptImportRepository,
 )
@@ -95,6 +96,7 @@ from piggies_vetpharma_track.presentation.api.schemas.procurement_ops import (
     PurchaseOrderLineResponse,
     PurchaseOrderListResponse,
     PurchaseOrderSummaryResponse,
+    ReceiptTotalFormulaPayload,
     SupplierContactBody,
     SupplierContactResponse,
     SupplierIdentifierTypeOption,
@@ -223,6 +225,11 @@ def _supplier_response(item: SupplierSnapshot) -> SupplierResponse:
         created_at=item.created_at,
         author_email=item.author_email,
         author_display_name=item.author_display_name,
+        receipt_total_formula=ReceiptTotalFormulaPayload(
+            discount_sign=item.receipt_total_formula.discount_sign,
+            retention_sign=item.receipt_total_formula.retention_sign,
+            iva_sign=item.receipt_total_formula.iva_sign,
+        ),
         contacts=[
             SupplierContactResponse(
                 name=contact.name,
@@ -287,6 +294,11 @@ def create_supplier(
                 identifier_type_id=body.identifier_type_id,
                 industry=body.industry,
                 contacts=_contact_records(body.contacts),
+                receipt_total_formula=ReceiptTotalFormula(
+                    discount_sign=body.receipt_total_formula.discount_sign,
+                    retention_sign=body.receipt_total_formula.retention_sign,
+                    iva_sign=body.receipt_total_formula.iva_sign,
+                ),
             ),
         )
         return status.HTTP_201_CREATED, _supplier_response(result)
@@ -320,6 +332,15 @@ def update_supplier(
                 industry=body.industry,
                 set_industry="industry" in fields,
                 contacts=_contact_records(body.contacts) if "contacts" in fields else None,
+                receipt_total_formula=(
+                    ReceiptTotalFormula(
+                        discount_sign=body.receipt_total_formula.discount_sign,
+                        retention_sign=body.receipt_total_formula.retention_sign,
+                        iva_sign=body.receipt_total_formula.iva_sign,
+                    )
+                    if body.receipt_total_formula is not None
+                    else None
+                ),
             ),
         )
         return status.HTTP_200_OK, _supplier_response(result)

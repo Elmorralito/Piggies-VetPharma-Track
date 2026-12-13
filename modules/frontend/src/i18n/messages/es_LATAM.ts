@@ -992,6 +992,16 @@ export const es_LATAM: MessageCatalog = {
     industry: "Sector",
     industryHelp:
       "Sector en el que trabaja el proveedor. Opcional. Las sugerencias son sectores ya registrados. Puedes escribir uno nuevo.",
+    totalFormula: "Cálculo del total del comprobante",
+    totalFormulaHelp:
+      "Cómo se calcula el total del comprobante de este proveedor en Ingreso de comprobantes y órdenes de compra. Por defecto: Total = Subtotal − Descuento − Retención + IVA.",
+    totalFormulaDiscount: "Descuento",
+    totalFormulaRetention: "Retención",
+    totalFormulaIva: "IVA",
+    totalFormulaSubtract: "Restar (−)",
+    totalFormulaIgnore: "Ignorar (0)",
+    totalFormulaAdd: "Sumar (+)",
+    totalFormulaPreview: "Total = Subtotal {discount} Descuento {retention} Retención {iva} IVA",
     contacts: "Contactos",
     contactsHelp:
       "Opcional. Teléfono, correo y página web son los canales. Marca un contacto como principal.",

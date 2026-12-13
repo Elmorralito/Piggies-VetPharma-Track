@@ -87,6 +87,12 @@ type IdentifierType = {
   is_active: boolean;
 };
 
+type Sign = -1 | 0 | 1;
+
+type TotalFormula = { discount_sign: Sign; retention_sign: Sign; iva_sign: Sign };
+
+const DEFAULT_TOTAL_FORMULA: TotalFormula = { discount_sign: -1, retention_sign: -1, iva_sign: 1 };
+
 type Supplier = {
   id: string;
   code: string;
@@ -98,6 +104,7 @@ type Supplier = {
   identifier_type_name_es: string | null;
   industry: string | null;
   contacts: SupplierContact[];
+  receipt_total_formula?: TotalFormula;
   created_at?: string | null;
   author_display_name?: string | null;
   author_email?: string | null;
@@ -221,6 +228,53 @@ function IndustryField({ value, onChange }: { value: string; onChange: (value: s
         className="w-full border border-line px-2.5 py-2"
         onChange={(event) => onChange(event.target.value)}
       />
+    </FormField>
+  );
+}
+
+function signSymbol(sign: Sign): string {
+  return sign === 1 ? "+" : sign === -1 ? "−" : "·";
+}
+
+function TotalFormulaField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: TotalFormula;
+  onChange: (value: TotalFormula) => void;
+  disabled?: boolean;
+}) {
+  const s = useMessages().suppliers;
+  const rows: { key: keyof TotalFormula; label: string }[] = [
+    { key: "discount_sign", label: s.totalFormulaDiscount },
+    { key: "retention_sign", label: s.totalFormulaRetention },
+    { key: "iva_sign", label: s.totalFormulaIva },
+  ];
+  const preview = s.totalFormulaPreview
+    .replace("{discount}", signSymbol(value.discount_sign))
+    .replace("{retention}", signSymbol(value.retention_sign))
+    .replace("{iva}", signSymbol(value.iva_sign));
+  return (
+    <FormField label={s.totalFormula} description={s.totalFormulaHelp}>
+      <div className="grid grid-cols-3 gap-2">
+        {rows.map((row) => (
+          <label key={row.key} className="flex flex-col gap-1 text-xs text-ink-muted">
+            <span>{row.label}</span>
+            <select
+              value={String(value[row.key])}
+              disabled={disabled}
+              className="border border-line px-2 py-1.5 text-sm text-ink"
+              onChange={(event) => onChange({ ...value, [row.key]: Number(event.target.value) as Sign })}
+            >
+              <option value="-1">{s.totalFormulaSubtract}</option>
+              <option value="0">{s.totalFormulaIgnore}</option>
+              <option value="1">{s.totalFormulaAdd}</option>
+            </select>
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 font-mono text-xs text-ink-muted">{preview}</p>
     </FormField>
   );
 }
@@ -447,6 +501,7 @@ function RegisterSupplierForm({
   const [identifierTypeId, setIdentifierTypeId] = useState("");
   const [numberError, setNumberError] = useState<string | null>(null);
   const [industry, setIndustry] = useState("");
+  const [totalFormula, setTotalFormula] = useState<TotalFormula>(DEFAULT_TOTAL_FORMULA);
   const [contacts, setContacts] = useState<ContactDraft[]>([]);
   const selectedType = types.find((type) => type.id === identifierTypeId)?.data_type;
 
@@ -471,6 +526,7 @@ function RegisterSupplierForm({
           identifier_type_id: identifierTypeId || null,
           industry: industry.trim() || null,
           contacts: toContactPayload(contacts),
+          receipt_total_formula: totalFormula,
         },
       });
       if (customCode) await saveCustomCode("supplier", created.id, customCode);
@@ -478,6 +534,7 @@ function RegisterSupplierForm({
       setIdentification("");
       setIdentifierTypeId("");
       setIndustry("");
+      setTotalFormula(DEFAULT_TOTAL_FORMULA);
       setContacts([]);
       onRegistered(created);
     } catch (err) {
@@ -528,6 +585,7 @@ function RegisterSupplierForm({
           }}
         />
         <IndustryField value={industry} onChange={setIndustry} />
+        <TotalFormulaField value={totalFormula} onChange={setTotalFormula} />
       </div>
       <ContactEditor rows={contacts} radioName="create-main-contact" onChange={setContacts} />
       <button type="submit" className="vp-btn-primary px-4 py-2 text-sm">
@@ -552,6 +610,7 @@ function SupplierDetailsEditor({
     identifier_type_id: string | null;
     industry: string;
     contacts: SupplierContact[];
+    receipt_total_formula: TotalFormula;
   }) => void;
 }) {
   const t = useMessages();
@@ -562,6 +621,9 @@ function SupplierDetailsEditor({
   const [identifierTypeId, setIdentifierTypeId] = useState(supplier.identifier_type_id ?? "");
   const [numberError, setNumberError] = useState<string | null>(null);
   const [industry, setIndustry] = useState(supplier.industry ?? "");
+  const [totalFormula, setTotalFormula] = useState<TotalFormula>(
+    supplier.receipt_total_formula ?? DEFAULT_TOTAL_FORMULA,
+  );
   const [contacts, setContacts] = useState<ContactDraft[]>(() => draftsFromSupplier(supplier));
   const selectedType = types.find((type) => type.id === identifierTypeId)?.data_type;
   const nameTrimmed = name.trim();
@@ -584,6 +646,7 @@ function SupplierDetailsEditor({
           identifier_type_id: identifierTypeId || null,
           industry: industry.trim(),
           contacts: toContactPayload(contacts),
+          receipt_total_formula: totalFormula,
         });
       }}
     >
@@ -618,6 +681,7 @@ function SupplierDetailsEditor({
         }}
       />
       <IndustryField value={industry} onChange={setIndustry} />
+      <TotalFormulaField value={totalFormula} onChange={setTotalFormula} disabled={busy} />
       <ContactEditor rows={contacts} radioName={`edit-main-contact-${supplier.id}`} onChange={setContacts} />
       <button
         type="submit"
@@ -813,6 +877,7 @@ export default function SuppliersPage() {
       identifier_type_id: string | null;
       industry: string;
       contacts: SupplierContact[];
+      receipt_total_formula: TotalFormula;
     },
   ) {
     setBusyId(supplier.id);
@@ -828,6 +893,7 @@ export default function SuppliersPage() {
           identifier_type_id: body.identifier_type_id,
           industry: body.industry,
           contacts: body.contacts,
+          receipt_total_formula: body.receipt_total_formula,
         },
       });
       setEditingId(null);

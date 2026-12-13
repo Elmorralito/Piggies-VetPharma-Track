@@ -9,8 +9,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from decimal import Decimal
 
+import pytest
+
 from piggies_vetpharma_track.domain.receipt_intelligence.merchandise import MerchandiseLine, parse_merchandise
 from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    DEFAULT_TOTAL_FORMULA,
     IVA_ESTIMATED,
     IVA_NOT_CONFIRMED,
     PRICE_FROM_TOTALS,
@@ -27,6 +30,7 @@ from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
     WEIGHT_NOT_VERIFIED,
     WEIGHT_PER_UNIT_NOT_SACK,
     PrintedTotals,
+    ReceiptTotalFormula,
     check_receipt_totals,
     line_weight_kg,
     mark_as_sacks,
@@ -494,3 +498,56 @@ def test_nothing_is_suggested_when_a_row_with_a_unit_has_no_known_weight() -> No
 
     assert check.sack_suggestion is None
     assert SACKS_SUGGESTED not in check.review
+
+
+# --- Per-supplier total formula -------------------------------------------------------------------
+
+_EL_REBANO_FOOTER = (
+    "SUBTOTAL 644,000.00",
+    "DESC %5.00 32,200.00",
+    "RETEFUENTE 15,295.00",
+    "IVA 15,912.50",
+    "TOTAL 612,418.00",
+)
+
+
+def test_footer_separates_discount_from_retention() -> None:
+    printed = read_printed_totals(_EL_REBANO_FOOTER)
+
+    assert printed.discount == Decimal("32200.00")
+    assert printed.retention == Decimal("15295.00")
+    assert printed.subtractive == Decimal("47495.00")
+
+
+def test_default_formula_is_subtotal_minus_discount_minus_retention_plus_iva() -> None:
+    assert ReceiptTotalFormula(discount_sign=-1, retention_sign=-1, iva_sign=1) == DEFAULT_TOTAL_FORMULA
+    lines = [_line("1", "644000.00")]
+    check = check_receipt_totals(lines, read_printed_totals(_EL_REBANO_FOOTER))
+
+    assert check.mismatches == ()
+    assert check.reconciliation is not None
+    assert check.reconciliation.money_delta == Decimal("0.00")
+
+
+def test_a_supplier_that_does_not_withhold_can_ignore_retention() -> None:
+    footer = ("SUBTOTAL 1,000.00", "RETEFUENTE 25.00", "IVA 190.00", "TOTAL 1,190.00")
+    lines = [_line("1", "1000.00")]
+    printed = read_printed_totals(footer)
+
+    assert check_receipt_totals(lines, printed).mismatches == (TOTALS_NOT_RECONCILED,)
+    ignore_retention = ReceiptTotalFormula(retention_sign=0)
+    assert check_receipt_totals(lines, printed, total_formula=ignore_retention).mismatches == ()
+
+
+def test_a_supplier_that_adds_a_charge_style_retention() -> None:
+    footer = ("SUBTOTAL 1,000.00", "RETEFUENTE 25.00", "IVA 190.00", "TOTAL 1,215.00")
+    lines = [_line("1", "1000.00")]
+    printed = read_printed_totals(footer)
+
+    add_retention = ReceiptTotalFormula(retention_sign=1)
+    assert check_receipt_totals(lines, printed, total_formula=add_retention).mismatches == ()
+
+
+def test_total_formula_rejects_invalid_signs() -> None:
+    with pytest.raises(ValueError):
+        ReceiptTotalFormula(iva_sign=2)

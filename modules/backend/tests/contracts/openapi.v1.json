@@ -4572,6 +4572,9 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "receipt_total_formula": {
+            "$ref": "#/components/schemas/ReceiptTotalFormulaPayload"
           }
         },
         "required": [
@@ -11065,6 +11068,9 @@
             ],
             "title": "Purchase Request Id"
           },
+          "receipt_total_formula": {
+            "$ref": "#/components/schemas/ReceiptTotalFormulaPayload"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -11543,6 +11549,9 @@
               }
             ],
             "title": "Receipt Filename"
+          },
+          "receipt_total_formula": {
+            "$ref": "#/components/schemas/ReceiptTotalFormulaPayload"
           },
           "status": {
             "title": "Status",
@@ -13424,6 +13433,35 @@
           "lines_sum"
         ],
         "title": "ReceiptReconciliationSummaryResponse",
+        "type": "object"
+      },
+      "ReceiptTotalFormulaPayload": {
+        "additionalProperties": false,
+        "description": "Per-supplier sign coefficients for receipt total calculation.",
+        "properties": {
+          "discount_sign": {
+            "default": -1,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Discount Sign",
+            "type": "integer"
+          },
+          "iva_sign": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Iva Sign",
+            "type": "integer"
+          },
+          "retention_sign": {
+            "default": -1,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Retention Sign",
+            "type": "integer"
+          }
+        },
+        "title": "ReceiptTotalFormulaPayload",
         "type": "object"
       },
       "ReceiptTotalResponse": {
@@ -16087,6 +16125,9 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "receipt_total_formula": {
+            "$ref": "#/components/schemas/ReceiptTotalFormulaPayload"
           }
         },
         "required": [
@@ -18377,6 +18418,16 @@
               }
             ],
             "title": "Name"
+          },
+          "receipt_total_formula": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptTotalFormulaPayload"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "title": "UpdateSupplierRequestBody",

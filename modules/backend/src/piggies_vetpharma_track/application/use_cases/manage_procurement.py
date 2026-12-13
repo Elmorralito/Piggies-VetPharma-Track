@@ -50,6 +50,10 @@ from piggies_vetpharma_track.domain.procurement.supplier_profile import (
     prepare_industry,
     prepare_supplier_contacts,
 )
+from piggies_vetpharma_track.domain.receipt_intelligence.reconciliation import (
+    DEFAULT_TOTAL_FORMULA,
+    ReceiptTotalFormula,
+)
 from piggies_vetpharma_track.reference import require_currency
 
 if TYPE_CHECKING:
@@ -140,6 +144,7 @@ class CreateSupplierCommand:
     industry: str | None = None
     contacts: tuple[SupplierContactRecord, ...] = ()
     identifier_type_id: UUID | None = None
+    receipt_total_formula: ReceiptTotalFormula = DEFAULT_TOTAL_FORMULA
 
 
 class CreateSupplierHandler:
@@ -170,6 +175,7 @@ class CreateSupplierHandler:
                     industry=prepare_industry(command.industry),
                     contacts=_contact_records(prepare_supplier_contacts(_contact_drafts(command.contacts))),
                     identifier_type_id=command.identifier_type_id,
+                    receipt_total_formula=command.receipt_total_formula,
                 ),
             )
             self._uow.commit()
@@ -193,6 +199,7 @@ class UpdateSupplierCommand:  # pylint: disable=too-many-instance-attributes
     contacts: tuple[SupplierContactRecord, ...] | None = None
     identifier_type_id: UUID | None = None
     set_identifier_type: bool = False
+    receipt_total_formula: ReceiptTotalFormula | None = None
 
 
 class UpdateSupplierHandler:
@@ -235,6 +242,7 @@ class UpdateSupplierHandler:
                     contacts=contacts,
                     identifier_type_id=command.identifier_type_id,
                     set_identifier_type=command.set_identifier_type,
+                    receipt_total_formula=command.receipt_total_formula,
                 ),
             )
             self._uow.commit()

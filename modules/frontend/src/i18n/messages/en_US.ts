@@ -967,6 +967,16 @@ export const en_US = {
     industry: "Industry",
     industryHelp:
       "Sector this supplier works in. Optional. Suggestions are industries already saved on suppliers. You can type a new one.",
+    totalFormula: "Receipt total calculation",
+    totalFormulaHelp:
+      "How this supplier's receipt total is computed in Receipt intake and purchase orders. Default: Total = Subtotal − Discount − Retention + IVA.",
+    totalFormulaDiscount: "Discount",
+    totalFormulaRetention: "Retention",
+    totalFormulaIva: "IVA",
+    totalFormulaSubtract: "Subtract (−)",
+    totalFormulaIgnore: "Ignore (0)",
+    totalFormulaAdd: "Add (+)",
+    totalFormulaPreview: "Total = Subtotal {discount} Discount {retention} Retention {iva} IVA",
     contacts: "Contacts",
     contactsHelp:
       "Optional. Phone, email, and webpage are the channels. Mark one contact as the main contact.",
