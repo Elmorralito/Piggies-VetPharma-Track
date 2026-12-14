@@ -354,7 +354,7 @@ Component philosophy: **tactile and quick** — short press feedback (`translate
 - **Do** keep radii tight (2–4px) for controls and panels.
 - **Do** brand with the Wink mark + AgroRB eyebrow + VetPharma Track wordmark from `public/brand/` / favicon assets.
 - **Do** keep mark fill at Working Teal; pair with Atkinson Hyperlegible wordmark (do not rasterize locale text when live type works).
-- **Do** use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-*), not the warn chip.
+- **Do** use `.vp-badge-warn` / `.vp-callout-warn` for caution status — semantic warn tokens only. Use `.vp-badge-decision` for decision codes (DEC-RI-\*), not the warn chip.
 - **Do** use stroke thumb icons for AI assist votes (`.vp-ai-vote-btn`); teal = helpful, warn = not helpful.
 - **Do** let `.vp-main-channel` grow on wide screens (96rem / 112rem) while keeping titles at `max-w-3xl`.
 - **Do** keep Balance history series on `--bh-ordered` / `--bh-received` / `--bh-consumed` (Teal Deep / Chart Amber / Chart Hot); pan and remorph motion must remain interruptible and reduced-motion safe.
