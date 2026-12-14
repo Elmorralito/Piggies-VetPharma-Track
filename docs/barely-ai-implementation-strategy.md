@@ -72,8 +72,7 @@ Allow users with `insights.view` (plus optional cost insights when `insights.cos
 
 ### 2.1 Backend Changes (Phase 1)
 
-> [!IMPORTANT]
-> **Permission & Module Safety Guards (Audit Fix)**:
+> [!IMPORTANT] > **Permission & Module Safety Guards (Audit Fix)**:
 >
 > - [`PurchasingHandler.handle`](../modules/backend/src/piggies_vetpharma_track/application/use_cases/insights_reads.py#L799-L804) raises `InsightsCostForbiddenError` (HTTP 403) when `not ctx.access.can_see_cost`!
 > - [`OverviewHandler`](../modules/backend/src/piggies_vetpharma_track/application/use_cases/insights_reads.py#L1364-L1395) already computes `received`, `consumed`, `excess`, `waste`, `expiring` (gated on `compliance_enabled`), `top_overbought`, `top_at_risk`, `top_waste`, `comparisons`, `turnover`, and `reported`, while safely concealing money values when `can_see_cost=False`.
@@ -131,8 +130,7 @@ Provide user-triggered `Kev-0.8B` decision assistance on two operational workben
 
 ### Pre-Flight Infrastructure Prerequisite on `barely-ai-agent` (`192.0.2.105`)
 
-> [!WARNING]
-> **Mandatory Before Enabling Live Phase 3 (Helm `barelyAi.enabled`)**:
+> [!WARNING] > **Mandatory Before Enabling Live Phase 3 (Helm `barelyAi.enabled`)**:
 >
 > 1. Piggies' `HttpFinSentQwenLlamaClient` sends `embd_normalize: -1` and accepts both `--pooling last` (flat 5120 vectors) and lab `--pooling none` (per-token nested vectors → last token). Prefer server-side `LLAMA_EMBD_NORMALIZE=-1` as well when available.
 > 2. Verify `:8080/v1/embeddings` + `finsentqwen-score-head.json` vs PyTorch `predict.py` within `<= 0.01` (see `deploy/scripts/barely_ai_parity_check.py`).
