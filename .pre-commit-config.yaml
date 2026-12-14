@@ -26,7 +26,7 @@ repos:
         # CI nodeenv), which reformats wide research-doc tables only in Actions.
         additional_dependencies: [prettier@3.5.3]
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
-        exclude: '(\.svg$|coverage\.xml$|(^|/)(poetry|uv)\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$)'
+        exclude: '(\.svg$|coverage\.xml$|(^|/)(poetry|uv)\.lock$|openapi\.v1\.json$|^deploy/helm/.+/templates/|^deploy/helm/[^/]+/README\.md$|(^|/)skills/impeccable/|\.impeccable/)'
 
   # System shellcheck: Docker-based shellcheck-precommit needs a Colima bind of the
   # workspace; Desktop paths are often invisible to the VM, which yields
