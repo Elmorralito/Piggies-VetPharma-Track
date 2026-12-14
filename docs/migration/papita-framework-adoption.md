@@ -246,16 +246,17 @@ app chart and `argo-prod-deploy.yml`; only add `papita versions` alignment and t
 
 ### Breaking-change register
 
-| #   | Change                                                                                                                     | Who notices                           | Compatibility path                                                       |
-| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| B1  | Non-domain errors (404 unknown route, 405, 422 validation, 429 throttles) return the envelope instead of `{"detail": ...}` | API-token clients that parse `detail` | frontend already reads only the envelope; document in release notes (D6) |
-| B2  | Error bodies gain `correlation_id`                                                                                         | nobody (additive)                     | —                                                                        |
-| B3  | Security headers on API responses (`CSP default-src 'none'`, `X-Frame-Options`, `Cache-Control: no-store` under `/api`)    | direct browser use of backend JSON    | workbench goes through the BFF; downloads are fetched as blobs           |
-| B4  | Trusted-host check outside local/CI                                                                                        | misconfigured overlays                | `ALLOWED_HOSTS` set in every values overlay before the deploy            |
-| B5  | Backend docs move to `/api/docs` / `/api/openapi.json`, off in prod                                                        | the workbench `/docs` page            | app-owned `/openapi.json` route or frontend path change (D5)             |
-| B6  | Correlation id format: hex without dashes (framework) vs UUID with dashes                                                  | log queries                           | both accepted from clients; dashboards match either                      |
-| B7  | npm → pnpm, Node pin                                                                                                       | developers, Dockerfile, CI            | one PR with README/AGENTS updates (D3)                                   |
-| B8  | Release tooling and version line                                                                                           | maintainers                           | D2                                                                       |
+| #   | Change                                                                                                                     | Who notices                                       | Compatibility path                                                                                     |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| B1  | Non-domain errors (404 unknown route, 405, 422 validation, 429 throttles) return the envelope instead of `{"detail": ...}` | API-token clients that parse `detail`             | frontend already reads only the envelope; document in release notes (D6)                               |
+| B2  | Error bodies gain `correlation_id`                                                                                         | nobody (additive)                                 | —                                                                                                      |
+| B3  | Security headers on API responses (`CSP default-src 'none'`, `X-Frame-Options`, `Cache-Control: no-store` under `/api`)    | direct browser use of backend JSON                | workbench goes through the BFF; downloads are fetched as blobs                                         |
+| B4  | Trusted-host check outside local/CI                                                                                        | misconfigured overlays                            | `ALLOWED_HOSTS` set in every values overlay before the deploy                                          |
+| B5  | Backend docs move to `/api/docs` / `/api/openapi.json`, off in prod                                                        | the workbench `/docs` page                        | app-owned `/openapi.json` route or frontend path change (D5)                                           |
+| B6  | Correlation id format: hex without dashes (framework) vs UUID with dashes                                                  | log queries                                       | both accepted from clients; dashboards match either                                                    |
+| B7  | npm → pnpm, Node pin                                                                                                       | developers, Dockerfile, CI                        | one PR with README/AGENTS updates (D3)                                                                 |
+| B8  | Release tooling and version line                                                                                           | maintainers                                       | D2                                                                                                     |
+| B9  | Process logs are JSON at INFO by default (framework `LOG_JSON=true`); before, only WARNING and above reached stderr        | log pipelines and anyone grepping plain-text logs | set `LOG_JSON=false` for plain text; the API worker CLI keeps its own `basicConfig` until a later step |
 
 ### PR breakdown
 
@@ -318,21 +319,27 @@ is already live today, so no second DB deploy is needed.
   CI check that loads `papita_hooks.py` under Python 3.9, and a documented fallback when it fails.
 - **G11** `papita agents verify` run from a framework source checkout prints "installed
   0.0.0+unknown" on every run (exit 0). Proposal: stamp the version into the source checkout.
+- **G12** Poetry 2.2.1 (the local pipx build) cannot lock the framework's SHA-256 git dependency:
+  it fails with an `objectformat` error and its content hash disagrees with CI. The dulwich git
+  client also drops the connection on GitHub's protocol-v2 response. Poetry 2.4.3 with
+  `POETRY_SYSTEM_GIT_CLIENT=true` locks it correctly. Proposal: pin Poetry in the framework docs
+  and say which Poetry versions can lock SHA-256 pins.
 
 ## Decisions
 
-| #   | Decision                                                                                                      | Status                                                                                                                                           |
-| --- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | Framework pin                                                                                                 | **Decided:** cut framework `v0.1.0` first, pin every artifact to it (the tag itself is a separate, human-approved release in the framework repo) |
-| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions set 1.48.0`; release this migration as a manual `v2.0.0`                                      |
-| D3  | Package manager / Node                                                                                        | **Decided:** pnpm, Node 22                                                                                                                       |
-| D4  | Env var names                                                                                                 | open — recommendation: keep today's names; optionally accept `PIGGIES_*` aliases                                                                 |
-| D5  | Docs in prod                                                                                                  | open — recommendation: keep the session-gated workbench `/docs` via an app-owned `/openapi.json`                                                 |
-| D6  | `{"detail"}` → envelope for non-domain errors                                                                 | **Decided:** adopt, documented as the breaking change                                                                                            |
-| D7  | Email in the in-app help search-syntax example (`by:<email>`)                                                 | **Decided:** keep, annotated `papita: allow-secret` as a reviewed exception                                                                      |
-| D8  | Helm/release (step 8)                                                                                         | open — recommendation: defer until G2–G5 are fixed upstream                                                                                      |
-| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | **Decided:** prefix `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                      |
-| D10 | Real infra identifiers in `deploy/` and `.papita/helm.yaml` (private IPs, Cognito pool ids, tailnet hostname) | **Decided:** move them into GitOps-hub overlays / Secrets during step 8; left in place until then because they are live config                   |
+| #   | Decision                                                                                                      | Status                                                                                                                                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Framework pin                                                                                                 | **Decided:** cut framework `v0.1.0` first, pin every artifact to it (the tag itself is a separate, human-approved release in the framework repo)                                                                                                                                          |
+| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions set 1.48.0`; release this migration as a manual `v2.0.0`                                                                                                                                                                               |
+| D3  | Package manager / Node                                                                                        | **Decided:** pnpm, Node 22                                                                                                                                                                                                                                                                |
+| D4  | Env var names                                                                                                 | **Applied in step 4:** today's names kept (recommendation); `PIGGIES_*` aliases not added                                                                                                                                                                                                 |
+| D5  | Docs in prod                                                                                                  | open — recommendation: keep the session-gated workbench `/docs` via an app-owned `/openapi.json`                                                                                                                                                                                          |
+| D6  | `{"detail"}` → envelope for non-domain errors                                                                 | **Decided:** adopt, documented as the breaking change                                                                                                                                                                                                                                     |
+| D7  | Email in the in-app help search-syntax example (`by:<email>`)                                                 | **Decided:** keep, annotated `papita: allow-secret` as a reviewed exception                                                                                                                                                                                                               |
+| D8  | Helm/release (step 8)                                                                                         | open — recommendation: defer until G2–G5 are fixed upstream                                                                                                                                                                                                                               |
+| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | **Decided:** prefix `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                                                                                                                                                               |
+| D10 | Real infra identifiers in `deploy/` and `.papita/helm.yaml` (private IPs, Cognito pool ids, tailnet hostname) | **Decided:** move them into GitOps-hub overlays / Secrets during step 8; left in place until then because they are live config                                                                                                                                                            |
+| D11 | `require_secret` for `JWT_SECRET_KEY`                                                                         | **Decided:** keep the existing ≥32-character rule (`require_strong_secret`). The framework rejects placeholder prefixes (`test`, `secret`, ...), and CI and the test env use `test-jwt-secret-key-...`. Switching needs CI env changes in `.github/workflows/`, which need approval first |
 
 ## Implementation log
 
@@ -454,3 +461,57 @@ Verification: `papita agents verify --root .` → `agent pack OK`; `actionlint`,
 findings), `papita doctor project` (`project contract OK`), pre-commit on the changed files.
 The job's Python version (3.12 on `ubuntu-24.04`) was not exercised locally; the first CI run
 is the check.
+
+### Step 4 — backend core (done, committed locally on `chore/papita-adoption-step4-backend`, stacked on step 3; not pushed)
+
+- Dependency: `papita-platform` core only, pinned to `e6228d0…` (the commit CI uses). The extras
+  (`fastapi`, `metrics`, `sqlalchemy`, `postgres`, `redis`, `hatchet`) wait for steps 5–6 because
+  nothing imports them yet. Root `poetry.lock` regenerated with Poetry 2.4.3
+  (`POETRY_SYSTEM_GIT_CLIENT=true uvx --from 'poetry==2.4.3' poetry lock`, see G12).
+- `modules/backend/Dockerfile`: git is installed only for the `pip install .` layer and purged in
+  the same `RUN`, so the runtime image does not keep it.
+- `Settings` extends `PlatformSettings` with `env_prefix=""`, so every env name is unchanged (D4).
+  The env file is still loaded, as today (the framework default is off). Secrets are `SecretStr`:
+  `jwt_secret_key`, `cognito_admin_secret_access_key`, `google_oauth_client_secret`,
+  `github_oauth_client_secret`, `cognito_app_client_secret`. Seven call sites use `.get_secret_value()`.
+- Secret validation keeps the existing rule (≥32 characters) through `require_strong_secret`
+  instead of `require_secret` (D11).
+- `presentation/api/errors.py` rewritten around one table, `_ERROR_SPECS`, generated from the
+  committed handlers (98 entries). One handler renders every table entry. Fallbacks cover FastAPI
+  `HTTPException` (`_HTTP_ERROR_CODES`, with the reason phrase when there is no detail),
+  `RequestValidationError` (422 `VALIDATION_ERROR`, input values dropped), and unhandled exceptions
+  (500 `INTERNAL_ERROR`, generic message, no internals). The table keeps the per-type metric side
+  effects (`METRIC_STALE_APPROVAL`, `METRIC_LOCK_CONSISTENCY_FAILURE`, found by auditing every handler
+  body). The app keeps its own table instead of the framework `ErrorRegistry` so those side effects
+  stay explicit in one place. The envelope is built with `papita.core.errors.error_body`.
+  `correlation_id` comes from request state and is also sent as `X-Correlation-ID` on error responses,
+  which covers unhandled 500s.
+- Logging: `configure_service_logging(settings)` in `infrastructure/observability/logging_filter.py`,
+  called from `create_app`. It calls the framework `configure_logging` (JSON, level and service from
+  settings) and attaches the app's `SecretRedactingFilter` and `CorrelationContextFilter` to the root
+  handlers, so records propagated from child loggers are covered too. This replaces the logger-level
+  install helpers. Smoke check: `jwt_secret_key=`, `code_verifier=` and a `vpt_` token logged through a
+  child logger came out masked in the JSON line.
+- Tests:
+  - `tests/auth/test_jwt_token_service.py`: `.get_secret_value()` at the two `pyjwt.encode` calls.
+  - `tests/auth/test_auth_api.py::test_token_rejects_bad_password`: compares every field except
+    `correlation_id`. The envelope now carries a per-request id by design. The anti-enumeration
+    check (same `error_code`, `message`, `details` for a wrong password and an unknown account) is
+    unchanged.
+  - New `tests/contracts/test_error_envelope.py` (3 tests): unknown route 404, validation 422 that
+    does not echo input, unhandled 500 with no internals. Each checks that `correlation_id` equals
+    `X-Correlation-ID`.
+- Verification (2026-12-14):
+  - `pytest modules/backend/tests`: 522 passed (519 baseline + 3 new), warnings unchanged.
+  - Parity guards (`tests/contracts`, `tests/architecture`) pass with the committed snapshots; none regenerated.
+  - `pre-commit run --files` on the changed files: every hook passed (ruff, ruff-format, mypy,
+    pylint 10.00, interrogate, OpenAPI snapshot, hadolint).
+  - `uvx --from 'poetry==2.4.3' poetry check --lock`: exit 0.
+  - **Not verified:** `docker build` of `modules/backend/Dockerfile`. The build container cannot reach
+    `pypi.org` (a clean `python:3.14-slim` container times out on `hatchling`, while the host reaches
+    it). The git layer installs fine. Rebuild from a machine with network access before merging.
+- Behaviour changes: B1 (non-domain errors use the envelope), B2 (`correlation_id`) and B9 (JSON logs).
+- Decided by the owner: D11 kept (≥32-character rule); B9 kept (JSON logs by default).
+- Open: `uv.lock` and `modules/backend/poetry.lock` are stale and unused by CI (root `poetry.lock`
+  is authoritative), so they are a cleanup candidate; the hook flags `test_auth_api.py` fixture
+  passwords as credentials (pre-existing lines, not added here).

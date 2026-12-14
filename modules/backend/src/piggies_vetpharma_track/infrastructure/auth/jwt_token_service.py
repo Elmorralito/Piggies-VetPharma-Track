@@ -37,7 +37,7 @@ class JwtAccessTokenService:
     """Sign and validate HS256 JWTs that embed tenant, user, and role context."""
 
     def __init__(self, settings: Settings) -> None:
-        self._secret = settings.jwt_secret_key
+        self._secret = settings.jwt_secret_key.get_secret_value()
         self._algorithm = settings.jwt_algorithm
         self._expire_minutes = settings.jwt_expire_minutes
         self._issuer = settings.jwt_issuer

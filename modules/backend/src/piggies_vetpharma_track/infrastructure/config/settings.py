@@ -5,31 +5,46 @@ from __future__ import annotations
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from papita.core import PlatformSettings
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import SettingsConfigDict
 
 _LOCAL_HTTP_HOSTS = frozenset({"localhost", "127.0.0.1"})
 _COGNITO_CALLBACK_PATH = "/api/auth/cognito/callback"
 
 
-class Settings(BaseSettings):
+_API_MAX_BODY_BYTES = 16 * 1_048_576
+# Receipt PDFs and PO attachments are up to 10 MiB and travel base64-encoded (about 13.4 MiB).
+
+
+class Settings(PlatformSettings):
     """Application configuration. Secrets come from the environment only.
 
     Rotate ``JWT_SECRET_KEY`` by updating the managed runtime secret and
     restarting (or calling :func:`clear_settings_cache`) — no code change.
+
+    Environment variable names are unchanged by the papita.core adoption (no ``PAPITA_``
+    prefix). ``.env`` is still read for local development.
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        extra="ignore",
+        **{
+            **PlatformSettings.model_config,
+            "env_prefix": "",
+            "env_file": ".env",
+            "env_file_encoding": "utf-8",
+        },
     )
+
+    # papita.core fields. Defaults reproduce the pre-adoption app.
+    service_name: str = Field(default="piggies-vetpharma-track")
+    max_body_bytes: int = Field(default=_API_MAX_BODY_BYTES, ge=1024, le=64 * 1_048_576)
 
     database_url: str = Field(
         default="postgresql+psycopg://piggies:piggies@localhost:5432/piggies",
         description="Local-dev default only; production must inject DATABASE_URL.",
     )
-    jwt_secret_key: str
+    jwt_secret_key: SecretStr
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = Field(default=60, ge=1)
     jwt_issuer: str = "piggies-vetpharma-track"
@@ -44,7 +59,7 @@ class Settings(BaseSettings):
     cognito_user_pool_id: str = ""
     # Optional explicit IAM user keys; blank → default AWS credential chain (worker role).
     cognito_admin_access_key_id: str = ""
-    cognito_admin_secret_access_key: str = ""
+    cognito_admin_secret_access_key: SecretStr = SecretStr("")
     # Comma-separated tenant slugs allowed to enqueue Cognito AdminCreateUser invites.
     # Empty = never invite (disable). Public cutover: set to the admin tenant slug only.
     cognito_invite_tenant_slugs: str = ""
@@ -79,10 +94,10 @@ class Settings(BaseSettings):
 
     # Social login stays off until client id, secret, and redirect allowlist are all set.
     google_oauth_client_id: str = ""
-    google_oauth_client_secret: str = ""
+    google_oauth_client_secret: SecretStr = SecretStr("")
     google_oauth_redirect_uris: str = ""
     github_oauth_client_id: str = ""
-    github_oauth_client_secret: str = ""
+    github_oauth_client_secret: SecretStr = SecretStr("")
     github_oauth_redirect_uris: str = ""
 
     # Cognito platform IdP (PR #132). Issuer + client id enable ID-token exchange.
@@ -90,7 +105,7 @@ class Settings(BaseSettings):
     cognito_issuer_url: str = ""
     cognito_app_client_id: str = ""
     # Confidential client secret (password InitiateAuth SECRET_HASH + code exchange).
-    cognito_app_client_secret: str = ""
+    cognito_app_client_secret: SecretStr = SecretStr("")
     # Hosted UI / Managed Login base, e.g. https://prefix.auth.region.amazoncognito.com
     cognito_hosted_ui_base_url: str = ""
     # Comma-separated callback allowlist for Hosted UI PKCE (defense in depth vs Cognito app client).
@@ -138,13 +153,17 @@ class Settings(BaseSettings):
 
     @field_validator("jwt_secret_key")
     @classmethod
-    def require_strong_secret(cls, value: str) -> str:
-        """Reject short or placeholder secrets so misconfiguration fails closed."""
-        cleaned = value.strip()
+    def require_strong_secret(cls, value: SecretStr) -> SecretStr:
+        """Reject short secrets so misconfiguration fails closed.
+
+        Uses the pre-adoption length rule rather than ``papita.core.require_secret``: that rule also
+        rejects values that start with ``test``, which the CI and test secret does.
+        """
+        cleaned = value.get_secret_value().strip()
         if len(cleaned) < 32:
             msg = "JWT_SECRET_KEY must be at least 32 characters"
             raise ValueError(msg)
-        return cleaned
+        return SecretStr(cleaned)
 
     @model_validator(mode="after")
     def oauth_providers_fail_closed(self) -> Settings:
@@ -152,13 +171,13 @@ class Settings(BaseSettings):
         _require_complete_oauth(
             "Google",
             self.google_oauth_client_id,
-            self.google_oauth_client_secret,
+            self.google_oauth_client_secret.get_secret_value(),
             self.google_oauth_redirect_uris,
         )
         _require_complete_oauth(
             "GitHub",
             self.github_oauth_client_id,
-            self.github_oauth_client_secret,
+            self.github_oauth_client_secret.get_secret_value(),
             self.github_oauth_redirect_uris,
         )
         cognito_parts = (self.cognito_issuer_url.strip(), self.cognito_app_client_id.strip())
@@ -168,7 +187,7 @@ class Settings(BaseSettings):
         if self.cognito_issuer_url.strip() and not self.cognito_issuer_url.strip().startswith("https://cognito-idp."):
             msg = "COGNITO_ISSUER_URL must be a Cognito issuer URL"
             raise ValueError(msg)
-        if self.cognito_app_client_secret.strip() and not all(cognito_parts):
+        if self.cognito_app_client_secret.get_secret_value().strip() and not all(cognito_parts):
             msg = "COGNITO_APP_CLIENT_SECRET requires issuer and client id"
             raise ValueError(msg)
         for uri in parse_redirect_allowlist(self.cognito_oauth_redirect_uris):
@@ -211,7 +230,7 @@ class Settings(BaseSettings):
         """True when password + code flows against Cognito are fully configured."""
         return bool(
             self.cognito_enabled()
-            and self.cognito_app_client_secret.strip()
+            and self.cognito_app_client_secret.get_secret_value().strip()
             and self.cognito_hosted_ui_base_url.strip()
         )
 

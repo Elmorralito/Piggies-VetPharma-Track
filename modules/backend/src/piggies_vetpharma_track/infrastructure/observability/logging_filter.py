@@ -5,6 +5,9 @@ from __future__ import annotations
 import logging
 import re
 
+from papita.core.logging import configure_logging
+from papita.core.settings import PlatformSettings
+
 from piggies_vetpharma_track.infrastructure.observability.request_context import (
     get_correlation_id,
     get_idempotency_key,
@@ -69,20 +72,26 @@ class CorrelationContextFilter(logging.Filter):
         return True
 
 
-def install_secret_redacting_filter(logger: logging.Logger | None = None) -> None:
-    """Attach :class:`SecretRedactingFilter` to ``logger`` (root by default)."""
-    target = logger if logger is not None else logging.getLogger()
-    for existing in target.filters:
-        if isinstance(existing, SecretRedactingFilter):
-            return
-    target.addFilter(SecretRedactingFilter())
+def _attach_app_filters(handler: logging.Handler) -> None:
+    """Add the app's redaction and correlation filters to ``handler`` once."""
+    if not any(isinstance(existing, SecretRedactingFilter) for existing in handler.filters):
+        handler.addFilter(SecretRedactingFilter())
+    if not any(isinstance(existing, CorrelationContextFilter) for existing in handler.filters):
+        handler.addFilter(CorrelationContextFilter())
 
 
-def install_observability_logging_filters(logger: logging.Logger | None = None) -> None:
-    """Install secret redaction + correlation context filters once."""
-    target = logger if logger is not None else logging.getLogger()
-    install_secret_redacting_filter(target)
-    for existing in target.filters:
-        if isinstance(existing, CorrelationContextFilter):
-            return
-    target.addFilter(CorrelationContextFilter())
+def configure_service_logging(settings: PlatformSettings) -> None:
+    """Configure process logging through the framework, keeping this app's secret and correlation filters.
+
+    ``configure_logging`` replaces the root handlers, so the app filters are attached to those handlers
+    rather than to the root logger: handler filters also see records propagated from child loggers.
+    Safe to call more than once; each call replaces the handlers and re-attaches the filters.
+    """
+    configure_logging(
+        service=settings.service_name,
+        environment=settings.environment,
+        level=settings.log_level,
+        json_output=settings.log_json,
+    )
+    for handler in logging.getLogger().handlers:
+        _attach_app_filters(handler)

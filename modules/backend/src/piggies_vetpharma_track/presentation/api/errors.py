@@ -1,15 +1,24 @@
-"""Standard API error envelope and exception handlers."""
+"""Standard API error envelope and exception handlers.
+
+Every error body is ``{"error": {"error_code", "message", "details", "correlation_id"}}``,
+built with ``papita.core.errors.error_body``. Domain errors resolve through ``_ERROR_SPECS``.
+"""
 
 # pylint: disable=too-many-lines
 
 from __future__ import annotations
 
 import logging
-from typing import Any
+from collections.abc import Mapping
+from dataclasses import dataclass
+from http import HTTPStatus
+from typing import Any, Protocol, cast
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from papita.core.errors import error_body
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from piggies_vetpharma_track.application.use_cases.list_user_activity import (
     InvalidActivityFilterError,
@@ -144,6 +153,7 @@ from piggies_vetpharma_track.infrastructure.observability.metric_names import (
 )
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.observability.request_context import (
+    CORRELATION_HEADER,
     get_correlation_id,
     get_idempotency_key,
 )
@@ -154,31 +164,256 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.ledger_corr
 _LOG = logging.getLogger("piggies_vetpharma_track.api.errors")
 
 
-class ErrorBody(BaseModel):
-    """Stable error shape used across the API boundary."""
+@dataclass(frozen=True, slots=True)
+class _ErrorSpec:
+    """How one exception type renders. A ``None`` field reads the value from the exception instance.
 
+    ``status`` and ``code`` default to the instance's ``http_status`` and ``error_code``; ``message`` is
+    the exception's own ``message`` unless pinned here. ``details`` is exposed only where a handler
+    exposed it before, so bodies stay exactly as they were.
+    """
+
+    status: int | None = None
+    code: str | None = None
+    message: str | None = None
+    message_from_str: bool = False
+    details: bool = False
+    log_reason: bool = False
+    metrics: tuple[str, ...] = ()
+
+
+class _DomainErrorFields(Protocol):
+    """Attributes registered domain exceptions carry. Read only where the table says so."""
+
+    http_status: int
     error_code: str
     message: str
-    details: dict[str, Any] = Field(default_factory=dict)
+    reason: str
+    details: Mapping[str, Any]
 
 
-class ErrorResponse(BaseModel):
-    """Top-level error response wrapper."""
-
-    error: ErrorBody
-
-
-def _error_response(
+def _spec_group(
+    status: int | None,
     *,
+    details: bool,
+    metrics: tuple[str, ...] = (),
+    types: tuple[type[Exception], ...],
+) -> dict[type[Exception], _ErrorSpec]:
+    """Give every type in ``types`` the same status, details and metric rule."""
+    return {exc_type: _ErrorSpec(status=status, details=details, metrics=metrics) for exc_type in types}
+
+
+# Domain and identity errors. Lookup walks the exception's MRO, so a subclass with its own entry
+# (for example ExternalLoginRejectedError under InvalidCredentialsError) wins over its base.
+# Verified by tests/contracts/test_error_shapes.py against error_shapes.v1.json.
+_ERROR_SPECS: dict[type[Exception], _ErrorSpec] = {
+    ExternalLoginRejectedError: _ErrorSpec(status=401, message="Invalid credentials", log_reason=True),
+    ValueError: _ErrorSpec(status=422, code="VALIDATION_ERROR", message_from_str=True),
+    InsightsConfigError: _ErrorSpec(details=True),
+    **_spec_group(
+        401,
+        details=False,
+        types=(
+            ApiTokenExpiredError,
+            ApiTokenPermissionRevokedError,
+            ApiTokenRevokedError,
+            AuthenticationError,
+            InvalidCredentialsError,
+            InvalidTokenError,
+            MembershipInactiveError,
+            SessionIdleTimeoutError,
+            TokenExpiredError,
+        ),
+    ),
+    **_spec_group(
+        403,
+        details=True,
+        types=(
+            AuthorizationError,
+            DispatchNotApprovedError,
+            PenBinHierarchyDisabledError,
+            PurchaseRequestNotApprovedError,
+            PurchaseRequestSelfApprovalError,
+            TenantModuleDisabledError,
+            VfdAuthorizationRequiredError,
+            VfdNotApplicableError,
+        ),
+    ),
+    **_spec_group(
+        404,
+        details=False,
+        types=(
+            ApiTokenNotFoundError,
+            OAuthProviderDisabledError,
+        ),
+    ),
+    **_spec_group(
+        404,
+        details=True,
+        types=(
+            AccessRequestNotFoundError,
+            AnimalGroupNotFoundError,
+            AttachmentNotFoundError,
+            CountNotFoundError,
+            FeedBatchNotFoundError,
+            InventoryItemNotFoundError,
+            LedgerTransactionNotFoundError,
+            LocationNotFoundError,
+            PurchaseOrderLineNotFoundError,
+            PurchaseOrderNotFoundError,
+            PurchaseRequestNotFoundError,
+            RationNotFoundError,
+            ReceiptAiAssistFeedbackNotFoundError,
+            ReceiptImportNotFoundError,
+            ReferenceProductNotFoundError,
+            ReplenishmentNotFoundError,
+            SupplierNotFoundError,
+            TransferNotFoundError,
+            UserNotFoundError,
+            VfdEvidenceNotFoundError,
+            VfdNotFoundError,
+        ),
+    ),
+    **_spec_group(409, details=False, types=(ApiTokenLimitError,)),
+    **_spec_group(
+        409,
+        details=True,
+        types=(
+            AccessRequestConflictError,
+            CannotDeactivateLastAdminError,
+            CannotDeactivateSelfError,
+            CatalogInUseError,
+            DuplicateAnimalGroupCodeError,
+            DuplicateFeedBatchLotCodeError,
+            DuplicateInventoryItemCodeError,
+            DuplicateLocationCodeError,
+            DuplicatePoNumberError,
+            DuplicateRationVersionError,
+            DuplicateReceiptDocumentError,
+            DuplicateReferenceProductCodeError,
+            DuplicateReferenceProductNameError,
+            DuplicateSupplierCodeError,
+            DuplicateUserEmailError,
+            PurchaseOrderAlreadyCancelledError,
+            PurchaseOrderAlreadyConfirmedError,
+            PurchaseOrderCancelConflictError,
+            PurchaseOrderNotCancelledError,
+            ReceiptImportStateConflictError,
+            SupplierInUseError,
+            VfdAlreadyRevokedError,
+        ),
+    ),
+    **_spec_group(
+        409,
+        details=True,
+        metrics=(METRIC_LOCK_CONSISTENCY_FAILURE,),
+        types=(
+            CountStateConflictError,
+            IdempotencyKeyConflictError,
+            LedgerAlreadyCorrectedError,
+            PurchaseRequestStateConflictError,
+            ReplenishmentStateConflictError,
+            TransferStateConflictError,
+        ),
+    ),
+    **_spec_group(
+        409,
+        details=True,
+        metrics=(
+            METRIC_STALE_APPROVAL,
+            METRIC_LOCK_CONSISTENCY_FAILURE,
+        ),
+        types=(
+            PurchaseRequestStaleVersionError,
+            StaleVersionError,
+        ),
+    ),
+    **_spec_group(
+        422,
+        details=False,
+        types=(
+            ExternalLoginTenantRequiredError,
+            InvalidActivityFilterError,
+        ),
+    ),
+    **_spec_group(
+        422,
+        details=True,
+        types=(
+            CatalogDomainError,
+            CatalogRepointInvalidError,
+            ComplianceDomainError,
+            CountDomainError,
+            DoseLimitExceededError,
+            DoseUomMismatchError,
+            FeedMillDomainError,
+            IdempotencyKeyMissingError,
+            InsightsInvalidQueryError,
+            InsufficientStockError,
+            LedgerDomainError,
+            LocationDomainError,
+            LocationScopeError,
+            LotDomainError,
+            PasswordChangeNotAllowedError,
+            PlatformDomainError,
+            ProcurementDomainError,
+            PurchaseRequestDomainError,
+            ReceiptIntelligenceError,
+            ReplenishmentDomainError,
+            TransferDomainError,
+        ),
+    ),
+    **_spec_group(503, details=True, types=(SessionRevokeFailedError,)),
+}
+
+# Errors raised by FastAPI, Starlette and the framework, rendered in the same envelope (B1, decision D6).
+_HTTP_ERROR_CODES: dict[int, str] = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    422: "VALIDATION_ERROR",
+    429: "RATE_LIMITED",
+    503: "SERVICE_UNAVAILABLE",
+}
+_UNEXPECTED_ERROR_CODE = "INTERNAL_ERROR"
+
+
+def _spec_for(exc: Exception) -> _ErrorSpec | None:
+    """Closest registered ancestor of ``exc``: the same walk Starlette uses to pick a handler."""
+    for klass in type(exc).__mro__:
+        spec = _ERROR_SPECS.get(klass)
+        if spec is not None:
+            return spec
+    return None
+
+
+def _correlation_id(request: Request) -> str | None:
+    """Id bound by CorrelationMiddleware, with the context var as fallback."""
+    bound = getattr(request.state, "correlation_id", None)
+    if isinstance(bound, str) and bound:
+        return bound
+    return get_correlation_id()
+
+
+def _error_json(
+    request: Request,
     status_code: int,
     error_code: str,
     message: str,
+    *,
     details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    payload = ErrorResponse(
-        error=ErrorBody(error_code=error_code, message=message, details=details or {}),
-    )
-    return JSONResponse(status_code=status_code, content=payload.model_dump())
+    correlation_id = _correlation_id(request)
+    body = error_body(error_code, message, details=details, correlation_id=correlation_id)
+    response_headers = dict(headers or {})
+    # Responses built outside CorrelationMiddleware (unhandled 500s) would otherwise lack the header.
+    if correlation_id:
+        response_headers.setdefault(CORRELATION_HEADER, correlation_id)
+    return JSONResponse(status_code=status_code, content=body, headers=response_headers)
 
 
 def _log_api_error(*, status_code: int, error_code: str, message: str) -> None:
@@ -204,1154 +439,75 @@ def _log_api_error(*, status_code: int, error_code: str, message: str) -> None:
         )
 
 
-def register_exception_handlers(app: FastAPI) -> None:  # pylint: disable=too-many-locals,too-many-statements
-    """Map domain authentication and authorization errors to HTTP responses."""
-
-    @app.exception_handler(ExternalLoginRejectedError)
-    async def handle_external_login_rejected(
-        _request: Request,
-        exc: ExternalLoginRejectedError,
-    ) -> JSONResponse:
-        _log_api_error(
-            status_code=401,
-            error_code=exc.error_code,
-            message=f"reason={exc.reason}",
-        )
-        return _error_response(status_code=401, error_code=exc.error_code, message="Invalid credentials")
-
-    @app.exception_handler(ExternalLoginTenantRequiredError)
-    async def handle_external_login_tenant_required(
-        _request: Request,
-        exc: ExternalLoginTenantRequiredError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(OAuthProviderDisabledError)
-    async def handle_oauth_provider_disabled(
-        _request: Request,
-        exc: OAuthProviderDisabledError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=404, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(InvalidCredentialsError)
-    async def handle_invalid_credentials(
-        _request: Request,
-        exc: InvalidCredentialsError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(TokenExpiredError)
-    async def handle_token_expired(_request: Request, exc: TokenExpiredError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(SessionIdleTimeoutError)
-    async def handle_session_idle_timeout(
-        _request: Request,
-        exc: SessionIdleTimeoutError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(MembershipInactiveError)
-    async def handle_membership_inactive(
-        _request: Request,
-        exc: MembershipInactiveError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(ApiTokenRevokedError)
-    async def handle_api_token_revoked(_request: Request, exc: ApiTokenRevokedError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(ApiTokenExpiredError)
-    async def handle_api_token_expired(_request: Request, exc: ApiTokenExpiredError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(ApiTokenPermissionRevokedError)
-    async def handle_api_token_permission(_request: Request, exc: ApiTokenPermissionRevokedError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(ApiTokenNotFoundError)
-    async def handle_api_token_not_found(_request: Request, exc: ApiTokenNotFoundError) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=404, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(ApiTokenLimitError)
-    async def handle_api_token_limit(_request: Request, exc: ApiTokenLimitError) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=409, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(InvalidTokenError)
-    async def handle_invalid_token(_request: Request, exc: InvalidTokenError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(AuthenticationError)
-    async def handle_authentication(_request: Request, exc: AuthenticationError) -> JSONResponse:
-        _log_api_error(status_code=401, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=401, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(LocationScopeError)
-    async def handle_location_scope(_request: Request, exc: LocationScopeError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LocationNotFoundError)
-    async def handle_location_not_found(
-        _request: Request,
-        exc: LocationNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateLocationCodeError)
-    async def handle_duplicate_location_code(
-        _request: Request,
-        exc: DuplicateLocationCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PenBinHierarchyDisabledError)
-    async def handle_pen_bin_hierarchy_disabled(
-        _request: Request,
-        exc: PenBinHierarchyDisabledError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LocationDomainError)
-    async def handle_location_domain(
-        _request: Request,
-        exc: LocationDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(InventoryItemNotFoundError)
-    async def handle_inventory_item_not_found(
-        _request: Request,
-        exc: InventoryItemNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReferenceProductNotFoundError)
-    async def handle_reference_product_not_found(
-        _request: Request,
-        exc: ReferenceProductNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateInventoryItemCodeError)
-    async def handle_duplicate_inventory_item_code(
-        _request: Request,
-        exc: DuplicateInventoryItemCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateReferenceProductCodeError)
-    async def handle_duplicate_reference_product_code(
-        _request: Request,
-        exc: DuplicateReferenceProductCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateReferenceProductNameError)
-    async def handle_duplicate_reference_product_name(
-        _request: Request,
-        exc: DuplicateReferenceProductNameError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CatalogInUseError)
-    async def handle_catalog_in_use(
-        _request: Request,
-        exc: CatalogInUseError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CatalogRepointInvalidError)
-    async def handle_catalog_repoint_invalid(
-        _request: Request,
-        exc: CatalogRepointInvalidError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CatalogDomainError)
-    async def handle_catalog_domain(
-        _request: Request,
-        exc: CatalogDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(RationNotFoundError)
-    async def handle_ration_not_found(
-        _request: Request,
-        exc: RationNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(FeedBatchNotFoundError)
-    async def handle_feed_batch_not_found(
-        _request: Request,
-        exc: FeedBatchNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateRationVersionError)
-    async def handle_duplicate_ration_version(
-        _request: Request,
-        exc: DuplicateRationVersionError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateFeedBatchLotCodeError)
-    async def handle_duplicate_feed_batch_lot_code(
-        _request: Request,
-        exc: DuplicateFeedBatchLotCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(FeedMillDomainError)
-    async def handle_feed_mill_domain(
-        _request: Request,
-        exc: FeedMillDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(InsightsInvalidQueryError)
-    async def handle_insights_invalid_query(_request: Request, exc: InsightsInvalidQueryError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message, details=exc.details)
-
-    @app.exception_handler(InsightsConfigError)
-    async def handle_insights_config(_request: Request, exc: InsightsConfigError) -> JSONResponse:
-        _log_api_error(status_code=exc.http_status, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=exc.http_status, error_code=exc.error_code, message=exc.message, details=exc.details
-        )
-
-    @app.exception_handler(AuthorizationError)
-    async def handle_authorization(_request: Request, exc: AuthorizationError) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(UserNotFoundError)
-    async def handle_user_not_found(_request: Request, exc: UserNotFoundError) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(InvalidActivityFilterError)
-    async def handle_invalid_activity_filter(
-        _request: Request,
-        exc: InvalidActivityFilterError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(status_code=422, error_code=exc.error_code, message=exc.message)
-
-    @app.exception_handler(DuplicateUserEmailError)
-    async def handle_duplicate_user_email(
-        _request: Request,
-        exc: DuplicateUserEmailError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PasswordChangeNotAllowedError)
-    async def handle_password_change_not_allowed(
-        _request: Request,
-        exc: PasswordChangeNotAllowedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CannotDeactivateSelfError)
-    async def handle_cannot_deactivate_self(
-        _request: Request,
-        exc: CannotDeactivateSelfError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CannotDeactivateLastAdminError)
-    async def handle_cannot_deactivate_last_admin(
-        _request: Request,
-        exc: CannotDeactivateLastAdminError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(SessionRevokeFailedError)
-    async def handle_session_revoke_failed(
-        _request: Request,
-        exc: SessionRevokeFailedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=503, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=503,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(AccessRequestNotFoundError)
-    async def handle_access_request_not_found(
-        _request: Request,
-        exc: AccessRequestNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(AccessRequestConflictError)
-    async def handle_access_request_conflict(
-        _request: Request,
-        exc: AccessRequestConflictError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(VfdAuthorizationRequiredError)
-    async def handle_vfd_authorization_required(
-        _request: Request,
-        exc: VfdAuthorizationRequiredError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(VfdNotApplicableError)
-    async def handle_vfd_not_applicable(
-        _request: Request,
-        exc: VfdNotApplicableError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DoseLimitExceededError)
-    async def handle_dose_limit_exceeded(
-        _request: Request,
-        exc: DoseLimitExceededError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DoseUomMismatchError)
-    async def handle_dose_uom_mismatch(
-        _request: Request,
-        exc: DoseUomMismatchError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(AnimalGroupNotFoundError)
-    async def handle_animal_group_not_found(
-        _request: Request,
-        exc: AnimalGroupNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(VfdNotFoundError)
-    async def handle_vfd_not_found(
-        _request: Request,
-        exc: VfdNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(VfdAlreadyRevokedError)
-    async def handle_vfd_already_revoked(
-        _request: Request,
-        exc: VfdAlreadyRevokedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateAnimalGroupCodeError)
-    async def handle_duplicate_animal_group_code(
-        _request: Request,
-        exc: DuplicateAnimalGroupCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(VfdEvidenceNotFoundError)
-    async def handle_vfd_evidence_not_found(
-        _request: Request,
-        exc: VfdEvidenceNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ComplianceDomainError)
-    async def handle_compliance_domain(
-        _request: Request,
-        exc: ComplianceDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(InsufficientStockError)
-    async def handle_insufficient_stock(
-        _request: Request,
-        exc: InsufficientStockError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LotDomainError)
-    async def handle_lot_domain(_request: Request, exc: LotDomainError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LedgerAlreadyCorrectedError)
-    async def handle_ledger_already_corrected(
-        _request: Request,
-        exc: LedgerAlreadyCorrectedError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LedgerDomainError)
-    async def handle_ledger_domain(_request: Request, exc: LedgerDomainError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(TransferNotFoundError)
-    async def handle_transfer_not_found(
-        _request: Request,
-        exc: TransferNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(TransferStateConflictError)
-    async def handle_transfer_state_conflict(
-        _request: Request,
-        exc: TransferStateConflictError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(TransferDomainError)
-    async def handle_transfer_domain(_request: Request, exc: TransferDomainError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CountNotFoundError)
-    async def handle_count_not_found(
-        _request: Request,
-        exc: CountNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CountStateConflictError)
-    async def handle_count_state_conflict(
-        _request: Request,
-        exc: CountStateConflictError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(CountDomainError)
-    async def handle_count_domain(_request: Request, exc: CountDomainError) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderLineNotFoundError)
-    async def handle_po_line_not_found(
-        _request: Request,
-        exc: PurchaseOrderLineNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderNotFoundError)
-    async def handle_purchase_order_not_found(
-        _request: Request,
-        exc: PurchaseOrderNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(AttachmentNotFoundError)
-    async def handle_attachment_not_found(
-        _request: Request,
-        exc: AttachmentNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(SupplierNotFoundError)
-    async def handle_supplier_not_found(
-        _request: Request,
-        exc: SupplierNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(SupplierInUseError)
-    async def handle_supplier_in_use(
-        _request: Request,
-        exc: SupplierInUseError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderAlreadyConfirmedError)
-    async def handle_po_already_confirmed(
-        _request: Request,
-        exc: PurchaseOrderAlreadyConfirmedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateSupplierCodeError)
-    async def handle_duplicate_supplier_code(
-        _request: Request,
-        exc: DuplicateSupplierCodeError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicatePoNumberError)
-    async def handle_duplicate_po_number(
-        _request: Request,
-        exc: DuplicatePoNumberError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReceiptImportNotFoundError)
-    async def handle_receipt_import_not_found(
-        _request: Request,
-        exc: ReceiptImportNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReceiptAiAssistFeedbackNotFoundError)
-    async def handle_receipt_ai_assist_feedback_not_found(
-        _request: Request,
-        exc: ReceiptAiAssistFeedbackNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DuplicateReceiptDocumentError)
-    async def handle_duplicate_receipt_document(
-        _request: Request,
-        exc: DuplicateReceiptDocumentError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReceiptImportStateConflictError)
-    async def handle_receipt_import_state_conflict(
-        _request: Request,
-        exc: ReceiptImportStateConflictError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReceiptIntelligenceError)
-    async def handle_receipt_intelligence(
-        _request: Request,
-        exc: ReceiptIntelligenceError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ProcurementDomainError)
-    async def handle_procurement_domain(
-        _request: Request,
-        exc: ProcurementDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(LedgerTransactionNotFoundError)
-    async def handle_ledger_transaction_not_found(
-        _request: Request,
-        exc: LedgerTransactionNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReplenishmentNotFoundError)
-    async def handle_replenishment_not_found(
-        _request: Request,
-        exc: ReplenishmentNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(StaleVersionError)
-    async def handle_stale_version(_request: Request, exc: StaleVersionError) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_STALE_APPROVAL)
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestStaleVersionError)
-    async def handle_purchase_request_stale_version(
-        _request: Request,
-        exc: PurchaseRequestStaleVersionError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_STALE_APPROVAL)
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestNotFoundError)
-    async def handle_purchase_request_not_found(
-        _request: Request,
-        exc: PurchaseRequestNotFoundError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=404, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=404,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestStateConflictError)
-    async def handle_purchase_request_state_conflict(
-        _request: Request,
-        exc: PurchaseRequestStateConflictError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestSelfApprovalError)
-    async def handle_purchase_request_self_approval(
-        _request: Request,
-        exc: PurchaseRequestSelfApprovalError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestNotApprovedError)
-    async def handle_purchase_request_not_approved(
-        _request: Request,
-        exc: PurchaseRequestNotApprovedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderCancelConflictError)
-    async def handle_po_cancel_conflict(
-        _request: Request,
-        exc: PurchaseOrderCancelConflictError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderAlreadyCancelledError)
-    async def handle_po_already_cancelled(
-        _request: Request,
-        exc: PurchaseOrderAlreadyCancelledError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseOrderNotCancelledError)
-    async def handle_po_not_cancelled(
-        _request: Request,
-        exc: PurchaseOrderNotCancelledError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PurchaseRequestDomainError)
-    async def handle_purchase_request_domain(
-        _request: Request,
-        exc: PurchaseRequestDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReplenishmentStateConflictError)
-    async def handle_replenishment_state_conflict(
-        _request: Request,
-        exc: ReplenishmentStateConflictError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(DispatchNotApprovedError)
-    async def handle_dispatch_not_approved(
-        _request: Request,
-        exc: DispatchNotApprovedError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ReplenishmentDomainError)
-    async def handle_replenishment_domain(
-        _request: Request,
-        exc: ReplenishmentDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(IdempotencyKeyMissingError)
-    async def handle_idempotency_key_missing(
-        _request: Request,
-        exc: IdempotencyKeyMissingError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(IdempotencyKeyConflictError)
-    async def handle_idempotency_key_conflict(
-        _request: Request,
-        exc: IdempotencyKeyConflictError,
-    ) -> JSONResponse:
-        get_platform_metrics().increment(name=METRIC_LOCK_CONSISTENCY_FAILURE)
-        _log_api_error(status_code=409, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=409,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(TenantModuleDisabledError)
-    async def handle_tenant_module_disabled(
-        _request: Request,
-        exc: TenantModuleDisabledError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=403, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=403,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(PlatformDomainError)
-    async def handle_platform_domain(
-        _request: Request,
-        exc: PlatformDomainError,
-    ) -> JSONResponse:
-        _log_api_error(status_code=422, error_code=exc.error_code, message=exc.message)
-        return _error_response(
-            status_code=422,
-            error_code=exc.error_code,
-            message=exc.message,
-            details=exc.details,
-        )
-
-    @app.exception_handler(ValueError)
-    async def handle_value_error(_request: Request, exc: ValueError) -> JSONResponse:
+async def _handle_domain_error(request: Request, exc: Exception) -> JSONResponse:
+    spec = _spec_for(exc)
+    if spec is None:  # only registered types are routed here
+        raise exc
+    for metric_name in spec.metrics:
+        get_platform_metrics().increment(name=metric_name)
+    domain = cast(_DomainErrorFields, exc)
+    status_code = spec.status if spec.status is not None else int(domain.http_status)
+    error_code = spec.code if spec.code is not None else str(domain.error_code)
+    if spec.message_from_str:
         message = str(exc) or "Invalid request"
-        _log_api_error(status_code=422, error_code="VALIDATION_ERROR", message=message)
-        return _error_response(
-            status_code=422,
-            error_code="VALIDATION_ERROR",
-            message=message,
-            details={},
-        )
+    elif spec.message is not None:
+        message = spec.message
+    else:
+        message = str(domain.message)
+    log_message = f"reason={domain.reason}" if spec.log_reason else message
+    _log_api_error(status_code=status_code, error_code=error_code, message=log_message)
+    details = dict(domain.details) if spec.details else None
+    return _error_json(request, status_code, error_code, message, details=details)
+
+
+def _reason_phrase(status_code: int) -> str:
+    try:
+        return HTTPStatus(status_code).phrase
+    except ValueError:
+        return "The request could not be completed."
+
+
+async def _handle_http_exception(request: Request, exc: Exception) -> JSONResponse:
+    # Not logged: unknown-route 404s and router 403s would flood the logs and the compliance metric.
+    http_exc = cast(StarletteHTTPException, exc)
+    error_code = _HTTP_ERROR_CODES.get(http_exc.status_code, "HTTP_ERROR")
+    detail = http_exc.detail.strip() if isinstance(http_exc.detail, str) else ""
+    return _error_json(
+        request,
+        http_exc.status_code,
+        error_code,
+        detail or _reason_phrase(http_exc.status_code),
+        headers=dict(http_exc.headers) if http_exc.headers else None,
+    )
+
+
+async def _handle_request_validation(request: Request, exc: Exception) -> JSONResponse:
+    # Input values are dropped on purpose: error responses never echo what the client sent.
+    validation_exc = cast(RequestValidationError, exc)
+    errors = [
+        {"loc": list(item.get("loc", ())), "msg": str(item.get("msg", "")), "type": str(item.get("type", ""))}
+        for item in validation_exc.errors()
+    ]
+    return _error_json(request, 422, "VALIDATION_ERROR", "Request validation failed.", details={"errors": errors})
+
+
+async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
+    _LOG.error(
+        "Unhandled API error",
+        exc_info=exc,
+        extra={"error_code": _UNEXPECTED_ERROR_CODE, "correlation_id": _correlation_id(request)},
+    )
+    return _error_json(request, 500, _UNEXPECTED_ERROR_CODE, "Internal server error.")
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    """Render every error in the standard envelope, with ``correlation_id``.
+
+    Registered domain types all share one handler that reads their table entry. FastAPI's own
+    HTTP and validation errors and any unexpected exception get the same envelope.
+    """
+    for exc_type in _ERROR_SPECS:
+        app.add_exception_handler(exc_type, _handle_domain_error)
+    app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
+    app.add_exception_handler(RequestValidationError, _handle_request_validation)
+    app.add_exception_handler(Exception, _handle_unexpected)

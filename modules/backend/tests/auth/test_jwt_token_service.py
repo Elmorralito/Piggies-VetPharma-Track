@@ -65,7 +65,7 @@ def test_validate_accepts_legacy_token_without_site_roles_as_empty_grants() -> N
         "exp": now + timedelta(minutes=5),
         "iss": settings.jwt_issuer,
     }
-    legacy = pyjwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    legacy = pyjwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=settings.jwt_algorithm)
 
     resolved = service.validate(legacy)
     assert resolved.site_role_grants == ()
@@ -107,7 +107,7 @@ def test_validate_rejects_expired_token() -> None:
         "exp": now - timedelta(minutes=1),
         "iss": settings.jwt_issuer,
     }
-    expired = pyjwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    expired = pyjwt.encode(payload, settings.jwt_secret_key.get_secret_value(), algorithm=settings.jwt_algorithm)
 
     with pytest.raises(TokenExpiredError):
         service.validate(expired)

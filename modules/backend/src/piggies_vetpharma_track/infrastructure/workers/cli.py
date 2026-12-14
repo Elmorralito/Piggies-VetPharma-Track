@@ -92,7 +92,7 @@ def run_outbox(*, once: bool) -> int:
             issuer_url=settings.cognito_issuer_url,
             user_pool_id=settings.cognito_user_pool_id,
             access_key_id=settings.cognito_admin_access_key_id,
-            secret_access_key=settings.cognito_admin_secret_access_key,
+            secret_access_key=settings.cognito_admin_secret_access_key.get_secret_value(),
         ),
         invite_tenant_slugs=settings.cognito_invite_allowed_slugs(),
     )

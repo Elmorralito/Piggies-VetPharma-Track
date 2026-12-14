@@ -12,7 +12,7 @@ from piggies_vetpharma_track.infrastructure.observability.correlation_middleware
     CorrelationMiddleware,
 )
 from piggies_vetpharma_track.infrastructure.observability.logging_filter import (
-    install_observability_logging_filters,
+    configure_service_logging,
 )
 from piggies_vetpharma_track.infrastructure.persistence.session import (
     build_session_factory,
@@ -106,7 +106,7 @@ def create_app(
     Tests may inject settings, engine, and session_factory to avoid process env.
     """
     resolved_settings = settings or get_settings()
-    install_observability_logging_filters()
+    configure_service_logging(resolved_settings)
     resolved_engine = engine or build_sync_engine(resolved_settings)
     resolved_factory = session_factory or build_session_factory(resolved_engine)
 

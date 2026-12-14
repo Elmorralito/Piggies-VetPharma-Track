@@ -44,14 +44,14 @@ def oauth_provider_configs(settings: Settings) -> dict[str, OAuthClientConfig]:
         provider=GOOGLE_PROVIDER,
         issuer=GOOGLE_ISSUER,
         client_id=settings.google_oauth_client_id,
-        client_secret=settings.google_oauth_client_secret,
+        client_secret=settings.google_oauth_client_secret.get_secret_value(),
         redirect_uris=settings.google_oauth_redirect_uris,
     )
     github = _config(
         provider=GITHUB_PROVIDER,
         issuer=GITHUB_ISSUER,
         client_id=settings.github_oauth_client_id,
-        client_secret=settings.github_oauth_client_secret,
+        client_secret=settings.github_oauth_client_secret.get_secret_value(),
         redirect_uris=settings.github_oauth_redirect_uris,
     )
     if google is not None:
