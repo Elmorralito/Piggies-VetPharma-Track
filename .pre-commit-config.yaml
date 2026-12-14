@@ -24,6 +24,9 @@ repos:
       - id: prettier
         name: prettier (repo)
         types_or: [yaml, markdown, json, toml]
+        # Pin prettier 3.x: mirrors-prettier v4 alpha installs inconsistently (system shim vs
+        # CI nodeenv), which reformats wide research-doc tables only in Actions.
+        additional_dependencies: [prettier@3.5.3]
         # Chart README.md is owned by helm-docs (prettier would re-align its tables every run).
         # Also skips files written by `papita agents sync` (hashed in agents.lock.json; checked by
         # `papita agents verify`): prettier would rewrite them.
