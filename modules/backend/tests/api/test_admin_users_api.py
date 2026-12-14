@@ -115,13 +115,13 @@ def test_tenant_admin_can_list_create_and_update_users(
     _seed_admin(
         db_engine,
         tenant_slug="agrorb",
-        email="admin@agrorb.com",
+        email="admin@example.com",
         password="s3cret-password",
     )
     token = _login(
         auth_client,
         tenant_slug="agrorb",
-        email="admin@agrorb.com",
+        email="admin@example.com",
         password="s3cret-password",
     )
 
@@ -133,7 +133,7 @@ def test_tenant_admin_can_list_create_and_update_users(
         "/api/v1/admin/users",
         headers=bearer_headers(token, idempotency_key="create-user-1"),
         json={
-            "email": "ops@agrorb.com",
+            "email": "ops@example.com",
             "admin_label": "Ops Lead",
             "password": "ops-password-1",
             "send_platform_invite": True,
@@ -141,7 +141,7 @@ def test_tenant_admin_can_list_create_and_update_users(
     )
     assert created.status_code == 201
     body = created.json()
-    assert body["email"] == "ops@agrorb.com"
+    assert body["email"] == "ops@example.com"
     assert body["admin_label"] == "Ops Lead"
     assert body["display_name_provisional"] is True
     assert body["display_name"] == "ops"
@@ -162,7 +162,7 @@ def test_tenant_admin_can_list_create_and_update_users(
         "/api/v1/auth/token",
         json={
             "tenant_slug": "agrorb",
-            "email": "ops@agrorb.com",
+            "email": "ops@example.com",
             "password": "ops-password-2",
         },
     )
@@ -180,7 +180,7 @@ def test_tenant_admin_can_list_create_and_update_users(
         "/api/v1/auth/token",
         json={
             "tenant_slug": "agrorb",
-            "email": "ops@agrorb.com",
+            "email": "ops@example.com",
             "password": "ops-password-2",
         },
     )
@@ -191,13 +191,13 @@ def test_cannot_deactivate_self_or_last_admin(auth_client: TestClient, db_engine
     _tenant_id, admin_id, _site_id = _seed_admin(
         db_engine,
         tenant_slug="solo-admin",
-        email="solo@agrorb.com",
+        email="solo@example.com",
         password="s3cret-password",
     )
     token = _login(
         auth_client,
         tenant_slug="solo-admin",
-        email="solo@agrorb.com",
+        email="solo@example.com",
         password="s3cret-password",
     )
 

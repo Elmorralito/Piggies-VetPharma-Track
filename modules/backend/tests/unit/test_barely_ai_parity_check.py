@@ -78,9 +78,9 @@ def test_fetch_embeddings_uses_native_last_token_output_indices(monkeypatch: pyt
         raise AssertionError(f"Unexpected URL {url}")
 
     monkeypatch.setattr(mod, "_post", _fake_post)
-    rows = mod._fetch_embeddings(base="http://172.16.0.105:8080/", key="test-key", prefixes=["p0", "p1"])
+    rows = mod._fetch_embeddings(base="http://192.0.2.105:8080/", key="test-key", prefixes=["p0", "p1"])
     assert len(rows) == 2
     assert calls[1] == (
-        "http://172.16.0.105:8080/embeddings",
+        "http://192.0.2.105:8080/embeddings",
         {"content": ["p0"], "embd_normalize": -1, "output_indices": [3]},
     )

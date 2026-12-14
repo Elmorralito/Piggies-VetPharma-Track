@@ -2,17 +2,16 @@
 
 ## 1. Executive Summary & Live `barely-ai-agent` Architecture
 
-Following the latest `barely-ai-agent` (`172.16.0.105`) configuration in `papita-proxmox-lab` (`deploy/setup/misc/barely-ai/`), both specialized models are now deployed side-by-side on non-overlapping compute resources:
+Following the latest `barely-ai-agent` (`192.0.2.105`) configuration in `papita-proxmox-lab` (`deploy/setup/misc/barely-ai/`), both specialized models are now deployed side-by-side on non-overlapping compute resources:
 
-| Service                                      | Endpoint                                 | Model & Runtime on `barely-ai-agent` (`172.16.0.105`)                                                                                                                                                                                  | Hardware Partition                                                                               | Specialized Capability                                                                                                                                                                                               |
-| :------------------------------------------- | :--------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **FinSentQwen-14B (`llama-server.service`)** | `http://172.16.0.105:8080/v1/embeddings` | **`FinSentQwen-14B-Q4_K_M.gguf`** (`Qwen/Qwen3-14B` + merged `neoyipeng/FinSentQwen-14B` LoRA) + exported `3 × 5120` linear head (`finsentqwen-score-head.json`), launched with `--embedding --pooling last -c 1024 -ngl 21 -np 5 -cb` | **GPU + CPU**: GTX 1050 (`4,096 MiB` VRAM, ~3.85 GiB used) + Logical CPUs `0–5`, `MemoryMax=22G` | **Macro-Financial 5-Aspect Sentiment Classifier** (`ECE = 0.007`): returns `5 × 5120` last-token hidden states projected through `finsentqwen-score-head.json` into `[positive, negative, no signal]` probabilities. |
-| **Kev-0.8B (`kev.service`)**                 | `http://172.16.0.105:8009/v1/systemone`  | **`jaredpalmer/kev-0.8b@v1.0`** (`bf75a6a8...`) on `Qwen/Qwen3.5-0.8B-Base` (`torch==2.8.0+cpu`, `bf16`, temperature `T = 2.35`)                                                                                                       | **CPU-only**: Logical CPUs `6–7` (`2` threads), `MemoryMax=6G`                                   | **Dynamic TypeSafe System One Decision Engine** (`choice`, `noul`, `score` up to `8,192` tokens): answers custom operational routing, bottleneck attribution, and binary escalation gates.                           |
+| Service                                      | Endpoint                                | Model & Runtime on `barely-ai-agent` (`192.0.2.105`)                                                                                                                                                                                   | Hardware Partition                                                                               | Specialized Capability                                                                                                                                                                                               |
+| :------------------------------------------- | :-------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **FinSentQwen-14B (`llama-server.service`)** | `http://192.0.2.105:8080/v1/embeddings` | **`FinSentQwen-14B-Q4_K_M.gguf`** (`Qwen/Qwen3-14B` + merged `neoyipeng/FinSentQwen-14B` LoRA) + exported `3 × 5120` linear head (`finsentqwen-score-head.json`), launched with `--embedding --pooling last -c 1024 -ngl 21 -np 5 -cb` | **GPU + CPU**: GTX 1050 (`4,096 MiB` VRAM, ~3.85 GiB used) + Logical CPUs `0–5`, `MemoryMax=22G` | **Macro-Financial 5-Aspect Sentiment Classifier** (`ECE = 0.007`): returns `5 × 5120` last-token hidden states projected through `finsentqwen-score-head.json` into `[positive, negative, no signal]` probabilities. |
+| **Kev-0.8B (`kev.service`)**                 | `http://192.0.2.105:8009/v1/systemone`  | **`jaredpalmer/kev-0.8b@v1.0`** (`bf75a6a8...`) on `Qwen/Qwen3.5-0.8B-Base` (`torch==2.8.0+cpu`, `bf16`, temperature `T = 2.35`)                                                                                                       | **CPU-only**: Logical CPUs `6–7` (`2` threads), `MemoryMax=6G`                                   | **Dynamic TypeSafe System One Decision Engine** (`choice`, `noul`, `score` up to `8,192` tokens): answers custom operational routing, bottleneck attribution, and binary escalation gates.                           |
 
 ### Core Design Mandate: Strictly On-Demand (User-Initiated) Execution
 
-> [!IMPORTANT]
-> **No Automatic AI Calls on Page Load**: Standard dashboard navigation (`GET /v1/insights/overview`, `/stock`, `/purchasing`, `/waste`, `/expiry`) must remain **100% pure SQL/Decimal reads** and must **never** call `barely-ai-agent` automatically.
+> [!IMPORTANT] > **No Automatic AI Calls on Page Load**: Standard dashboard navigation (`GET /v1/insights/overview`, `/stock`, `/purchasing`, `/waste`, `/expiry`) must remain **100% pure SQL/Decimal reads** and must **never** call `barely-ai-agent` automatically.
 > AI analysis runs **only when a user explicitly clicks an interactive UI trigger** (e.g., the **"Run AI Financial & Operational Triage"** button in the Insights toolbar, sending `POST /v1/insights/ai-analysis` with an `Idempotency-Key`), backed by a Redis cache keyed by `(tenant_id, scope_hash, window, latest_ledger_tx_id)` so repeat clicks by the same or other directors do not re-trigger inference.
 
 ---
@@ -24,8 +23,7 @@ Following the latest `barely-ai-agent` (`172.16.0.105`) configuration in `papita
 1. **Merged Backbone GGUF (`FinSentQwen-14B-Q4_K_M.gguf`)**:
    - Merges the `neoyipeng/FinSentQwen-14B` PEFT LoRA weights (`r=16, alpha=32`) into `Qwen/Qwen3-14B` (`40c06982...`) via `peft_model.merge_and_unload()` and quantizes to `Q4_K_M`.
    - Served by `llama-server` on `:8080` with `LLAMA_CTX=1024`, `LLAMA_NGL=21`, `LLAMA_PARALLEL=5`, `LLAMA_EMBEDDING=1` (`--embedding`), `LLAMA_POOLING=last` (`--pooling last`), and `-cb` (continuous batching with prefix KV-cache reuse).
-   > [!WARNING]
-   > **Mandatory `llama-server` Flag (`--embd-normalize -1`)**: In `llama.cpp`, `llama-server --embedding` defaults to L2 unit normalization (`--embd-normalize 2`), which divides the final hidden vector $h$ by $\|h\|_2$. Projecting a unit vector through `FinSentQwen-14B`'s unnormalized `score_weight` (`3 × 5120`) + `score_bias` shrinks $W h$ by $1/\|h\|_2$ (~50–150×) and destroys probability calibration (`ECE=0.007`). Before Phase 3 runs against `172.16.0.105:8080`, `run-server.sh` / `llama-env` on `barely-ai-agent` **must** pass `--embd-normalize -1` (no normalization) and pass a numerical parity check against PyTorch `predict.py`.
+     > [!WARNING] > **Mandatory `llama-server` Flag (`--embd-normalize -1`)**: In `llama.cpp`, `llama-server --embedding` defaults to L2 unit normalization (`--embd-normalize 2`), which divides the final hidden vector $h$ by $\|h\|_2$. Projecting a unit vector through `FinSentQwen-14B`'s unnormalized `score_weight` (`3 × 5120`) + `score_bias` shrinks $W h$ by $1/\|h\|_2$ (~50–150×) and destroys probability calibration (`ECE=0.007`). Before Phase 3 runs against `192.0.2.105:8080`, `run-server.sh` / `llama-env` on `barely-ai-agent` **must** pass `--embd-normalize -1` (no normalization) and pass a numerical parity check against PyTorch `predict.py`.
 2. **Exported 3-Class Linear Score Head (`finsentqwen-score-head.json`)**:
    - Contains the exact `3 × 5120` matrix `score_weight` (and `score_bias` if present), `aspects`, `classes: ["positive", "negative", "no signal"]`, and `thresholds`.
 3. **Exact Single-Call Reproduction via `POST /v1/embeddings`**:
@@ -61,8 +59,8 @@ Neither model alone can answer every question Piggies needs—and because both m
 - **Trigger Mechanism**:
   - Add an explicit **"Analyze Current View"** button in the Insights header (`modules/frontend/src/app/(app)/insights/InsightsFrame.tsx`).
   - Clicking the button sends `POST /v1/insights/ai-triage` (requiring `Idempotency-Key` and `insights.view`; money metrics are included only when `insights.cost.view` is held).
-  - **Rate-Limiting & Caching**: Before calling `172.16.0.105:8009`, check the AI cache (`RedisAiCache` when configured, else bounded `InMemoryTtlAiCache`) for `ai_triage:{tenant_id}:{scope_sha256}:{cost_visible}:{compliance_enabled}:{window_sha256}:{latest_tx_id}`. If present, return the cached payload immediately (`0` load on `barely-ai-agent`). Enforce a single-flight lock so concurrent clicks share one inference call.
-- **What Runs**: Single `POST http://172.16.0.105:8009/v1/systemone` request evaluating `primary_bottleneck` (`choice`), `recommended_disposition` (`choice`), `urgency_score` (`score`), and `escalate_to_director` (`noul`).
+  - **Rate-Limiting & Caching**: Before calling `192.0.2.105:8009`, check the AI cache (`RedisAiCache` when configured, else bounded `InMemoryTtlAiCache`) for `ai_triage:{tenant_id}:{scope_sha256}:{cost_visible}:{compliance_enabled}:{window_sha256}:{latest_tx_id}`. If present, return the cached payload immediately (`0` load on `barely-ai-agent`). Enforce a single-flight lock so concurrent clicks share one inference call.
+- **What Runs**: Single `POST http://192.0.2.105:8009/v1/systemone` request evaluating `primary_bottleneck` (`choice`), `recommended_disposition` (`choice`), `urgency_score` (`score`), and `escalate_to_director` (`noul`).
 
 ### Phase 2: On-Demand Receipt Intelligence & Replenishment Assist (`Kev-0.8B` `:8009`)
 
@@ -79,8 +77,8 @@ sequenceDiagram
     actor User as Director / Manager (UI Button Click)
     participant BFF as Next.js BFF + FastAPI (/v1/insights/ai-analysis)
     participant Cache as Redis Cache + Advisory Lock
-    participant Kev as Kev-0.8B (172.16.0.105:8009, CPUs 6-7)
-    participant FinQwen as FinSentQwen-14B (172.16.0.105:8080, GPU + CPUs 0-5)
+    participant Kev as Kev-0.8B (192.0.2.105:8009, CPUs 6-7)
+    participant FinQwen as FinSentQwen-14B (192.0.2.105:8080, GPU + CPUs 0-5)
     participant Synth as Ensemble Consensus & Fact Guardrail
 
     User->>BFF: Clicks "Run Deep Financial Analysis" (POST + Idempotency-Key)
@@ -130,7 +128,7 @@ sequenceDiagram
 
 ## 5. Reference Implementation: Phase 3 Dual-Model Client (`FinSentQwen :8080` + `Kev :8009`)
 
-Below is the protocol-level Python reference showing how Piggies calls **both** `http://172.16.0.105:8080/v1/embeddings` (with `finsentqwen-score-head.json`) and `http://172.16.0.105:8009/v1/systemone` in parallel on user button click. In production handlers (`RunDeepFinancialAnalysisHandler`), each transport adapter wraps calls in a 60s circuit breaker returning `None` so Piggies degrades through the 4-tier fallback matrix defined in [`docs/barely-ai-implementation-strategy.md`](barely-ai-implementation-strategy.md#L143-L163) and never fails core operations when either or both models are offline:
+Below is the protocol-level Python reference showing how Piggies calls **both** `http://192.0.2.105:8080/v1/embeddings` (with `finsentqwen-score-head.json`) and `http://192.0.2.105:8009/v1/systemone` in parallel on user button click. In production handlers (`RunDeepFinancialAnalysisHandler`), each transport adapter wraps calls in a 60s circuit breaker returning `None` so Piggies degrades through the 4-tier fallback matrix defined in [`docs/barely-ai-implementation-strategy.md`](barely-ai-implementation-strategy.md#L143-L163) and never fails core operations when either or both models are offline:
 
 ```python
 """Phase 3 Co-Execution Client: FinSentQwen-14B (:8080) + Kev-0.8B (:8009) on barely-ai-agent."""
@@ -197,10 +195,10 @@ class BarelyAiPhase3Client:
     def __init__(
         self,
         *,
-        llama_base_url: str = "http://172.16.0.105:8080",
+        llama_base_url: str = "http://192.0.2.105:8080",
         llama_api_key: str,
         score_head_json_path: Path,
-        kev_base_url: str = "http://172.16.0.105:8009",
+        kev_base_url: str = "http://192.0.2.105:8009",
         kev_api_key: str,
         timeout_sec: float = 15.0,
     ) -> None:

@@ -1,0 +1,11 @@
+* @Elmorralito
+
+# Security-sensitive paths: CI, delivery, Helm, migrations and agent hooks.
+/.github/ @Elmorralito
+/deploy/ @Elmorralito
+/.papita/ @Elmorralito
+/modules/backend/alembic/ @Elmorralito
+# Agent hooks and their wiring run on every agent action; the lock records what sync owns.
+/.cursor/hooks* @Elmorralito
+/.claude/settings.json @Elmorralito
+/agents.lock.json @Elmorralito

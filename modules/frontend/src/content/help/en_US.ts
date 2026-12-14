@@ -173,7 +173,7 @@ export const help_en: HelpContent = {
               items: [
                 "Free text: item code, lot code, email, PO number, or supplier.",
                 "Narrow by kind with a word: `item`, `txn`, `po`, `request`, `replenishment`.",
-                "Filter by person: `author:me`, `by:jordan@farm.com`, `owner:…`.",
+                "Filter by person: `author:me`, `by:jordan@farm.com`, `owner:…`.", // papita: allow-secret (reviewed D7: search-syntax example in user help)
                 "Filter by time: `created:>=2024-01-01`, `created_at<=2024-06-30`, `deleted:true`. Operators: `>=`, `<=`, `>`, `<`, `=`.",
                 "The scope selector switches between `All my locations` and only the working location. Results from your working location rank first.",
                 "Ledger results already reversed by a correction are marked `Already corrected`.",

@@ -57,7 +57,7 @@ def test_http_kev_client_posts_systemone_and_parses_answers(monkeypatch: Any) ->
         )
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
-    client = HttpKevDecisionClient(base_url="http://172.16.0.105:8009", api_key="secret-kev", timeout_seconds=6.5)
+    client = HttpKevDecisionClient(base_url="http://192.0.2.105:8009", api_key="secret-kev", timeout_seconds=6.5)
     resp = client.evaluate(
         state="Window summary",
         questions={
@@ -66,7 +66,7 @@ def test_http_kev_client_posts_systemone_and_parses_answers(monkeypatch: Any) ->
             "health": ScoreQuestion(instructions="Score"),
         },
     )
-    assert captured["url"] == "http://172.16.0.105:8009/v1/systemone"
+    assert captured["url"] == "http://192.0.2.105:8009/v1/systemone"
     assert captured["auth"] == "Bearer secret-kev"
     assert captured["timeout"] == 6.5
     assert captured["body"]["model"] == "kev-latest"
@@ -118,7 +118,7 @@ def test_http_kev_client_rejects_non_finite_numbers(monkeypatch: Any) -> None:
         return _FakeHttpResponse(json.dumps({"answers": {"escalate": {"noul": "NaN"}}}).encode("utf-8"))
 
     monkeypatch.setattr("urllib.request.urlopen", nan_urlopen)
-    client = HttpKevDecisionClient(base_url="http://172.16.0.105:8009")
+    client = HttpKevDecisionClient(base_url="http://192.0.2.105:8009")
     assert client.evaluate(state="s", questions={"escalate": NoulQuestion(instructions="?")}) is None
     assert client.last_failure_reason == "kev_bad_payload"
 

@@ -94,7 +94,7 @@ def test_progressive_prefixes_and_softmax_projection(tmp_path: Path, monkeypatch
 
     monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     client = HttpFinSentQwenLlamaClient(
-        base_url="http://172.16.0.105:8080",
+        base_url="http://192.0.2.105:8080",
         score_head_path=head_path,
         api_key="fq-secret",
     )
@@ -142,7 +142,7 @@ def test_build_financial_port_is_non_fatal_when_missing_or_malformed(tmp_path: P
     )
     assert isinstance(
         build_financial_aspect_model_port(
-            base_url="http://172.16.0.105:8080",
+            base_url="http://192.0.2.105:8080",
             api_key="",
             score_head_path=str(tmp_path / "missing.json"),
             timeout_seconds=20.0,
@@ -153,7 +153,7 @@ def test_build_financial_port_is_non_fatal_when_missing_or_malformed(tmp_path: P
     bad.write_text('{"score_weight": [[1, 2]]}', encoding="utf-8")
     assert isinstance(
         build_financial_aspect_model_port(
-            base_url="http://172.16.0.105:8080",
+            base_url="http://192.0.2.105:8080",
             api_key="",
             score_head_path=str(bad),
             timeout_seconds=20.0,

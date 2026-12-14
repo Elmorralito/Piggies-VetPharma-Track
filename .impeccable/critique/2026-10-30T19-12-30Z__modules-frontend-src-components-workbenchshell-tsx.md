@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics:
 p0_count: 0
 p1_count: 3
-target_identity: "file:/home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/components/WorkbenchShell.tsx"
+target_identity: "file:modules/frontend/src/components/WorkbenchShell.tsx"
 target_fingerprint: "sha256:9ed307150f087cb6b405786e23dd900f48549445926a22bb7a6b8bb4950faea6"
-target_path: /home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/components/WorkbenchShell.tsx
+target_path: modules/frontend/src/components/WorkbenchShell.tsx
 timestamp: 2026-10-30T19-12-30Z
 slug: modules-frontend-src-components-workbenchshell-tsx
 closed: true

@@ -111,7 +111,7 @@ alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
    (suggested: 2 CPU / 3Gi requests, 20 pods, 20Gi storage).
 3. **DNS:** CoreDNS record `piggies-preprod.lab.papita` → ingress VIP; tailnet split-DNS if used over Tailscale.
 4. **Verify placeholders in `values.preprod.yaml`:** ingress-controller namespace (`ingress-nginx`),
-   allowed CIDRs (`172.16.0.0/16`, `100.64.0.0/10`), and a block `StorageClass` (avoid NFS for Postgres).
+   allowed CIDRs (`<LAN CIDR>`, `<tailnet CIDR>`), and a block `StorageClass` (avoid NFS for Postgres).
 5. **Auth decision:** pre-prod defaults to direct (password) auth. Direct Google/GitHub socials (no
    Cognito) need `GOOGLE_OAUTH_*` / `GITHUB_OAUTH_*` on Secret `piggies-vetpharma-app`, Secret
    `piggies-oauth-state` (`OAUTH_STATE_SECRET`), `frontend.oauthStateSecretName`, and
@@ -121,8 +121,8 @@ alembic migrate hook. `down` keeps the data volume; `down --purge` deletes it.
    device tag `tag:piggies-preprod`). Tailnet ACL must grant `tag:auth-client → tag:piggies-preprod:443`
    (and `tagOwners` for that tag). Export `PREPROD_TS_AUTHKEY` once (auth key must allow
    `tag:piggies-preprod`) for Secret `tailscale/piggies-preprod-ts-auth`. Register OAuth on:
-   - Origin: `https://piggies-preprod.tailf1ad0d.ts.net`
-   - Callback: `https://piggies-preprod.tailf1ad0d.ts.net/api/auth/oauth/<google|github>/callback`
+   - Origin: `https://piggies-preprod.<tailnet>.ts.net`
+   - Callback: `https://piggies-preprod.<tailnet>.ts.net/api/auth/oauth/<google|github>/callback`
      (`frontend.publicOrigin` in `values.preprod.yaml`). LAN host `piggies-preprod.lab.papita` remains
      for password login only. Export OAuth env vars before `up`, or patch the app Secret.
      Cognito (optional): see the commented block in `values.preprod.yaml`; keep `PUBLIC_DIRECT_AUTH`
@@ -161,7 +161,7 @@ Take a `pg_dump` (a one-off Job or `exec`) before risky data changes; the PVC ha
 
 Treat the result as **prod-tier data** (PII / financial) even though the host is LAN/tailnet-only.
 
-Production Postgres lives on misc-core (`postgres.hostHint`, typically `172.16.20.10`). Pre-prod
+Production Postgres lives on misc-core (`postgres.hostHint`, typically `192.0.2.10`). Pre-prod
 uses an in-cluster StatefulSet; pin the image to **PostgreSQL 18** (`values.preprod.yaml`) so a
 prod dump can restore. With `persistence.enabled=false`, data is lost on pod reschedule.
 

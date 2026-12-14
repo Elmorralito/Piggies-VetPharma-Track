@@ -219,6 +219,7 @@ The Finance model must align its internal expectations with Piggies' exact domai
 1. **Average Daily Demand & Days of Cover**:
    $$\text{Daily Demand} = \begin{cases} \frac{\text{Consumed Quantity}}{\text{Basis Days}} & \text{if Basis Days} > 0 \\ 0 & \text{otherwise} \end{cases}$$
    $$\text{Days of Cover} = \begin{cases} \text{None} & \text{if Daily Demand} \le 0 \text{ (status: \texttt{no\_recent\_use})} \\ 0 & \text{if On Hand} \le 0 \text{ (status: \texttt{stock\_out})} \\ \frac{\max(\text{On Hand}, 0)}{\text{Daily Demand}} & \text{otherwise} \end{cases}$$
+
    - **Cover Classification (`assess_cover`)**:
      - `at_risk`: $\text{Days of Cover} < \text{min\_days}$
      - `excess`: $\text{Days of Cover} > \text{max\_days}$, where:
@@ -231,11 +232,13 @@ The Finance model must align its internal expectations with Piggies' exact domai
    _(Returns `None` when $\text{Consumed Cost} + \text{Waste Cost} < \text{min\_cost}$ to prevent low-volume noise)._
 
 3. **Purchase Price Variance (`PpvGroupResponse`)**:
+
    - Compares actual receipt cost (`purchase_order_line_receipt.unit_cost`) against ordered PO line cost (`purchase_order_line.unit_cost`) for received quantities:
      $$\text{Variance} = \text{Received Amount} - \text{Ordered Amount}, \quad \text{Variance (\%)} = \frac{\text{Variance}}{\text{Ordered Amount}} \times 100$$
    - Flagged (`flagged = true`) when $|\text{Variance (\%)}| > \text{ppv\_tolerance\_pct}$.
 
 4. **Bought-Ahead / Purchase Comparison (`PurchaseComparisonResponse`)**:
+
    - Traces every `purchase_order_line` through the `inventory_lot` rows created at receipt to downstream ledger `consumption`, `waste`, and remaining `on_hand_qty`, flagging `overbuy`, `over_cost`, and quantifiable `opportunity_value`.
 
 5. **Inventory Turnover (`turnover.py`)**:

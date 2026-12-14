@@ -109,7 +109,7 @@ test.describe("login workbench", () => {
         Origin: "https://evil.example",
       },
       data: {
-        email: "a@b.co",
+        email: "a@example.com",
         password: "x",
       },
     });
