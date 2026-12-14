@@ -25,9 +25,12 @@ permissions:
 
 jobs:
   helm:
-    uses: Elmorralito/papita-terraform-proxmox-lab/.github/workflows/reusable-helm.yml@main
+    uses: Elmorralito/papita-terraform-proxmox-lab/.github/workflows/reusable-helm.yml@03e9f566d59b7836e56bf2820a8f63cccd29e13e # main
     with:
       client_id: piggies-vetpharma-track
       command: ${{ github.event.inputs.command || 'lint' }}
       use_fixture: true
-    secrets: inherit
+    secrets:
+      PAPITA_CLIENT_READ_TOKEN: ${{ secrets.PAPITA_CLIENT_READ_TOKEN }}
+      PAPITA_HUB_DISPATCH_TOKEN: ${{ secrets.PAPITA_HUB_DISPATCH_TOKEN }}
+      PAPITA_HUB_READ_TOKEN: ${{ secrets.PAPITA_HUB_READ_TOKEN }}

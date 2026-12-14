@@ -360,3 +360,18 @@ step 8), untracked `info/` venv and `.impeccable/hook.cache.json` (G1).
 | Frontend typecheck / lint                                                   | pass / 0 errors, 23 warnings (unchanged)       |
 | Playwright e2e (edited `login.spec.ts`)                                     | not run locally — CI                           |
 | `ruff check` / `ruff format --check` on new and edited Python               | pass                                           |
+
+### Step 2a — workflow pinning and permissions (done, uncommitted)
+
+- Every third-party action in `.github/workflows/` and `.github/actions/setup-poetry/` is pinned
+  to a commit SHA with a `# vX.Y.Z` comment. Each pin is the latest tag in the major version
+  already in use (no major bumps), resolved with `git ls-remote --tags`.
+- Top-level `permissions: contents: read` added to `codeql`, `frontend-quality`, `gitleaks`,
+  `quality-control`, `supply-chain-check`, `trivy` and `unittests-python`; existing job-level
+  blocks (`security-events: write` for CodeQL/Trivy) still apply.
+- `papita-helm.yml`: `secrets: inherit` replaced with the three optional secrets that
+  `reusable-helm.yml` declares; the reusable workflow is pinned to the hub's `main` SHA.
+- CodeQL action comments corrected to the tag the existing SHA points at (`v4.39.5`).
+
+`papita doctor project`: 37 errors → `project contract OK`. Pre-commit (actionlint, yamllint,
+check-yaml, prettier) passes on the changed files.
