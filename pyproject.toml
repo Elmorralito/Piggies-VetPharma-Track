@@ -23,34 +23,34 @@ piggies-vetpharma-track-backend = { path = "modules/backend", develop = true }
 [dependency-groups]
 pre-commit = [
     "pre-commit>=4.7.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "mypy>=2.4.1",
     "types-python-dateutil>=2.9.0.20261122",
-    "types-pyyaml>=6.0.12.20261122",
-    "pylint>=4.1.4",
+    "types-pyyaml>=6.0.12.20261206",
+    "pylint>=4.2.0",
     "interrogate>=1.7.0",
 ]
 dev = [
     "pre-commit>=4.7.0",
-    "ruff>=0.17.6",
+    "ruff>=0.17.7",
     "mypy>=2.4.1",
     "types-python-dateutil>=2.9.0.20261122",
-    "types-pyyaml>=6.0.12.20261122",
-    "pylint>=4.1.4",
+    "types-pyyaml>=6.0.12.20261206",
+    "pylint>=4.2.0",
     "interrogate>=1.7.0",
     "piggies-vetpharma-track-backend",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "tiktoken>=0.14.0",
-    "psycopg[binary]>=3.3.9",
+    "psycopg[binary]>=3.3.10",
     "testcontainers>=4.15.0",
     "pyright>=1.1.414",
-    "fastapi>=0.165.2",
+    "fastapi>=0.168.0",
     "uvicorn[standard]>=0.56.0",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
-    "sqlalchemy[asyncio]>=2.1.9",
+    "sqlalchemy[asyncio]>=2.1.10",
     "asyncpg>=0.32.0",
     "alembic>=1.20.1",
     "httpx>=0.29.0",
@@ -93,6 +93,7 @@ omit = [
 target-version = "py314"
 line-length = 120
 src = ["modules/backend/src", "modules/backend/tests"]
+extend-exclude = [".papita-framework"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
