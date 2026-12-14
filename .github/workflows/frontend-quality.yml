@@ -6,12 +6,14 @@ on:
   # Do not re-run on push to main: release.yml gates the tag on the merged
   # PR having every required check (including Frontend Quality) individually green.
   workflow_dispatch:
+  workflow_call: # ci.yml (CI gate)
 
 permissions:
   contents: read
 
 concurrency:
-  group: frontend-quality-${{ github.ref }}
+  # github.workflow keeps the standalone run and the ci.yml call in separate groups.
+  group: frontend-quality-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +29,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0

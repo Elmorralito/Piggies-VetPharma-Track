@@ -14,9 +14,11 @@ on:
         type: string
         required: false
         default: "origin/main"
+  workflow_call: # ci.yml (CI gate)
 
 concurrency:
-  group: branch-sync-${{ github.event.pull_request.number || github.ref }}
+  # github.workflow keeps the standalone run and the ci.yml call in separate groups.
+  group: branch-sync-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -29,14 +31,14 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout PR head (full history)
+      - name: Checkout PR head (full history) # zizmor: ignore[artipacked] the next step fetches main from the private remote
         if: github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           ref: ${{ github.event.pull_request.head.sha }}
 
-      - name: Checkout current ref (full history)
+      - name: Checkout current ref (full history) # zizmor: ignore[artipacked] the next step fetches main from the private remote
         if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

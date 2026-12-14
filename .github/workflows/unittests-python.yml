@@ -9,12 +9,17 @@ on:
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
+  # Called by ci.yml (CI gate). CODECOV_TOKEN is not passed there, so only this
+  # workflow's own run uploads coverage.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: unittests-python-${{ github.ref }}
+  # github.workflow differs between the standalone run and the ci.yml call, so the
+  # two never cancel each other.
+  group: unittests-python-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +46,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Poetry environment
         uses: ./.github/actions/setup-poetry

@@ -49,12 +49,13 @@ jobs:
         id: app-token
         if: ${{ vars.GITOPS_APP_ID != '' }}
         continue-on-error: true
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        # Token scope follows the GitOps App installation; narrowing it is untested on prod.
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2 # zizmor: ignore[github-app]
         with:
           app-id: ${{ vars.GITOPS_APP_ID }}
           private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
 
-      - name: Checkout main
+      - name: Checkout main # zizmor: ignore[artipacked] the bump step pushes to main and release/prod
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main

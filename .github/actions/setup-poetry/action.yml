@@ -46,9 +46,11 @@ runs:
 
     - name: Install dependencies
       shell: bash
+      env:
+        WITH_GROUPS: ${{ inputs.with-groups }}
       run: |
         set -euo pipefail
-        groups="${{ inputs.with-groups }}"
+        groups="${WITH_GROUPS}"
         if [ -n "${groups}" ]; then
           poetry install --no-interaction --with "${groups}"
         else
