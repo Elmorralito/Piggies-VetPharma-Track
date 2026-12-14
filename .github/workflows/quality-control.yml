@@ -9,12 +9,14 @@ on:
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
+  workflow_call: # ci.yml (CI gate)
 
 permissions:
   contents: read
 
 concurrency:
-  group: quality-control-${{ github.ref }}
+  # github.workflow keeps the standalone run and the ci.yml call in separate groups.
+  group: quality-control-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,6 +28,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Poetry environment
         uses: ./.github/actions/setup-poetry

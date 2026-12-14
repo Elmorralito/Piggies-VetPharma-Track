@@ -302,6 +302,16 @@ is already live today, so no second DB deploy is needed.
   local virtualenvs are reported. Proposal: honour `.gitignore` or skip `pyvenv.cfg` trees.
 - **G2–G5** Helm library gaps listed in step 8.
 - **G6** No release tag yet (D1).
+- **G7** `reusable-python-quality` runs `interrogate -q <targets>` without `-c pyproject.toml`,
+  so a root `[tool.interrogate]` exclude list is not applied (this repo: 73.5% vs 80.7%).
+  Proposal: an `interrogate-config` input.
+- **G8** The framework repository uses SHA-256 object ids. zizmor 1.33.1 (the version
+  `reusable-actions-lint` installs) only accepts 40-character SHA-1 pins, so every consumer
+  pinning a framework workflow to its real commit fails the framework's own actions lint; the
+  examples use a 40-zero placeholder. Proposal: document a zizmor `unpinned-uses` policy for
+  the framework or teach the lint about 64-character ids.
+- **G9** `reusable-python-tests` cannot pass non-secret environment variables (this repo's
+  tests need `JWT_SECRET_KEY`), so app test gates stay in the app workflow for now.
 
 ## Decisions
 
@@ -360,3 +370,56 @@ step 8), untracked `info/` venv and `.impeccable/hook.cache.json` (G1).
 | Frontend typecheck / lint                                                   | pass / 0 errors, 23 warnings (unchanged)       |
 | Playwright e2e (edited `login.spec.ts`)                                     | not run locally — CI                           |
 | `ruff check` / `ruff format --check` on new and edited Python               | pass                                           |
+
+### Step 2a — workflow pinning and permissions (committed `142e761`)
+
+- Every third-party action in `.github/workflows/` and `.github/actions/setup-poetry/` is pinned
+  to a commit SHA with a `# vX.Y.Z` comment. Each pin is the latest tag in the major version
+  already in use (no major bumps), resolved with `git ls-remote --tags`.
+- Top-level `permissions: contents: read` added to `codeql`, `frontend-quality`, `gitleaks`,
+  `quality-control`, `supply-chain-check`, `trivy` and `unittests-python`; existing job-level
+  blocks (`security-events: write` for CodeQL/Trivy) still apply.
+- `papita-helm.yml`: `secrets: inherit` replaced with the three optional secrets that
+  `reusable-helm.yml` declares; the reusable workflow is pinned to the hub's `main` SHA.
+- CodeQL action comments corrected to the tag the existing SHA points at (`v4.39.5`).
+
+`papita doctor project`: 37 errors → `project contract OK`. Pre-commit (actionlint, yamllint,
+check-yaml, prettier) passes on the changed files.
+
+### Step 2b — framework CI alongside (done, uncommitted)
+
+New `.github/workflows/ci.yml` (`CI`, pull requests + dispatch, `permissions: {}`) with one
+`CI gate` job over:
+
+| Job              | Source                                     | Notes                                                                      |
+| ---------------- | ------------------------------------------ | -------------------------------------------------------------------------- |
+| `secret-scan`    | framework `reusable-secret-scan`           | gitleaks on the PR range; `papita-doctor: false` until step 8 (D10)        |
+| `actions-lint`   | framework `reusable-actions-lint`          | actionlint + zizmor                                                        |
+| `python-quality` | framework `reusable-python-quality`        | ruff, ruff format, mypy (config packages); `interrogate: false` (G7)       |
+| `helm-check`     | framework `reusable-helm-check`            | strict lint + kubeconform for `values.yaml` and the five overlay sets      |
+| `backend-tests`  | `unittests-python.yml` via `workflow_call` | coverage gate, OpenAPI contract, atomicity, full suite (no Codecov upload) |
+| `quality`        | `quality-control.yml` via `workflow_call`  | pre-commit                                                                 |
+| `frontend`       | `frontend-quality.yml` via `workflow_call` | lint, typecheck, unit, build, Playwright smoke (npm until D3)              |
+| `branch-sync`    | `branch-sync.yml` via `workflow_call`      | not behind `main`                                                          |
+
+- Framework workflows are pinned to framework `main` (`e6228d0…`, 64-character SHA-256 id) until
+  `v0.1.0` exists (D1); zizmor `unpinned-uses` is suppressed on those lines (G8).
+- The four called workflows gained `workflow_call`; their concurrency groups include
+  `github.workflow`, so a standalone run and the `CI` call never cancel each other.
+- zizmor clean-up so `actions-lint` passes: `persist-credentials: false` on checkouts that never
+  push or fetch; reasoned ignores where credentials are used (`release.yml` tag push,
+  `argo-prod-deploy.yml` GitOps push, `branch-sync.yml` fetch of `main`); `packages: write`
+  moved from the top level to the image publish job; `setup-poetry` reads `with-groups` from
+  `env:`; the GitOps App token's blanket scope is suppressed (narrowing it is untested on prod).
+- **Not in `CI` yet:** `bash-security`, `checkov` and `supply-chain-check` (path-filtered today;
+  calling them would either run them on every PR or skip them, and `release.yml` treats a
+  skipped check run as a failure), framework `trivy` (its SARIF upload job is skipped when
+  upload is off), `reusable-python-tests` (G9) and `reusable-node-quality` (pnpm, D3).
+- Local verification: the four framework jobs' commands were replayed locally and pass; gitleaks
+  on the PR range and the last 40 commits finds nothing. A full-history scan (what a dispatched
+  run does) reports 38 `generic-api-key` matches, all `idempotency_key="…"` literals in API
+  tests (false positives; PR runs are unaffected).
+
+`actionlint`, `zizmor --offline --min-severity=medium` (no findings), `papita doctor project`
+(`project contract OK`) and pre-commit on the changed files all pass. The workflows have not
+run on GitHub yet; the first PR is the real check.
