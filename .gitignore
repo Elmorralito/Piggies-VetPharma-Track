@@ -155,6 +155,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
 # Local Compose DB/API overrides (never point at prod)
 compose.override.yaml

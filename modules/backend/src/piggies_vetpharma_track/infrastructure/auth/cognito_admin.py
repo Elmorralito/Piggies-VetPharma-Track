@@ -191,6 +191,6 @@ def build_cognito_admin(
 
 
 def _region_from_pool(user_pool_id: str) -> str:
-    # Pool ids look like us-east-2_AbCdEfGhI
+    # Pool ids look like <region>_<pool-suffix>, e.g. us-east-2_<pool-suffix>
     prefix = user_pool_id.split("_", 1)[0]
     return prefix if prefix else "us-east-2"

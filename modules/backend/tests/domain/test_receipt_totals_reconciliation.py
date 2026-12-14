@@ -56,7 +56,7 @@ ODOO_FE35234_ROW = "[031566] GESTACIÓN REEMPLAZO ESPECIAL PDO 3 $ 78.289,00 5% 
 ODOO_FE35234_FOOTER = (
     "de Retefuente. Decreto 574 de Abril 1 de 2002. Bancolombia Ahorros 609 IVA 5% $ 11.184,14",
     "OBSERVACIONES: Importe base $ 223.682,86",
-    "EMAIL: agroinversionesrbsas@gmail.com SALDO: $ 120.570.059,00",
+    "EMAIL: cliente@example.com SALDO: $ 120.570.059,00",
 )
 
 
@@ -228,7 +228,7 @@ def test_column_headers_and_account_balances_are_not_totals() -> None:
     printed = read_printed_totals(
         (
             "VALORUNITARIO %DESCUENTO IMPUESTOS VALORNETO VALORTOTAL",
-            "EMAIL: agroinversionesrbsas@gmail.com SALDO: $ 96.058.569,00",
+            "EMAIL: cliente@example.com SALDO: $ 96.058.569,00",
         )
     )
 
@@ -387,7 +387,7 @@ def test_an_odoo_invoice_with_no_iva_anywhere_is_settled_with_the_tenant_rate() 
     row = "[031566] GESTACIÓN REEMPLAZO ESPECIAL PDO 3 $ 78.289,00 $ 234.867,00 UNITARIO"
     footer = (
         "OBSERVACIONES: Importe base $ 223.682,86",
-        "EMAIL: agroinversionesrbsas@gmail.com SALDO: $ 120.570.059,00",
+        "EMAIL: cliente@example.com SALDO: $ 120.570.059,00",
     )
     lines = parse_merchandise(_rows((row,)), tax_rates=(Decimal("5"),))
     printed = read_printed_totals(footer)

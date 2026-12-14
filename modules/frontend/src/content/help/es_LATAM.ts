@@ -173,7 +173,7 @@ export const help_es: HelpContent = {
               items: [
                 "Texto libre: código de artículo, código de lote, correo, número de OC o proveedor.",
                 "Acota por tipo con una palabra: `item`, `txn`, `po`, `request`, `replenishment`.",
-                "Filtra por persona: `author:me`, `by:jordan@granja.com`, `owner:…`.",
+                "Filtra por persona: `author:me`, `by:jordan@granja.com`, `owner:…`.", // papita: allow-secret (reviewed D7: search-syntax example in user help)
                 "Filtra por tiempo: `created:>=2024-01-01`, `created_at<=2024-06-30`, `deleted:true`. Operadores: `>=`, `<=`, `>`, `<`, `=`.",
                 "El selector de alcance cambia entre `Todas mis ubicaciones` y solo la ubicación de trabajo. Los resultados de tu ubicación de trabajo aparecen primero.",
                 "Los resultados del libro ya revertidos se marcan `Ya corregido`.",

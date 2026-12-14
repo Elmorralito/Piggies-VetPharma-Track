@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics:
 p0_count: 2
 p1_count: 2
-target_identity: "file:/home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/app/(app)/procurement/receipt-intake/ReceiptIntakeClient.tsx"
+target_identity: "file:modules/frontend/src/app/(app)/procurement/receipt-intake/ReceiptIntakeClient.tsx"
 target_fingerprint: "sha256:236ee1a3f713b8753364bb5ffc8fe3d24c6fd3ee6f7bb28c1388c3ab05c99b3f"
-target_path: /home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/app/(app)/procurement/receipt-intake/ReceiptIntakeClient.tsx
+target_path: modules/frontend/src/app/(app)/procurement/receipt-intake/ReceiptIntakeClient.tsx
 timestamp: 2026-11-19T04-14-18Z
 slug: nt-receipt-intake-receiptintakeclient-tsx-bdec56fb
 closed: true

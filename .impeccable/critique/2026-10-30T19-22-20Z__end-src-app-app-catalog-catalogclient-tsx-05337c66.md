@@ -5,9 +5,9 @@ max_score: 40
 na_heuristics:
 p0_count: 0
 p1_count: 3
-target_identity: "file:/home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/app/(app)/catalog/CatalogClient.tsx"
+target_identity: "file:modules/frontend/src/app/(app)/catalog/CatalogClient.tsx"
 target_fingerprint: "sha256:3006c78f6610b3cf707fb33932fd62d10a1cc32116a9bd3d98a648ecf3caa9b3"
-target_path: /home/nkwn/Projects/AgroRB/Piggies-VetPharma-Track/modules/frontend/src/app/(app)/catalog/CatalogClient.tsx
+target_path: modules/frontend/src/app/(app)/catalog/CatalogClient.tsx
 timestamp: 2026-10-30T19-22-20Z
 slug: end-src-app-app-catalog-catalogclient-tsx-05337c66
 ---

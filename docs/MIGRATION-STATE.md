@@ -21,7 +21,7 @@
 ## 2. Production (`piggies-vetpharma`) Live State
 
 - **Release:** `piggies-vetpharma` rev `88` (`piggies-vetpharma-0.2.2`, image tag `1.41.0`), still deployed via push CI.
-- **Health:** **Healthy.** `backend` `2/2`, `frontend` `1/1`, `redis` `1/1`, `worker-heavy` `1/1`, `worker-realtime` `1/1`. Public edge `https://piggies.agroinversionesrbsas.com` and `orchestrator/hatchet-lite` (`1/1`) are healthy; Postgres is on `misc-core` `CT 230` (`172.16.20.10`).
+- **Health:** **Healthy.** `backend` `2/2`, `frontend` `1/1`, `redis` `1/1`, `worker-heavy` `1/1`, `worker-realtime` `1/1`. Public edge `https://piggies.agroinversionesrbsas.com` and `orchestrator/hatchet-lite` (`1/1`) are healthy; Postgres is on `misc-core` `CT 230` (`192.0.2.10`).
 - **Live `kubectl` drift vs. Helm chart defaults (must be reconciled before Phase 2 Argo CD adoption):**
   - `deploy/piggies-vetpharma-backend` scaled manually to `2` replicas (`values.yaml` still specifies `1`).
   - `deploy/piggies-vetpharma-frontend` manually patched to drop `nodeSelector` (`kubernetes.io/hostname: k8s-worker-03`, since `k8s-worker-03` was retired).
@@ -38,7 +38,7 @@
   1. During Phase 0 node drain (`--delete-emptydir-data`), the in-cluster `piggies-vetpharma-postgres-0` `emptyDir` volume was wiped.
   2. Restoring from the `2026-12-04` prod dump (`pg_restore`) exited `1` at TOC `4859` because role `piggies_app` does not exist in the fresh preprod DB; post-error policies/constraints and `piggies_app` grants were skipped.
   3. Current DB state inside `piggies-vetpharma-postgres-0`: database `piggies` exists (`owner: piggies`), `alembic_version = 0107_receipt_ai_feedback_detach_import`, `pg_hba.conf` allows loopback/local connections only, and `backend` is `0/1` (`GET /health/ready` returns `503`).
-- **Tailscale / ingress note:** `tailscale/piggies-preprod-ts` (`2/2`) is running, while `values.preprod.yaml` still sets `publicOrigin: https://piggies-preprod.tailf1ad0d.ts.net` (verify live MagicDNS suffix/device name when bringing preprod back up).
+- **Tailscale / ingress note:** `tailscale/piggies-preprod-ts` (`2/2`) is running, while `values.preprod.yaml` still sets `publicOrigin: https://piggies-preprod.<tailnet>.ts.net` (verify live MagicDNS suffix/device name when bringing preprod back up).
 - **Recovery steps when ready to restore preprod:**
   1. Follow the `piggies_app` role/grant + clean restore procedure in [preprod-environment.md](./preprod-environment.md#mirror-production-data-into-pre-prod) (create `piggies_app` first, restore cleanly, fix `pg_hba.conf` for pod CIDR if needed, run `alembic upgrade head`, re-apply grants).
   2. Decide whether to switch `postgres.persistence.enabled=true` (`nfs-csi` provisioner is now running again after rollback) so future drains/reschedules do not wipe preprod Postgres.

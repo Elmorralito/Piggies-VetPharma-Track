@@ -386,7 +386,7 @@ function jsonFor(pathname) {
       items: [
         {
           id: USER,
-          email: "jordan@north.farm",
+          email: "jordan@north.example.com",
           display_name: "Jordan Lee",
           site_role_grants: [{ role_code: "inventory_manager", site_id: SITE }],
         },
@@ -406,7 +406,7 @@ function jsonFor(pathname) {
       items: [
         {
           id: "a1",
-          requester_email: "maria.lopez@north.farm",
+          requester_email: "maria.lopez@north.example.com",
           requester_sub: "sub-1",
           requester_provider: "google",
           message: "New barn supervisor at North farm.",
@@ -416,7 +416,7 @@ function jsonFor(pathname) {
         },
         {
           id: "a2",
-          requester_email: "j.ortiz@north.farm",
+          requester_email: "j.ortiz@north.example.com",
           requester_sub: "sub-2",
           requester_provider: "cognito",
           message: null,
@@ -488,7 +488,7 @@ try {
           json: {
             tenant_id: "t-1",
             user_id: USER,
-            email: "admin@north.farm",
+            email: "admin@north.example.com",
             role_codes: ["tenant_admin"],
             site_role_grants: [{ role_code: "tenant_admin", site_id: SITE }],
             site_permissions: [],

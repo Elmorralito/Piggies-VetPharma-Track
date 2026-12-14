@@ -21,6 +21,7 @@ Inspection of the `FinSentQwen-14B` model artifacts (`adapter_config.json`, `thr
    - For each of the 5 aspects, the head outputs raw softmax probabilities over `["positive", "negative", "no signal"]`.
 3. **Hard 1,024-Token Window & Natural-Language Distribution**:
    - `encode(tok, text, company)` formats input as:
+
      ```text
      Company: {company}
 
@@ -34,8 +35,10 @@ Inspection of the `FinSentQwen-14B` model artifacts (`adapter_config.json`, `thr
      Signal:
      ...
      ```
+
    - Total sequence length is capped at **`MAX_TOKENS = 1024`**, and only `{text}` is truncated to fit (`ids_of(text)[: MAX_TOKENS - len(head) - sum(map(len, tails))]`).
    - Passing raw JSON/BSON directly as `{text}` wastes tokens on punctuation/UUIDs, risks mid-object truncation, and shifts outside the English prose distribution on which the LoRA adapter achieves **0.837 Macro-F1** and **0.007 Expected Calibration Error (ECE)**.
+
 4. **High-Calibration Probability Outputs (`ECE = 0.007`)**:
    - Because the raw softmax probabilities on the four aspects have a classwise ECE of `0.007` (and `0.048` on overall sentiment), the softmax probability vector `[P(positive), P(negative), P(no signal)]` can be used directly as a **calibrated confidence and severity score** for Piggies dashboard triage alerts.
 
@@ -86,13 +89,13 @@ flowchart TB
 - **Zero Arithmetic Hallucination**: All sums, deltas, Purchase Price Variances (`ppv`), days of cover (`assess_cover`), waste rates (`waste_rate`), and inventory turnover ratios (`turnover_ratios`) are already computed in Python `Decimal` by Piggies' domain layer (`domain/insights/kpi.py`, `turnover.py`, `fx.py`).
 - **Distribution Alignment**: The **Deterministic Verbalizer** translates each site's or tenant's BSON/JSON metrics into concise, high-density financial English prose (`350–650` tokens—well below the `1,024`-token ceiling), matching the exact syntax and semantic structure `FinSentQwen-14B` was trained to classify.
 - **5-Aspect Mapping to Piggies Bounded Contexts**:
-  | FinSentQwen-14B Aspect                 | Mapped Piggies Insights Domain Signals                                                                                                                                                                                    |
+  | FinSentQwen-14B Aspect | Mapped Piggies Insights Domain Signals |
   | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-  | **`financial performance`**            | Received spend vs. previous period, consumed cost delta, PPV (`ordered_amount` vs. `received_amount`), waste cost vs. target, expired stock write-offs, FX-converted `reported` totals.                                   |
-  | **`demand and commercial traction`**   | Consumed quantity trends, daily demand velocity (`average_daily_demand`), `/v1/consumption-tracking` band status (`consumed.above`, `consumed.below`), active production stages.                                          |
-  | **`operations, supply, and capacity`** | Stock cover status (`stock_out`, `at_risk`, `excess`, `no_recent_use`), received vs. consumed flow ratios, supplier delivery variance, expiring lot buckets (`up_to_days`).                                               |
-  | **`outlook and expectations`**         | Days of cover remaining vs. `min_days`/`max_days`, bought-ahead `PurchaseComparisonResponse` (`overbuy`, `over_cost`, `opportunity_value`), pending draft `replenishment_request` count, `best_prices` savings potential. |
-  | **`overall company sentiment`**        | Composite financial & operational health stance of the Tenant or specific Farm/Site (`Company: "{tenant_slug} / {site_code}"`).                                                                                           |
+  | **`financial performance`** | Received spend vs. previous period, consumed cost delta, PPV (`ordered_amount` vs. `received_amount`), waste cost vs. target, expired stock write-offs, FX-converted `reported` totals. |
+  | **`demand and commercial traction`** | Consumed quantity trends, daily demand velocity (`average_daily_demand`), `/v1/consumption-tracking` band status (`consumed.above`, `consumed.below`), active production stages. |
+  | **`operations, supply, and capacity`** | Stock cover status (`stock_out`, `at_risk`, `excess`, `no_recent_use`), received vs. consumed flow ratios, supplier delivery variance, expiring lot buckets (`up_to_days`). |
+  | **`outlook and expectations`** | Days of cover remaining vs. `min_days`/`max_days`, bought-ahead `PurchaseComparisonResponse` (`overbuy`, `over_cost`, `opportunity_value`), pending draft `replenishment_request` count, `best_prices` savings potential. |
+  | **`overall company sentiment`** | Composite financial & operational health stance of the Tenant or specific Farm/Site (`Company: "{tenant_slug} / {site_code}"`). |
 
 ---
 
@@ -634,7 +637,7 @@ def verify_response_against_envelope(
 2. **Cost Visibility Gate**:
    - If the caller lacks `insights.cost.view` (`meta.cost_visible == False`), the AI financial analysis endpoint returns HTTP `403` (`INSIGHTS_COST_PERMISSION_REQUIRED`) for financial sentiment evaluation, or omits all `impact_money` / `exposure_money` fields when running in operational-only mode.
 3. **Strictly User-Initiated Execution & Redis Caching Strategy**:
-   - **Never Auto-Run on Page Load**: Standard dashboard visits (`GET /v1/insights/*`) must never trigger inference on `barely-ai-agent` (`172.16.0.105`).
+   - **Never Auto-Run on Page Load**: Standard dashboard visits (`GET /v1/insights/*`) must never trigger inference on `barely-ai-agent` (`192.0.2.105`).
    - **Explicit User Interaction Only**: Inference is invoked exclusively when a user clicks an explicit UI action button (e.g., **"Analyze with AI"** → `POST /v1/insights/ai-analysis` with an `Idempotency-Key`).
    - **Cache & Deduplication**: Compute a deterministic SHA-256 cache key over `(tenant_id, resolved_scope_hash, start, end, latest_ledger_transaction_id)` in Redis so repeated button clicks or concurrent directors reuse the cached analysis without overloading `barely-ai-agent`.
    - **Live `barely-ai-agent` GGUF + `Kev-0.8B` Co-Execution (Phase 3)**: See [`docs/kev-typesafe-ai-integration-research.md`](kev-typesafe-ai-integration-research.md) for the live `FinSentQwen-14B-Q4_K_M.gguf` (`:8080`, `--embedding --pooling last -c 1024 -ngl 21 -np 5 -cb` + `finsentqwen-score-head.json`) and `Kev-0.8B` (`:8009`, `/v1/systemone`) Phase 3 co-execution pipeline.

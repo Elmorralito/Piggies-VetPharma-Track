@@ -1,11 +1,17 @@
-"""Production bootstrap: tenant agroinversiones-rb-sas + tenant_admin (run in backend pod).
+"""Production bootstrap: tenant + tenant_admin with a Cognito invite (run in backend pod).
 
 Uses DATABASE_URL from the environment. Enqueues Cognito invite when
 COGNITO_INVITE_TENANT_SLUGS includes this tenant slug on the outbox worker.
+
+Usage::
+
+    python utils/prod_bootstrap_tenant.py --slug <tenant-slug> --name "<Tenant Name>" \\
+      --admin-email <admin-email>
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import secrets
 import sys
@@ -29,17 +35,22 @@ from piggies_vetpharma_track.infrastructure.persistence.repositories.tenant_boot
 )
 from piggies_vetpharma_track.infrastructure.persistence.unit_of_work import SqlAlchemyUnitOfWork
 
-SLUG = "agroinversiones-rb-sas"
-NAME = "Agroinversiones RB SAS"
-ADMIN_EMAIL = "drestrepohinc@gmail.com"
 ADMIN_LABEL = "Tenant Admin"
 SITE_CODE = "HQ"
 SITE_NAME = "HQ"
 
 
-def _ensure_admin(session: Session, *, tenant_id: uuid.UUID, password: str) -> uuid.UUID:
+def _parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Bootstrap a production tenant and its first admin.")
+    parser.add_argument("--slug", required=True, help="Tenant slug (unique).")
+    parser.add_argument("--name", required=True, help="Tenant display name.")
+    parser.add_argument("--admin-email", required=True, help="First tenant admin email (receives the invite).")
+    return parser.parse_args(argv)
+
+
+def _ensure_admin(session: Session, *, tenant_id: uuid.UUID, password: str, admin_email: str) -> uuid.UUID:
     hasher = Argon2PasswordHasher()
-    email = ADMIN_EMAIL.strip().lower()
+    email = admin_email.strip().lower()
     user = session.execute(
         select(AppUser).where(
             AppUser.tenant_id == tenant_id,
@@ -103,7 +114,8 @@ def _ensure_admin(session: Session, *, tenant_id: uuid.UUID, password: str) -> u
     return user.id
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    args = _parse_args(argv)
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         print("DATABASE_URL missing", file=sys.stderr)
@@ -113,10 +125,10 @@ def main() -> int:
     factory = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
     session = factory()
     try:
-        tenant = session.execute(select(Tenant).where(Tenant.slug == SLUG)).scalar_one_or_none()
+        tenant = session.execute(select(Tenant).where(Tenant.slug == args.slug)).scalar_one_or_none()
         created = False
         if tenant is None:
-            tenant = Tenant(id=uuid.uuid4(), name=NAME, slug=SLUG, is_active=True)
+            tenant = Tenant(id=uuid.uuid4(), name=args.name, slug=args.slug, is_active=True)
             session.add(tenant)
             session.flush()
             created = True
@@ -136,9 +148,9 @@ def main() -> int:
         )
 
         invite_password = secrets.token_urlsafe(24)
-        user_id = _ensure_admin(session, tenant_id=tenant.id, password=invite_password)
+        user_id = _ensure_admin(session, tenant_id=tenant.id, password=invite_password, admin_email=args.admin_email)
         session.commit()
-        print(f"done tenant={'created' if created else 'refreshed'} slug={SLUG} admin_user_id={user_id}")
+        print(f"done tenant={'created' if created else 'refreshed'} slug={args.slug} admin_user_id={user_id}")
         return 0
     except Exception:
         session.rollback()

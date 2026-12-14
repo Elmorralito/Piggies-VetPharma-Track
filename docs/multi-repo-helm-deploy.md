@@ -12,8 +12,8 @@ Shared Hatchet Lite control plane (topology, DNS, `hatchet` DB, scrape jobs): hu
 | ---------------------- | --------------------------------------------------------------------------- | ---------- |
 | Deploy model (lab MVP) | **Push** — hub `helm upgrade` via reusable workflow + `repository_dispatch` | 2026-09-23 |
 | GitOps (Argo/Flux)     | Deferred to Phase H4; keep charts/values Git-shaped for a clean cutover     | 2026-09-23 |
-| Postgres               | **misc-core** LXC (`172.16.20.10`, VMID 230) — chart consumes Secret only   | 2026-09-23 |
-| Ingress DNS            | **CoreDNS** `piggies.lab.papita` → ingress VIP `172.16.30.50`               | 2026-09-23 |
+| Postgres               | **misc-core** LXC (`192.0.2.10`, VMID 230) — chart consumes Secret only     | 2026-09-23 |
+| Ingress DNS            | **CoreDNS** `piggies.lab.papita` → ingress VIP `192.0.2.50`                 | 2026-09-23 |
 | Promote / deploy gate  | **GitHub Environment `papita-lab-helm`** — manual dispatch, no auto on `v*` | 2026-09-23 |
 | Chart layout           | `deploy/helm/piggies-vetpharma`; one umbrella release                       | 2026-09-23 |
 
@@ -36,7 +36,7 @@ Shared Hatchet Lite control plane (topology, DNS, `hatchet` DB, scrape jobs): hu
 | Layer                                 | Reality                                                                                                                                                                                        | PDF assumption                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | This repo (`Piggies-VetPharma-Track`) | App monorepo: FastAPI + Next.js; CI for quality/tests; GHCR images on `v*` tags (`@.github/workflows/docker-release.yml`). **No Terraform, Helm, or kubeconfig.** Local stack is Compose only. | Mono-repo with `terraform/` + `helm/` together |
-| Cluster                               | Live on Papita Proxmox lab: `stacks/k8s-ha` (kubeadm HA, MetalLB, ingress VIP `172.16.30.50`, NFS CSI). TF owns VMs; kubeadm/addons out of band.                                               | AWS EKS + OIDC kubeconfig                      |
+| Cluster                               | Live on Papita Proxmox lab: `stacks/k8s-ha` (kubeadm HA, MetalLB, ingress VIP `192.0.2.50`, NFS CSI). TF owns VMs; kubeadm/addons out of band.                                                 | AWS EKS + OIDC kubeconfig                      |
 | Multi-repo platform                   | Hub Hybrid D for guests **plus** Helm push connector (`docs/HELM-INTEGRATOR.md`). Client registered in `helm.clients.registry.yaml`.                                                           | N/A (PDF is mono-repo)                         |
 | Secrets / runners                     | Hub holds MinIO + Proxmox + **`PAPITA_K8S_KUBECONFIG`**; live TF/Helm on `papita-lab`. Clients never get provider/kube secrets.                                                                | GitHub OIDC → IAM → EKS                        |
 
@@ -239,7 +239,7 @@ All lab-MVP product questions settled (see **Decisions locked**). Remaining are 
 
 1. Hub: create Environment `papita-lab-helm` + secret `PAPITA_K8S_KUBECONFIG`; merge workflows to hub `main`.
 2. Cluster: `kubectl apply -f stacks/k8s-ha/addons/helm-deploy/rbac-piggies.yaml`; CoreDNS host `piggies.lab.papita` → `.50`.
-3. Cluster: Secret `piggies-vetpharma-app` with `DATABASE_URL` → misc-core `172.16.20.10`.
+3. Cluster: Secret `piggies-vetpharma-app` with `DATABASE_URL` → misc-core `192.0.2.10`.
 4. This repo: secret `PAPITA_HUB_DISPATCH_TOKEN`; merge chart/workflows; publish a `v*` image. `docker-release.yml` dispatches `papita-helm-deploy` at that tag. A manual run can still pin another ref.
 5. Optional: GHCR `imagePullSecret` if packages are private.
    )
