@@ -404,9 +404,8 @@ def test_health_endpoints(api_client: TestClient, db_engine: Engine) -> None:
 
     ready = api_client.get("/health/ready")
     assert ready.status_code == 200
-    assert ready.json()["status"] == "ready"
-    assert ready.json()["checks"]["postgres"] == "ok"
-    assert ready.json()["checks"]["redis"] == "not_required"
+    # Platform readiness body; Redis is only checked when the session store enforces it.
+    assert ready.json() == {"status": "ok", "checks": {"postgres": "ok"}}
 
     summary = api_client.get("/health")
     assert summary.status_code == 200

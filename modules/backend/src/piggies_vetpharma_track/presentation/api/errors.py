@@ -378,7 +378,6 @@ _HTTP_ERROR_CODES: dict[int, str] = {
     429: "RATE_LIMITED",
     503: "SERVICE_UNAVAILABLE",
 }
-_UNEXPECTED_ERROR_CODE = "INTERNAL_ERROR"
 
 
 def _spec_for(exc: Exception) -> _ErrorSpec | None:
@@ -391,7 +390,7 @@ def _spec_for(exc: Exception) -> _ErrorSpec | None:
 
 
 def _correlation_id(request: Request) -> str | None:
-    """Id bound by CorrelationMiddleware, with the context var as fallback."""
+    """Id bound by the platform correlation middleware, with the context var as fallback."""
     bound = getattr(request.state, "correlation_id", None)
     if isinstance(bound, str) and bound:
         return bound
@@ -410,7 +409,7 @@ def _error_json(
     correlation_id = _correlation_id(request)
     body = error_body(error_code, message, details=details, correlation_id=correlation_id)
     response_headers = dict(headers or {})
-    # Responses built outside CorrelationMiddleware (unhandled 500s) would otherwise lack the header.
+    # Envelope responses always carry the id header, even when built outside the middleware stack.
     if correlation_id:
         response_headers.setdefault(CORRELATION_HEADER, correlation_id)
     return JSONResponse(status_code=status_code, content=body, headers=response_headers)
@@ -491,15 +490,6 @@ async def _handle_request_validation(request: Request, exc: Exception) -> JSONRe
     return _error_json(request, 422, "VALIDATION_ERROR", "Request validation failed.", details={"errors": errors})
 
 
-async def _handle_unexpected(request: Request, exc: Exception) -> JSONResponse:
-    _LOG.error(
-        "Unhandled API error",
-        exc_info=exc,
-        extra={"error_code": _UNEXPECTED_ERROR_CODE, "correlation_id": _correlation_id(request)},
-    )
-    return _error_json(request, 500, _UNEXPECTED_ERROR_CODE, "Internal server error.")
-
-
 def register_exception_handlers(app: FastAPI) -> None:
     """Render every error in the standard envelope, with ``correlation_id``.
 
@@ -510,4 +500,3 @@ def register_exception_handlers(app: FastAPI) -> None:
         app.add_exception_handler(exc_type, _handle_domain_error)
     app.add_exception_handler(StarletteHTTPException, _handle_http_exception)
     app.add_exception_handler(RequestValidationError, _handle_request_validation)
-    app.add_exception_handler(Exception, _handle_unexpected)

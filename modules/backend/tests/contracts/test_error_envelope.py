@@ -86,6 +86,6 @@ def test_unhandled_exception_uses_envelope_without_internals(client: TestClient)
     response = client.get("/__envelope__/boom", headers={CORRELATION_HEADER: correlation})
 
     error = _assert_envelope(response, status=500, error_code="INTERNAL_ERROR")
-    assert error["message"] == "Internal server error."
+    assert error["message"] == "An unexpected error occurred."
     assert error["correlation_id"] == correlation
     assert SECRET_MARKER not in response.text

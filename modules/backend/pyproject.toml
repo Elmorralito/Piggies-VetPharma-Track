@@ -10,7 +10,7 @@ keywords = ["veterinary", "inventory", "fastapi", "fefo", "vfd"]
 dependencies = [
     # Core only (settings, errors, logging). Pinned to the framework commit CI already uses (D1: the
     # v0.1.0 tag is not cut yet). Extras for the web, data and redis layers arrive with steps 5-6.
-    "papita-platform @ git+https://github.com/Elmorralito/papita-project-framework.git@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3#subdirectory=packages/python/papita-platform",
+    "papita-platform[fastapi] @ git+https://github.com/Elmorralito/papita-project-framework.git@e6228d07d9902010f1660a083b6c52300e63afb46cc688561cc2c0adac3cfef3#subdirectory=packages/python/papita-platform",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.34",
     "pydantic>=2.10",

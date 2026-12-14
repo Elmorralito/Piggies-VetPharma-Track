@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
-from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
-from piggies_vetpharma_track.application.ports.session_store import SessionStore
 from piggies_vetpharma_track.application.use_cases.resolve_auth_context import (
     ResolveAuthContextHandler,
 )
@@ -20,10 +17,8 @@ from piggies_vetpharma_track.domain.identity.auth_context import AuthContext
 from piggies_vetpharma_track.infrastructure.observability.metrics import get_platform_metrics
 from piggies_vetpharma_track.infrastructure.workers.stock_projector import outbox_lag_seconds
 from piggies_vetpharma_track.presentation.api.deps import (
-    get_db_session,
     get_resolve_auth_context_handler,
     get_session_factory,
-    get_session_store,
 )
 
 router = APIRouter(tags=["health"])
@@ -42,55 +37,6 @@ def get_optional_auth_context(
     if credentials is None or not credentials.credentials:
         return None
     return handler.handle(credentials.credentials)
-
-
-@router.get("/health/live")
-def liveness() -> dict[str, str]:
-    """Process is up; no dependency checks (safe for orchestrator probes)."""
-    return {"status": "ok"}
-
-
-@router.get("/health/ready")
-def readiness(
-    session: Annotated[Session, Depends(get_db_session)],
-    sessions: Annotated[SessionStore, Depends(get_session_store)],
-    response: Response,
-) -> dict[str, Any]:
-    """Ready when PostgreSQL accepts a query; Redis gates readiness when configured."""
-    checks: dict[str, str] = {"broker": "not_required"}
-    try:
-        session.execute(text("SELECT 1"))
-        checks["postgres"] = "ok"
-    except Exception:  # noqa: BLE001 — surface dependency failure to orchestrators
-        response.status_code = 503
-        return {
-            "status": "not_ready",
-            "checks": {"postgres": "error"},
-            "checked_at": datetime.now(tz=UTC).isoformat(),
-        }
-
-    if sessions.is_enforcing():
-        if sessions.ping():
-            checks["redis"] = "ok"
-            checks["session_store"] = "enforcing"
-        else:
-            response.status_code = 503
-            checks["redis"] = "error"
-            checks["session_store"] = "enforcing"
-            return {
-                "status": "not_ready",
-                "checks": checks,
-                "checked_at": datetime.now(tz=UTC).isoformat(),
-            }
-    else:
-        checks["redis"] = "not_required"
-        checks["session_store"] = "null"
-
-    return {
-        "status": "ready",
-        "checks": checks,
-        "checked_at": datetime.now(tz=UTC).isoformat(),
-    }
 
 
 def _package_version(package: str) -> str | None:

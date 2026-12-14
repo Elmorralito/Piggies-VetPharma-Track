@@ -1,0 +1,103 @@
+"""Platform web layer (papita.web) behaviour the API now inherits (Step 5 of the papita adoption).
+
+Covers: security headers scoped to ``/api``, the request body limit, metrics kept off the public
+port, root-served OpenAPI/docs, and the readiness failure path.
+"""
+
+from __future__ import annotations
+
+from typing import cast
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session, sessionmaker
+
+from piggies_vetpharma_track.infrastructure.config.settings import Settings
+from piggies_vetpharma_track.presentation.api.app import create_app
+
+_MIN_BODY_LIMIT = 1024
+
+
+def _settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "jwt_secret_key": "test-jwt-secret-key-minimum-32-characters",
+        "jwt_issuer": "piggies-vetpharma-track-test",
+        "jwt_expire_minutes": 30,
+    }
+    values.update(overrides)
+    return Settings.model_validate(values)
+
+
+def _build_app(**overrides: object) -> FastAPI:
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    return create_app(settings=_settings(**overrides), engine=engine, session_factory=factory)
+
+
+def test_api_responses_carry_security_headers_and_no_store() -> None:
+    client = TestClient(_build_app(), raise_server_exceptions=False)
+    response = client.get("/api/v1/__missing__")
+    assert response.status_code == 404
+    assert response.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_non_api_responses_skip_api_only_headers() -> None:
+    client = TestClient(_build_app(), raise_server_exceptions=False)
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert "content-security-policy" not in response.headers
+    assert "cache-control" not in response.headers
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_body_over_limit_is_rejected_with_error_envelope() -> None:
+    client = TestClient(_build_app(max_body_bytes=_MIN_BODY_LIMIT), raise_server_exceptions=False)
+    response = client.post(
+        "/api/v1/__missing__",
+        content=b"x" * (_MIN_BODY_LIMIT + 1),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert response.status_code == 413
+    error = response.json()["error"]
+    assert error["error_code"] == "PAYLOAD_TOO_LARGE"
+    assert error["message"] == "The request body is too large."
+    assert error["correlation_id"]
+
+
+def test_metrics_endpoint_is_not_served() -> None:
+    client = TestClient(_build_app(), raise_server_exceptions=False)
+    assert client.get("/metrics").status_code == 404
+
+
+def test_root_openapi_and_docs_are_served_and_api_docs_are_not() -> None:
+    client = TestClient(_build_app(), raise_server_exceptions=False)
+    schema = client.get("/openapi.json")
+    assert schema.status_code == 200
+    assert schema.json()["info"]["title"] == "Piggies VetPharma Track"
+    assert client.get("/docs").status_code == 200
+    assert client.get("/docs/oauth2-redirect").status_code == 200
+    assert client.get("/redoc").status_code == 200
+    assert client.get("/api/docs").status_code == 404
+    assert client.get("/api/openapi.json").status_code == 404
+
+
+def test_readiness_fails_with_503_and_no_error_details() -> None:
+    leak_marker = "-".join(["internal", "host", "detail", "marker"])
+
+    def _broken_factory() -> Session:
+        raise RuntimeError(leak_marker)
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    app = create_app(
+        settings=_settings(),
+        engine=engine,
+        session_factory=cast(sessionmaker[Session], _broken_factory),
+    )
+    response = TestClient(app, raise_server_exceptions=False).get("/health/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "fail", "checks": {"postgres": "fail"}}
+    assert leak_marker not in response.text

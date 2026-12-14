@@ -246,16 +246,20 @@ app chart and `argo-prod-deploy.yml`; only add `papita versions` alignment and t
 
 ### Breaking-change register
 
-| #   | Change                                                                                                                     | Who notices                           | Compatibility path                                                       |
-| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------ |
-| B1  | Non-domain errors (404 unknown route, 405, 422 validation, 429 throttles) return the envelope instead of `{"detail": ...}` | API-token clients that parse `detail` | frontend already reads only the envelope; document in release notes (D6) |
-| B2  | Error bodies gain `correlation_id`                                                                                         | nobody (additive)                     | —                                                                        |
-| B3  | Security headers on API responses (`CSP default-src 'none'`, `X-Frame-Options`, `Cache-Control: no-store` under `/api`)    | direct browser use of backend JSON    | workbench goes through the BFF; downloads are fetched as blobs           |
-| B4  | Trusted-host check outside local/CI                                                                                        | misconfigured overlays                | `ALLOWED_HOSTS` set in every values overlay before the deploy            |
-| B5  | Backend docs move to `/api/docs` / `/api/openapi.json`, off in prod                                                        | the workbench `/docs` page            | app-owned `/openapi.json` route or frontend path change (D5)             |
-| B6  | Correlation id format: hex without dashes (framework) vs UUID with dashes                                                  | log queries                           | both accepted from clients; dashboards match either                      |
-| B7  | npm → pnpm, Node pin                                                                                                       | developers, Dockerfile, CI            | one PR with README/AGENTS updates (D3)                                   |
-| B8  | Release tooling and version line                                                                                           | maintainers                           | D2                                                                       |
+| #   | Change                                                                                                                                                                                                                                      | Who notices                                                                    | Compatibility path                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| B1  | Non-domain errors (404 unknown route, 405, 422 validation, 429 throttles) return the envelope instead of `{"detail": ...}`                                                                                                                  | API-token clients that parse `detail`                                          | frontend already reads only the envelope; document in release notes (D6)                               |
+| B2  | Error bodies gain `correlation_id`                                                                                                                                                                                                          | nobody (additive)                                                              | —                                                                                                      |
+| B3  | Security headers on API responses (`CSP default-src 'none'`, `X-Frame-Options`, `Cache-Control: no-store` under `/api`)                                                                                                                     | direct browser use of backend JSON                                             | workbench goes through the BFF; downloads are fetched as blobs                                         |
+| B4  | Trusted-host check outside local/CI                                                                                                                                                                                                         | misconfigured overlays                                                         | `ALLOWED_HOSTS` set in every values overlay before the deploy                                          |
+| B5  | Backend docs move to `/api/docs` / `/api/openapi.json`, off in prod                                                                                                                                                                         | the workbench `/docs` page                                                     | app-owned `/openapi.json` route or frontend path change (D5)                                           |
+| B6  | Correlation id format: hex without dashes (framework) vs UUID with dashes                                                                                                                                                                   | log queries                                                                    | both accepted from clients; dashboards match either                                                    |
+| B7  | npm → pnpm, Node pin                                                                                                                                                                                                                        | developers, Dockerfile, CI                                                     | one PR with README/AGENTS updates (D3)                                                                 |
+| B8  | Release tooling and version line                                                                                                                                                                                                            | maintainers                                                                    | D2                                                                                                     |
+| B9  | Process logs are JSON at INFO by default (framework `LOG_JSON=true`); before, only WARNING and above reached stderr                                                                                                                         | log pipelines and anyone grepping plain-text logs                              | set `LOG_JSON=false` for plain text; the API worker CLI keeps its own `basicConfig` until a later step |
+| B10 | Readiness body becomes `{"status": "ok" \| "fail" \| "degraded", "checks": {...}}` (no `checked_at`; `redis` listed only when the session store enforces it). The `/health/live` and `/health/ready` OpenAPI summary and operationId change | monitors that read the body; generated clients that use the probe operationIds | status codes unchanged (200 ready, 503 when failing); deploy scripts and Helm probes check status only |
+| B11 | Request bodies over `max_body_bytes` (16 MiB) get 413 `PAYLOAD_TOO_LARGE`; before, the API had no body limit                                                                                                                                | clients that upload more than 16 MiB                                           | 16 MiB covers the largest intended upload (receipt PDFs and PO attachments, base64 about 13.4 MiB)     |
+| B12 | Unhandled 500 message is `An unexpected error occurred.` (was `Internal server error.`); `error_code` `INTERNAL_ERROR` is unchanged                                                                                                         | anything that matches the message text                                         | match on `error_code`                                                                                  |
 
 ### PR breakdown
 
@@ -321,18 +325,19 @@ is already live today, so no second DB deploy is needed.
 
 ## Decisions
 
-| #   | Decision                                                                                                      | Status                                                                                                                                           |
-| --- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | Framework pin                                                                                                 | **Decided:** cut framework `v0.1.0` first, pin every artifact to it (the tag itself is a separate, human-approved release in the framework repo) |
-| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions set 1.48.0`; release this migration as a manual `v2.0.0`                                      |
-| D3  | Package manager / Node                                                                                        | **Decided:** pnpm, Node 22                                                                                                                       |
-| D4  | Env var names                                                                                                 | open — recommendation: keep today's names; optionally accept `PIGGIES_*` aliases                                                                 |
-| D5  | Docs in prod                                                                                                  | open — recommendation: keep the session-gated workbench `/docs` via an app-owned `/openapi.json`                                                 |
-| D6  | `{"detail"}` → envelope for non-domain errors                                                                 | **Decided:** adopt, documented as the breaking change                                                                                            |
-| D7  | Email in the in-app help search-syntax example (`by:<email>`)                                                 | **Decided:** keep, annotated `papita: allow-secret` as a reviewed exception                                                                      |
-| D8  | Helm/release (step 8)                                                                                         | open — recommendation: defer until G2–G5 are fixed upstream                                                                                      |
-| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | **Decided:** prefix `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                      |
-| D10 | Real infra identifiers in `deploy/` and `.papita/helm.yaml` (private IPs, Cognito pool ids, tailnet hostname) | **Decided:** move them into GitOps-hub overlays / Secrets during step 8; left in place until then because they are live config                   |
+| #   | Decision                                                                                                      | Status                                                                                                                                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Framework pin                                                                                                 | **Decided:** cut framework `v0.1.0` first, pin every artifact to it (the tag itself is a separate, human-approved release in the framework repo)                                                                                                                                          |
+| D2  | Version line                                                                                                  | **Decided:** align manifests with `papita versions set 1.48.0`; release this migration as a manual `v2.0.0`                                                                                                                                                                               |
+| D3  | Package manager / Node                                                                                        | **Decided:** pnpm, Node 22                                                                                                                                                                                                                                                                |
+| D4  | Env var names                                                                                                 | **Applied in step 4:** today's names kept (recommendation); `PIGGIES_*` aliases not added                                                                                                                                                                                                 |
+| D5  | Docs in prod                                                                                                  | **Step 5 applied the root-path part:** `/openapi.json`, `/docs` and `/redoc` are app-owned routes at the same paths. Gating them in production (session or off) is still open                                                                                                             |
+| D6  | `{"detail"}` → envelope for non-domain errors                                                                 | **Decided:** adopt, documented as the breaking change                                                                                                                                                                                                                                     |
+| D7  | Email in the in-app help search-syntax example (`by:<email>`)                                                 | **Decided:** keep, annotated `papita: allow-secret` as a reviewed exception                                                                                                                                                                                                               |
+| D8  | Helm/release (step 8)                                                                                         | open — recommendation: defer until G2–G5 are fixed upstream                                                                                                                                                                                                                               |
+| D9  | Issue prefix / domains for `.papita/project.toml`                                                             | **Decided:** prefix `PVT`, domains `api`, `web`, `workers`, `infra`, `docs`                                                                                                                                                                                                               |
+| D10 | Real infra identifiers in `deploy/` and `.papita/helm.yaml` (private IPs, Cognito pool ids, tailnet hostname) | **Decided:** move them into GitOps-hub overlays / Secrets during step 8; left in place until then because they are live config                                                                                                                                                            |
+| D11 | `require_secret` for `JWT_SECRET_KEY`                                                                         | **Decided:** keep the existing ≥32-character rule (`require_strong_secret`). The framework rejects placeholder prefixes (`test`, `secret`, ...), and CI and the test env use `test-jwt-secret-key-...`. Switching needs CI env changes in `.github/workflows/`, which need approval first |
 
 ## Implementation log
 
@@ -508,3 +513,51 @@ is the check.
 - Open: `uv.lock` and `modules/backend/poetry.lock` are stale and unused by CI (root `poetry.lock`
   is authoritative), so they are a cleanup candidate; the hook flags `test_auth_api.py` fixture
   passwords as credentials (pre-existing lines, not added here).
+
+### Step 5 — web layer (done locally, uncommitted; on top of the step 4 branch)
+
+- The app is built by the framework factory `papita.web.create_app`. The 35 domain routers are passed
+  individually in their original order and mounted under `/api` by the framework (`api_prefix`).
+  `metrics="off"`, title and version unchanged. The factory has no `description` argument, so
+  `app.description` is set after creation.
+- Deviation: the app's domain error table stays in `errors.py` and is registered after the factory
+  (the framework `ErrorRegistry` cannot carry per-type details, metric side effects or reason logging).
+  Our handlers for `HTTPException` and `RequestValidationError` replace the framework's. The unhandled
+  `Exception` handler is removed: the framework's catch-all runs inside its correlation middleware and
+  renders the envelope itself (`INTERNAL_ERROR`, "An unexpected error occurred.", B12).
+- Correlation: `correlation_middleware.py` is deleted. `request_context.py` reads and writes the
+  framework context variables (`papita.core.context`), so log lines, the idempotency gate and the
+  response header come from one source. The id is now the framework's 32-character hex value (B6).
+- Health: `/health/live` and `/health/ready` are the framework's routes. PostgreSQL (`SELECT 1`) is a
+  check in a `HealthRegistry`; Redis is added only when the session store enforces it. The `/health`
+  summary (public plus bearer SLI view) stays an app route. FastAPI 0.165 wraps included routers, and
+  the framework hides its probe routes from the schema, so `_expose_probes_in_schema` clears that flag
+  on the probe children. Without it, `/health/live` and `/health/ready` would drop out of the OpenAPI
+  contract (the route-surface guard caught this).
+- Docs: `/openapi.json`, `/docs`, `/docs/oauth2-redirect` and `/redoc` are app-owned routes at the same
+  paths as before. `/api/docs` is off (`docs_enabled` defaults to false, and stays off).
+- Headers and limits come from the framework: security headers on every response (CSP
+  `default-src 'none'` and `Cache-Control: no-store` on `/api` only), body limit 16 MiB (B11), trusted
+  host outside local and CI. No overlay sets `ENVIRONMENT`, so deploys are not affected now. A hardened
+  environment must set `ALLOWED_HOSTS` or it will not boot (B4 stays open for step 8). Note that
+  `Cross-Origin-Resource-Policy: same-origin` is also set on every response (framework default); the
+  workbench is same-origin through the BFF, so no change is expected, but check downloads in preprod.
+- Dependency: `papita-platform[fastapi]` at the same pin. Lock regenerated with Poetry 2.4.3
+  (`POETRY_SYSTEM_GIT_CLIENT=true uvx --from 'poetry==2.4.3' poetry lock`); `poetry check --lock` exit 0.
+- Tests:
+  - `test_cursor_pagination_and_health.py`: readiness assertions use the platform body (B10).
+  - `test_error_envelope.py`: unhandled 500 message is the platform text (B12).
+  - `tests/contracts/openapi.v1.json` regenerated after a semantic review. Only the `/health/live` and
+    `/health/ready` entries changed (summary, operationId, readiness response schema). No path or
+    component changed. Route inventory unchanged (no route removed).
+  - New `tests/contracts/test_platform_web_surface.py` (6 tests): security headers on `/api` and their
+    absence on probes; 413 envelope over the limit; `/metrics` not served; root docs served and
+    `/api/docs` absent; readiness returns 503 with no error detail.
+- Verification (2026-12-14):
+  - `pytest modules/backend/tests` (no Docker, `JWT_SECRET_KEY` set): 528 passed (522 + 6 new).
+  - `pre-commit run --files` on the changed files: every applicable hook passed (ruff, ruff-format,
+    mypy, pylint, interrogate, OpenAPI snapshot, prettier, detect-private-key).
+  - `uvx --from 'poetry==2.4.3' poetry check --lock`: exit 0.
+  - **Not run:** `docker build` (per owner instruction; follow-up). **Not run:** preprod checklist
+    (login for every provider, receipt PDF upload, PO attachment, insights, downloads). It needs a
+    preprod deploy, so it stays pending before this step is merged.
