@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from typing import cast
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -83,6 +85,51 @@ def test_root_openapi_and_docs_are_served_and_api_docs_are_not() -> None:
     assert client.get("/redoc").status_code == 200
     assert client.get("/api/docs").status_code == 404
     assert client.get("/api/openapi.json").status_code == 404
+
+
+_HARDENED_HOSTS = ["piggies-vetpharma-backend", "127.0.0.1"]
+
+
+def test_hardened_environment_refuses_to_boot_without_explicit_hosts() -> None:
+    with pytest.raises(ValidationError, match="allowed_hosts must be explicit"):
+        _settings(environment="preprod")
+    with pytest.raises(ValidationError, match="allowed_hosts must be explicit"):
+        _settings(environment="prod", allowed_hosts=["*"])
+
+
+def test_allowed_hosts_env_accepts_json_and_comma_separated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-key-minimum-32-characters")
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+    monkeypatch.setenv("ALLOWED_HOSTS", '["piggies-vetpharma-backend","127.0.0.1"]')
+    assert Settings(_env_file=None).allowed_hosts == ["piggies-vetpharma-backend", "127.0.0.1"]
+
+    monkeypatch.setenv("ALLOWED_HOSTS", " piggies-vetpharma-backend , 127.0.0.1 ")
+    assert Settings(_env_file=None).allowed_hosts == ["piggies-vetpharma-backend", "127.0.0.1"]
+
+
+def test_hardened_api_accepts_listed_service_host_on_schema() -> None:
+    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    response = client.get("/openapi.json", headers={"host": "piggies-vetpharma-backend:8000"})
+    assert response.status_code == 200
+    assert response.headers["strict-transport-security"].startswith("max-age=")
+
+
+def test_hardened_api_rejects_unlisted_host() -> None:
+    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    assert client.get("/openapi.json", headers={"host": "evil.example.com"}).status_code == 400
+
+
+def test_probes_bypass_host_check_in_hardened_environment() -> None:
+    client = TestClient(_build_app(environment="preprod", allowed_hosts=_HARDENED_HOSTS), raise_server_exceptions=False)
+    # Kubelet probes send the pod IP as Host; the platform lets /health through.
+    assert client.get("/health/live", headers={"host": "192.0.2.7:8000"}).status_code == 200
+    assert client.get("/health/ready", headers={"host": "192.0.2.7:8000"}).status_code == 200
+
+
+def test_local_environment_does_not_check_host() -> None:
+    client = TestClient(_build_app(), raise_server_exceptions=False)
+    assert client.get("/openapi.json", headers={"host": "anything.example.com"}).status_code == 200
+    assert "strict-transport-security" not in client.get("/openapi.json").headers
 
 
 def test_readiness_fails_with_503_and_no_error_details() -> None:
