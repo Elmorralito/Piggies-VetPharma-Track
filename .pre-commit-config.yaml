@@ -42,7 +42,7 @@ repos:
 
   # Ruff replaces black / isort / flake8 from the save-ma-money stack.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       # Files written by `papita agents sync` are skipped (checked by `papita agents verify`):
       # ruff targets py314 and would rewrite the guard hook into syntax the hook runner rejects.
@@ -124,7 +124,7 @@ repos:
   # ---------- Dockerfiles: security + best practices ----------
   # hadolint-py ships the hadolint binary as a wheel (no Docker / system install).
   - repo: https://github.com/AleksaC/hadolint-py
-    rev: v2.15.1
+    rev: v2.16.1
     hooks:
       - id: hadolint
         args: ["--config", ".hadolint.yaml"]
