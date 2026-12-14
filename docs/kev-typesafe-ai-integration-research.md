@@ -11,8 +11,7 @@ Following the latest `barely-ai-agent` (`192.0.2.105`) configuration in `papita-
 
 ### Core Design Mandate: Strictly On-Demand (User-Initiated) Execution
 
-> [!IMPORTANT]
-> **No Automatic AI Calls on Page Load**: Standard dashboard navigation (`GET /v1/insights/overview`, `/stock`, `/purchasing`, `/waste`, `/expiry`) must remain **100% pure SQL/Decimal reads** and must **never** call `barely-ai-agent` automatically.
+> [!IMPORTANT] > **No Automatic AI Calls on Page Load**: Standard dashboard navigation (`GET /v1/insights/overview`, `/stock`, `/purchasing`, `/waste`, `/expiry`) must remain **100% pure SQL/Decimal reads** and must **never** call `barely-ai-agent` automatically.
 > AI analysis runs **only when a user explicitly clicks an interactive UI trigger** (e.g., the **"Run AI Financial & Operational Triage"** button in the Insights toolbar, sending `POST /v1/insights/ai-analysis` with an `Idempotency-Key`), backed by a Redis cache keyed by `(tenant_id, scope_hash, window, latest_ledger_tx_id)` so repeat clicks by the same or other directors do not re-trigger inference.
 
 ---
@@ -24,8 +23,7 @@ Following the latest `barely-ai-agent` (`192.0.2.105`) configuration in `papita-
 1. **Merged Backbone GGUF (`FinSentQwen-14B-Q4_K_M.gguf`)**:
    - Merges the `neoyipeng/FinSentQwen-14B` PEFT LoRA weights (`r=16, alpha=32`) into `Qwen/Qwen3-14B` (`40c06982...`) via `peft_model.merge_and_unload()` and quantizes to `Q4_K_M`.
    - Served by `llama-server` on `:8080` with `LLAMA_CTX=1024`, `LLAMA_NGL=21`, `LLAMA_PARALLEL=5`, `LLAMA_EMBEDDING=1` (`--embedding`), `LLAMA_POOLING=last` (`--pooling last`), and `-cb` (continuous batching with prefix KV-cache reuse).
-     > [!WARNING]
-     > **Mandatory `llama-server` Flag (`--embd-normalize -1`)**: In `llama.cpp`, `llama-server --embedding` defaults to L2 unit normalization (`--embd-normalize 2`), which divides the final hidden vector $h$ by $\|h\|_2$. Projecting a unit vector through `FinSentQwen-14B`'s unnormalized `score_weight` (`3 × 5120`) + `score_bias` shrinks $W h$ by $1/\|h\|_2$ (~50–150×) and destroys probability calibration (`ECE=0.007`). Before Phase 3 runs against `192.0.2.105:8080`, `run-server.sh` / `llama-env` on `barely-ai-agent` **must** pass `--embd-normalize -1` (no normalization) and pass a numerical parity check against PyTorch `predict.py`.
+     > [!WARNING] > **Mandatory `llama-server` Flag (`--embd-normalize -1`)**: In `llama.cpp`, `llama-server --embedding` defaults to L2 unit normalization (`--embd-normalize 2`), which divides the final hidden vector $h$ by $\|h\|_2$. Projecting a unit vector through `FinSentQwen-14B`'s unnormalized `score_weight` (`3 × 5120`) + `score_bias` shrinks $W h$ by $1/\|h\|_2$ (~50–150×) and destroys probability calibration (`ECE=0.007`). Before Phase 3 runs against `192.0.2.105:8080`, `run-server.sh` / `llama-env` on `barely-ai-agent` **must** pass `--embd-normalize -1` (no normalization) and pass a numerical parity check against PyTorch `predict.py`.
 2. **Exported 3-Class Linear Score Head (`finsentqwen-score-head.json`)**:
    - Contains the exact `3 × 5120` matrix `score_weight` (and `score_bias` if present), `aspects`, `classes: ["positive", "negative", "no signal"]`, and `thresholds`.
 3. **Exact Single-Call Reproduction via `POST /v1/embeddings`**:
