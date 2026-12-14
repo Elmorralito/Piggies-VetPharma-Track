@@ -20,6 +20,7 @@ Inspection of the `FinSentQwen-14B` model artifacts (`adapter_config.json`, `thr
      5. `overall company sentiment` _(net operational & financial stance for the tenant/site)_
    - For each of the 5 aspects, the head outputs raw softmax probabilities over `["positive", "negative", "no signal"]`.
 3. **Hard 1,024-Token Window & Natural-Language Distribution**:
+
    - `encode(tok, text, company)` formats input as:
 
      ```text
