@@ -65,6 +65,10 @@ backend:
       memory: 512Mi
   env:
     SESSION_REQUIRE_REDIS: "true"
+    # Hardened (B4): the API refuses to boot without an explicit host list. The Service name is what
+    # the BFF and the smoke Job send as Host; 127.0.0.1 covers in-pod checks. Public hosts are not needed.
+    ENVIRONMENT: "preprod"
+    ALLOWED_HOSTS: '["piggies-vetpharma-backend","127.0.0.1"]'
     # REDIS_URL / DATABASE_URL are injected by the chart (redis.enabled / postgres.enabled).
     # Cognito (optional, needs a pre-prod redirect URI on the app client — see docs/preprod-environment.md):
     # COGNITO_ISSUER_URL: "https://cognito-idp.us-east-2.amazonaws.com/<pool-id>"
